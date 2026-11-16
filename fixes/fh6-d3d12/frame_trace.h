@@ -6,7 +6,8 @@
 // D3DMetal takes, so a gap can be put in one of three places: the game stopped submitting, a D3DMetal call
 // blocked, or the game asked to wait on a fence.
 //
-// MGF_FH6_FRAME_TRACE=1 turns it on; otherwise nothing is hooked and nothing is written. Recorded:
+// MGF_FH6_FRAME_TRACE=1 turns it on (so does MGF_FH6_STALL_PROBE=1, see stall_probe.h); otherwise nothing
+// is hooked and nothing is written. Recorded:
 //   E ExecuteCommandLists   a queue   b list count        c queue type
 //   S queue Signal          a fence   b value             c queue type
 //   W queue Wait            a fence   b value             c queue type
@@ -34,6 +35,9 @@ static struct ft_record *ft_records;
 static volatile LONG64 ft_next, ft_done;
 static volatile LONG ft_dropped;
 static int frame_trace;
+static int stall_probe;                       // stall_probe.h: MGF_FH6_STALL_PROBE=1, which needs this trace
+static volatile LONGLONG ft_last_execute;     // start of the latest ExecuteCommandLists, for stall_probe.h
+static volatile LONG ft_execute_count;
 
 static inline LONGLONG ft_now(void) { LARGE_INTEGER q; QueryPerformanceCounter(&q); return q.QuadPart; }
 static void ft_add(char kind, LONGLONG start, UINT64 a, UINT64 b, DWORD c)
@@ -72,6 +76,7 @@ static void (STDMETHODCALLTYPE *ft_real_Tiles)(ID3D12CommandQueue *, ID3D12Resou
 static void STDMETHODCALLTYPE ft_Execute(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *const *lists)
 {
     LONGLONG t = ft_now();
+    ft_last_execute = t; InterlockedIncrement(&ft_execute_count);
     ft_real_Execute(q, n, lists);
     ft_add('E', t, (UINT64)(ULONG_PTR)q, n, ft_queue_type(q));
 }
@@ -210,7 +215,8 @@ static void ft_init(void)
 {
     static char path[MAX_PATH];
     char v[8];
-    frame_trace = GetEnvironmentVariableA("MGF_FH6_FRAME_TRACE", v, sizeof v) == 1 && v[0] == '1';
+    stall_probe = GetEnvironmentVariableA("MGF_FH6_STALL_PROBE", v, sizeof v) == 1 && v[0] == '1';
+    frame_trace = stall_probe || (GetEnvironmentVariableA("MGF_FH6_FRAME_TRACE", v, sizeof v) == 1 && v[0] == '1');
     if (!frame_trace) return;
     ft_records = VirtualAlloc(NULL, sizeof(struct ft_record) * FT_CAPACITY, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!ft_records) { frame_trace = 0; return; }
