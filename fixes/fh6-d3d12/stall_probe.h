@@ -28,6 +28,18 @@
 // and the step reached are also kept in a small mapped file, C:\mgf\fh6-stall-<pid>.last (thread id,
 // step 1 suspend, 2 context, 3 stack, 4 resume, 0 none), which survives the process.
 //
+// DO NOT RUN THIS IN FORZA HORIZON 6. The second run (2026-11-16) hung the game as well, and the cause is
+// below the probe: the game's protection makes its system calls with a syscall instruction in private
+// memory (threads in one show an instruction pointer like ?2c20202, prot 10, private), which Wine on macOS
+// only receives as SIGSYS, and on CrossOver 27.0.0.41303 under Rosetta a thread that makes such calls does
+// not survive being suspended. Outside the game, .diag/stalltest/waittest shows both outcomes within a
+// second, with and without msync: the thread spins for ever inside a signal handler and GetThreadContext
+// never returns (the first run), or a thread waiting in a direct system call is never woken although it
+// still answers looks (the second run: the main thread entered one 183 ms into the gap and stayed). The
+// same test with ntdll's own stubs loses nothing in 13 million waits and 73,000 looks. The guard cannot
+// help with the second outcome. The probe stays here for titles without direct system calls, or for when
+// the engine handles a suspend during one.
+//
 // C:\mgf\fh6-stall-<pid>.log:
 //   M base size name path                       a loaded module, written again when the set changes
 //   CALM  qpc filetime threads looked in_syscall sweep_us
