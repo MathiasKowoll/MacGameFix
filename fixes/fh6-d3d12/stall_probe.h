@@ -9,10 +9,13 @@
 // MGF_FH6_STALL_PROBE=1 turns it on, and turns the frame trace on with it, because the time of the last
 // ExecuteCommandLists is its signal. A thread of its own polls that time every 5 ms. Once the game has
 // submitted steadily (200 times a second or more) for three seconds:
-// - every 30 s, in a calm moment, it looks at every thread once (CALM), which records where the threads
-//   that never move are parked;
-// - when 35 ms pass with no submission it looks at every thread once, and then again and again, until
-//   submissions resume, at the ones that were neither in a system call nor where they were parked (STALL).
+// - every 20 s, in a calm moment, it looks at every thread once (CALM), which records where the threads
+//   that never move are parked and which ones were running;
+// - when 60 ms pass with no submission it looks, again and again until submissions resume, at the focus
+//   threads only (STALL): those found running in at least two of the last eight calm looks, and the one that
+//   submits. In the game a look at every thread takes 15 to 90 ms, as long as the stall itself, and a gap of
+//   30 to 60 ms about once a second is normal there: the first version, which swept at 35 ms, spent its
+//   captures on those (2026-11-16) and sampled only two real stalls more than once.
 // Looking at a thread is SuspendThread, GetThreadContext, a copy of the top of its stack, ResumeThread.
 // Nothing between the suspend and the resume takes a lock the suspended thread could hold: no allocation,
 // no output, no loader call. A thread waiting in a system call has its instruction pointer on the ret of
@@ -22,9 +25,10 @@
 //
 // A look can fail to come back: in the first run inside the game (2026-11-15) the second capture never
 // returned, one game thread stayed suspended, and the game exited by itself 64 s later. So a guard thread
-// watches every look. One that has not finished in 60 ms is given up: the guard resumes the thread, never
-// lets it be looked at again, writes a HUNG line and starts a new looking thread; the old one ends when
-// its call returns, if it ever does. After four such threads the probe stops. The thread being looked at
+// watches every look. One that has not finished in 60 ms is given up: the guard resumes the thread, writes
+// a HUNG line and starts a new looking thread; the old one ends when its call returns, if it ever does. The
+// thread is left alone for three seconds (in the game such a look was only slow: four in eight minutes, each
+// on a thread that went on running), and after sixteen the probe stops. The thread being looked at
 // and the step reached are also kept in a small mapped file, C:\mgf\fh6-stall-<pid>.last (thread id,
 // step 1 suspend, 2 context, 3 stack, 4 resume, 0 none), which survives the process.
 //
@@ -62,8 +66,10 @@
 #define SP_SAMPLES 640
 #define SP_STACK 256
 #define SP_CANDIDATES 24
+#define SP_FOCUS 8
 
-struct sp_thread { DWORD tid; HANDLE h; DWORD64 rip, rsp; LONG moved; int changed; char seen; volatile char bad; };
+struct sp_thread { DWORD tid; HANDLE h; DWORD64 rip, rsp; LONG moved; int changed; char seen; volatile char bad; volatile LONGLONG bad_until;
+                   unsigned char calm_bits; };     // calm_bits: found running in each of the last eight calm looks
 struct sp_module { DWORD64 base, size, x0[8], x1[8]; int nx; char name[48], path[208]; };
 struct sp_sample { LONGLONG qpc; DWORD64 rip, rsp; DWORD tid, nstack; char kind; DWORD64 stack[SP_STACK]; };
 
@@ -198,7 +204,7 @@ static int sp_take(struct sp_thread *t, struct sp_sample *s, LONG gen)
     CONTEXT ctx;
     SIZE_T got = 0, want; BOOL ok; DWORD r; HANDLE h = t->h;
     if (sp_gen != gen) ExitThread(0);
-    if (t->bad) return 0;
+    if (t->bad) { if (ft_now() < t->bad_until) return 0; t->bad = 0; }     // a slow look keeps a thread out for three seconds
     sp_busy_since = ft_now(); sp_busy_tid = sp_crumb->tid = t->tid; sp_crumb->qpc = sp_busy_since;
     sp_busy_step = sp_crumb->step = 1; sp_busy_h = h;      // from here the guard may give this look up
     r = SuspendThread(h);
@@ -248,8 +254,11 @@ static void sp_write(const char *header, LONGLONG last, LONGLONG freq)
     fflush(sp_file);
 }
 
-// calm: one look at every thread. Otherwise: that, then repeated looks at the candidates until the game
-// submits again or half a second has passed.
+// calm: one look at every thread, which also notes who was running. Otherwise: no sweep, which in the game takes
+// 15 to 90 ms, as long as the stall. Only the focus threads are looked at, again and again, until the game submits
+// again or half a second has passed: those found running in at least two of the last eight calm looks (the game's
+// main thread and the ones that never rest), any that moved in an earlier stall, and the one that submits.
+static int sp_popcount8(unsigned char b) { int n = 0; while (b) { n += b & 1; b >>= 1; } return n; }
 static void sp_capture(int calm, LONGLONG last, LONGLONG freq, LONG gen)
 {
     static struct sp_sample scratch;
@@ -259,20 +268,38 @@ static void sp_capture(int calm, LONGLONG last, LONGLONG freq, LONG gen)
     FILETIME ft; char header[256];
     GetSystemTimePreciseAsFileTime(&ft);
     sp_nsamples = 0;
-    for (pass = 0; pass < 2; pass++) for (i = 0; i < sp_nthreads; i++) {      // threads seen moving in earlier stalls go first
+    if (!calm) {
+        DWORD submitter = ft_execute_tid;
+        for (pass = 8; pass >= 2 && ncand < SP_FOCUS; pass--) for (i = 0; i < sp_nthreads && ncand < SP_FOCUS; i++)
+            if (sp_popcount8(sp_threads[i].calm_bits) == pass) cand[ncand++] = &sp_threads[i];
+        for (i = 0; i < sp_nthreads && ncand < SP_FOCUS + 2; i++) {
+            struct sp_thread *t = &sp_threads[i];
+            if (t->tid != submitter && !(t->moved > 0 && sp_popcount8(t->calm_bits) < 2)) continue;
+            for (j = 0; j < ncand; j++) if (cand[j] == t) break;
+            if (j == ncand) cand[ncand++] = t;
+        }
+        for (j = 0; j < ncand; j++) {
+            struct sp_sample *s = &sp_samples[sp_nsamples];
+            if (!sp_take(cand[j], s, gen)) continue;
+            looked++; if (sp_in_syscall(s->rip)) insys++;
+            s->kind = 'R'; sp_nsamples++;
+            cand[j]->rip = s->rip; cand[j]->rsp = s->rsp; cand[j]->changed = 0;
+        }
+    }
+    else for (pass = 0; pass < 2; pass++) for (i = 0; i < sp_nthreads; i++) {      // threads seen moving in earlier stalls go first
         struct sp_thread *t = &sp_threads[i]; int parked;
         if ((t->moved > 0) != (pass == 0)) continue;
-        if (!sp_take(t, &scratch, gen)) continue;
+        if (!sp_take(t, &scratch, gen)) { t->calm_bits <<= 1; continue; }
         looked++;
         parked = t->rip == scratch.rip && t->rsp == scratch.rsp;
         t->rip = scratch.rip; t->rsp = scratch.rsp; t->changed = 0;
+        t->calm_bits = (unsigned char)((t->calm_bits << 1) | (!parked && !sp_in_syscall(scratch.rip)));
         if (sp_in_syscall(scratch.rip)) { insys++; continue; }
         if (sp_nsamples < SP_SAMPLES) {
             struct sp_sample *s = &sp_samples[sp_nsamples++];
             if (parked) { s->kind = 'P'; s->tid = scratch.tid; s->rip = scratch.rip; s->rsp = scratch.rsp; s->nstack = 0; s->qpc = scratch.qpc; }
             else { *s = scratch; s->kind = 'R'; }
         }
-        if (!parked && !calm && ncand < SP_CANDIDATES) cand[ncand++] = t;
     }
     t1 = ft_now();
     while (!calm && ncand && ft_last_execute == last && (ft_now() - t0) * 1000 / freq < 500 && sp_nsamples + ncand <= SP_SAMPLES) {
@@ -320,11 +347,11 @@ static DWORD WINAPI sp_watch(LPVOID param)
             continue;
         }
         if (steady < 3 || !sp_nthreads || !sp_nmodules) continue;
-        if (gap_ms < 20 && (!last_calm || now - last_calm >= 30 * freq)) {
+        if (gap_ms < 20 && (!last_calm || now - last_calm >= 20 * freq)) {
             sp_capture(1, last, freq, gen); last_calm = ft_now();
             continue;
         }
-        if (gap_ms >= 35 && last != handled && last_calm && sp_captures < 400) {
+        if (gap_ms >= 60 && last != handled && last_calm && sp_captures < 400) {
             handled = last; sp_captures++;
             sp_capture(0, last, freq, gen);
         }
@@ -356,11 +383,11 @@ static DWORD WINAPI sp_guard(LPVOID path)
         if (sp_busy_h != h || sp_busy_since != since) continue;      // that look ended meanwhile
         InterlockedIncrement(&sp_gen); sp_busy_h = NULL;
         ResumeThread(h);
-        for (i = 0; i < sp_nthreads; i++) if (sp_threads[i].tid == tid) { sp_threads[i].bad = 1; rip = sp_threads[i].rip; rsp = sp_threads[i].rsp; }
+        for (i = 0; i < sp_nthreads; i++) if (sp_threads[i].tid == tid) { sp_threads[i].bad_until = ft_now() + 3 * sp_freq; sp_threads[i].bad = 1; rip = sp_threads[i].rip; rsp = sp_threads[i].rsp; }
         fprintf(sp_file, "HUNG %lld %lu %ld ", (long long)ft_now(), (unsigned long)tid, (long)step);
         sp_print_addr(sp_file, rip, 1);
         fprintf(sp_file, " %llx\n", (unsigned long long)rsp);
-        if (++hung >= 4) { fprintf(sp_file, "# four looks given up: the probe stops here\n"); fflush(sp_file); return 0; }
+        if (++hung >= 16) { fprintf(sp_file, "# sixteen looks given up: the probe stops here\n"); fflush(sp_file); return 0; }
         fflush(sp_file);
         CloseHandle(CreateThread(NULL, 0, sp_watch, (LPVOID)(LONG_PTR)sp_gen, 0, NULL));
     }

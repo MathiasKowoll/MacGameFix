@@ -38,6 +38,7 @@ static int frame_trace;
 static int stall_probe;                       // stall_probe.h: MGF_FH6_STALL_PROBE=1, which needs this trace
 static volatile LONGLONG ft_last_execute;     // start of the latest ExecuteCommandLists, for stall_probe.h
 static volatile LONG ft_execute_count;
+static volatile DWORD ft_execute_tid;         // the thread that made it
 
 static inline LONGLONG ft_now(void) { LARGE_INTEGER q; QueryPerformanceCounter(&q); return q.QuadPart; }
 static void ft_add(char kind, LONGLONG start, UINT64 a, UINT64 b, DWORD c)
@@ -76,7 +77,7 @@ static void (STDMETHODCALLTYPE *ft_real_Tiles)(ID3D12CommandQueue *, ID3D12Resou
 static void STDMETHODCALLTYPE ft_Execute(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *const *lists)
 {
     LONGLONG t = ft_now();
-    ft_last_execute = t; InterlockedIncrement(&ft_execute_count);
+    ft_last_execute = t; ft_execute_tid = GetCurrentThreadId(); InterlockedIncrement(&ft_execute_count);
     ft_real_Execute(q, n, lists);
     ft_add('E', t, (UINT64)(ULONG_PTR)q, n, ft_queue_type(q));
 }
