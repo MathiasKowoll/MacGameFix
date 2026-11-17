@@ -54,6 +54,7 @@
 #include "pso_trace.h"
 #include "frame_trace.h"
 #include "stall_probe.h"
+#include "pacer.h"
 #ifndef MGF_FH6_PROFILE
 #define MGF_FH6_PROFILE 0
 #endif
@@ -1225,6 +1226,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
         pt_init();   // MGF_FH6_PSO_TRACE=1 only
         ft_init();   // MGF_FH6_FRAME_TRACE=1 only
         sp_init();   // MGF_FH6_STALL_PROBE=1 only
+        pacer_init();   // -DMGF_FH6_PACER builds only; off until C:\\mgf\\pacer.txt asks
 #if !MGF_FH6_PROFILE
         ug_init();
 #endif

@@ -74,9 +74,22 @@ static void (STDMETHODCALLTYPE *ft_real_Execute)(ID3D12CommandQueue *, UINT, ID3
 static HRESULT (STDMETHODCALLTYPE *ft_real_QSignal)(ID3D12CommandQueue *, ID3D12Fence *, UINT64);
 static HRESULT (STDMETHODCALLTYPE *ft_real_QWait)(ID3D12CommandQueue *, ID3D12Fence *, UINT64);
 static void (STDMETHODCALLTYPE *ft_real_Tiles)(ID3D12CommandQueue *, ID3D12Resource *, UINT, const D3D12_TILED_RESOURCE_COORDINATE *, const D3D12_TILE_REGION_SIZE *, ID3D12Heap *, UINT, const D3D12_TILE_RANGE_FLAGS *, const UINT *, const UINT *, D3D12_TILE_MAPPING_FLAGS);
+#ifdef MGF_FH6_SYSCALL_DUMP
+// Built with -DMGF_FH6_SYSCALL_DUMP for one diagnostic run with the diagnostic ntdll.so (engine/.build/tree-susp,
+// dlls/ntdll/unix/syscall.c): MGF_FH6_STALL_PROBE=1 then suspends nothing. When ExecuteCommandLists comes back
+// after 65 ms or more without one, this asks that ntdll.so for every thread's system calls over the stall. A
+// stock ntdll.so answers the request with an error and nothing else happens.
+static LONG (NTAPI *ft_query_system)(ULONG, void *, ULONG, ULONG *);
+static LONGLONG ft_qpf;
+#endif
 static void STDMETHODCALLTYPE ft_Execute(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *const *lists)
 {
     LONGLONG t = ft_now();
+#ifdef MGF_FH6_SYSCALL_DUMP
+    LONGLONG before = ft_last_execute;
+    if (stall_probe && ft_query_system && before && (t - before) * 1000 / ft_qpf >= 65)
+        ft_query_system(0x4d474653, NULL, (ULONG)((t - before) * 1000 / ft_qpf), NULL);
+#endif
     ft_last_execute = t; ft_execute_tid = GetCurrentThreadId(); InterlockedIncrement(&ft_execute_count);
     ft_real_Execute(q, n, lists);
     ft_add('E', t, (UINT64)(ULONG_PTR)q, n, ft_queue_type(q));
@@ -219,6 +232,10 @@ static void ft_init(void)
     stall_probe = GetEnvironmentVariableA("MGF_FH6_STALL_PROBE", v, sizeof v) == 1 && v[0] == '1';
     frame_trace = stall_probe || (GetEnvironmentVariableA("MGF_FH6_FRAME_TRACE", v, sizeof v) == 1 && v[0] == '1');
     if (!frame_trace) return;
+#ifdef MGF_FH6_SYSCALL_DUMP
+    { LARGE_INTEGER f; QueryPerformanceFrequency(&f); ft_qpf = f.QuadPart; }
+    ft_query_system = (void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQuerySystemInformation");
+#endif
     ft_records = VirtualAlloc(NULL, sizeof(struct ft_record) * FT_CAPACITY, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!ft_records) { frame_trace = 0; return; }
     CreateDirectoryA("C:\\mgf", NULL);

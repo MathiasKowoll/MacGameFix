@@ -398,6 +398,9 @@ static void sp_init(void)
 {
     static char path[MAX_PATH];
     if (!stall_probe || !frame_trace) return;
+#ifdef MGF_FH6_SYSCALL_DUMP
+    return;   // frame_trace.h: that build asks ntdll.so for the system calls and suspends nothing
+#endif
     sp_samples = VirtualAlloc(NULL, sizeof(struct sp_sample) * SP_SAMPLES, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!sp_samples) return;
     CreateDirectoryA("C:\\mgf", NULL);
