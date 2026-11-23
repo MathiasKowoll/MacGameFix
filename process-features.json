@@ -336,6 +336,14 @@
       "env": {},
       "symptom": "Black screen at start; DLSS said to be unsupported"
     },
+    "TownToCity-Win64-Shipping.exe": {
+      "title": "Town to City",
+      "backend": "d3dmetal",
+      "codec": "",
+      "gptk": "",
+      "env": {},
+      "symptom": "Startup video plays with sound, no picture"
+    },
     "WoLong.exe": {
       "title": "Wo Long: Fallen Dynasty",
       "backend": "d3dmetal",
