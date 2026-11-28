@@ -421,7 +421,7 @@ bundle="$ROOT/app/MacGameFix.app/Contents/Resources"
 bundle_drift=0
 if [ -d "$bundle" ]; then
   compared=0
-  for f in "$HERE"/*.dll "$HERE"/install-*.sh "$HERE"/pe.pl "$HERE"/bottles.sh "$HERE"/sm2-shadertool \
+  for f in "$HERE"/*.dll "$HERE"/*.dylib "$HERE"/install-*.sh "$HERE"/pe.pl "$HERE"/bottles.sh "$HERE"/sm2-shadertool \
            "$HERE"/*-LICENCES.md "$HERE"/*.recipes; do
     [ -f "$f" ] || continue
     b="$bundle/$(basename "$f")"
@@ -499,9 +499,45 @@ else
   echo "  earlier builds: no git history here, not checked"
 fi
 
+# THE PLUGINS' LIBRARIES. The NotProton plugins' libraries are committed in fixes/, built by
+# build-plugins.sh and signed by tools/sign-payload.sh, and the catalog carries those files. A
+# source changed without them being built again would ship the old library under the new source.
+# So they are built again here and their code compared: the text and the strings of both
+# architectures, which a signature does not touch (sign-payload.sh checks that when it signs).
+# The same compiler gives the same code for the same source; a newer Xcode may not, and then
+# this says so too: build them again with it.
+echo
+plug_drift=0
+plug_code() {
+  local a
+  for a in x86_64 arm64; do
+    /usr/bin/otool -arch "$a" -t "$1" | tail -n +2
+    /usr/bin/otool -arch "$a" -s __TEXT __cstring "$1" | tail -n +2
+  done | shasum -a 256 | cut -d' ' -f1
+}
+PLUG="$TMP/plugins"
+if /bin/bash "$HERE/build-plugins.sh" "$PLUG" > /dev/null 2> "$TMP/plugins.err"; then
+  plug_same=0
+  for p in d3dmetal-freeze d3dmetal-notifier tcp-noopt mgf-shaders mgf-controls; do
+    if [ ! -f "$HERE/$p.dylib" ]; then
+      echo "  plugins: fixes/$p.dylib is missing; fixes/build-plugins.sh builds it and tools/sign-payload.sh signs it"
+      plug_drift=1
+    elif [ "$(plug_code "$HERE/$p.dylib")" = "$(plug_code "$PLUG/$p.dylib")" ]; then
+      plug_same=$((plug_same + 1))
+    else
+      echo "  plugins: fixes/$p.dylib is not what its source builds now; run fixes/build-plugins.sh, then tools/sign-payload.sh"
+      plug_drift=1
+    fi
+  done
+  [ "$plug_drift" = 0 ] && echo "  plugins: all $plug_same libraries in fixes/ are what their sources build"
+else
+  echo "  plugins: they could not be built again: $(tail -1 "$TMP/plugins.err")"
+  plug_drift=1
+fi
+
 echo
 echo "  $checked rebuilt and compared, $drifted drifted, $missing_source unattributed"
 [ "$drifted" = 0 ] && [ "$bundle_drift" = 0 ] && [ "$missing_source" = 0 ] \
   && [ "$decl_drift" = 0 ] && [ "$log_drift" = 0 ] && [ "$name_leak" = 0 ] && [ "$sig_drift" = 0 ] \
-  && [ "$earlier_drift" = 0 ] || exit 1
+  && [ "$earlier_drift" = 0 ] && [ "$plug_drift" = 0 ] || exit 1
 exit 0

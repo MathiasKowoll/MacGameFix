@@ -216,6 +216,9 @@ PAYLOAD+=("notproton-every-game.sh")
 PAYLOAD+=("notproton-rows.json" "steam-launch-options.pl")
 # The native ports that come with an installer of their own (NativeInstallers.swift): which file of each.
 PAYLOAD+=("native-installers.json")
+# The NotProton plugins' libraries (NotProtonPlugins.swift), built and signed in fixes/ by
+# build-plugins.sh and tools/sign-payload.sh: part of the catalog, so a change to one needs no new app.
+PAYLOAD+=("d3dmetal-freeze.dylib" "d3dmetal-notifier.dylib" "tcp-noopt.dylib" "mgf-shaders.dylib" "mgf-controls.dylib")
 PAYLOAD=($(printf '%s\n' "${PAYLOAD[@]}" | sort -u))
 
 missing=0
@@ -244,34 +247,6 @@ clang -O2 -Wall -Wextra -arch arm64 -mmacosx-version-min=14.0 -o "$RES/fans/io.g
 if [ "$SIGN_ID" != - ]; then
   codesign --force --options runtime --timestamp --identifier io.github.macgamefix.fans \
     --sign "$SIGN_ID" "$RES/fans/io.github.macgamefix.fans"
-fi
-
-# The NotProton plugins MacGameFix carries (NotProtonPlugins.swift, notproton-plugins/ORIGIN.md),
-# built as NotProton's Makefile builds them: both architectures, so a game under Rosetta or FEX
-# loads them, and the same code. Signed here, before the app, like every Mach-O the app carries.
-echo "==> NotProton plugins"
-mkdir -p "$RES/notproton-plugins"
-for p in d3dmetal-freeze d3dmetal-notifier tcp-noopt; do
-  clang -arch arm64 -arch x86_64 -mmacosx-version-min=15.0 -Werror=unguarded-availability-new -std=c17 \
-    -dynamiclib -O2 -Wall -Wextra -install_name "@rpath/$p.dylib" \
-    -o "$RES/notproton-plugins/$p.dylib" "$HERE/notproton-plugins/plugins/$p.c"
-  if [ "$SIGN_ID" != - ]; then
-    codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$RES/notproton-plugins/$p.dylib"
-  fi
-done
-# The DualSense controls (fixes/controls, NotProtonPlugins.swift): one library NotProton loads
-# into a game whose row is on, which does there what the Wine modules' winebus.so and
-# winecoreaudio.so do in a runner that has them.
-/bin/bash "$ROOT/fixes/build-controls.sh" "$RES/notproton-plugins" >/dev/null
-if [ "$SIGN_ID" != - ]; then
-  codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$RES/notproton-plugins/mgf-controls.dylib"
-fi
-# Each game's compiled shaders kept whole as it starts (notproton-plugins/mgf-shaders.c).
-clang -arch arm64 -arch x86_64 -mmacosx-version-min=15.0 -Werror=unguarded-availability-new -std=c17 \
-  -dynamiclib -O2 -Wall -Wextra -framework CoreFoundation -install_name "@rpath/mgf-shaders.dylib" \
-  -o "$RES/notproton-plugins/mgf-shaders.dylib" "$HERE/notproton-plugins/mgf-shaders.c"
-if [ "$SIGN_ID" != - ]; then
-  codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$RES/notproton-plugins/mgf-shaders.dylib"
 fi
 
 echo "==> Info.plist"

@@ -372,7 +372,11 @@ One more is MacGameFix's own:
   played on 2026-11-26 with Marvel's Spider-Man 2 (Bluetooth and a cable),
   Crysis 3 Remastered and Crash Bandicoot 4.
 
-The four libraries need NotProton's plugin host, which NotProton's own Update
+The libraries are files of the fixes catalog, built and signed in `fixes/`
+(`fixes/build-plugins.sh`, `tools/sign-payload.sh`): a newer catalog brings a
+newer library with no new app, and `fixes/check-builds.sh` builds them again
+and compares their code, so a source changed without them does not pass. They
+need NotProton's plugin host, which NotProton's own Update
 installs, and the Unreal row a NotProton that reads `patch`. Where one cannot
 work its row is taken out again. A row another plugin file already declares is
 left alone, with its library, so a NotProton that ships the same plugins keeps

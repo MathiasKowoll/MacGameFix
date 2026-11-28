@@ -1242,7 +1242,7 @@ rm -f "$NPF" "$NPD" "$NPV" "$NPR"
 rm -rf "$CT"
 echo "== The NotProton plugins MacGameFix carries"
 NPU="$NPP/40-unreal-video.conf"; NPZ="$NPP/50-d3dmetal-freeze.conf"; NPN="$NPP/55-d3dmetal-notifier.conf"; NPT="$NPP/60-red-dead-online.conf"; NPC="$NPP/mgf-controls.conf"; NPH="$NPP/mgf-shaders.conf"
-NPLIB="$HERE/MacGameFix.app/Contents/Resources/notproton-plugins"; NPHOST="$SUPPORT/notproton/plugin-host.dylib"
+NPLIB="$HERE/MacGameFix.app/Contents/Resources"; NPHOST="$SUPPORT/notproton/plugin-host.dylib"
 export MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240
 rm -f "$NPU" "$NPZ" "$NPN" "$NPT" "$NPC" "$NPH" "$NPP"/d3dmetal-freeze.dylib "$NPP"/d3dmetal-notifier.dylib "$NPP"/tcp-noopt.dylib "$NPP"/mgf-controls.dylib "$NPP"/mgf-shaders.dylib
 mkdir -p "$CT/notproton-a"
@@ -1383,6 +1383,20 @@ check '[ "$(gfrow status 18155907846443630592)" = "a game added to Steam" ]' "a 
 check '[ "$(gfrow status 4242)" = "not installed" ]' "with the plugin removed from NotProton, the row is not offered for a game"
 "$BIN" --plugins-install NOTPROTON_MGF_CONTROLS >/dev/null
 rm -rf "$PSTEAM/userdata" "$PSTEAM/config" "$SUPPORT/MacGameFix/notproton-rows" "$SUPPORT/MacGameFix/notproton-rows.applied"
+mv "$T/catalog-aside" "$SUPPORT/MacGameFix/catalog"
+# The plugins' libraries are part of the fixes catalog (fixes/build-plugins.sh): a newer catalog's
+# library reaches NotProton with no new app, and a library a catalog does not have is the app's own.
+mv "$SUPPORT/MacGameFix/catalog" "$T/catalog-aside"
+check '[ -f "$NPLIB/mgf-shaders.dylib" ] && [ -f "$NPLIB/mgf-controls.dylib" ] && [ ! -e "$NPLIB/notproton-plugins" ] && /usr/bin/python3 -c "import json,sys; f=json.load(open(sys.argv[1]))[\"files\"]; sys.exit(0 if all(n in f for n in (\"mgf-shaders.dylib\", \"mgf-controls.dylib\", \"tcp-noopt.dylib\", \"d3dmetal-freeze.dylib\", \"d3dmetal-notifier.dylib\")) else 1)" "$NPLIB/catalog.json"' "the five plugin libraries are files of the fixes catalog, by name and hash, and no longer a folder of the app"
+"$BIN" --rows-keep >/dev/null
+check 'cmp -s "$NPLIB/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib" && [ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "with no other catalog, NotProton has the library the app carries"
+mkdir -p "$SUPPORT/MacGameFix/catalog/4200000000"
+printf '{"version": 4200000000, "minimumApp": "1.0.0", "files": {}}\n' > "$SUPPORT/MacGameFix/catalog/4200000000/catalog.json"
+cp "$NPLIB/tcp-noopt.dylib" "$SUPPORT/MacGameFix/catalog/4200000000/mgf-shaders.dylib"
+ln -s 4200000000 "$SUPPORT/MacGameFix/catalog/current"
+check 'has "$("$BIN" --plugins-report)" "Shaders kept whole: not in place yet" && has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Shaders kept whole library: put in place" && cmp -s "$SUPPORT/MacGameFix/catalog/4200000000/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib" && cmp -s "$NPLIB/tcp-noopt.dylib" "$NPP/tcp-noopt.dylib" && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib"' "a newer catalog with another build of a library puts that one into NotProton, with Steam open too; a library it does not have stays the one of the app"
+rm -rf "$SUPPORT/MacGameFix/catalog"
+check 'has "$("$BIN" --rows-keep)" "Shaders kept whole library: put in place" && cmp -s "$NPLIB/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib"' "and without that catalog the library of the app goes back"
 mv "$T/catalog-aside" "$SUPPORT/MacGameFix/catalog"
 # Engine fixes, the row for every game: the catalog's script writes it, into the file the games' installers share.
 NPS="$NPP/mgf-shared.conf"; NPE="$NPP/mgf-engine.dylib"; NPRES="$HERE/MacGameFix.app/Contents/Resources"
