@@ -329,9 +329,12 @@ struct NativeInstallerSection: View {
     }
 }
 
-/// The ports with their own installer, under the ones MacGameFix builds.
+/// The ports with their own installer, under the ones MacGameFix builds. The tab that holds this
+/// owns the model and reads the catalog when it appears: while there is no port to show, this view
+/// is empty, and SwiftUI never tells an empty view that it appeared, so a refresh asked for here
+/// never ran and the five ports never showed (found in the running app on 2026-11-28).
 struct NativeInstallersView: View {
-    @StateObject private var model = NativeInstallersModel()
+    @ObservedObject var model: NativeInstallersModel
     let extra: [URL]
 
     var body: some View {
@@ -352,6 +355,5 @@ struct NativeInstallersView: View {
                 }
             }
         }
-        .onAppear { model.refresh(extra: extra) }
     }
 }
