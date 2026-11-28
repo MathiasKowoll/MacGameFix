@@ -52,6 +52,8 @@ final class NativePort: ObservableObject {
         let needsSteamRunning: Bool
         let launcherNote: String
         let footer: String
+        /// Variables the build scripts are given, past the tools' path.
+        var environment: [String: String] = [:]
     }
 
     static let batman = NativePort(Config(
@@ -99,7 +101,13 @@ final class NativePort: ObservableObject {
         playScript: nil,
         needsSteamRunning: false,
         launcherNote: "The app finds your copy of the game by itself. Only the Steam Mac release (Aspyr) fits: the build checks it first.",
-        footer: "Built on this Mac from the game Steam installed; MacGameFix carries nothing of the game, and the app that is built is for your own use only. The build needs Apple's command line tools, about 3 GB of free space and, for the game's videos, FFmpeg (brew install ffmpeg pkg-config)."))
+        footer: "Built on this Mac from the game Steam installed; MacGameFix carries nothing of the game, and the app that is built is for your own use only. The build needs Apple's command line tools, about 3 GB of free space and, for the game's videos, FFmpeg (brew install ffmpeg pkg-config).",
+        // The sources' Makefile names itself by its whole path (FW = $(CURDIR)) and includes
+        // $(FW)/mac32/mac32.mk, and make splits an include at a space: Get Sources puts the sources
+        // under "Application Support", so the build stopped at once with "No rule to make target
+        // `app'" (2026-11-28). FW=. makes it the folder make runs in, which is the same one. The
+        // variable is the pinned commit's; a later commit taken here has to be read for it again.
+        environment: ["MAKEFLAGS": "FW=."]))
 
     let config: Config
     init(_ config: Config) { self.config = config }
@@ -223,7 +231,7 @@ final class NativePort: ObservableObject {
             var status: Int32 = 0
             for script in config.buildScripts where status == 0 {
                 status = await runStreaming("/bin/bash", [sources.appendingPathComponent(script).path, game.path],
-                                            environment: ["PATH": Self.toolPath]) { line in
+                                            environment: config.environment.merging(["PATH": Self.toolPath]) { _, path in path }) { line in
                     Task { @MainActor in self.took(line) }
                 }
             }

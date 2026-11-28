@@ -1518,7 +1518,9 @@ t = json.load(open(sys.argv[1]))
 ok = t[\"schema\"] == 1 and len(t[\"ports\"]) == 5 and all(p[\"bundle\"] == \"recomp\" and re.fullmatch(\"[0-9a-f]{64}\", p[\"sha256\"]) and p[\"size\"] > 0 and p[\"url\"].startswith(\"https://github.com/NightSightProductions/\") and p[\"url\"].endswith(\".dmg\") and \"/v\" + p[\"version\"] + \"/\" in p[\"url\"] for p in t[\"ports\"])
 sys.exit(0 if ok else 1)" "$NIRES/native-installers.json"' "the app carries the table of five ports, each with one release's file by its address, size and SHA-256"
 NI="$T/ni"; mkdir -p "$NI/dmg/Install Fake Recomp.app/Contents/MacOS"
-printf '#!/bin/sh\n' > "$NI/dmg/Install Fake Recomp.app/Contents/MacOS/Install"; chmod +x "$NI/dmg/Install Fake Recomp.app/Contents/MacOS/Install"
+# A program of its own, so that it shows as a process by its path when it runs (a copy of the
+# system's sleep is not let run from another place).
+printf '#include <stdlib.h>\n#include <unistd.h>\nint main(int c, char **v) { sleep(c > 1 ? atoi(v[1]) : 1); return 0; }\n' > "$NI/wait.c" && clang -o "$NI/dmg/Install Fake Recomp.app/Contents/MacOS/Install" "$NI/wait.c"
 /usr/bin/hdiutil create -volname Fake -srcfolder "$NI/dmg" -ov -format UDZO "$NI/Fake.dmg" >/dev/null
 NISHA=$(/usr/bin/shasum -a 256 "$NI/Fake.dmg" | cut -d" " -f1); NISIZE=$(/usr/bin/stat -f %z "$NI/Fake.dmg")
 nitable() { printf '{"schema": %s, "ports": [{"id": "fake-port", "title": "Fake, native", "summary": "s", "by": "Someone", "steamApp": "5151", "gameExecutable": "Fake_x64.exe", "app": "Fake.app", "bundle": "recomp", "installer": "%s", "version": "%s", "url": "file://%s", "sha256": "%s", "size": %s, "page": "https://example.com"}]}\n' "$1" "$2" "$3" "$NI/Fake.dmg" "$4" "$NISIZE" > "$NI/table.json"; }
@@ -1532,6 +1534,12 @@ printf '"AppState"\n{\n\t"appid"\t\t"5151"\n\t"installdir"\t\t"FakeGame"\n}\n' >
 check 'has "$(nirep)" "the game is in no Steam library" && : > "$NIST/common/FakeGame/Fake_x64.exe" && has "$(nirep)" "the game is in a Steam library"' "the game counts as there where its Steam folder holds the Windows program"
 OUT=$("$BIN" --native-installer-stage fake-port) && RC=0 || RC=$?
 check '[ "$RC" = 0 ] && [ "$OUT" = "$NIDIR/fake-port/Install Fake Recomp.app" ] && [ -x "$OUT/Contents/MacOS/Install" ] && [ -f "$NIDIR/fake-port-1.2.0.dmg" ] && [ ! -e "$NIDIR/mount-fake-port" ] && ! /usr/bin/hdiutil info | /usr/bin/grep -q "mount-fake-port"' "the installer is downloaded, checked and taken out of its disk image, and the image is not left mounted"
+# While the installer MacGameFix took out runs, the port reads as being installed, and as it was once it ends.
+"$NIDIR/fake-port/Install Fake Recomp.app/Contents/MacOS/Install" 30 & NIPID=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do /bin/ps -axo comm= | /usr/bin/grep -qF "$NIDIR/fake-port/" && break; sleep 0.2; done
+check 'has "$(nirep)" "fake-port 1.2.0: its installer is running"' "a port whose installer is running says so"
+kill "$NIPID" 2>/dev/null || true; wait "$NIPID" 2>/dev/null || true
+check 'has "$(nirep)" "fake-port 1.2.0: not installed"' "and reads as it stands once the installer has ended"
 nitable 1 "Install Fake Recomp.app" 1.2.0 "0000000000000000000000000000000000000000000000000000000000000000"
 OUT=$("$BIN" --native-installer-stage fake-port) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "is not the installer MacGameFix'"'"'s catalog names" && [ ! -e "$NIDIR/fake-port-1.2.0.dmg" ]' "a file that is not the one the catalog names, by its SHA-256, is deleted and not opened"

@@ -63,6 +63,8 @@ enum NativeInstallers {
     struct Failure: Error { let text: String }
 
     enum State: Equatable, Sendable {
+        /// The port's installer, the one MacGameFix opened, is running: it builds the game.
+        case installing
         case notInstalled
         /// The port's app is there; the version whose installer MacGameFix last opened, if it did.
         case installed(String?)
@@ -138,7 +140,16 @@ enum NativeInstallers {
         }
     }
 
+    /// Whether the installer MacGameFix took out for the port is running: a process whose program is
+    /// inside the folder it was put in.
+    static func installerRunning(_ port: Port) -> Bool {
+        let inside = folder.appendingPathComponent(port.id).path + "/"
+        return NotProtonPlugins.command("/bin/ps", ["-axo", "comm="], [:]).1
+            .split(separator: "\n").contains { $0.hasPrefix(inside) }
+    }
+
     static func state(_ port: Port) -> State {
+        if installerRunning(port) { return .installing }
         guard installedApp(port) != nil else { return .notInstalled }
         guard let had = recorded()[port.id] else { return .installed(nil) }
         return had == port.version ? .installed(had) : .update(from: had, to: port.version)
@@ -222,6 +233,7 @@ enum NativeInstallers {
         let lines = ports().map { port -> String in
             let state: String
             switch NativeInstallers.state(port) {
+            case .installing: state = "its installer is running"
             case .notInstalled: state = "not installed"
             case .installed(let version): state = version.map { "installed, \($0)" } ?? "installed, by an installer MacGameFix did not open"
             case .update(let from, let to): state = "installed, \(from); \(to) to install"
@@ -253,6 +265,21 @@ final class NativeInstallersModel: ObservableObject {
                 return (ports, states, games)
             }.value
             (ports, states, games) = found
+            watch(extra: extra)
+        }
+    }
+
+    private var watching = false
+
+    /// While an installer runs, looks again every few seconds, so the port reads installed when its
+    /// installer is done without Look Again being pressed.
+    private func watch(extra: [URL]) {
+        guard !watching, states.values.contains(.installing) else { return }
+        watching = true
+        Task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            watching = false
+            refresh(extra: extra)
         }
     }
 
@@ -268,8 +295,10 @@ final class NativeInstallersModel: ObservableObject {
             case .success(let installer):
                 if NSWorkspace.shared.open(installer) {
                     NativeInstallers.note(port)
-                    lines[port.id] = "Its installer is open: it finds your copy and builds the game, in about 15 minutes. "
-                        + "Look Again when it is done."
+                    lines[port.id] = "Its installer is open, in its own window: it finds your copy and builds the game, "
+                        + "in about 15 minutes. This says Installed when it is done."
+                    // The installer's process takes a moment to show.
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
                 } else {
                     lines[port.id] = "The installer could not be opened."
                 }
@@ -289,6 +318,7 @@ struct NativeInstallerSection: View {
 
     private var count: String {
         switch state {
+        case .installing: return "Installing…"
         case .notInstalled: return "Not installed"
         case .installed(let version): return version.map { "Installed \($0)" } ?? "Installed"
         case .update(_, let to): return "\(to) to install"
@@ -297,6 +327,7 @@ struct NativeInstallerSection: View {
 
     private var action: String {
         switch state {
+        case .installing: return "Installing…"
         case .notInstalled: return "Install \(port.version)…"
         case .installed(let version): return version == nil ? "Install \(port.version)…" : "Install Again…"
         case .update(_, let to): return "Update to \(to)…"
@@ -313,10 +344,10 @@ struct NativeInstallerSection: View {
                 if let url = URL(string: port.page) { Link("By \(port.by)", destination: url).font(.caption) }
                 Spacer()
                 Button(action) { model.install(port, extra: extra) }
-                    .disabled(model.busy != nil)
+                    .disabled(model.busy != nil || state == .installing)
                     .help("Downloads this port's installer, checks it is the file MacGameFix's catalog names, and opens it. "
                           + "The installer is \(port.by)'s and is not notarized by Apple.")
-                if state != .notInstalled {
+                if state != .notInstalled && state != .installing {
                     Button("Play") { NativeInstallers.play(port) }
                 }
             }
