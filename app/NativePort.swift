@@ -367,6 +367,7 @@ struct NativePortSection: View {
 /// They need no CrossOver, which is why they are not in Improvements.
 struct NativeBuildsView: View {
     @ObservedObject var model: Model
+    @StateObject private var installers = NativeInstallersModel()
 
     var body: some View {
         Form {
@@ -377,8 +378,9 @@ struct NativeBuildsView: View {
             }
             NativePortSection(port: NativePort.batman, extra: model.extraFolders)
             NativePortSection(port: NativePort.bioshock, extra: model.extraFolders)
-            NativeInstallersView(extra: model.extraFolders)
+            NativeInstallersView(model: installers, extra: model.extraFolders)
         }
         .formStyle(.grouped)
+        .onAppear { installers.refresh(extra: model.extraFolders) }
     }
 }
