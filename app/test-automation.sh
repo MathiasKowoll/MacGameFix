@@ -1283,10 +1283,13 @@ printf '#include <dlfcn.h>\nint main(int c, char **v) { (void)c; return dlopen(v
 SB=com.notproton.launcher.387290; SC="$T/metal-cache"; SD="$SC/$SB/com.apple.metal/gpu"; mkdir -p "$SD"
 printf 1234567890 > "$SD/functions.data"; printf ab > "$SD/functions.list"; printf 123 > "$SD/functions1.data"; printf a > "$SD/functions1.list"
 touch -t 202611190000 "$SD/functions1.data" "$SD/functions1.list"
-/usr/bin/perl -e 'use Fcntl ":flock"; open my $f, "<", $ARGV[0]; flock($f, LOCK_EX); sleep 2' "$SD/functions1.data" & SHELD=$!; sleep 0.5
+# The holder says when it has the lock, and keeps it until it is stopped: a loaded Mac can start it late.
+rm -f "$T/sheld"
+/usr/bin/perl -e 'use Fcntl ":flock"; $| = 1; open my $f, "<", $ARGV[0] or die; flock($f, LOCK_EX) or die; open my $m, ">", $ARGV[1]; close $m; sleep 60' "$SD/functions1.data" "$T/sheld" & SHELD=$!
+for i in $(seq 1 100); do [ -e "$T/sheld" ] && break; /usr/bin/perl -e 'select(undef, undef, undef, 0.1)'; done
 HOME="$T" MGF_SHADERS_CACHE_DIR="$SC" MGF_SHADERS_BUNDLE=$SB "$T/load" "$NPLIB/mgf-shaders.dylib" 2>/dev/null
 check '[ "$(cat "$SD/functions1.data")" = 123 ] && [ ! -e "$SD/functions2.data" ]' "the shaders library leaves the files alone while a process holds one"
-wait "$SHELD"
+kill "$SHELD" 2>/dev/null; wait "$SHELD" 2>/dev/null || true
 HOME="$T" MGF_SHADERS_CACHE_DIR="$SC" "$T/load" "$NPLIB/mgf-shaders.dylib" 2>/dev/null
 check '[ "$(cat "$SD/functions1.data")" = 123 ]' "and, outside a game's bundle, without the stand-in bundle too"
 HOME="$T" MGF_SHADERS_CACHE_DIR="$SC" MGF_SHADERS_BUNDLE=$SB "$T/load" "$NPLIB/mgf-shaders.dylib" 2>/dev/null
