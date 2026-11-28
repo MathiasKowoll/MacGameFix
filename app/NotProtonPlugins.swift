@@ -85,8 +85,17 @@ enum NotProtonPlugins {
     /// Every row MacGameFix writes names it: in its group, or in its label where there is none.
     static let mark = "MacGameFix"
     static var host: URL { Engine.notproton.appendingPathComponent("plugin-host.dylib") }
-    /// The libraries this app carries.
-    static var bundled: URL? { Bundle.main.resourceURL?.appendingPathComponent("notproton-plugins") }
+    /// Where a plugin's library comes from: the fixes catalog in use, which the libraries are part of
+    /// (fixes/build-plugins.sh), so a newer catalog brings a newer library with no new app. A catalog
+    /// from before they were part of it has none: then the app's own copy, which its bundle always
+    /// has. Until 2026-11-28 they were built into the bundle alone, in a folder of their own.
+    static func carried(_ library: String) -> URL? {
+        let fm = FileManager.default
+        let inUse = Catalog.active(.fixes).dir.appendingPathComponent(library)
+        if fm.fileExists(atPath: inUse.path) { return inUse }
+        guard let own = Bundle.main.resourceURL?.appendingPathComponent(library), fm.fileExists(atPath: own.path) else { return nil }
+        return own
+    }
 
     /// The descriptions say what a row is for and no more; how each one works:
     /// - Unreal video: CrossOver's winegstreamer hides the NV12 output Unreal's player
@@ -244,7 +253,7 @@ enum NotProtonPlugins {
         guard let waiting = list.waiting[p.id], row != nil || waiting else { return .notInstalled }
         guard row == text(p, grouped: NotProtonRow.knowsGroups()) else { return .behind }
         if let library = p.library {
-            guard let source = bundled?.appendingPathComponent(library),
+            guard let source = carried(library),
                   let carried = fm.contents(atPath: source.path),
                   fm.contents(atPath: NotProtonRow.folder.appendingPathComponent(library).path) == carried
             else { return .behind }
@@ -384,7 +393,7 @@ enum NotProtonPlugins {
                 continue
             }
             if let library = p.library {
-                guard let source = bundled?.appendingPathComponent(library), fm.fileExists(atPath: source.path) else {
+                guard let source = carried(library), fm.fileExists(atPath: source.path) else {
                     said.append("\(p.name) row: this build of MacGameFix carries no \(library)")
                     continue
                 }
