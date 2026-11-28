@@ -3408,6 +3408,18 @@ enum Entry {
             }
             exit(0)
         }
+        if let i = args.firstIndex(of: "--steam-shortcut"), i + 2 < args.count {
+            // A native port in Steam's library as a non-Steam game: "has <app>", or "add <name> <app>".
+            if args[i + 1] == "has" {
+                print(SteamShortcuts.has(app: URL(fileURLWithPath: args[i + 2])) ? "in Steam" : "not in Steam")
+                exit(0)
+            }
+            guard args[i + 1] == "add", i + 3 < args.count else { print("usage: --steam-shortcut has <app> | add <name> <app>"); exit(1) }
+            switch SteamShortcuts.add(name: args[i + 2], app: URL(fileURLWithPath: args[i + 3])) {
+            case .success(let accounts): print(accounts == 0 ? "already in Steam" : "added for \(accounts) account(s)"); exit(0)
+            case .failure(let why): print(why.text); exit(1)
+            }
+        }
         if args.contains("--native-installers-report") {
             // The native ports with their own installer (NativeInstallers.swift): how each one stands; nothing written.
             print(NativeInstallers.report())

@@ -1518,7 +1518,9 @@ t = json.load(open(sys.argv[1]))
 ok = t[\"schema\"] == 1 and len(t[\"ports\"]) == 5 and all(p[\"bundle\"] == \"recomp\" and re.fullmatch(\"[0-9a-f]{64}\", p[\"sha256\"]) and p[\"size\"] > 0 and p[\"url\"].startswith(\"https://github.com/NightSightProductions/\") and p[\"url\"].endswith(\".dmg\") and \"/v\" + p[\"version\"] + \"/\" in p[\"url\"] for p in t[\"ports\"])
 sys.exit(0 if ok else 1)" "$NIRES/native-installers.json"' "the app carries the table of five ports, each with one release's file by its address, size and SHA-256"
 NI="$T/ni"; mkdir -p "$NI/dmg/Install Fake Recomp.app/Contents/MacOS"
-printf '#!/bin/sh\n' > "$NI/dmg/Install Fake Recomp.app/Contents/MacOS/Install"; chmod +x "$NI/dmg/Install Fake Recomp.app/Contents/MacOS/Install"
+# A program of its own, so that it shows as a process by its path when it runs (a copy of the
+# system's sleep is not let run from another place).
+printf '#include <stdlib.h>\n#include <unistd.h>\nint main(int c, char **v) { sleep(c > 1 ? atoi(v[1]) : 1); return 0; }\n' > "$NI/wait.c" && clang -o "$NI/dmg/Install Fake Recomp.app/Contents/MacOS/Install" "$NI/wait.c"
 /usr/bin/hdiutil create -volname Fake -srcfolder "$NI/dmg" -ov -format UDZO "$NI/Fake.dmg" >/dev/null
 NISHA=$(/usr/bin/shasum -a 256 "$NI/Fake.dmg" | cut -d" " -f1); NISIZE=$(/usr/bin/stat -f %z "$NI/Fake.dmg")
 nitable() { printf '{"schema": %s, "ports": [{"id": "fake-port", "title": "Fake, native", "summary": "s", "by": "Someone", "steamApp": "5151", "gameExecutable": "Fake_x64.exe", "app": "Fake.app", "bundle": "recomp", "installer": "%s", "version": "%s", "url": "file://%s", "sha256": "%s", "size": %s, "page": "https://example.com"}]}\n' "$1" "$2" "$3" "$NI/Fake.dmg" "$4" "$NISIZE" > "$NI/table.json"; }
@@ -1532,6 +1534,12 @@ printf '"AppState"\n{\n\t"appid"\t\t"5151"\n\t"installdir"\t\t"FakeGame"\n}\n' >
 check 'has "$(nirep)" "the game is in no Steam library" && : > "$NIST/common/FakeGame/Fake_x64.exe" && has "$(nirep)" "the game is in a Steam library"' "the game counts as there where its Steam folder holds the Windows program"
 OUT=$("$BIN" --native-installer-stage fake-port) && RC=0 || RC=$?
 check '[ "$RC" = 0 ] && [ "$OUT" = "$NIDIR/fake-port/Install Fake Recomp.app" ] && [ -x "$OUT/Contents/MacOS/Install" ] && [ -f "$NIDIR/fake-port-1.2.0.dmg" ] && [ ! -e "$NIDIR/mount-fake-port" ] && ! /usr/bin/hdiutil info | /usr/bin/grep -q "mount-fake-port"' "the installer is downloaded, checked and taken out of its disk image, and the image is not left mounted"
+# While the installer MacGameFix took out runs, the port reads as being installed, and as it was once it ends.
+"$NIDIR/fake-port/Install Fake Recomp.app/Contents/MacOS/Install" 30 & NIPID=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do /bin/ps -axo comm= | /usr/bin/grep -qF "$NIDIR/fake-port/" && break; sleep 0.2; done
+check 'has "$(nirep)" "fake-port 1.2.0: its installer is running"' "a port whose installer is running says so"
+kill "$NIPID" 2>/dev/null || true; wait "$NIPID" 2>/dev/null || true
+check 'has "$(nirep)" "fake-port 1.2.0: not installed"' "and reads as it stands once the installer has ended"
 nitable 1 "Install Fake Recomp.app" 1.2.0 "0000000000000000000000000000000000000000000000000000000000000000"
 OUT=$("$BIN" --native-installer-stage fake-port) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "is not the installer MacGameFix'"'"'s catalog names" && [ ! -e "$NIDIR/fake-port-1.2.0.dmg" ]' "a file that is not the one the catalog names, by its SHA-256, is deleted and not opened"
@@ -1554,6 +1562,55 @@ nitable 2 "Install Fake Recomp.app" 1.2.0 "$NISHA"
 check '[ "$(nirep)" = "native installers: none" ]' "a table of a newer schema than the app reads is not used"
 nitable 1 "../Install Fake Recomp.app" 1.2.0 "$NISHA"
 check '[ "$(nirep)" = "native installers: none" ] && ! "$BIN" --native-installer-stage fake-port >/dev/null' "an installer name that is a path is not a port"
+# A port added to Steam as a non-Steam game (SteamShortcuts.add): an entry as Steam writes one, put
+# in before the end of each account's shortcuts.vdf with everything else left byte for byte, only
+# with Steam closed. A reader of the binary file, apart from the app's own, says what is in it.
+cat > "$T/shortcuts.py" <<'PYSC'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+i = 0
+def cstr():
+    global i
+    j = d.index(b"\0", i); s = d[i:j].decode(); i = j + 1; return s
+assert d[0] == 0; i = 1; assert cstr() == "shortcuts"
+path = []; n = 0
+while True:
+    t = d[i]; i += 1
+    if t == 8:
+        if not path: break
+        path.pop(); continue
+    k = cstr()
+    if t == 0:
+        path.append(k)
+        if len(path) == 1: n += 1
+    elif t == 1: print(".".join(path + [k]) + "=" + cstr())
+    elif t == 2: print(".".join(path + [k]) + "=%d" % struct.unpack("<I", d[i:i+4])[0]); i += 4
+    else: sys.exit("type %d" % t)
+assert d[i:] == b"\x08", d[i:]
+print("count=%d" % n)
+PYSC
+scread() { /usr/bin/python3 "$T/shortcuts.py" "$1"; }
+NSU="$MACGAMEFIX_HOME/Library/Application Support/Steam/userdata/7/config"; mkdir -p "$NSU"; NSF="$NSU/shortcuts.vdf"
+NSA="$MACGAMEFIX_HOME/Applications/Fake.app"; NSB="$MACGAMEFIX_HOME/Applications/Other Port.app"; mkdir -p "$NSB/Contents/Resources"
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIconFile</key><string>Icon</string></dict></plist>\n' > "$NSB/Contents/Info.plist"; : > "$NSB/Contents/Resources/Icon.icns"
+sc() { MGVF_STEAM_RUNNING="${SCSTEAM:-0}" "$BIN" --steam-shortcut "$@"; }
+check '[ "$(sc has "$NSA")" = "not in Steam" ]' "a port that is in no account's list of non-Steam games is not in Steam"
+OUT=$(SCSTEAM=1 sc add "Fake" "$NSA") && RC=0 || RC=$?
+check '[ "$RC" = 1 ] && has "$OUT" "Steam is open. Quit it, then add the game" && [ ! -e "$NSF" ]' "with Steam open nothing is added, and no file is made"
+check '[ "$(sc add "Fake" "$NSA")" = "added for 1 account(s)" ] && [ "$(sc has "$NSA")" = "in Steam" ]' "with Steam closed the port is added to the account, where there was no list yet"
+R=$(scread "$NSF")
+check 'has "$R" "count=1" && has "$R" "0.AppName=Fake" && has "$R" "0.Exe=\"$NSA\"" && has "$R" "0.StartDir=\"$MACGAMEFIX_HOME/Applications\"" && has "$R" "0.AllowOverlay=1" && has "$R" "0.IsHidden=0" && has "$R" "0.tags.0=MacGameFix" && [ "$(printf "%s\n" "$R" | /usr/bin/sed -n "s/^0.appid=//p")" -ge 2147483648 ]' "the entry reads as one Steam writes: the name, the app and its folder in quotes, the overlay allowed, a tag, and an id with the top bit set"
+cp "$NSF" "$T/shortcuts.one"
+check '[ "$(sc add "Fake" "$NSA")" = "already in Steam" ] && cmp -s "$NSF" "$T/shortcuts.one"' "adding it again changes nothing"
+check '[ "$(sc add "Other Port" "$NSB")" = "added for 1 account(s)" ] && cmp -s "$NSF.mgf-backup" "$T/shortcuts.one" && [ "$(/usr/bin/head -c $(( $(/usr/bin/stat -f %z "$T/shortcuts.one") - 2 )) "$NSF" | /usr/bin/shasum | cut -d" " -f1)" = "$(/usr/bin/head -c $(( $(/usr/bin/stat -f %z "$T/shortcuts.one") - 2 )) "$T/shortcuts.one" | /usr/bin/shasum | cut -d" " -f1)" ]' "a second port goes in after the first, whose bytes are untouched, and the list as it was is kept beside it"
+R=$(scread "$NSF")
+check 'has "$R" "count=2" && has "$R" "1.AppName=Other Port" && has "$R" "1.icon=$NSB/Contents/Resources/Icon.icns" && has "$R" "0.AppName=Fake"' "it is the second entry, with the icon of the app"
+check 'has "$("$BIN" --steam-shortcut has "$NSB")" "in Steam"' "and reads as in Steam"
+mkdir -p "$MACGAMEFIX_HOME/Library/Application Support/Steam/userdata/8/config"; printf 'not a list' > "$MACGAMEFIX_HOME/Library/Application Support/Steam/userdata/8/config/shortcuts.vdf"
+cp "$NSF" "$T/shortcuts.two"; mkdir -p "$MACGAMEFIX_HOME/Applications/Third.app"
+OUT=$(sc add "Third" "$MACGAMEFIX_HOME/Applications/Third.app") && RC=0 || RC=$?
+check '[ "$RC" = 1 ] && has "$OUT" "does not read as Steam" && cmp -s "$NSF" "$T/shortcuts.two" && [ "$(cat "$MACGAMEFIX_HOME/Library/Application Support/Steam/userdata/8/config/shortcuts.vdf")" = "not a list" ]' "the file of one account that does not read as a list stops it before any account is written"
+rm -rf "$MACGAMEFIX_HOME/Library/Application Support/Steam/userdata" "$NSB" "$MACGAMEFIX_HOME/Applications/Third.app"
 rm -rf "$NI" "$NIDIR" "$SUPPORT/MacGameFix/native-installers.installed" "$MACGAMEFIX_HOME/Applications/Fake.app" "$NIST/appmanifest_5151.acf" "$NIST/common/FakeGame"
 unset MACGAMEFIX_NATIVE_INSTALLERS
 
