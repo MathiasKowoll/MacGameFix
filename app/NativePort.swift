@@ -119,6 +119,10 @@ final class NativePort: ObservableObject {
     @Published var progress: Double?
     @Published var failure = ""
     @Published var built = false
+    /// The built app is in Steam's library as a non-Steam game (a port that builds an app of its own).
+    @Published var inSteam = false
+    /// What was last done for the port that is not a failure.
+    @Published var note = ""
 
     /// The sources in use are the ones Get Sources downloaded.
     var usesDownloads: Bool { sources?.path.hasPrefix(Self.downloads.path) ?? false }
@@ -147,6 +151,24 @@ final class NativePort: ObservableObject {
             let path = $0.appendingPathComponent(config.builtPath).path
             return config.builtPath.hasSuffix(".app") ? fm.fileExists(atPath: path) : fm.isExecutableFile(atPath: path)
         } ?? false
+        // What an earlier build said when it stopped is not true of a port that is built now (built
+        // since by hand, or by a build that went through): the tab kept "build failed" beside it.
+        if built && !building { failure = "" }
+        inSteam = built && config.playScript == nil
+            && (sources.map { SteamShortcuts.has(app: $0.appendingPathComponent(config.builtPath)) } ?? false)
+    }
+
+    /// The built app added to Steam's library as a non-Steam game, with Steam closed: for a port
+    /// that builds an app of its own and puts nothing in the game's place, so Steam's Play on the
+    /// game does not start it.
+    func addToSteam() {
+        guard let sources, built, config.playScript == nil else { return }
+        let name = String(config.title.split(separator: ",").first ?? Substring(config.title))
+        switch SteamShortcuts.add(name: name, app: sources.appendingPathComponent(config.builtPath)) {
+        case .success: failure = ""; note = "Added to Steam as a non-Steam game: it is in the library when Steam starts."
+        case .failure(let why): failure = why.text
+        }
+        look()
     }
 
     func isSources(_ folder: URL) -> Bool {
@@ -282,7 +304,9 @@ final class NativePort: ObservableObject {
         guard let sources, built else { return }
         if config.playScript == nil {
             failure = ""
-            NSWorkspace.shared.open(sources.appendingPathComponent(config.builtPath))
+            // Through Steam where the app is in its library, so Steam counts the time and shows its overlay.
+            let app = sources.appendingPathComponent(config.builtPath)
+            NSWorkspace.shared.open(SteamShortcuts.run(app: app) ?? app)
             return
         }
         let steamRunning = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.valvesoftware.steam" }
@@ -337,6 +361,9 @@ struct NativePortSection: View {
                     Text(port.step).font(.caption).foregroundStyle(.secondary)
                 }
             }
+            if !port.note.isEmpty && port.failure.isEmpty {
+                Text(port.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if !port.failure.isEmpty {
                 Label(port.failure, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
@@ -355,9 +382,16 @@ struct NativePortSection: View {
                 Button(port.built ? "Build Again" : "Build") { port.build() }
                     .help("Translates the game's own program and compiles it on this Mac. The first time takes several minutes; after an update of the sources, only what changed.")
                     .disabled(port.building || port.game == nil || port.sources == nil)
+                if port.built && port.config.playScript == nil && !port.inSteam {
+                    Button("Add to Steam") { port.addToSteam() }
+                        .disabled(port.building)
+                        .help("Adds the built app to Steam's library as a non-Steam game, so Steam starts it, counts the "
+                              + "time and shows its overlay. Quit Steam first.")
+                }
                 Button("Play") { port.play() }
                     .keyboardShortcut(port.built ? .defaultAction : nil)
                     .disabled(port.building || !port.built)
+                    .help(port.inSteam ? "Starts the port through Steam, where it is a non-Steam game." : "Starts the port.")
             }
         } header: {
             ImprovementHeader(symbol: "cpu", title: port.config.title,
@@ -380,9 +414,18 @@ struct NativeBuildsView: View {
     var body: some View {
         Form {
             Section {
-                Text("Games built for Apple silicon on this Mac, from the copy you own. They run without CrossOver. "
-                     + "MacGameFix carries nothing of any game: it gets the port's sources, builds, and starts what it built.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Text("Games built for Apple silicon on this Mac, from the copy you own. They run without CrossOver. "
+                         + "MacGameFix carries nothing of any game: it gets the port's sources, builds, and starts what it built.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    // The tab looked when it appeared; what was built or installed since shows with this.
+                    Button("Look Again") {
+                        for port in [NativePort.batman, NativePort.bioshock] where !port.building { port.look(extra: model.extraFolders) }
+                        installers.refresh(extra: model.extraFolders)
+                    }
+                    .help("Looks again for each game, its sources and what was built or installed.")
+                }
             }
             NativePortSection(port: NativePort.batman, extra: model.extraFolders)
             NativePortSection(port: NativePort.bioshock, extra: model.extraFolders)

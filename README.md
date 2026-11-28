@@ -591,7 +591,17 @@ what stands for that question. When the catalog names a later release the
 button reads **Update**; that needs a catalog update, not a new app. The hash
 says which published file is opened; it is not a review of what the installer
 does. These ports need the Windows release of the game, which Steam for Mac
-installs through a Steam Play tool such as NotProton.
+installs through a Steam Play tool such as NotProton. While a port's installer
+runs, the port reads **Installing…**, and Installed by itself when it is done.
+
+**In Steam's library.** A port that leaves an app of its own (BioShock
+Infinite's build, and the ports with an installer) can be added to Steam as a
+non-Steam game with **Add to Steam**, where the port's own installer was not
+asked to: an entry as Steam writes one, in each account's `shortcuts.vdf`, put
+in before the end of the list with everything else left byte for byte, only
+with Steam closed, and the list as it was kept beside it. **Play** then starts
+the port through Steam, which counts the time and shows its overlay; where the
+port is not in Steam, Play opens its app.
 
 ## The games
 

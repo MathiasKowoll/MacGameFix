@@ -223,9 +223,12 @@ enum NativeInstallers {
         return .success(staged)
     }
 
-    /// The port's app started, as the Finder would.
+    /// The port's app started: through Steam where its library has it as a non-Steam game (the
+    /// port's installer offers to add it, and Add to Steam does), so that Steam counts the time
+    /// and shows its overlay; as the Finder would where it does not.
     static func play(_ port: Port) {
-        if let app = installedApp(port) { NSWorkspace.shared.open(app) }
+        guard let app = installedApp(port) else { return }
+        NSWorkspace.shared.open(SteamShortcuts.run(app: app) ?? app)
     }
 
     /// One line for each port, for --native-installers-report and the tests.
@@ -250,21 +253,24 @@ final class NativeInstallersModel: ObservableObject {
     @Published var ports: [NativeInstallers.Port] = []
     @Published var states: [String: NativeInstallers.State] = [:]
     @Published var games: [String: URL] = [:]
+    /// The ports whose app is in Steam's library as a non-Steam game.
+    @Published var inSteam: Set<String> = []
     @Published var busy: String?
     @Published var lines: [String: String] = [:]
 
     func refresh(extra: [URL]) {
         Task {
-            let found = await Task.detached { () -> ([NativeInstallers.Port], [String: NativeInstallers.State], [String: URL]) in
+            let found = await Task.detached { () -> ([NativeInstallers.Port], [String: NativeInstallers.State], [String: URL], Set<String>) in
                 let ports = NativeInstallers.ports()
-                var states: [String: NativeInstallers.State] = [:], games: [String: URL] = [:]
+                var states: [String: NativeInstallers.State] = [:], games: [String: URL] = [:], inSteam: Set<String> = []
                 for port in ports {
                     states[port.id] = NativeInstallers.state(port)
                     games[port.id] = NativeInstallers.gameFolder(port, extra: extra)
+                    if let app = NativeInstallers.installedApp(port), SteamShortcuts.has(app: app) { inSteam.insert(port.id) }
                 }
-                return (ports, states, games)
+                return (ports, states, games, inSteam)
             }.value
-            (ports, states, games) = found
+            (ports, states, games, inSteam) = found
             watch(extra: extra)
         }
     }
@@ -281,6 +287,18 @@ final class NativeInstallersModel: ObservableObject {
             watching = false
             refresh(extra: extra)
         }
+    }
+
+    /// The port's app added to Steam's library as a non-Steam game, for a port whose installer was
+    /// not asked to: with Steam closed.
+    func addToSteam(_ port: NativeInstallers.Port, extra: [URL]) {
+        guard let app = NativeInstallers.installedApp(port) else { return }
+        let name = String(port.title.split(separator: ",").first ?? Substring(port.title))
+        switch SteamShortcuts.add(name: name, app: app) {
+        case .success: lines[port.id] = "Added to Steam as a non-Steam game: it is in the library when Steam starts."
+        case .failure(let why): lines[port.id] = why.text
+        }
+        refresh(extra: extra)
     }
 
     /// The installer downloaded, checked and opened; the version noted once it is open.
@@ -348,7 +366,14 @@ struct NativeInstallerSection: View {
                     .help("Downloads this port's installer, checks it is the file MacGameFix's catalog names, and opens it. "
                           + "The installer is \(port.by)'s and is not notarized by Apple.")
                 if state != .notInstalled && state != .installing {
+                    if !model.inSteam.contains(port.id) {
+                        Button("Add to Steam") { model.addToSteam(port, extra: extra) }
+                            .help("Adds the port to Steam's library as a non-Steam game, so Steam starts it, counts the time "
+                                  + "and shows its overlay. Quit Steam first.")
+                    }
                     Button("Play") { NativeInstallers.play(port) }
+                        .help(model.inSteam.contains(port.id) ? "Starts the port through Steam, where it is a non-Steam game."
+                              : "Opens the port's app.")
                 }
             }
             if let line = model.lines[port.id] {
@@ -377,8 +402,6 @@ struct NativeInstallersView: View {
                              + "catalog names, and opens it; the installer finds your Windows copy of the game and builds "
                              + "the port on this Mac. They are not notarized by Apple.")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                        Button("Look Again") { model.refresh(extra: extra) }.disabled(model.busy != nil)
                     }
                 }
                 ForEach(model.ports) { port in

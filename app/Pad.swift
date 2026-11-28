@@ -542,6 +542,198 @@ enum SteamShortcuts {
     }
 }
 
+/// A game outside Steam added to Steam, as its "Add a Non-Steam Game" does: an entry in each
+/// account's shortcuts.vdf. For a native port whose own installer does not add it (NightSight's
+/// installers do, BioShock Infinite's build does not), so the port is started from Steam's
+/// library with the overlay and its playtime.
+///
+/// The entry has the fields Steam writes, in the order it writes them, as the one NightSight's
+/// DOOM installer left on a Mac (read on 2026-11-28): the app's path in quotes as Exe, its folder
+/// in quotes as StartDir, an icon, and a tag. The file is binary: a map "shortcuts" of maps
+/// "0", "1", ...; the new entry's bytes go in before the two bytes that end that map and the
+/// file, and nothing else in the file is touched. A file that does not read as that is refused.
+/// Steam rewrites the file when it quits, so nothing is written while it runs, and the file as
+/// it was is kept once beside it (shortcuts.vdf.mgf-backup).
+extension SteamShortcuts {
+    struct Failure: Error { let text: String }
+
+    /// Each Steam account's shortcuts.vdf, there or not.
+    static var files: [URL] {
+        let userdata = Paths.home.appendingPathComponent("Library/Application Support/Steam/userdata")
+        let fm = FileManager.default
+        return ((try? fm.contentsOfDirectory(atPath: userdata.path)) ?? []).sorted()
+            .filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+            .map { userdata.appendingPathComponent($0).appendingPathComponent("config") }
+            .filter { fm.fileExists(atPath: $0.path) }
+            .map { $0.appendingPathComponent("shortcuts.vdf") }
+    }
+
+    /// How a shortcuts.vdf is laid out: how many shortcuts, each one's Exe without its quotes and
+    /// its app id, and where the byte that ends the "shortcuts" map is. nil when it does not read
+    /// as one.
+    static func layout(_ bytes: [UInt8]) -> (count: Int, exes: [String], ids: [String: UInt32], end: Int)? {
+        var i = 0
+        func cstring() -> String? {
+            guard i < bytes.count, let end = bytes[i...].firstIndex(of: 0) else { return nil }
+            let s = String(decoding: bytes[i..<end], as: UTF8.self)
+            i = end + 1
+            return s
+        }
+        // One map's fields to its end; the Exe and the app id of the map itself, when it has them.
+        func skip(depth: Int) -> (ok: Bool, exe: String?, appid: UInt32?) {
+            var exe: String?, appid: UInt32?
+            while i < bytes.count {
+                let type = bytes[i]; i += 1
+                if type == 0x08 { return (true, exe, appid) }
+                guard let key = cstring() else { return (false, nil, nil) }
+                switch type {
+                case 0x00:
+                    guard depth < 8, skip(depth: depth + 1).ok else { return (false, nil, nil) }
+                case 0x01:
+                    guard let value = cstring() else { return (false, nil, nil) }
+                    if key.lowercased() == "exe" { exe = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+                case 0x02:
+                    guard i + 4 <= bytes.count else { return (false, nil, nil) }
+                    if key.lowercased() == "appid" {
+                        appid = UInt32(bytes[i]) | UInt32(bytes[i + 1]) << 8 | UInt32(bytes[i + 2]) << 16 | UInt32(bytes[i + 3]) << 24
+                    }
+                    i += 4
+                default:
+                    return (false, nil, nil)
+                }
+            }
+            return (false, nil, nil)
+        }
+        guard bytes.first == 0x00 else { return nil }
+        i = 1
+        guard cstring()?.lowercased() == "shortcuts" else { return nil }
+        var exes: [String] = [], ids: [String: UInt32] = [:], count = 0
+        while i < bytes.count {
+            let type = bytes[i]
+            if type == 0x08 {
+                // The map's end, then the file's, and nothing after.
+                guard i + 2 == bytes.count, bytes[i + 1] == 0x08 else { return nil }
+                return (count, exes, ids, i)
+            }
+            guard type == 0x00 else { return nil }
+            i += 1
+            guard cstring() != nil else { return nil }
+            let entry = skip(depth: 1)
+            guard entry.ok else { return nil }
+            count += 1
+            if let exe = entry.exe {
+                exes.append(exe)
+                if let appid = entry.appid, appid != 0, ids[exe] == nil { ids[exe] = appid }
+            }
+        }
+        return nil
+    }
+
+    /// The address that starts the application through Steam, where some account's library has it
+    /// as a non-Steam game: Steam's own way to run one, with its overlay and its playtime.
+    static func run(app: URL) -> URL? {
+        for file in files {
+            guard let data = try? Data(contentsOf: file), let found = layout([UInt8](data)),
+                  let appid = found.ids[app.path] else { continue }
+            return URL(string: "steam://rungameid/\(gameID(appid))")
+        }
+        return nil
+    }
+
+    /// Whether some account's Steam library has the application as a non-Steam game.
+    static func has(app: URL) -> Bool {
+        files.contains { file in
+            guard let data = try? Data(contentsOf: file), let found = layout([UInt8](data)) else { return false }
+            return found.exes.contains(app.path)
+        }
+    }
+
+    private static func crc32(_ bytes: [UInt8]) -> UInt32 {
+        var crc: UInt32 = 0xFFFF_FFFF
+        for byte in bytes {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 { crc = crc & 1 == 1 ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1 }
+        }
+        return ~crc
+    }
+
+    /// One shortcut's bytes: the map "<index>" with the fields Steam writes.
+    static func entry(index: Int, name: String, app: URL, icon: String, tag: String) -> [UInt8] {
+        var out: [UInt8] = []
+        func text(_ s: String) { out += Array(s.utf8) + [0] }
+        func string(_ key: String, _ value: String) { out.append(0x01); text(key); text(value) }
+        func number(_ key: String, _ value: UInt32) {
+            out.append(0x02); text(key)
+            out += [UInt8(value & 0xFF), UInt8(value >> 8 & 0xFF), UInt8(value >> 16 & 0xFF), UInt8(value >> 24 & 0xFF)]
+        }
+        let exe = "\"\(app.path)\""
+        out.append(0x00); text(String(index))
+        // The id Steam gives a shortcut it adds: the CRC-32 of its Exe and its name, with the top bit set.
+        number("appid", crc32(Array((exe + name).utf8)) | 0x8000_0000)
+        string("AppName", name)
+        string("Exe", exe)
+        string("StartDir", "\"\(app.deletingLastPathComponent().path)\"")
+        string("icon", icon)
+        string("ShortcutPath", "")
+        string("LaunchOptions", "")
+        number("IsHidden", 0)
+        number("AllowDesktopConfig", 1)
+        number("AllowOverlay", 1)
+        number("OpenVR", 0)
+        number("Devkit", 0)
+        string("DevkitGameID", "")
+        number("DevkitOverrideAppID", 0)
+        number("LastPlayTime", 0)
+        string("FlatpakAppID", "")
+        out.append(0x00); text("tags"); string("0", tag); out.append(0x08)
+        out.append(0x08)
+        return out
+    }
+
+    /// The application's own icon file, for the shortcut; "" when it names none.
+    static func icon(of app: URL) -> String {
+        guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")),
+              var name = info["CFBundleIconFile"] as? String, !name.isEmpty else { return "" }
+        if (name as NSString).pathExtension.isEmpty { name += ".icns" }
+        let file = app.appendingPathComponent("Contents/Resources").appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: file.path) ? file.path : ""
+    }
+
+    /// The application added to every Steam account's library that does not have it. How many
+    /// accounts it was added to (0 when all had it), or why nothing was written.
+    static func add(name: String, app: URL, tag: String = "MacGameFix") -> Result<Int, Failure> {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: app.path) else { return .failure(Failure(text: "\(app.lastPathComponent) is not there.")) }
+        guard !files.isEmpty else { return .failure(Failure(text: "Steam has no account on this Mac yet: start Steam and sign in once.")) }
+        if NotProtonHost.open().contains("Steam") {
+            return .failure(Failure(text: "Steam is open. Quit it, then add the game: Steam writes its list of non-Steam games when it quits. Nothing was changed."))
+        }
+        // Every file read and checked before any is written.
+        var writes: [(file: URL, bytes: [UInt8], had: Bool)] = []
+        for file in files {
+            if let data = try? Data(contentsOf: file) {
+                let bytes = [UInt8](data)
+                guard let found = layout(bytes) else {
+                    return .failure(Failure(text: "\(file.path) does not read as Steam's list of non-Steam games. Nothing was changed."))
+                }
+                if found.exes.contains(app.path) { continue }
+                let new = entry(index: found.count, name: name, app: app, icon: icon(of: app), tag: tag)
+                writes.append((file, Array(bytes[..<found.end]) + new + Array(bytes[found.end...]), true))
+            } else {
+                let head: [UInt8] = [0x00] + Array("shortcuts".utf8) + [0x00]
+                writes.append((file, head + entry(index: 0, name: name, app: app, icon: icon(of: app), tag: tag) + [0x08, 0x08], false))
+            }
+        }
+        for write in writes {
+            let backup = write.file.appendingPathExtension("mgf-backup")
+            if write.had && !fm.fileExists(atPath: backup.path) { try? fm.copyItem(at: write.file, to: backup) }
+            do { try Data(write.bytes).write(to: write.file, options: .atomic) }
+            catch { return .failure(Failure(text: "\(write.file.path): \(error.localizedDescription)")) }
+        }
+        return .success(writes.count)
+    }
+}
+
 /// Everything the Game Feel tab keeps, in pad.json.
 struct PadStore: Codable, Equatable {
     var defaults = PadOptions.firstRun
