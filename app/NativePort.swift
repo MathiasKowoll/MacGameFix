@@ -127,6 +127,48 @@ final class NativePort: ObservableObject {
     /// The sources in use are the ones Get Sources downloaded.
     var usesDownloads: Bool { sources?.path.hasPrefix(Self.downloads.path) ?? false }
 
+    /// How one downloaded repository stands against what Update would bring.
+    enum Downloaded: Equatable {
+        /// At the commit MacGameFix names: Update would fetch that same commit again.
+        case atCommit
+        /// Named a commit, and the folder is at another one, or on a branch.
+        case elsewhere
+        /// No commit named: Update takes whatever the branch has, which only GitHub knows.
+        case follows
+        case missing
+
+        var text: String {
+            switch self {
+            case .atCommit: return "at the commit MacGameFix names"
+            case .elsewhere: return "not at the commit MacGameFix names"
+            case .follows: return "follows its branch"
+            case .missing: return "not downloaded"
+            }
+        }
+    }
+
+    /// Read from the folder alone, with no git and no network: a folder checked out at a commit has
+    /// that commit's hash as its .git/HEAD, which is how Get Sources leaves a pinned one.
+    func downloaded(_ repo: (folder: String, url: String, branch: String?, commit: String?)) -> Downloaded {
+        let head = Self.downloads.appendingPathComponent(repo.folder).appendingPathComponent(".git/HEAD")
+        guard let at = try? String(contentsOf: head, encoding: .utf8) else { return .missing }
+        guard let commit = repo.commit else { return .follows }
+        return at.trimmingCharacters(in: .whitespacesAndNewlines) == commit ? .atCommit : .elsewhere
+    }
+
+    /// Whether Update could change the downloaded sources. With every repository at the commit
+    /// MacGameFix names it cannot: the button fetched the same commit again and read as if the port
+    /// had something newer (BioShock Infinite, 2026-11-28, whose branch was at that very commit).
+    var updateBrings: Bool { config.repositories.contains { downloaded($0) != .atCommit } }
+
+    /// For the tests: each port's downloaded repositories and whether Update is offered for them.
+    static func sourcesReport() -> String {
+        [batman, bioshock].map { port in
+            let lines = port.config.repositories.map { "  \($0.folder): \(port.downloaded($0).text)" }
+            return (["\(port.config.sourcesFolder): Update \(port.updateBrings ? "offered" : "not offered")"] + lines).joined(separator: "\n")
+        }.joined(separator: "\n")
+    }
+
     var state: String {
         if building { return "Building" }
         if game == nil { return "Game not found" }
@@ -346,8 +388,9 @@ struct NativePortSection: View {
                     Text(port.sources?.path ?? "Not found")
                         .foregroundStyle(port.sources == nil ? .secondary : .primary)
                         .lineLimit(1).truncationMode(.middle)
-                    // Sources the user keeps elsewhere are theirs to update: the button is for the downloaded ones.
-                    if port.sources == nil || port.usesDownloads {
+                    // Sources the user keeps elsewhere are theirs to update: the button is for the downloaded
+                    // ones, and only while it could bring something.
+                    if port.sources == nil || (port.usesDownloads && port.updateBrings) {
                         Button(port.sources == nil ? "Get Sources" : "Update") { port.getSources() }
                             .controlSize(.small).disabled(port.building)
                             .help("Downloads the port's sources from GitHub, or brings the downloaded ones up to date, in MacGameFix's own folder in Application Support.")

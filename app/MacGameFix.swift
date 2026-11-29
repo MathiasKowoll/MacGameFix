@@ -3420,6 +3420,11 @@ enum Entry {
             case .failure(let why): print(why.text); exit(1)
             }
         }
+        if args.contains("--native-sources-report") {
+            // The ports built from sources (NativePort.swift): how the downloaded sources stand; nothing written.
+            print(NativePort.sourcesReport())
+            exit(0)
+        }
         if args.contains("--native-installers-report") {
             // The native ports with their own installer (NativeInstallers.swift): how each one stands; nothing written.
             print(NativeInstallers.report())
