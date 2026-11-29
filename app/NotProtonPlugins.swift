@@ -240,7 +240,10 @@ enum NotProtonPlugins {
     static func mine(_ p: Plugin) -> Bool {
         guard let row = try? String(contentsOf: NotProtonRow.folder.appendingPathComponent(p.file), encoding: .utf8)
         else { return false }
-        return row.hasPrefix("[\(p.id)]\n") && row.contains(mark)
+        // A package's .conf starts with a line that says what it is (PluginPackages.stamp); the
+        // row is under it, and is as much MacGameFix's as one the app wrote.
+        let body = row.split(separator: "\n", omittingEmptySubsequences: false).drop { $0.hasPrefix("#") }.joined(separator: "\n")
+        return body.hasPrefix("[\(p.id)]\n") && row.contains(mark)
     }
 
     static func state(_ p: Plugin) -> State { state(p, Installed.load() ?? Installed.found()) }
@@ -580,3 +583,110 @@ enum ControlsRow {
     }
 }
 
+
+/// A plugin as a package: the files it is in NotProton's plugins folder, written into a folder of
+/// their own, for someone who has NotProton and not MacGameFix (the zips app/package-plugins.sh
+/// makes for a release). It is what the app installs, written by what installs it, so there is no
+/// second copy of a row's text: a plugin's row from `NotProtonPlugins.text`, Engine fixes from its
+/// own installer run against an empty folder. A Mac that gets MacGameFix later finds the same
+/// files under the same names and takes them for its own, where a second file with the same id
+/// would make NotProton refuse both.
+///
+/// Offered: the plugins that are MacGameFix's alone. The four NotProton's creator took into
+/// NotProton (Unreal video, the two D3DMetal ones, Red Dead Online) are his to publish; the rows
+/// made for each Mac and the ones a game's fix brings stay with the app.
+///
+/// NOT PUBLISHED (2026-11-29): the released NotProton, 1.2.8, has no plugin host and loads none
+/// of these libraries; and how its app will take a plugin is not decided (NotProton issue 323:
+/// today it says to put the .conf in the plugins folder). The files inside will not change with
+/// that; the zip around them may.
+enum PluginPackages {
+    struct Package {
+        let id: String
+        let name: String
+        /// The release asset is notproton-plugin-<slug>.zip.
+        let slug: String
+    }
+
+    static let all = [
+        Package(id: ControlsRow.id, name: "DualSense controllers", slug: "dualsense-controllers"),
+        Package(id: "NOTPROTON_MGF_SHADERS", name: "Shaders kept whole", slug: "shaders-kept-whole"),
+        Package(id: EveryGameRows.id, name: EveryGameRows.label, slug: "engine-fixes"),
+    ]
+
+    /// The first line of each package's .conf: what it is and which catalog of fixes it was cut
+    /// from, for a Mac without the app to say what it has. MacGameFix writes its rows without it,
+    /// so the app, once there, writes the file again as its own.
+    static func stamp(_ package: Package) -> String {
+        "# MacGameFix plugin package: \(package.name), fixes catalog \(Catalog.active(.fixes).manifest?.version ?? 0)"
+    }
+
+    static func list() -> String {
+        all.map { "\($0.id) | \($0.name) | notproton-plugin-\($0.slug).zip" }.joined(separator: "\n")
+    }
+
+    struct Refusal: Error { let text: String }
+
+    /// The package's files written into `folder`, which has to be empty or not there yet: the
+    /// names written, sorted. Nothing of NotProton's or Steam's is read or touched.
+    static func write(_ id: String, into folder: URL) -> Result<[String], Refusal> {
+        guard let package = all.first(where: { $0.id == id }) else {
+            return .failure(Refusal(text: "\(id) is no plugin MacGameFix packages. It packages: " + all.map(\.id).joined(separator: ", ") + "."))
+        }
+        let fm = FileManager.default
+        if let there = try? fm.contentsOfDirectory(atPath: folder.path), !there.isEmpty {
+            return .failure(Refusal(text: "\(folder.path) is not empty; a package is written into a folder of its own."))
+        }
+        NotProtonRow.everyField = true
+        defer { NotProtonRow.everyField = false }
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            if id == EveryGameRows.id { try engine(into: folder) } else { try plugin(id, into: folder) }
+            // The stamp, first in every .conf.
+            for name in try fm.contentsOfDirectory(atPath: folder.path) where name.hasSuffix(".conf") {
+                let file = folder.appendingPathComponent(name)
+                try (stamp(package) + "\n" + String(contentsOf: file, encoding: .utf8)).write(to: file, atomically: true, encoding: .utf8)
+            }
+            return .success(try fm.contentsOfDirectory(atPath: folder.path).sorted())
+        } catch let refusal as Refusal {
+            try? fm.removeItem(at: folder)
+            return .failure(refusal)
+        } catch {
+            try? fm.removeItem(at: folder)
+            return .failure(Refusal(text: "The package could not be written: \(error.localizedDescription)"))
+        }
+    }
+
+    /// A row of NotProtonPlugins and its library, as `keep` puts them in, with its group: every
+    /// NotProton that can load the library reads groups.
+    private static func plugin(_ id: String, into folder: URL) throws {
+        guard let p = NotProtonPlugins.all.first(where: { $0.id == id }) else { throw Refusal(text: "\(id) has no row.") }
+        try NotProtonPlugins.text(p, grouped: true).write(to: folder.appendingPathComponent(p.file), atomically: true, encoding: .utf8)
+        guard let library = p.library else { return }
+        guard let carried = NotProtonPlugins.carried(library) else { throw Refusal(text: "This MacGameFix carries no \(library).") }
+        try FileManager.default.copyItem(at: carried, to: folder.appendingPathComponent(library))
+    }
+
+    /// Engine fixes, by its installer (fixes/notproton-every-game.sh) given a home of its own in
+    /// which NotProton is an empty folder: what it writes there is what it writes on a Mac where no
+    /// game's fix is installed. MGVF_NOTPROTON_GROUPS=1 and MGVF_NOTPROTON_FIELDS=all for the
+    /// reason above; the two "running" answers because nothing of Steam's or NotProton's is involved.
+    private static func engine(into folder: URL) throws {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: EveryGameRows.script.path) else { throw Refusal(text: "This catalog of fixes has no installer for Engine fixes.") }
+        let home = fm.temporaryDirectory.appendingPathComponent("mgf-package-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: home) }
+        let notproton = home.appendingPathComponent("Library/Application Support/notproton")
+        try fm.createDirectory(at: notproton, withIntermediateDirectories: true)
+        fm.createFile(atPath: notproton.appendingPathComponent("plugin-host.dylib").path, contents: Data())
+        let (status, said) = NotProtonPlugins.command("/bin/bash", [EveryGameRows.script.path], [
+            "HOME": home.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "MGVF_STEAM_ROOT": home.appendingPathComponent("no-steam").path,
+            "MGVF_NOTPROTON_GROUPS": "1", "MGVF_NOTPROTON_FIELDS": "all", "MGVF_STEAM_RUNNING": "0", "MGVF_NOTPROTON_RUNNING": "0",
+        ])
+        guard status == 0 else { throw Refusal(text: "Engine fixes' installer failed: " + said) }
+        let plugins = notproton.appendingPathComponent("plugins")
+        for name in try fm.contentsOfDirectory(atPath: plugins.path) {
+            try fm.copyItem(at: plugins.appendingPathComponent(name), to: folder.appendingPathComponent(name))
+        }
+    }
+}

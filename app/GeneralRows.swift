@@ -42,8 +42,13 @@ enum NotProtonRow {
             + (improves.isEmpty || !knows("improves") ? [] : improves.map { "improves = \($0)" })
     }
 
+    /// Set while a package is written (PluginPackages): it is for a NotProton that can load its
+    /// library, which reads every field, whatever the NotProton on this Mac reads.
+    nonisolated(unsafe) static var everyField = false
+
     /// Whether every NotProton Steam runs knows a field: its run script lists the fields it reads.
     static func knows(_ field: String) -> Bool {
+        if everyField { return true }
         let tools = Paths.home.appendingPathComponent("Library/Application Support/Steam/compatibilitytools.d")
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: tools.path) else { return false }
         // A folder with no run script is no tool Steam can run (one NotProton emptied, with
