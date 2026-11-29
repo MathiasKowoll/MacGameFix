@@ -1611,6 +1611,13 @@ cp "$NSF" "$T/shortcuts.two"; mkdir -p "$MACGAMEFIX_HOME/Applications/Third.app"
 OUT=$(sc add "Third" "$MACGAMEFIX_HOME/Applications/Third.app") && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "does not read as Steam" && cmp -s "$NSF" "$T/shortcuts.two" && [ "$(cat "$MACGAMEFIX_HOME/Library/Application Support/Steam/userdata/8/config/shortcuts.vdf")" = "not a list" ]' "the file of one account that does not read as a list stops it before any account is written"
 rm -rf "$MACGAMEFIX_HOME/Library/Application Support/Steam/userdata" "$NSB" "$MACGAMEFIX_HOME/Applications/Third.app"
+# Settings' Log (WindowLog): one list for every tab. Empty, it says what it is; a thing done is a
+# header and what was said of it, and the same thing done again at once is listed once.
+R=$("$BIN" --window-log-report)
+check 'has "$R" "Nothing yet. What this window installs, removes or switches is listed here, until it is closed."' "an empty Log says what it lists"
+check '[ "$(printf "%s\n" "$R" | /usr/bin/sed -n "3,4p")" = "$(printf "▸ BioShock Infinite, native\n  Build started.")" ]' "the first thing done is a header and what was said, with no blank line above it"
+check '[ "$(printf "%s\n" "$R" | /usr/bin/grep -c "Game Feel — options for every game saved")" = 1 ]' "the same thing done twice in a row with nothing said is listed once"
+check '[ "$(printf "%s\n" "$R" | /usr/bin/tail -4)" = "$(printf "\n▸ NotProton plugins — install Shaders kept whole\n  installed\n  1 row")" ]' "each line said is indented under its header, a blank line after the one before"
 # The Update button of a port built from sources (NativePort.updateBrings): offered only while it
 # could change the downloaded sources. Read from the folders, with no git and no network.
 NPS="$SUPPORT/MacGameFix/NativePorts"; NPSB="$NPS/bioshock-infinite-recomp"
