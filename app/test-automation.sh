@@ -1441,6 +1441,59 @@ rm -f "$NPZ" "$NPP"/*.dylib "$NPF" "$NPD" "$NPV" "$NPR" "$NPNOTE"
 rm -rf "$CT"
 unset MACGAMEFIX_CPUS MACGAMEFIX_DISPLAY MGVF_STEAM_RUNNING MGVF_NOTPROTON_RUNNING MGVF_NOTPROTON_VERSION
 
+echo "== NotProton plugins as packages"
+# A plugin's files written into a folder of their own, as the app installs them (PluginPackages),
+# and one zip of each (package-plugins.sh). From a home with no Steam and no NotProton, as the
+# packager runs it: a package does not depend on what the Mac it is made on has.
+PK="$T/packages"; PKH="$T/package-home"; mkdir -p "$PKH"
+pk() { MACGAMEFIX_HOME="$PKH" "$BIN" "$@"; }
+R=$(pk --plugin-packages)
+check '[ "$(printf "%s\n" "$R" | /usr/bin/grep -c .)" = 3 ] && has "$R" "NOTPROTON_MGF_CONTROLS | DualSense controllers | notproton-plugin-dualsense-controllers.zip" && has "$R" "NOTPROTON_MGF_SHADERS | " && has "$R" "NOTPROTON_MGF_ENGINE | Engine fixes | notproton-plugin-engine-fixes.zip" && ! has "$R" NOTPROTON_TCP_NOOPT' "three plugins are packaged, and none of the four NotProton has taken as its own"
+OUT=$(pk --plugin-package NOTPROTON_MGF_CONTROLS "$PK/c")
+check '[ "$OUT" = "$(printf "mgf-controls.conf\nmgf-controls.dylib")" ] && [ "$(ls "$PK/c" | tr "\n" " ")" = "mgf-controls.conf mgf-controls.dylib " ]' "a package is the row and the library it requires, and nothing else"
+check 'head -1 "$PK/c/mgf-controls.conf" | /usr/bin/grep -qE "^# MacGameFix plugin package: DualSense controllers, fixes catalog [0-9]+$" && [ "$(sed -n 2p "$PK/c/mgf-controls.conf")" = "[NOTPROTON_MGF_CONTROLS]" ]' "its first line says what the package is and which catalog it was cut from, the row under it"
+check '/usr/bin/grep -qx "group = MacGameFix / Controllers" "$PK/c/mgf-controls.conf" && /usr/bin/grep -qx "requires = Library/Application Support/notproton/plugins/mgf-controls.dylib" "$PK/c/mgf-controls.conf" && cmp -s "$PK/c/mgf-controls.dylib" "$NPLIB/mgf-controls.dylib"' "the row has its group and names its library where NotProton keeps plugins; the library is the one the app carries"
+pk --plugin-package NOTPROTON_MGF_SHADERS "$PK/s" >/dev/null
+check '[ "$(/usr/bin/grep -c "^improves = " "$PK/s/mgf-shaders.conf")" = 3 ]' "the games a row is for are in it, with no NotProton on the Mac to ask what it reads"
+OUT=$(pk --plugin-package NOTPROTON_MGF_ENGINE "$PK/e")
+check '[ "$OUT" = "$(printf "mgf-engine.dylib\nmgf-every-game.uses\nmgf-shared.conf")" ] && cmp -s "$PK/e/mgf-engine.dylib" "$NPLIB/mgf-engine.dylib"' "Engine fixes is what its installer writes: the rows, the note that they are for every game, and the library"
+check '[ "$(/usr/bin/grep -c "^\[" "$PK/e/mgf-shared.conf")" = 1 ] && /usr/bin/grep -qx "\[NOTPROTON_MGF_ENGINE\]" "$PK/e/mgf-shared.conf" && /usr/bin/grep -q "^needed_for = " "$PK/e/mgf-shared.conf" && ! /usr/bin/grep -q "^apps = " "$PK/e/mgf-shared.conf" && /usr/bin/grep -qx "group = MacGameFix / Game fixes" "$PK/e/mgf-shared.conf"' "one row, for every game, with the games it is needed for and its group; no row of one game's fix"
+check '[ ! -e "$PKH/Library/Application Support/notproton" ] && [ ! -e "$PKH/Library/Application Support/Steam" ]' "nothing was written where NotProton or Steam would be"
+OUT=$(pk --plugin-package NOTPROTON_TCP_NOOPT "$PK/x") && RC=0 || RC=$?
+check '[ "$RC" = 1 ] && has "$OUT" "is no plugin MacGameFix packages" && [ ! -e "$PK/x" ]' "a plugin that is not packaged is refused, and no folder is made"
+OUT=$(pk --plugin-package NOTPROTON_MGF_SHADERS "$PK/c") && RC=0 || RC=$?
+check '[ "$RC" = 1 ] && has "$OUT" "is not empty" && [ "$(ls "$PK/c" | /usr/bin/grep -c .)" = 2 ]' "a folder with something in it is refused and left as it was"
+# The other door: a Mac where the packages were unzipped into NotProton's folder, and MacGameFix came later.
+# Its NotProton has the plugin host and reads every field, as one that loads these libraries does.
+export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.8
+mkdir -p "$CT/notproton-a"; : > "$NPHOST"
+printf '      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for", f, " ")\n' > "$CT/notproton-a/run"
+# The catalog these tests downloaded is from before Engine fixes had an installer: the app's own stands in.
+mv "$SUPPORT/MacGameFix/catalog" "$T/catalog-aside"
+mv "$NPP" "$T/npp.before-packages"; mkdir -p "$NPP"; cp "$PK/c/"* "$PK/e/"* "$NPP/"
+[ ! -f "$NPNOTE" ] || mv "$NPNOTE" "$T/npnote.before-packages"
+"$BIN" --rows-keep >/dev/null
+R=$("$BIN" --plugins-report)
+check 'has "$R" "DualSense controllers: in place" && has "$R" "Engine fixes: in place" && has "$R" "Shaders kept whole: not installed"' "MacGameFix takes the unzipped packages for its own, and no plugin that was not there"
+check '[ "$(head -1 "$NPP/mgf-controls.conf")" = "[NOTPROTON_MGF_CONTROLS]" ] && [ "$(/usr/bin/grep -l "NOTPROTON_MGF_CONTROLS\]" "$NPP"/*.conf | /usr/bin/grep -c .)" = 1 ] && [ "$(/usr/bin/grep -l "NOTPROTON_MGF_ENGINE\]" "$NPP"/*.conf | /usr/bin/grep -c .)" = 1 ]' "under the same file names: each id is still in one file, now written as the app writes it"
+rm -rf "$NPP" "$NPNOTE"; mv "$T/npp.before-packages" "$NPP"; [ ! -f "$T/npnote.before-packages" ] || mv "$T/npnote.before-packages" "$NPNOTE"
+rm -rf "$CT" "$NPHOST"; unset MGVF_STEAM_RUNNING MGVF_NOTPROTON_RUNNING MGVF_NOTPROTON_VERSION
+mv "$T/catalog-aside" "$SUPPORT/MacGameFix/catalog"
+# The zips. A fake xcrun stands for Apple: nothing is sent anywhere.
+ZP="$T/plugin-zips"; export MACGAMEFIX_NOTARY_CONF="$T/no-notary.conf"
+OUT=$(/bin/bash "$HERE/package-plugins.sh" "$HERE/MacGameFix.app" "$ZP" 2>&1) && RC=0 || RC=$?
+check '[ "$RC" = 0 ] && [ "$(ls "$ZP" | /usr/bin/grep -c "^notproton-plugin-.*\.zip$")" = 3 ] && (cd "$ZP" && /usr/bin/shasum -a 256 -c ./*.sha256 >/dev/null 2>&1) && has "$OUT" "not notarised: nothing was sent to Apple"' "the packager makes one zip a plugin, each with its checksum, and says nothing was sent to Apple"
+mkdir -p "$T/unzipped" && /usr/bin/ditto -x -k "$ZP/notproton-plugin-dualsense-controllers.zip" "$T/unzipped"
+check '[ "$(ls "$T/unzipped" | tr "\n" " ")" = "mgf-controls.conf mgf-controls.dylib " ] && cmp -s "$T/unzipped/mgf-controls.dylib" "$NPLIB/mgf-controls.dylib" && /usr/bin/codesign --verify --strict "$T/unzipped/mgf-controls.dylib" 2>/dev/null' "a zip is flat, as its files lie in NotProton's plugins folder, and the library in it still verifies"
+mkdir -p "$T/fakebin"
+printf '#!/bin/sh\necho "$@" >> "%s/xcrun.calls"\nprintf \047{"id": "11111111-2222-3333-4444-555555555555", "status": "%%s"}\\n\047 "$(cat "%s/xcrun.answer")"\n' "$T" "$T" > "$T/fakebin/xcrun"; chmod +x "$T/fakebin/xcrun"
+echo Accepted > "$T/xcrun.answer"; : > "$T/xcrun.calls"
+OUT=$(PATH="$T/fakebin:$PATH" /bin/bash "$HERE/package-plugins.sh" --notarize "$HERE/MacGameFix.app" "$T/plugin-zips-notarised" 2>&1) && RC=0 || RC=$?
+check '[ "$RC" = 0 ] && [ "$(/usr/bin/grep -c "notarytool submit .*notproton-plugin-.*\.zip --keychain-profile" "$T/xcrun.calls")" = 3 ] && [ "$(printf "%s\n" "$OUT" | /usr/bin/grep -c "^    notarised$")" = 3 ] && [ "$(ls "$T/plugin-zips-notarised" | /usr/bin/grep -c "\.zip$")" = 3 ]' "with --notarize each zip is sent, and written once all three are accepted"
+echo Invalid > "$T/xcrun.answer"
+OUT=$(PATH="$T/fakebin:$PATH" /bin/bash "$HERE/package-plugins.sh" --notarize "$HERE/MacGameFix.app" "$T/plugin-zips-refused" 2>&1) && RC=0 || RC=$?
+check '[ "$RC" = 1 ] && has "$OUT" "Apple did not notarise" && [ ! -e "$T/plugin-zips-refused" ]' "a zip Apple does not accept stops it, and nothing is written"
+unset MACGAMEFIX_NOTARY_CONF
 echo "== NotProton rows switched on per game"
 # The catalog's table and Game Feel name rows for games (RowsByGame.swift); each one goes into the
 # game's launch options once, where its plugin is in place, the game is in a Steam library and

@@ -146,6 +146,9 @@ np_knows_apps() {
 # reads, and the app asks the same way (NotProtonRow.knows). With no run script to ask, no.
 np_knows_field() {
   local run seen=1
+  # A package is written for a NotProton that can load its library, which reads every field
+  # (PluginPackages in the app's NotProtonPlugins.swift), whatever this Mac's reads.
+  [ "${MGVF_NOTPROTON_FIELDS:-}" = all ] && return 0
   for run in "${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"/compatibilitytools.d/[Nn]ot[Pp]roton*/run; do
     [ -f "$run" ] || continue
     seen=0

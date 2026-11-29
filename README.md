@@ -436,6 +436,45 @@ that had them before that, the ones already there count as installed. The tab
 shows how each one stands: in place, not in place yet, not installed, or why it
 is not offered.
 
+**As packages, for someone without MacGameFix.** Not published yet. A plugin
+that is MacGameFix's alone can also be handed over as a zip: **DualSense
+controllers**, **Shaders kept whole** and **Engine fixes**. The four NotProton's
+creator took into NotProton are his to publish, and the rows made for each Mac
+or brought by a game's fix stay with the app. A package is flat, the files as
+they lie in NotProton's plugins folder (the `.conf` and the library it
+requires), so unzipped there it is installed, and NotProton's Delete takes the
+row and its library together. Its `.conf` starts with a line that says what it
+is and which catalog of fixes it was cut from:
+`# MacGameFix plugin package: DualSense controllers, fixes catalog <number>`.
+
+The app writes a package itself, as it installs the plugin, so no second copy
+of a row's text exists: `--plugin-packages` lists them and
+`--plugin-package <id> <folder>` writes one into an empty folder (Engine fixes
+by its own installer, run against an empty NotProton folder). A package
+carries every field, `needed_for` and `improves` among them, whatever the
+NotProton on the Mac it is made on reads: it is for a NotProton that can load
+its library. A Mac that gets MacGameFix later finds the same files under the
+same names and takes them for its own; a second file with the same id would
+make NotProton refuse both.
+
+`app/package-plugins.sh [--notarize] [<app>] [<folder>]` makes the zips,
+`notproton-plugin-<name>.zip` with a `.sha256` each, into `app/dist/plugins`.
+It runs the app with a home of its own, so the files come from the catalog the
+app was built with; checks that every library a `.conf` requires is in the
+package and that every Mach-O is signed as MacGameFix signs what it ships;
+zips each flat and unpacks it again to compare. With `--notarize` each zip is
+sent to Apple with the credentials `app/notarize.sh` uses and has to be
+accepted; a zip cannot carry a ticket, so macOS asks Apple about the library
+the first time it loads one that came from the Internet. Without it nothing
+is sent. The zips reach the folder only when every package passed.
+
+Why not yet: the released NotProton (1.2.8) has no plugin host and loads none
+of these libraries, and how its app will take a plugin is not decided
+(NotProton issue 323; today it says to put the `.conf` in the plugins folder).
+The files inside will not change with that; the zip around them may. Not
+measured either: whether a signed library that is not notarised loads once it
+carries the quarantine a browser download gives it.
+
 **Offered on the game's page.** NotProton's plugin branch reads two more fields
 in a row, `needed_for` and `improves`, each a Steam app and one sentence. While
 such a row is off for that game, the game's Compatibility page shows a box,

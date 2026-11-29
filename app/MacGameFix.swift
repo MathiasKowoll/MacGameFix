@@ -3465,6 +3465,19 @@ enum Entry {
             case .failure(let why): print(why.text); exit(1)
             }
         }
+        if args.contains("--plugin-packages") {
+            // The plugins MacGameFix packages for someone with NotProton and no MacGameFix (PluginPackages).
+            print(PluginPackages.list())
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--plugin-package"), i + 2 < args.count {
+            // One plugin's files written into a folder of their own, as the app would install them:
+            // --plugin-package <id> <folder>. What app/package-plugins.sh zips.
+            switch PluginPackages.write(args[i + 1], into: URL(fileURLWithPath: args[i + 2])) {
+            case .success(let files): files.forEach { print($0) }; exit(0)
+            case .failure(let why): print(why.text); exit(1)
+            }
+        }
         if args.contains("--plugins-report") {
             // How each NotProton plugin MacGameFix carries stands (NotProtonPlugins.swift); nothing written.
             print(NotProtonPlugins.report())
