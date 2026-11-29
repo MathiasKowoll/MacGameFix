@@ -573,7 +573,8 @@ nothing of any game. There are two kinds.
 BioShock Infinite, whose Mac versions are 32-bit Intel programs that macOS no
 longer runs. MacGameFix gets the port's sources, runs their own build, shows
 how far it is, and starts what was built. Sources that are not MacGameFix's
-author's are taken at one commit, the one that was read.
+author's are taken at one commit, the one that was read; with the downloaded
+sources at that commit there is no Update button, since it could bring nothing.
 
 **With an installer of their own** (`app/NativeInstallers.swift`):
 NightSightProductions' ports of DOOM (2016), Wolfenstein: The New Order,

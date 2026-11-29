@@ -1611,6 +1611,25 @@ cp "$NSF" "$T/shortcuts.two"; mkdir -p "$MACGAMEFIX_HOME/Applications/Third.app"
 OUT=$(sc add "Third" "$MACGAMEFIX_HOME/Applications/Third.app") && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "does not read as Steam" && cmp -s "$NSF" "$T/shortcuts.two" && [ "$(cat "$MACGAMEFIX_HOME/Library/Application Support/Steam/userdata/8/config/shortcuts.vdf")" = "not a list" ]' "the file of one account that does not read as a list stops it before any account is written"
 rm -rf "$MACGAMEFIX_HOME/Library/Application Support/Steam/userdata" "$NSB" "$MACGAMEFIX_HOME/Applications/Third.app"
+# The Update button of a port built from sources (NativePort.updateBrings): offered only while it
+# could change the downloaded sources. Read from the folders, with no git and no network.
+NPS="$SUPPORT/MacGameFix/NativePorts"; NPSB="$NPS/bioshock-infinite-recomp"
+NPSPIN=$(/usr/bin/sed -n 's/.*"\([0-9a-f]\{40\}\)"),.*/\1/p' "$HERE/NativePort.swift" | /usr/bin/head -1)
+check '[ ${#NPSPIN} = 40 ]' "the commit MacGameFix names for BioShock Infinite is read from the source"
+R=$("$BIN" --native-sources-report)
+check 'has "$R" "bioshock-infinite-recomp: Update offered" && has "$R" "bioshock-infinite-recomp: not downloaded"' "sources that are not downloaded yet have something to get"
+mkdir -p "$NPSB/.git"; printf '%s\n' "$NPSPIN" > "$NPSB/.git/HEAD"
+R=$("$BIN" --native-sources-report)
+check 'has "$R" "bioshock-infinite-recomp: Update not offered" && has "$R" "at the commit MacGameFix names"' "downloaded sources at the commit MacGameFix names offer no Update"
+printf '0123456789abcdef0123456789abcdef01234567\n' > "$NPSB/.git/HEAD"
+check 'has "$("$BIN" --native-sources-report)" "bioshock-infinite-recomp: Update offered"' "at another commit, Update is offered"
+printf 'ref: refs/heads/main\n' > "$NPSB/.git/HEAD"
+check 'has "$("$BIN" --native-sources-report)" "bioshock-infinite-recomp: Update offered"' "on a branch, Update is offered"
+mkdir -p "$NPS/BMAA-Recomp/.git" "$NPS/Recomp-Framework/.git" "$NPS/DecompRecomp/.git"
+for d in BMAA-Recomp Recomp-Framework DecompRecomp; do printf 'ref: refs/heads/main\n' > "$NPS/$d/.git/HEAD"; done
+R=$("$BIN" --native-sources-report)
+check 'has "$R" "BMAA-Recomp: Update offered" && has "$R" "BMAA-Recomp: follows its branch"' "a port with no commit named follows its branch, and always offers Update"
+rm -rf "$NPS"
 rm -rf "$NI" "$NIDIR" "$SUPPORT/MacGameFix/native-installers.installed" "$MACGAMEFIX_HOME/Applications/Fake.app" "$NIST/appmanifest_5151.acf" "$NIST/common/FakeGame"
 unset MACGAMEFIX_NATIVE_INSTALLERS
 
