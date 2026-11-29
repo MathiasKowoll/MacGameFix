@@ -312,8 +312,7 @@ started; with NotProton's `ntdll.so` and `rosetta-cpu` with the breakpoints it
 reached Unreal in 12 seconds, after more than ten emulated breakpoints.
 
 `ntdll.so` is built from the same CrossOver sources as CodeWeavers', so their
-hacks stay: CW HACK 22144, the loader link Game Mode works through
-(`app/GameMode.swift`), among them. Like CodeWeavers', 26.3's is built with
+hacks stay: CW HACK 22144, the loader link, among them. Like CodeWeavers', 26.3's is built with
 libunwind (`UNWIND=yes` in `wine-11.0/build.conf`) and 41073's without, and
 neither uses `pipe2`, which the SDK declares from macOS 27 only. The FEX side
 keeps CrossOver's own: the patches are for Rosetta.

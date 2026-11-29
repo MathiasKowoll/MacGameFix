@@ -106,8 +106,6 @@ struct AutoSettings: Codable {
     var padBattery = true
     /// What stands beside it: "raccoon" (the raccoon and a gamepad), "gamepad", or "none".
     var batteryIcon = "raccoon"
-    /// CrossOver's games run from a bundle that says it is a game (GameMode.swift).
-    var gameMode = false
     /// Games also lists the fixes still being tested: games.json's "testing" table.
     var testingFixes = false
     /// Each NotProton game's compiled shaders are kept whole (ShaderCache.swift).
@@ -133,7 +131,6 @@ struct AutoSettings: Codable {
         seen = try c.decodeIfPresent(Date.self, forKey: .seen) ?? .distantPast
         padBattery = try c.decodeIfPresent(Bool.self, forKey: .padBattery) ?? true
         batteryIcon = try c.decodeIfPresent(String.self, forKey: .batteryIcon) ?? "raccoon"
-        gameMode = try c.decodeIfPresent(Bool.self, forKey: .gameMode) ?? false
         testingFixes = try c.decodeIfPresent(Bool.self, forKey: .testingFixes) ?? false
         shaderCache = try c.decodeIfPresent(Bool.self, forKey: .shaderCache) ?? true
     }
@@ -489,8 +486,8 @@ enum Agent {
         var kept = settings
         events += await Engine.keep(&kept, state: &state, now: now)
         if kept.modulesKept != settings.modulesKept || kept.rosettaKept != settings.rosettaKept { kept.save() }
-        // A game installed since, a CrossOver updated, or a temporary folder macOS emptied.
-        if settings.gameMode { GameMode.keep().forEach { print($0) } }
+        // What the Game Mode switch of an earlier version left (GameMode.swift): taken away, once.
+        if GameMode.remove() { print("Game Mode for CrossOver's games is no longer part of MacGameFix: its links and helper apps were taken away") }
         // A game that was closed since the last look: its four cache files are made the same.
         if settings.shaderCache { ShaderCache.keepAll().forEach { print($0) } }
         // NotProton's rows for every game, made for this Mac (GeneralRows.swift), and the fans row.
