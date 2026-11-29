@@ -117,12 +117,16 @@ final class NativePort: ObservableObject {
     @Published var building = false
     @Published var step = ""
     @Published var progress: Double?
-    @Published var failure = ""
+    @Published var failure = "" {
+        didSet { if !failure.isEmpty && failure != oldValue { WindowLog.shared.note(config.title, failure) } }
+    }
     @Published var built = false
     /// The built app is in Steam's library as a non-Steam game (a port that builds an app of its own).
     @Published var inSteam = false
     /// What was last done for the port that is not a failure.
-    @Published var note = ""
+    @Published var note = "" {
+        didSet { if !note.isEmpty && note != oldValue { WindowLog.shared.note(config.title, note) } }
+    }
 
     /// The sources in use are the ones Get Sources downloaded.
     var usesDownloads: Bool { sources?.path.hasPrefix(Self.downloads.path) ?? false }
@@ -277,6 +281,7 @@ final class NativePort: ObservableObject {
             progress = nil
             step = ""
             if ok { UserDefaults.standard.set(Self.downloads.appendingPathComponent(config.sourcesFolder).path, forKey: config.sourcesKey) }
+            if ok { WindowLog.shared.note(config.title, "Sources downloaded into " + Self.downloads.path + ".") }
             look()
         }
     }
@@ -290,6 +295,7 @@ final class NativePort: ObservableObject {
         failure = ""
         step = "Starting"
         progress = 0
+        WindowLog.shared.note(config.title, "Build started.")
         Task {
             // Each script is run in turn and given the game's application; the first to stop ends the build.
             var status: Int32 = 0
@@ -303,7 +309,7 @@ final class NativePort: ObservableObject {
             progress = nil
             if status != 0 && failure.isEmpty { failure = "The build stopped (status \(status)). " + step }
             look()
-            if status == 0 { step = "" }
+            if status == 0 { step = ""; WindowLog.shared.note(config.title, built ? "Built." : "The build ended, and what it builds is not there.") }
         }
     }
 

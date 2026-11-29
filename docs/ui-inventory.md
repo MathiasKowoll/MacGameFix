@@ -335,8 +335,10 @@ Below the rows:
 
 **"Log"**, a disclosure group (2204-2214)
 - Monospaced, selectable text, 160 pt tall.
-- Lines include "▸ <game> — <folder>", "  into the <prefix>", the installer's output indented, "▸ Wine modules — <name> — <root>", "The report could not be saved: …", and "Could not start the agent: …".
-- **The log is kept in memory only** (37, 307). It holds what this window ran and is lost when the window closes. The README and `game-fix.yml` both tell users to copy lines from Settings › Log, so the guide should say to copy them before closing the window.
+- Empty, it says so in place of the box: "Nothing yet. What this window installs, removes or switches is listed here, until it is closed."
+- One list for every tab (`WindowLog`): "▸ <what>", then what was said of it, indented. Games: "▸ <game> — <folder>", "  into the <prefix>", the installer's output. Improvements: "▸ Wine modules — <name> — <root>", "▸ NotProton plugins — install <plugin>" (or "remove <plugin>", "install all"), "▸ Fans — helper installed", "▸ Shaders kept whole — on". Native: "▸ <port>" with "Build started.", "Built.", what stopped a build, "Added to Steam…", and what the tab says of an installer. Game Feel: "▸ <game> — Game Feel options saved", "▸ Game Feel — options for every game saved", "▸ <game> — DualSense controllers in this game, on". Also "The report could not be saved: …" and "Could not start the agent: …".
+- The same thing done again at once with nothing said of it (a slider being dragged) is listed once. (`--window-log-report` prints the empty line and three things done, for the tests.)
+- **The log is kept in memory only** (`WindowLog`). It holds what this window ran and is lost when the window closes. The README and `game-fix.yml` both tell users to copy lines from Settings › Log, so the guide should say to copy them before closing the window.
 
 ---
 

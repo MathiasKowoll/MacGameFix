@@ -256,7 +256,14 @@ final class NativeInstallersModel: ObservableObject {
     /// The ports whose app is in Steam's library as a non-Steam game.
     @Published var inSteam: Set<String> = []
     @Published var busy: String?
-    @Published var lines: [String: String] = [:]
+    @Published var lines: [String: String] = [:] {
+        // What the tab says of a port is what the window did with it: the Log (WindowLog) takes each.
+        didSet {
+            for (id, said) in lines where !said.isEmpty && oldValue[id] != said {
+                WindowLog.shared.note(ports.first { $0.id == id }?.title ?? id, said)
+            }
+        }
+    }
 
     func refresh(extra: [URL]) {
         Task {

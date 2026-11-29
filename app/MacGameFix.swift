@@ -30,11 +30,44 @@ import UniformTypeIdentifiers
 
 // MARK: - State
 
+/// What this window changed since it opened, which Settings shows as its Log: one list for every
+/// tab. Until 2026-11-28 it was the Games model's own, so only a fix or a Wine module installed
+/// left a line; the NotProton plugins, the Native tab and Game Feel left none, and an empty Log
+/// read as a log that had failed. It is kept in memory only, and goes with the window.
+@MainActor
+final class WindowLog: ObservableObject {
+    static let shared = WindowLog()
+    @Published var lines: [String] = []
+
+    /// What the Log says while the window has changed nothing.
+    nonisolated static let empty = "Nothing yet. What this window installs, removes or switches is listed here, until it is closed."
+
+    /// The list with one more thing the window did: "▸ <what>", then what was said of it, indented,
+    /// a blank line apart from the one before. The same thing with nothing said, done again at once
+    /// (a slider being dragged saves at every step), is listed once.
+    nonisolated static func appended(_ lines: [String], _ what: String, _ said: String = "") -> [String] {
+        let head = "▸ " + what
+        if said.isEmpty && lines.last == head { return lines }
+        return lines + (lines.isEmpty ? [] : [""]) + [head]
+            + said.split(separator: "\n", omittingEmptySubsequences: true).map { "  " + $0 }
+    }
+
+    func note(_ what: String, _ said: String = "") { lines = Self.appended(lines, what, said) }
+
+    /// For the tests: the empty line, and three things done as the Log lists them.
+    nonisolated static func report() -> String {
+        var lines = appended([], "BioShock Infinite, native", "Build started.")
+        lines = appended(lines, "Game Feel — options for every game saved")
+        lines = appended(lines, "Game Feel — options for every game saved")
+        lines = appended(lines, "NotProton plugins — install Shaders kept whole", "installed\n1 row")
+        return ([empty, "--"] + lines).joined(separator: "\n")
+    }
+}
+
 @MainActor
 final class Model: ObservableObject {
     @Published var hits: [Hit] = []
     @Published var libraries: [URL] = []
-    @Published var log: [String] = []
     @Published var busy = false {
         didSet {
             WindowApp.busy = busy
@@ -264,6 +297,7 @@ final class Model: ObservableObject {
         Task {
             let error = await Task.detached { Fans.change(install: on) }.value
             fansError = error == "Cancelled." ? "" : (error ?? "")
+            WindowLog.shared.note("Fans — helper " + (on ? "installed" : "removed"), error ?? "Done.")
             refreshFans()
             busy = false
         }
@@ -291,6 +325,8 @@ final class Model: ObservableObject {
                 return NotProtonPlugins.install(only: id).said
             }.value
             pluginsLine = said.isEmpty ? "Nothing to do." : said.joined(separator: "\n")
+            let name = id.map { id in plugins?.first { $0.id == id }?.label ?? id }
+            WindowLog.shared.note("NotProton plugins — " + (name.map { (remove ? "remove " : "install ") + $0 } ?? "install all"), pluginsLine)
             pluginRows = await Task.detached { NotProtonPlugins.rows() }.value
             plugins = await Task.detached { NotProtonPlugins.states() }.value
             busy = false
@@ -302,6 +338,7 @@ final class Model: ObservableObject {
     func setShaderCache(_ on: Bool) {
         settings.shaderCache = on
         settings.save()
+        WindowLog.shared.note("Shaders kept whole — " + (on ? "on" : "off"))
         objectWillChange.send()
         refreshShaders(keep: on)
     }
@@ -558,7 +595,11 @@ final class Model: ObservableObject {
         return hits.filter { $0.state == .outdated && $0.blocker == nil && listed.contains($0.game.name) }
     }
 
-    func note(_ s: String) { log.append(s) }
+    /// The window's Log (WindowLog), which a fix report takes a game's lines from.
+    var log: [String] { WindowLog.shared.lines }
+
+    /// One line of it, as the installers' output is taken: line by line.
+    func note(_ s: String) { WindowLog.shared.lines.append(s) }
 
     func addFolder() {
         let panel = NSOpenPanel()
@@ -996,7 +1037,8 @@ extension Model {
 
     /// A change to the options: kept, and written for the modules at once. It
     /// starts from pad.json as it is, since the agent adds what it reads of the log.
-    func setPad(_ change: (inout PadStore) -> Void) {
+    func setPad(log: String? = nil, _ change: (inout PadStore) -> Void) {
+        if let log { WindowLog.shared.note(log) }
         var store = PadStore.exists ? PadStore.load() : pad
         change(&store)
         store.save()
@@ -1006,7 +1048,7 @@ extension Model {
 
     /// The modules' diagnostics for one game, for a report.
     func setPadDiagnose(_ game: InstalledGame, _ on: Bool) {
-        setPad { store in
+        setPad(log: "\(game.name) — Game Feel diagnostics " + (on ? "on" : "off")) { store in
             var entry = store.games[game.appid] ?? PadGame(name: game.name)
             entry.name = game.name
             entry.diagnose = on
@@ -1154,7 +1196,7 @@ extension Model {
 
     /// A game's own options; a game left with none and nothing seen is forgotten.
     func setPadGame(_ game: InstalledGame, _ change: (inout PadOptions) -> Void) {
-        setPad { store in
+        setPad(log: "\(game.name) — Game Feel options saved") { store in
             var entry = store.games[game.appid] ?? PadGame(name: game.name)
             entry.name = game.name
             change(&entry.options)
@@ -2678,13 +2720,13 @@ struct PadGlobalSheet: View {
     @Environment(\.windowSize) private var windowSize
 
     private func flag(_ key: WritableKeyPath<PadOptions, Bool?>) -> Binding<Bool> {
-        Binding(get: { model.pad.defaults[keyPath: key] ?? false }, set: { on in model.setPad { $0.defaults[keyPath: key] = on } })
+        Binding(get: { model.pad.defaults[keyPath: key] ?? false }, set: { on in model.setPad(log: "Game Feel — options for every game saved") { $0.defaults[keyPath: key] = on } })
     }
     private func text(_ key: WritableKeyPath<PadOptions, String?>) -> Binding<String> {
-        Binding(get: { model.pad.defaults[keyPath: key] ?? "off" }, set: { v in model.setPad { $0.defaults[keyPath: key] = v } })
+        Binding(get: { model.pad.defaults[keyPath: key] ?? "off" }, set: { v in model.setPad(log: "Game Feel — options for every game saved") { $0.defaults[keyPath: key] = v } })
     }
     private func gain(_ key: WritableKeyPath<PadOptions, Double?>) -> Binding<Double> {
-        Binding(get: { model.pad.defaults[keyPath: key] ?? 1 }, set: { v in model.setPad { $0.defaults[keyPath: key] = v } })
+        Binding(get: { model.pad.defaults[keyPath: key] ?? 1 }, set: { v in model.setPad(log: "Game Feel — options for every game saved") { $0.defaults[keyPath: key] = v } })
     }
 
     var body: some View {
@@ -2693,7 +2735,7 @@ struct PadGlobalSheet: View {
                 Section {
                     PadOptionRows(flag: flag, choice: text, own: { _ in false })
                     Toggle("Diagnostics in the modules' log", isOn: Binding(
-                        get: { model.pad.diagnostics }, set: { on in model.setPad { $0.diagnostics = on } }))
+                        get: { model.pad.diagnostics }, set: { on in model.setPad(log: "Game Feel — options for every game saved") { $0.diagnostics = on } }))
                         .help("What a game writes to the pad and reads from it, and a level meter of its haptics, in "
                               + "/tmp/macgamefix-\(getuid())/pad.log.")
                 } header: {
@@ -2782,6 +2824,7 @@ struct PadGameSheet: View {
         rowBusy = true
         Task {
             rowLine = await Task.detached { ControlsRow.set(game, on: on) }.value ?? ""
+            WindowLog.shared.note("\(game.name) — DualSense controllers in this game, " + (on ? "on" : "off"), rowLine.isEmpty ? "Done." : rowLine)
             row = await Task.detached { ControlsRow.state(game) }.value
             rowBusy = false
         }
@@ -2983,6 +3026,7 @@ struct EngineTargetIcon: View {
 /// Short labels; what each does is in its tooltip, so the tab fits a small screen.
 struct SettingsView: View {
     @ObservedObject var model: Model
+    @ObservedObject private var windowLog = WindowLog.shared
 
     var body: some View {
         Form {
@@ -3105,13 +3149,19 @@ struct SettingsView: View {
 
             Section {
                 DisclosureGroup("Log") {
-                    ScrollView {
-                        Text(model.log.joined(separator: "\n"))
-                            .font(.system(.caption, design: .monospaced))
+                    if windowLog.lines.isEmpty {
+                        // An empty box read as a log that had failed.
+                        Text(WindowLog.empty).font(.caption).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
+                    } else {
+                        ScrollView {
+                            Text(windowLog.lines.joined(separator: "\n"))
+                                .font(.system(.caption, design: .monospaced))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                        }
+                        .frame(height: 160)
                     }
-                    .frame(height: 160)
                 }
             }
         }
@@ -3419,6 +3469,11 @@ enum Entry {
             case .success(let accounts): print(accounts == 0 ? "already in Steam" : "added for \(accounts) account(s)"); exit(0)
             case .failure(let why): print(why.text); exit(1)
             }
+        }
+        if args.contains("--window-log-report") {
+            // Settings' Log (WindowLog): what it says empty, and how it lists what the window did.
+            print(WindowLog.report())
+            exit(0)
         }
         if args.contains("--native-sources-report") {
             // The ports built from sources (NativePort.swift): how the downloaded sources stand; nothing written.
