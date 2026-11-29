@@ -1785,7 +1785,11 @@ struct EngineView: View {
             ForEach(EnginePart.allCases) { part in ImprovementSection(part: part, model: model) }
 
             Section {
-                Toggle("Run the fans at full speed for the games that ask", isOn: Binding(
+                // The switch turns the function on, which is the helper installed; a game is switched in
+                // NotProton. Its words were "Run the fans at full speed for the games that ask", which read
+                // as the games' own switch, and said neither that NotProton's option needs it nor what it
+                // puts on the Mac (the user, 2026-11-28).
+                Toggle("Enable Fans at full speed", isOn: Binding(
                     get: { model.fansState != .absent }, set: { model.setFans($0) }))
                     .disabled(model.busy)
                     .help("Installs a small helper that turns both fans to their maximum when a game that asks for it "
@@ -1793,6 +1797,11 @@ struct EngineView: View {
                           + "switched on in its NotProton options (MGF_FANS=max in its Steam launch options does the same). "
                           + "macOS asks for your password, because only an administrator can set "
                           + "the fans. It can only raise them.")
+                Text("Needed for the Fans at full speed option in NotProton: without it, the option is not offered. "
+                     + "It installs a helper that runs as administrator from the Mac's start, in "
+                     + "/Library/PrivilegedHelperTools with its LaunchDaemon, and the option in NotProton. "
+                     + "macOS asks for your password. Off removes them.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if model.fansState == .outdated {
                     LabeledContent("This MacGameFix carries a newer helper") {
                         Button("Update…") { model.setFans(true) }.disabled(model.busy)
@@ -1810,7 +1819,7 @@ struct EngineView: View {
                                   summary: "macOS raises the fans about a minute late; by then it has cut the processor to less than half its speed. With the fans already turning, it does not.",
                                   count: model.fansState == .absent ? "Off" : "On")
             } footer: {
-                Text("Turn it on for a game in NotProton's options for that game, under MacGameFix / Performance: Fans at full speed. A game that runs hot can also be shown fewer processors there. For the games NotProton runs. Apple silicon only.")
+                Text("Once enabled, turn it on for each game in NotProton's options for that game, under MacGameFix / Performance: Fans at full speed. A game that runs hot can also be shown fewer processors there. For the games NotProton runs. Apple silicon only.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
