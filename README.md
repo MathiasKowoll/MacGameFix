@@ -259,9 +259,16 @@ some three minutes, then near 2 GHz for as long as the game runs. The kernel
 logs it once a second
 (`log show --predicate 'process == "kernel" AND eventMessage CONTAINS "Thermal Budget"'`).
 
-With **Improvements › Fans** on, MacGameFix installs a small helper that turns
-both fans to their maximum when a game that asks for it starts, and hands them
-back to macOS when it closes. Measured on 2026-11-14 with Forza Horizon 6 on a MacBook
+With **Improvements › Fans › Enable Fans at full speed** on, MacGameFix installs a
+small helper that turns both fans to their maximum when a game that asks for it
+starts, and hands them back to macOS when it closes. The switch turns the
+function on, and each game is switched in NotProton: its *Fans at full speed*
+option needs the helper, and is not offered without. What it puts on the Mac, with your password: the helper in
+`/Library/PrivilegedHelperTools/io.github.macgamefix.fans`, which runs as
+administrator; `/Library/LaunchDaemons/io.github.macgamefix.fans.plist`, which
+starts it with the Mac; and the option's row in NotProton's plugins folder. Off
+removes the three; the helper's log, `/var/log/io.github.macgamefix.fans.log`,
+stays. Measured on 2026-11-14 with Forza Horizon 6 on a MacBook
 Pro M4 Max, under NotProton:
 
 | | Fans as macOS runs them | Fans at full speed from launch |
