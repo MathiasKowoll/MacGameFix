@@ -66,7 +66,7 @@ Intel side keeps CodeWeavers' and NotProton's files, and those games get the sam
 [`engine/README.md`](engine/README.md), each with a switch and an Update button for every CrossOver
 app and NotProton runner (the stable CrossOver and the latest Preview are maintained; an older
 Preview's modules are kept as they were last built, without support, and the tab says "No longer
-maintained" under it); then *Game Mode*, *Fans* and *Shaders* (see
+maintained" under it); then *Fans* and *Shaders* (see
 [Each game's compiled shaders, kept whole](#each-games-compiled-shaders-kept-whole)), which change
 nothing in CrossOver, and the modules' own updates; **Game Feel**, the DualSense's options for every game
 and, in a table of the Steam games on this Mac, for each one, with what the
@@ -535,17 +535,12 @@ runs without its launch options and NotProton's plugins; start the game from
 Steam instead. CrossOver bottles are not offered: there, CrossOver's own Run
 Command does this.
 
-## Game Mode for CrossOver's games
+## Game Mode
 
 macOS turns Game Mode on for a game in front, in full screen, whose app says it
-is a game. A game in CrossOver never is one: CrossOver's Wine starts each game
-again from a link named after its exe, in a temporary folder and in no app. With
-**Settings › Game Mode for CrossOver's games** on, MacGameFix keeps a small app
-that says it is a game for each CrossOver it was checked with (26.1, 26.3,
-Preview 20261006 and Preview 20261015, read in their sources), holding a copy of
-that CrossOver's Wine loader, and points each game's link at it. CrossOver
-itself is not changed, and turning the switch off takes it all away. NotProton
-runners are left to NotProton.
+is a game. NotProton does that for the games it runs, by itself: each runs from
+an app of its own that says so, and `NOTPROTON_GAME_MODE=0` in a game's launch
+options leaves that game out. MacGameFix has no switch for it.
 
 Play in full screen: the green button, or Control-Command-F. Measured on
 2026-10-19 and 20 with a DualSense Edge over Bluetooth:
@@ -553,15 +548,22 @@ Play in full screen: the green button, or Control-Command-F. Measured on
 - Game Mode doubles what the pad's Bluetooth link carries: 4.9 KB/s without it,
   9.5 KB/s with it, written back to back from a bench tool. The haptics need
   6.7 KB/s, and without Game Mode Spider-Man 2 (under NotProton) lost 27 % of them.
-- In CrossOver Preview's Steam bottle, Spider-Man 2 and F1 23 in full screen
-  turned Game Mode on by themselves, and their haptics lost none.
+- With Game Mode on by itself, Spider-Man 2 and F1 23 in full screen lost none
+  of their haptics.
 
-The links are made for the exes MacGameFix finds in the libraries of each
-bottle's Steam and in each bottle's Program Files; a game elsewhere is not
-covered. A library only the Mac's own Steam lists is NotProton's, and is left
-out: NotProton runs its games from a bundle of its own. Game Feel's
-options are read when the bottle starts, so in CrossOver change them before you
-open Steam there (engine/README.md, "The options").
+Until 2026-11-28 MacGameFix had a switch, **Game Mode for CrossOver's games**,
+for the games started from CrossOver's own bottles, which are in no app and so
+never get Game Mode: it kept a small app that says it is a game for each
+CrossOver it knew, and pointed each game's start at it. It is gone: NotProton
+covers the games it runs, and the switch knew CrossOver 26.1, 26.3 and two
+Previews, not the current one. A game started from a CrossOver bottle gets no
+Game Mode; the same game in NotProton does. On a Mac where the switch was on,
+what it left (the links in the temporary folder, the helper apps under
+`Application Support/MacGameFix/GameMode`) is taken away by the agent's next
+pass, or when the window next opens (`app/GameMode.swift`).
+
+Game Feel's options are read when a bottle starts, so in CrossOver change them
+before you open Steam there (engine/README.md, "The options").
 
 ## Native ports
 
