@@ -11,7 +11,26 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later */
 
 #include <windows.h>
+#include <winternl.h>
 #include <stdio.h>
+
+#ifdef __aarch64__
+/* Built for arm64 it is what winedevice.exe is on the FEX side, an arm64 program. NotProton's
+ * ntdll.dll loads the libraries in NOTPROTON_PLUGIN_LIBS only into an x64 program there, so this
+ * asks ntdll.so for them itself, in the way that ntdll.dll does: npload.so, by its name, with
+ * the memory query Wine keeps for loading a library of the macOS side. */
+NTSTATUS WINAPI NtQueryVirtualMemory(HANDLE process, const void *address, ULONG kind, void *info, SIZE_T size, SIZE_T *returned);
+
+static void load_plugin_libraries(void)
+{
+    static WCHAR path[] = L"\\??\\C:\\Program Files (x86)\\Steam\\npload.so";
+    UNICODE_STRING name = {sizeof(path) - sizeof(WCHAR), sizeof(path), path};
+    ULONG64 result[2];
+    NtQueryVirtualMemory((HANDLE)~(ULONG_PTR)0, &name, 1002, result, sizeof(result), NULL);
+}
+#else
+static void load_plugin_libraries(void) {}
+#endif
 
 int main(void)
 {
@@ -20,6 +39,7 @@ int main(void)
                                           "C:\\windows\\system32\\win32u.dll"};
     unsigned i;
 
+    load_plugin_libraries();
     if (GetModuleHandleA("win32u.dll")) return printf("win32u.dll is here already: the order cannot be checked\n"), 1;
     for (i = 0; i < sizeof(modules) / sizeof(modules[0]); i++)
         if (!LoadLibraryExA(modules[i], NULL, DONT_RESOLVE_DLL_REFERENCES))

@@ -54,7 +54,9 @@ bool pe_runs(uint8_t *room, size_t size);
 // The export's entry pointed at `target`, which pe_room gave.
 bool pe_point_export(const struct pe_image *image, const char *name, const uint8_t *target);
 // The usual case of the three above: the export pointed at a function of this library, `with`,
-// through a jump to it written into such memory (x86_64). *real gets where the export was.
+// through a jump to it written into such memory (x64's, or arm64's for an arm64 program's view
+// on the FEX side); a function inside the image is the target as it is. *real gets where the
+// export was.
 bool pe_take_export(const struct pe_image *image, const char *name, const void *with, void **real);
 
 // For a change that no export reaches (a COM method, found by what its table holds):
@@ -65,6 +67,10 @@ bool pe_section(const struct pe_image *image, unsigned index, uint8_t **start, u
 bool pe_has_text(const struct pe_image *image, const char *text);
 // How many bytes of code there are from `at` to the end of its section; 0 when `at` is not code.
 uint32_t pe_code(const struct pe_image *image, const uint8_t *at);
+// The same for a hybrid image mapped as x64 sees it (FEX side): how many bytes there are from `at`
+// to the end of the run of x64-compatible arm64 code holding it (what an x64 caller's call ends
+// in there; the image's own table of its code says which runs are such); 0 when `at` is in none.
+uint32_t pe_x64_code(const struct pe_image *image, const uint8_t *at);
 // A pointer inside the image changed, whatever its page's protection.
 bool pe_write_pointer(uintptr_t *slot, uintptr_t value);
 

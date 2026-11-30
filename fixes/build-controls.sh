@@ -12,11 +12,30 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$HERE/controls"
 OUT="${1:-$HERE}"
+# The parts' Windows sides as x64 code, which the arm64 library carries as data and copies into
+# the module it changes (controls/winside.h): for a game under FEX, whose library is arm64. Each
+# is an image that needs nothing loaded: it may call nothing outside itself and hold no address
+# in its data, and one that does is refused here.
+WIN="$(mktemp -d)"
+for part in mmdevapi xaudio2 xinput; do
+  /usr/bin/clang -arch x86_64 -mmacosx-version-min=15.0 -std=c17 -O2 -Wall -Wextra -Werror -DMGF_WIN_CODE \
+    -ffreestanding -fno-stack-protector -fno-stack-check -mno-red-zone -fno-builtin \
+    -dynamiclib -install_name "@rpath/win-$part.x64" -o "$WIN/win-$part.x64" "$SRC/$part.c" "$SRC/win-lib.c"
+  if [ -n "$(/usr/bin/nm -u "$WIN/win-$part.x64")" ]; then
+    echo "error: the Windows side of $part calls outside itself: $(/usr/bin/nm -u "$WIN/win-$part.x64" | tr '\n' ' ')" >&2; exit 1
+  fi
+  if /usr/bin/xcrun dyld_info -fixups "$WIN/win-$part.x64" | /usr/bin/grep -qE 'rebase|bind'; then
+    echo "error: the Windows side of $part holds an address in its data:" >&2
+    /usr/bin/xcrun dyld_info -fixups "$WIN/win-$part.x64" >&2; exit 1
+  fi
+done
 /usr/bin/clang -arch arm64 -arch x86_64 -mmacosx-version-min=15.0 -Werror=unguarded-availability-new -std=c17 \
-  -dynamiclib -O2 -Wall -Wextra -Werror -install_name @rpath/mgf-controls.dylib \
+  -dynamiclib -O2 -Wall -Wextra -Werror -install_name @rpath/mgf-controls.dylib -I "$WIN" \
   -framework IOKit -framework CoreFoundation -framework CoreAudio -framework AudioToolbox -o "$OUT/mgf-controls.dylib" \
   "$SRC/mgf-controls.c" "$SRC/bus.c" "$SRC/bt.c" "$SRC/triggers.c" "$SRC/audio.c" "$SRC/pad.c" \
-  "$SRC/pe.c" "$SRC/setupapi.c" "$SRC/container.c" "$SRC/mmdevapi.c" "$SRC/endpoints.c" "$SRC/xaudio2.c" "$SRC/xinput.c" "$SRC/hidclass.c"
+  "$SRC/pe.c" "$SRC/setupapi.c" "$SRC/container.c" "$SRC/mmdevapi.c" "$SRC/endpoints.c" "$SRC/xaudio2.c" "$SRC/xinput.c" "$SRC/hidclass.c" \
+  "$SRC/win-code.c" "$SRC/win-code.S"
+rm -rf "$WIN"
 /usr/bin/codesign -f -s - "$OUT/mgf-controls.dylib" 2>/dev/null
 # The Sony layout as Wine's xinput reads it (controls/xinput_map.h), checked on the Mac itself.
 MAPCHECK="$(mktemp -d)/xinput_map"
@@ -145,11 +164,16 @@ fi
 # THE FEX SIDE: the same runner's arm64 Wine, which NotProton's FEX tool runs games on, with
 # CodeWeavers' own arm64 files for the controls (as build-engine.sh runs the engine's checks
 # there). Its wine drops DYLD_INSERT_LIBRARIES: NotProton's arm64 ntdll.dll loads the libraries in
-# NOTPROTON_PLUGIN_LIBS through npload.so, from the prefix's Steam folder. The checks are the same
-# x86_64 programs, which FEX runs: a system module is a hybrid image there, mapped as x64 sees it.
-#   Pass: setupapi (x64 instructions in the image, pe.c), container and endpoints (macOS side).
-#   Not yet: mmdevapi, xaudio2, hid (xinput.c) and hidclass, whose functions run as Windows code
-#   are built for x86_64 alone. Each is run and only reported, until it has its own check here.
+# NOTPROTON_PLUGIN_LIBS through npload.so, from the prefix's Steam folder.
+#   The game's side: the same x86_64 programs, which FEX runs. A system module is a hybrid image
+#   there, mapped as x64 sees it, and a part's Windows side is x64 code put into it
+#   (controls/winside.h): setupapi, mmdevapi, endpoints, xaudio2 and hid as on Rosetta's side;
+#   container too, whose part is on the macOS side.
+#   The drivers' side: winedevice.exe is an arm64 program there, and NotProton's ntdll.dll loads
+#   the libraries only into an x64 one (its detour: the guest site alone, 2026-11-30). So hidclass's
+#   check is built for arm64 (llvm-mingw, LLVM_MINGW, as build-engine.sh has it) and asks ntdll.so
+#   for the libraries itself; it says that the part is armed in an arm64 program, not that a game's
+#   winedevice.exe gets it.
 FEX_WINE="$RUNNER/lib/wine/aarch64-unix/wine.app/Contents/MacOS/wine"
 NPLOAD="${MGVF_CHECK_NPLOAD:-$HOME/Library/Application Support/notproton/bridge/npload.so}"
 if [ ! -x "$FEX_WINE" ] || [ ! -x "$RUNNER/bin/wineserver-arm64" ]; then
@@ -181,15 +205,25 @@ fex() {  # <check, built above> <the exit code without the library>
   if [ "$rc" != 0 ]; then echo "  FAIL  $name (FEX) with the library: exit $rc"; failed=1
   else echo "  ok    $name (FEX): fails without the library ($without), passes with it"; fi
 }
-# A part that does not work on this side yet: its check runs, and only says how it went.
-fex_pending() {  # <check> <what the library's log says when the part is armed, or -> <the exit code that passes>
-  local name="$1" says="$2" rc=0
-  : > "$MGF_CONTROLS_DIR/pad.log"
-  NOTPROTON_PLUGIN_LIBS="$OUT/mgf-controls.dylib" "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
+fex_left_out() {  # <check> <the part> <the exit code without the part>
+  local name="$1" part="$2" without="$3" rc=0
+  MGF_CONTROLS_WITHOUT="$part" NOTPROTON_PLUGIN_LIBS="$OUT/mgf-controls.dylib" "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
   "$SERVER" -k 2>/dev/null || true; "$SERVER" -w 2>/dev/null || true
-  if [ "$rc" = 0 ] && { [ "$says" = - ] || /usr/bin/grep -q "$says" "$MGF_CONTROLS_DIR/pad.log" 2>/dev/null; }; then
-    echo "note: $name now passes on the FEX side: give it a check there"
-  else echo "note: $name does not pass on the FEX side yet (exit $rc)"; fi
+  if [ "$rc" != "$without" ]; then echo "  FAIL  $name (FEX) with $part left out: exit $rc, not $without"; failed=1
+  else echo "  ok    $name (FEX): fails with $part left out ($without)"; fi
+}
+fex_same() {  # <check> <what the library's log has to say>
+  local name="$1" says="$2" rc=0
+  "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
+  "$SERVER" -w
+  if [ "$rc" != 0 ]; then echo "  FAIL  $name (FEX) without the library: exit $rc"; failed=1; fi
+  : > "$MGF_CONTROLS_DIR/pad.log"
+  rc=0; NOTPROTON_PLUGIN_LIBS="$OUT/mgf-controls.dylib" "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
+  "$SERVER" -k 2>/dev/null || true; "$SERVER" -w 2>/dev/null || true
+  if [ "$rc" != 0 ]; then echo "  FAIL  $name (FEX) with the library: exit $rc"; failed=1
+  elif ! /usr/bin/grep -q "$says" "$MGF_CONTROLS_DIR/pad.log" 2>/dev/null; then
+    echo "  FAIL  $name (FEX): the library did not arm its part in that check"; failed=1
+  else echo "  ok    $name (FEX): the same with the library and without, and its part armed"; fi
 }
 rm -f "$STANDIN"
 /usr/bin/python3 -c 'import socket,sys,time
@@ -197,10 +231,17 @@ s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM); s.bind(sys.argv[1]); time.sle
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "$STANDIN" ] && break; /bin/sleep 0.2; done
 fex setupapi 2
 fex container 2
+fex mmdevapi 2
 fex endpoints 2
-fex_pending mmdevapi -
-fex_pending xaudio2 -
-fex_pending hid 'hid.dll answers xinput about a Sony pad'
-fex_pending hidclass "hidclass.sys offers a pad's collection with motors to xinput"
+fex xaudio2 2
+fex_left_out xaudio2 xaudio2 3
 { kill "$standin" && wait "$standin"; } 2>/dev/null || true
+fex_same hid 'hid.dll answers xinput about a Sony pad'
+LLVM_MINGW="${LLVM_MINGW:-$HOME/.local/cxge/toolchains/llvm-mingw}"
+if [ -x "$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" ]; then
+  "$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" -O1 -Wall -Werror -o "$WORK/hidclass.exe" "$SRC/checks/hidclass.c" -lntdll
+  fex_same hidclass "hidclass.sys offers a pad's collection with motors to xinput"
+else
+  echo "note: no llvm-mingw at $LLVM_MINGW (LLVM_MINGW), hidclass's check as an arm64 program is skipped"
+fi
 [ "$failed" = 0 ] || exit 1

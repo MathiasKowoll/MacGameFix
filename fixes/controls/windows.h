@@ -8,6 +8,13 @@
 // it has. They only read memory, but for win_call, which is how such a function reaches the macOS
 // side of the library when it needs it.
 //
+// On arm64 (the FEX side) a function of the library is run as Windows code only by an arm64
+// program: winedevice.exe, which has the drivers (hidclass.c). A game there is x64, and what it
+// runs is x64 code (winside.h). Windows' arm64 convention is macOS's but for three things, which
+// such a function keeps clear of: an argument narrower than 32 bits comes with its upper bits
+// unset by nobody (take it as 32 bits and narrow it), arguments past the eighth lie in 8-byte
+// slots, and a variable argument list is passed differently.
+//
 // None of this has Windows unwind data: an exception raised in a Windows function called from
 // one of these could not unwind through it.
 //
@@ -39,14 +46,22 @@ NTSTATUS mgf_windows_call(uint32_t kind, void *data);
 
 #if defined(__x86_64__)
 #define WINAPI __attribute__((ms_abi))
+#else
+#define WINAPI
+#endif
 
 // The calling thread's block. It is reached through its own address, which it keeps at 0x30, as
 // Windows code reaches it: that one slot holds whether gs is the block itself or macOS's thread
 // data with the block's address put there (CodeWeavers' Wine under Rosetta, where reading the
 // thread id from gs directly gave 0, 2026-11-27).
+// On arm64 Windows code keeps it in x18, which macOS's code leaves alone.
 static inline const uint8_t *win_thread_block(void) {
     const uint8_t *block;
+#if defined(__x86_64__)
     __asm__("movq %%gs:0x30, %0" : "=r"(block));
+#else
+    __asm__("mov %0, x18" : "=r"(block));
+#endif
     return block;
 }
 
@@ -117,6 +132,5 @@ static inline bool win_write_pointer(uintptr_t *slot, uintptr_t value) {
     protect((HANDLE)(intptr_t)-1, &address, &size, old, &old);
     return true;
 }
-#endif
 
 #endif
