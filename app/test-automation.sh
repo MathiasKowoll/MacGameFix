@@ -1505,13 +1505,13 @@ printf '      split("label description description_on section on off depends req
 : > "$NPHOST"
 RG="$MACGAMEFIX_HOME/Library/Application Support/Steam"; RGVDF="$RG/userdata/1/config/localconfig.vdf"
 mkdir -p "$RG/steamapps" "$(dirname "$RGVDF")"
-for a in 387290 4115450 1174180; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"installdir"\t\t"G%s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
+for a in 387290 4115450 1174180; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n\t"installdir"\t\t"G%s"\n}\n' "$a" "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
 printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"387290" { "LaunchOptions" "MINE=1 %%command%%" }\n\t\t"4115450" { "LaunchOptions" "\\"/x/wrap.sh\\" %%command%%" }\n\t\t"1174180" { "LaunchOptions" "" }\n\t} } } }\n}\n' > "$RGVDF"
 RGVDF0="$(cat "$RGVDF")"
 # Each game's tool: NotProton's Rosetta one, but 2222 on FEX's, where the controls row is not offered.
 mkdir -p "$RG/config"
 mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-fex-41303)"
-for a in 2222 3333; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n}\n' "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
+for a in 2222 3333; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
 /usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"2222" { "LaunchOptions" "" }\n\t\t"3333" { "LaunchOptions" "" }\n$1/' "$RGVDF"
 RGVDF0="$(cat "$RGVDF")"
 cp "$NPRES/steam-launch-options.pl" "$T/slo.pl" && sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$T/slo.pl"
@@ -1531,7 +1531,8 @@ opts() { /usr/bin/perl -ne 'print "$1\n" if /"'"$1"'" \{ "LaunchOptions" "((?:\\
 check '[ "$(/usr/libexec/PlistBuddy -c "Print :MacGameFixRowsSchemaVersion" "$HERE/MacGameFix.app/Contents/Info.plist")" = 1 ] && [ -f "$NPRES/notproton-rows.json" ] && [ -f "$NPRES/steam-launch-options.pl" ]' "the app says which table it reads, and carries the table and the writer"
 check 'has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_SHADERS (catalog): waits for its plugin"' "a row waits for its plugin to be installed"
 OUT=$("$BIN" --plugins-install 2>&1 || true)
-check 'has "$OUT" "387290 NOTPROTON_MGF_SHADERS: switched on (catalog)" && [ "$(opts 387290)" = "NOTPROTON_MGF_SHADERS=1 MINE=1 %command%" ]' "installing the plugin with Steam closed puts the catalog's row in front of the game's own options"
+check 'has "$OUT" "387290 NOTPROTON_MGF_SHADERS: switched on (catalog)" && [ "$(opts 387290)" = "NOTPROTON_MGF_SHADERS=1 NOTPROTON_MGF_CONTROLS=1 MINE=1 %command%" ]' "installing the plugin with Steam closed puts the catalog's row in front of the game's own options"
+check 'has "$OUT" "387290 NOTPROTON_MGF_CONTROLS: switched on (every game)" && has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_CONTROLS (every game): switched on"' "a game nobody set up in Game Feel gets the DualSense controllers row too: every Steam game on a tool the row is for"
 check 'has "$OUT" "1174180 NOTPROTON_MGF_CONTROLS: switched on (Game Feel)" && [ "$(opts 1174180)" = "NOTPROTON_MGF_CONTROLS=1 %command%" ]' "a game set up in Game Feel gets the DualSense controllers row"
 check 'has "$OUT" "4115450 NOTPROTON_MGF_SHADERS: not switched on, the game'"'"'s launch options start with a program" && has "$(opts 4115450)" "wrap.sh"' "options that start with a program are left as they are, and that is said"
 check '[ "$(opts 2222)" = "" ] && ! has "$OUT" "2222" && has "$("$BIN" --rows-by-game-report)" "2222 NOTPROTON_MGF_CONTROLS (Game Feel): the game does not run on a NotProton tool the row is for"' "a game set up in Game Feel that runs on a tool the row is not for is left alone, and the report says why"
@@ -1539,18 +1540,23 @@ check '[ "$(opts 2222)" = "" ] && ! has "$OUT" "2222" && has "$("$BIN" --rows-by
 check '[ "$(opts 3333)" = "NOTPROTON_MGF_CONTROLS=1 %command%" ] && [ "$("$BIN" --controls-row status 3333)" = "on, switched on here" ] && [ "$("$BIN" --controls-row off 3333)" = off ] && [ "$(opts 3333)" = "" ] && [ -z "$("$BIN" --rows-by-game | /usr/bin/grep ": switched on (")" ] && [ "$(opts 3333)" = "" ] && has "$("$BIN" --rows-by-game-report)" "3333 NOTPROTON_MGF_CONTROLS (Game Feel): switched off in Game Feel"' "a row the pass switched on reads in Game Feel as switched on here; turned off there, the pass does not switch it on again"
 check 'has "$("$BIN" --rows-by-game-report)" "1057090 NOTPROTON_MGF_SHADERS (catalog): the game is not installed" && ! has "$(cat "$RGVDF")" "1057090"' "a game no library has is left out"
 # Installed later, while Steam is open: it waits for Steam to close.
-printf '"AppState"\n{\n\t"appid"\t\t"1057090"\n}\n' > "$RG/steamapps/appmanifest_1057090.acf"
+printf '"AppState"\n{\n\t"appid"\t\t"1057090"\n\t"name"\t\t"Game 1057090"\n}\n' > "$RG/steamapps/appmanifest_1057090.acf"
 /usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"1057090" { "LaunchOptions" "" }\n$1/' "$RGVDF"
 RGVDF1="$(cat "$RGVDF")"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-by-game)
 check '[ "$(cat "$RGVDF")" = "$RGVDF1" ] && has "$OUT" "1057090 NOTPROTON_MGF_SHADERS (catalog): to switch on while Steam is closed"' "with Steam open nothing is written, and the report says what waits"
 OUT=$("$BIN" --rows-by-game)
-check 'has "$OUT" "1057090 NOTPROTON_MGF_SHADERS: switched on (catalog)" && [ "$(opts 1057090)" = "NOTPROTON_MGF_SHADERS=1 %command%" ]' "and goes in at the next pass with Steam closed"
+check 'has "$OUT" "1057090 NOTPROTON_MGF_SHADERS: switched on (catalog)" && [ "$(opts 1057090)" = "NOTPROTON_MGF_SHADERS=1 NOTPROTON_MGF_CONTROLS=1 %command%" ]' "and goes in at the next pass with Steam closed"
 /usr/bin/perl -pi -e 's/NOTPROTON_MGF_SHADERS=1 //' "$RGVDF"
 OUT=$("$BIN" --rows-by-game)
-check '[ "$(opts 387290)" = "MINE=1 %command%" ] && has "$OUT" "387290 NOTPROTON_MGF_SHADERS (catalog): switched on" && ! has "$OUT" ": switched on (catalog)"' "a row the player switched off in Steam is not switched on again"
+check '[ "$(opts 387290)" = "NOTPROTON_MGF_CONTROLS=1 MINE=1 %command%" ] && has "$OUT" "387290 NOTPROTON_MGF_SHADERS (catalog): switched on" && ! has "$OUT" ": switched on (catalog)"' "a row the player switched off in Steam is not switched on again"
 check 'has "$(cat "$SUPPORT/MacGameFix/notproton-rows.applied")" "4115450 NOTPROTON_MGF_SHADERS refused" && [ -z "$("$BIN" --rows-by-game | /usr/bin/grep -v "^[0-9]* NOTPROTON_[A-Z_]* (")" ]' "nor is one refused tried again"
+# A game on FEX's tool that nobody set up: not a game the row is for, so nothing names it.
+printf '"AppState"\n{\n\t"appid"\t\t"4444"\n\t"name"\t\t"Game 4444"\n}\n' > "$RG/steamapps/appmanifest_4444.acf"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-fex-41303; maprow 4444 notproton-fex-41303)"
+check '! has "$("$BIN" --rows-by-game)" "4444"' "a game on a tool the row is not for, and not set up in Game Feel, is not named at all"
 OUT=$("$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS)
+check 'has "$OUT" "387290 NOTPROTON_MGF_CONTROLS: launch options given back" && [ "$(opts 387290)" = "MINE=1 %command%" ] && ! has "$(opts 1057090)" "NOTPROTON_MGF_CONTROLS"' "removing the plugin takes the row out of every game it went into, and leaves each game its own options"
 check 'has "$OUT" "1174180 NOTPROTON_MGF_CONTROLS: launch options given back" && [ "$(opts 1174180)" = "" ] && [ ! -e "$SUPPORT/MacGameFix/notproton-rows/1174180-NOTPROTON_MGF_CONTROLS.json" ] && ! /usr/bin/grep -q "1174180" "$SUPPORT/MacGameFix/notproton-rows.applied"' "removing the plugin gives each game its launch options back as they were"
 printf '{"schema": 2, "games": [{"appid": "387290", "title": "x", "rows": ["NOTPROTON_MGF_SHADERS"]}]}\n' > "$T/rows-2.json"
 check '! has "$(MACGAMEFIX_ROWS_TABLE="$T/rows-2.json" "$BIN" --rows-by-game-report)" "(catalog)"' "a table of a newer schema than the app reads is not applied"

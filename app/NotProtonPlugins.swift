@@ -515,9 +515,9 @@ enum EveryGameRows {
 /// Feel writes it too, so a game's pad is set up in one place: with the catalog's
 /// steam-launch-options.pl, as a game's fix switches its rows on, which keeps what each account
 /// had so that turning it off gives that back, and writes nothing while Steam runs.
-/// RowsByGame switches the same row on by itself for a game set up in Game Feel; both write
-/// through RowsByGame's journal and note what they did in its record, so a row turned off here
-/// is not switched on again by the agent's pass.
+/// RowsByGame switches the same row on by itself, once, for every Steam game on a tool the row
+/// is for; both write through RowsByGame's journal and note what they did in its record, so a
+/// row turned off here is not switched on again by the agent's pass.
 enum ControlsRow {
     static let id = "NOTPROTON_MGF_CONTROLS"
 

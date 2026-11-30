@@ -2,13 +2,19 @@
 //
 // NotProton loads a plugin only into a game whose row is switched on in the game's launch
 // options (NOTPROTON_<ID>=1); a row has no "on for every game". So the rows a game is known to
-// want are switched on for it here, from two sources:
+// want are switched on for it here, from three sources:
 //
 //   the catalog   notproton-rows.json, carried by the signed fixes catalog: for each game by its
 //                 Steam app id, the rows that help it (Shaders kept whole for Ori and Phantom
 //                 Blade Zero). A catalog update adds games without a new app.
 //   Game Feel     a game whose DualSense options were set up there gets the DualSense
 //                 controllers row, which loads the library that reads those options.
+//   every game    the DualSense controllers row again, for every Steam game that runs on a tool
+//                 the row is for: the pad's options are every game's unless a game has its own
+//                 (Pad.swift), and a runner that keeps CodeWeavers' files gives a game none of
+//                 them without the row. So installing the plugin is what puts the controls into
+//                 every game, as the Wine modules in a runner did, and Game Feel's switch takes
+//                 them out of one.
 //
 // A row is switched on only where its plugin is installed and in place, only for a game a Steam
 // library has that runs on a NotProton tool the row is for (a game set up in Game Feel may run
@@ -79,7 +85,13 @@ enum RowsByGame {
                 out.append(Want(appid: appid, id: controls, why: "Game Feel"))
             }
         }
-        return Array(Set(out)).sorted { ($0.appid, $0.id) < ($1.appid, $1.id) }
+        let tools = PrefixRunner.toolMap()
+        for game in SteamGames.installed() where !game.nonSteam && runsOn(game.appid, controls, in: tools) {
+            out.append(Want(appid: game.appid, id: controls, why: "every game"))
+        }
+        // One for a game and a row: the first source that names it is the one the report gives.
+        var seen: Set<String> = []
+        return out.filter { seen.insert("\($0.appid) \($0.id)").inserted }.sorted { ($0.appid, $0.id) < ($1.appid, $1.id) }
     }
 
     /// What was done for each game and row: "<app id> <id> on" or "<app id> <id> refused <why>".
@@ -110,9 +122,10 @@ enum RowsByGame {
 
     /// Whether the game runs on a tool the row is for: the tools its row names, or any of
     /// NotProton's where it names none. A row on a tool it is not for would only be a variable
-    /// in the game's launch options that nothing reads.
-    static func runsOn(_ appid: String, _ id: String) -> Bool {
-        guard let tool = PrefixRunner.mappedTool(appid)?.lowercased() else { return false }
+    /// in the game's launch options that nothing reads. `map` is PrefixRunner.toolMap(), for a
+    /// caller that asks for many games.
+    static func runsOn(_ appid: String, _ id: String, in map: [String: String]? = nil) -> Bool {
+        guard let tool = PrefixRunner.mappedTool(appid, in: map)?.lowercased() else { return false }
         let tools = (NotProtonPlugins.all.first { $0.id == id }?.rest ?? []).filter { $0.hasPrefix("tools = ") }
             .map { String($0.dropFirst(8)).trimmingCharacters(in: CharacterSet(charactersIn: "*")).lowercased() }
         return tools.isEmpty ? tool.hasPrefix("notproton") : tools.contains { tool.hasPrefix($0) }
