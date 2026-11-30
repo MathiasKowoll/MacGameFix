@@ -38,9 +38,16 @@ void pe_on_map(const char *dll, pe_mapped_fn fn);
 // Called with ntdll.so, when it has loaded.
 void pe_arm(const struct np_plugin_api *api, const struct mach_header_64 *ntdll, intptr_t slide);
 
+// Whether the image is mapped as an x64 program sees it. Always under Rosetta. On the FEX side a
+// system module is a hybrid image: mapped for an x64 game its exports are x64's, each a few x64
+// instructions that lead to the module's own code, and code written for an x64 caller (pe_room)
+// is run by FEX as the game's is; mapped for an arm64 program (winedevice.exe) they are arm64's.
+bool pe_x64(const struct pe_image *image);
 // Where an export's code is; NULL when the module has none by that name or forwards it.
 uint8_t *pe_export(const struct pe_image *image, const char *name);
-// Writable memory within 4 GB above the image; NULL when there is none.
+// Writable memory within 4 GB above the image; NULL when there is none. For an x64 view on the
+// FEX side it is inside the image, after its x64 export thunks, in whole pages: what FEX will
+// run as x64 code (pe.c says why).
 uint8_t *pe_room(const struct pe_image *image, size_t size);
 // That memory made to run (and no longer written).
 bool pe_runs(uint8_t *room, size_t size);

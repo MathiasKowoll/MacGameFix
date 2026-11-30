@@ -24,7 +24,14 @@ typedef NTSTATUS (*alloc_fn)(HANDLE process, void **addr, uintptr_t zero_bits, s
 typedef NTSTATUS (*protect_fn)(HANDLE process, void **addr, size_t *size, uint32_t prot, uint32_t *old);
 typedef NTSTATUS (*free_fn)(HANDLE process, void **addr, size_t *size, uint32_t type);
 
+// A hybrid image (FEX side) is mapped with this one: it says which machine's view is wanted.
+typedef NTSTATUS (*map_ex_fn)(HANDLE section, HANDLE process, void **addr, const int64_t *offset, size_t *size,
+                              uint32_t type, uint32_t protect, void *parameters, mgf_stack_u32 count);
+
 static map_fn real_map;
+#if defined(__aarch64__)
+static map_ex_fn real_map_ex;
+#endif
 static alloc_fn alloc;
 static protect_fn protect;
 static free_fn release;
@@ -73,6 +80,8 @@ static bool named(const struct pe_image *image, const struct export_directory *d
     return !*name;
 }
 
+static bool headers(const struct pe_image *image, uint8_t **opt, uint8_t **sections, unsigned *count);
+
 static struct export_directory *directory(const struct pe_image *image, uint32_t *dir_size) {
     uint32_t image_size;
     return exports_of(image->base, image->size, &image_size, dir_size);
@@ -108,7 +117,58 @@ uint8_t *pe_export(const struct pe_image *image, const char *name) {
     return at;
 }
 
+#if defined(__aarch64__)
+// The FEX side. FEX runs as x64 code only what it has noted as executable: every allocation and
+// protection change that Wine's Windows side tells it of, and of an image, when it is told the
+// image was mapped, each executable section as long as its header says (VirtualSize). A call to
+// ntdll.so's own functions from here passes none of that on (2026-11-30: an export pointed at
+// memory taken with NtAllocateVirtualMemory from here, or at the unused end of a section's last
+// page, ended in a page fault on execute access right there).
+// So the room is taken inside the image, and its section is made that much longer in the header
+// before FEX reads it: this library sees the image first. The sections of these images start
+// 64 KB apart, and the one with the x64 export thunks (.hexpthk) uses a few KB of that.
+static struct {
+    uint8_t *base;
+} rooms[24];
+
+static uint8_t *room_in_image(const struct pe_image *image, size_t size) {
+    uint8_t *opt, *sections;
+    unsigned count;
+    if (!headers(image, &opt, &sections, &count)) return NULL;
+    for (unsigned i = 0; i < count; i++) {
+        uint8_t *sec = sections + i * 40;
+        if (memcmp(sec, ".hexpthk", 8)) continue;
+        uint32_t *virtual_size = (uint32_t *)(sec + 8), rva = *(uint32_t *)(sec + 12);
+        uint32_t next = i + 1 < count ? *(uint32_t *)(sec + 40 + 12) : image->size;
+        unsigned r = 0;
+        while (r < sizeof(rooms) / sizeof(*rooms) && rooms[r].base && rooms[r].base != image->base) r++;
+        if (r == sizeof(rooms) / sizeof(*rooms)) return NULL;
+        // The first room starts at the page after the thunks; the next where the last ended.
+        uint32_t from = rooms[r].base ? rva + *virtual_size : (rva + *virtual_size + 0xfff) & ~0xfffu;
+        uint32_t take = ((uint32_t)size + 0xfff) & ~0xfffu;
+        if (next > image->size || from < rva || from + take > next) return NULL;
+        void *addr = image->base + from;
+        size_t len = take;
+        uint32_t old;
+        if (protect(CURRENT_PROCESS, &addr, &len, PAGE_READWRITE, &old)) return NULL;
+        addr = virtual_size;
+        len = sizeof(*virtual_size);
+        if (protect(CURRENT_PROCESS, &addr, &len, PAGE_READWRITE, &old)) return NULL;
+        *virtual_size = from + take - rva;
+        addr = virtual_size;
+        len = sizeof(*virtual_size);
+        protect(CURRENT_PROCESS, &addr, &len, old, &old);
+        rooms[r].base = image->base;
+        return image->base + from;
+    }
+    return NULL;
+}
+#endif
+
 uint8_t *pe_room(const struct pe_image *image, size_t size) {
+#if defined(__aarch64__)
+    if (pe_x64(image)) return room_in_image(image, size);
+#endif
     uintptr_t at = ((uintptr_t)image->base + image->size + 0xffff) & ~(uintptr_t)0xffff;
     uintptr_t last = (uintptr_t)image->base + 0xffff0000u - size;
     for (; at <= last; at += 0x10000) {
@@ -209,20 +269,43 @@ bool pe_write_pointer(uintptr_t *slot, uintptr_t value) {
     return true;
 }
 
+bool pe_x64(const struct pe_image *image) {
+    // The file header's Machine. A hybrid image mapped for an x64 program says AMD64 there, as
+    // Wine's ntdll.so has by then applied the image's relocations for that view.
+    return *(uint16_t *)(image->base + *(uint32_t *)(image->base + 0x3c) + 4) == 0x8664;
+}
+
+// A view that was just mapped: a module some part asked for is handed to it.
+static void mapped_view(void *base, size_t size) {
+    struct pe_image image = {.base = base};
+    uint32_t dir_size;
+    struct export_directory *d = exports_of(image.base, size, &image.size, &dir_size);
+    if (!d) return;
+#if defined(__aarch64__)
+    // Mapped anew where an image was before: its header is the file's again, with no room taken.
+    for (unsigned r = 0; r < sizeof(rooms) / sizeof(*rooms); r++)
+        if (rooms[r].base == image.base) rooms[r].base = NULL;
+#endif
+    for (unsigned i = 0; i < wanted_count; i++)
+        if (named(&image, d, wanted[i].dll)) wanted[i].fn(&image);
+}
+
 static NTSTATUS map_hook(HANDLE section, HANDLE process, void **addr, uintptr_t zero_bits, size_t commit,
                          const int64_t *offset, size_t *size, uint32_t inherit, mgf_stack_u32 type,
                          mgf_stack_u32 protect_) {
     NTSTATUS status = real_map(section, process, addr, zero_bits, commit, offset, size, inherit, type, protect_);
-    if (status >= 0 && process == CURRENT_PROCESS && addr && *addr && size) {
-        struct pe_image image = {.base = *addr};
-        uint32_t dir_size;
-        struct export_directory *d = exports_of(image.base, *size, &image.size, &dir_size);
-        if (d)
-            for (unsigned i = 0; i < wanted_count; i++)
-                if (named(&image, d, wanted[i].dll)) wanted[i].fn(&image);
-    }
+    if (status >= 0 && process == CURRENT_PROCESS && addr && *addr && size) mapped_view(*addr, *size);
     return status;
 }
+
+#if defined(__aarch64__)
+static NTSTATUS map_ex_hook(HANDLE section, HANDLE process, void **addr, const int64_t *offset, size_t *size,
+                            uint32_t type, uint32_t protect_, void *parameters, mgf_stack_u32 count) {
+    NTSTATUS status = real_map_ex(section, process, addr, offset, size, type, protect_, parameters, count);
+    if (status >= 0 && process == CURRENT_PROCESS && addr && *addr && size) mapped_view(*addr, *size);
+    return status;
+}
+#endif
 
 void pe_arm(const struct np_plugin_api *api, const struct mach_header_64 *mh, intptr_t slide) {
     uintptr_t map = 0;
@@ -243,4 +326,16 @@ void pe_arm(const struct np_plugin_api *api, const struct mach_header_64 *mh, in
     real_map = (map_fn)map;
     if (!api->swap_pointer(slot, map, (uintptr_t)map_hook))
         pad_log("controls: the syscall table could not be written, the Windows modules are left as they are\n");
+#if defined(__aarch64__)
+    // The same for NtMapViewOfSectionEx, which Wine's loader maps a hybrid image with (the FEX
+    // side's system DLLs: arm64 code and x64-compatible code in one file). Rosetta's side has no
+    // such image, and its entry is left alone.
+    if (!(slot = mgf_syscall_slot(api, mh, slide, "_NtMapViewOfSectionEx", &map))) {
+        pad_log("controls: no one syscall table entry for NtMapViewOfSectionEx, a hybrid module is left as it is\n");
+        return;
+    }
+    real_map_ex = (map_ex_fn)map;
+    if (!api->swap_pointer(slot, map, (uintptr_t)map_ex_hook))
+        pad_log("controls: the syscall table could not be written for NtMapViewOfSectionEx\n");
+#endif
 }

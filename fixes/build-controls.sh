@@ -141,3 +141,66 @@ if ! /usr/bin/grep -q "hidclass.sys offers a pad's collection with motors to xin
   echo "  FAIL  hidclass: the library did not take the three exports hidclass.sys calls"; failed=1
 fi
 [ "$failed" = 0 ] || exit 1
+
+# THE FEX SIDE: the same runner's arm64 Wine, which NotProton's FEX tool runs games on, with
+# CodeWeavers' own arm64 files for the controls (as build-engine.sh runs the engine's checks
+# there). Its wine drops DYLD_INSERT_LIBRARIES: NotProton's arm64 ntdll.dll loads the libraries in
+# NOTPROTON_PLUGIN_LIBS through npload.so, from the prefix's Steam folder. The checks are the same
+# x86_64 programs, which FEX runs: a system module is a hybrid image there, mapped as x64 sees it.
+#   Pass: setupapi (x64 instructions in the image, pe.c), container and endpoints (macOS side).
+#   Not yet: mmdevapi, xaudio2, hid (xinput.c) and hidclass, whose functions run as Windows code
+#   are built for x86_64 alone. Each is run and only reported, until it has its own check here.
+FEX_WINE="$RUNNER/lib/wine/aarch64-unix/wine.app/Contents/MacOS/wine"
+NPLOAD="${MGVF_CHECK_NPLOAD:-$HOME/Library/Application Support/notproton/bridge/npload.so}"
+if [ ! -x "$FEX_WINE" ] || [ ! -x "$RUNNER/bin/wineserver-arm64" ]; then
+  echo "note: the runner has no arm64 Wine, the FEX side's checks are skipped"; exit 0
+elif [ ! -f "$STOCK/aarch64-windows/setupapi.dll" ]; then
+  echo "note: no CodeWeavers arm64 setupapi.dll in $STOCK (MGVF_CHECK_STOCK), the FEX side's checks are skipped"; exit 0
+elif [ ! -f "$NPLOAD" ]; then
+  echo "note: no npload.so at $NPLOAD (MGVF_CHECK_NPLOAD), the FEX side's checks are skipped"; exit 0
+fi
+"$SERVER" -k 2>/dev/null || true
+cp -cR "$RUNNER" "$WORK/runner-fex"
+for file in "$STOCK"/aarch64-windows/* "$STOCK"/aarch64-unix/winebus.so "$STOCK"/aarch64-unix/winecoreaudio.so; do
+  [ ! -f "$file" ] || cp "$file" "$WORK/runner-fex/lib/wine/${file#"$STOCK"/}"
+done
+WINE="$WORK/runner-fex/lib/wine/aarch64-unix/wine.app/Contents/MacOS/wine"
+SERVER="$WORK/runner-fex/bin/wineserver-arm64"
+export WINEPREFIX="$WORK/pfx-fex" WINELOADER="$WINE" WINESERVER="$SERVER" FEX_X87REDUCEDPRECISION=1
+"$WINE" wineboot -i >/dev/null 2>&1
+"$SERVER" -w
+mkdir -p "$WINEPREFIX/drive_c/Program Files (x86)/Steam"
+cp "$NPLOAD" "$WINEPREFIX/drive_c/Program Files (x86)/Steam/npload.so"
+fex() {  # <check, built above> <the exit code without the library>
+  local name="$1" without="$2" rc=0
+  "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
+  "$SERVER" -w
+  if [ "$rc" != "$without" ]; then echo "  FAIL  $name (FEX) without the library: exit $rc, not $without"; failed=1; fi
+  rc=0; NOTPROTON_PLUGIN_LIBS="$OUT/mgf-controls.dylib" "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
+  "$SERVER" -k 2>/dev/null || true; "$SERVER" -w 2>/dev/null || true
+  if [ "$rc" != 0 ]; then echo "  FAIL  $name (FEX) with the library: exit $rc"; failed=1
+  else echo "  ok    $name (FEX): fails without the library ($without), passes with it"; fi
+}
+# A part that does not work on this side yet: its check runs, and only says how it went.
+fex_pending() {  # <check> <what the library's log says when the part is armed, or -> <the exit code that passes>
+  local name="$1" says="$2" rc=0
+  : > "$MGF_CONTROLS_DIR/pad.log"
+  NOTPROTON_PLUGIN_LIBS="$OUT/mgf-controls.dylib" "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
+  "$SERVER" -k 2>/dev/null || true; "$SERVER" -w 2>/dev/null || true
+  if [ "$rc" = 0 ] && { [ "$says" = - ] || /usr/bin/grep -q "$says" "$MGF_CONTROLS_DIR/pad.log" 2>/dev/null; }; then
+    echo "note: $name now passes on the FEX side: give it a check there"
+  else echo "note: $name does not pass on the FEX side yet (exit $rc)"; fi
+}
+rm -f "$STANDIN"
+/usr/bin/python3 -c 'import socket,sys,time
+s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM); s.bind(sys.argv[1]); time.sleep(300)' "$STANDIN" & standin=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "$STANDIN" ] && break; /bin/sleep 0.2; done
+fex setupapi 2
+fex container 2
+fex endpoints 2
+fex_pending mmdevapi -
+fex_pending xaudio2 -
+fex_pending hid 'hid.dll answers xinput about a Sony pad'
+fex_pending hidclass "hidclass.sys offers a pad's collection with motors to xinput"
+{ kill "$standin" && wait "$standin"; } 2>/dev/null || true
+[ "$failed" = 0 ] || exit 1
