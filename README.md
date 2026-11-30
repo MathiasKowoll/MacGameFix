@@ -399,11 +399,14 @@ one that stands in front of another fix's program in the game's launch options
 (a mod tool's play script, as EA SPORTS FC 27's): Game Feel reads the row
 there, and leaves writing such options to the fix that put the program in. It
 is offered for a Steam game on one of the tools the row is for, with the plugin
-installed. MacGameFix also switches the row on by itself, once, for a game
-whose pad was set up in Game Feel (`app/RowsByGame.swift`); the two write
-through one journal and one record, so a row turned off in Game Feel is not
-switched on again, and neither switches a row on for a game that runs on a
-tool the row is not for.
+installed. MacGameFix also switches the row on by itself, once, for every
+Steam game that runs on a tool the row is for (`app/RowsByGame.swift`), while
+Steam is closed: the pad's settings are every game's unless a game has its
+own, and on a runner that keeps CodeWeavers' files they reach a game only
+through the row. The two write through one journal and one record, so a row
+turned off in Game Feel is not switched on again, and neither switches a row
+on for a game that runs on a tool the row is not for. Removing the plugin
+gives every game its launch options back.
 
 And one is for every game:
 

@@ -429,7 +429,7 @@ Below the rows:
 - **Header**: a cover and the name, then:
   - "In blue, or marked with a dot, what is this game's own; the rest follows every game's." If the game has a preset, the end reads "the suggested settings, then every game's."
   - "They apply under NotProton, from the game's next start; the trigger effects while it runs. A CrossOver bottle does not tell the modules which game runs, so there every game's settings apply."
-- **"DualSense controllers in this game"**, the first row, where NotProton is installed: NotProton's row of that name for this game, read from the game's launch options in Steam.
+- **"DualSense controllers in this game"**, the first row, where NotProton is installed: NotProton's row of that name for this game, read from the game's launch options in Steam. MacGameFix switches it on by itself, once, for every Steam game on a tool the row is for, while Steam is closed (`RowsByGame.swift`).
   - "On", with **"Turn Off"** when Game Feel switched it on; "Off" with **"Turn On"**. Both write the game's launch options in Steam, and with Steam open they say "Steam is open. Quit it, then turn it on. Nothing was changed." in orange under the row.
   - "Not installed: Improvements, NotProton plugins" when the plugin is not in NotProton; "For NotProton's Rosetta tools; this game runs on <tool>" for a game on another tool; "Turn it on in the game's NotProton options in Steam" for a game added to Steam.
   - Tooltip: "The row loads the controls into this game; off, a NotProton runner that keeps CodeWeavers' files gives the game the pad as Wine does, and the settings below do not reach it."
