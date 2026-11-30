@@ -515,6 +515,18 @@ tool's run script says; otherwise the rows are written as before. The box
 itself has not been looked at with these rows: that takes Steam open on a
 game's Compatibility page.
 
+**A row a game does not start the same without.** NotProton's plugin branch
+gained a third field on 2026-11-29, `steam_client = wine`: the row starts the
+game through a Windows Steam inside Wine, for a game that talks only to Valve's
+own client, and macOS Steam leaves that game out of what it reports as played.
+No row of MacGameFix carries it. The installers know it all the same, because
+it is not a line a row can do without: where one NotProton in Steam does not
+read the field, a row that carries it is left out whole, with its switch, and
+the install names the row; where they all read it, the row is written as its
+template has it. A package carries it always. Tried with made-up rows in the
+installers' tests, not with a game: the NotProton on the Mac this was written
+on is from before the field.
+
 ## Each game's compiled shaders, kept whole
 
 A game compiles each shader the first time it draws with it, and Metal keeps the

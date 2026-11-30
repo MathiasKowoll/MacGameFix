@@ -59,6 +59,17 @@
 # names when the row is on every game's page. NotProton allows neither field on a row with a
 # "type", an app in only one of the two per row, 16 of each, and 200 characters of sentence.
 #
+# A ROW THAT DOES NOT WORK WITHOUT A FIELD. needed_for and improves only say where a row is
+# offered, so a NotProton that does not read them gets the row without them. A field that
+# changes how the game starts is another matter: "steam_client = wine" (NotProton's plugin-pt3,
+# 2026-11-29) starts the game through a Windows Steam inside Wine, without NotProton's
+# steam.exe, and has macOS Steam leave the game out of what it reports as played. Without the
+# line the row would start the game the usual way with the rest of its lines, and with the line
+# a NotProton that does not read it refuses the record. So where not every NotProton in Steam
+# reads such a field (NP_ROW_FIELDS), the record is left out whole (np_readable): no row, no
+# switch in the launch options, and the install says which row and why. NotProton takes only
+# the value "wine".
+#
 # A ROW IS ON ONLY WHILE THE GAME'S LAUNCH OPTIONS CARRY <id>=<on>: NotProton has no other
 # switch. The first install puts every toggle row's variable in, with steam-launch-options.pl
 # (Steam closed, and a journal so a restore gives back what was there), and lists them in
@@ -105,7 +116,8 @@ np_plugins_setup() {
   # list; a game with rows keeps mgf-<appid>.conf, listed by its first row's label. The other
   # name, left by an earlier install, goes at the next one.
   # (A template with no record in it, which is how a game with none calls this, counts as none.)
-  if /usr/bin/grep -qs '^\[' "$@" </dev/null; then
+  # (So does one whose every record is left out here, np_readable.)
+  if np_readable "$@" 2>/dev/null </dev/null | /usr/bin/grep -q '^\['; then
     NP_CONF="$NP_PLUGINS/mgf-$NP_APPID.conf"; NP_CONF_OTHER="$NP_PLUGINS/mgf-$NP_APPID.uses"
   else
     NP_CONF="$NP_PLUGINS/mgf-$NP_APPID.uses"; NP_CONF_OTHER="$NP_PLUGINS/mgf-$NP_APPID.conf"
@@ -159,6 +171,43 @@ np_knows_field() {
 # "1" or "0" for awk.
 np_knows_flag() { if np_knows_field "$1"; then printf 1; else printf 0; fi; }
 
+# Fields a row does not work without: a record that carries one is written only where every
+# NotProton in Steam reads it.
+NP_ROW_FIELDS="steam_client"
+
+# Those of them the templates given use and some NotProton in Steam does not read.
+np_unread_fields() {
+  local f
+  for f in $NP_ROW_FIELDS; do
+    /usr/bin/grep -qsE "^$f[[:space:]]*=" "$@" </dev/null || continue
+    np_knows_field "$f" || printf '%s ' "$f"
+  done
+}
+
+# The templates given, "keep": as they are, without the records that carry such a field;
+# "left": the ids of those records, one a line.
+np_records() {
+  local mode="$1" drop; shift
+  [ $# -gt 0 ] || return 0
+  drop="$(np_unread_fields "$@")"
+  if [ -z "$drop" ]; then
+    [ "$mode" = left ] || cat "$@" </dev/null
+    return 0
+  fi
+  /usr/bin/awk -v drop="$drop" -v mode="$mode" '
+    BEGIN { n = split(drop, d, " ") }
+    function flush(   i) {
+      if (bad && mode == "left" && id != "") print id
+      if (!bad && mode == "keep") for (i = 1; i <= nb; i++) print buf[i]
+      nb = 0; bad = 0; id = ""
+    }
+    /^\[/ { flush(); id = substr($0, 2, length($0) - 2) }
+    { buf[++nb] = $0; for (i = 1; i <= n; i++) if ($0 ~ ("^" d[i] "[[:space:]]*=")) bad = 1 }
+    END { flush() }' "$@" </dev/null
+}
+np_readable() { np_records keep "$@"; }
+np_left_out() { np_records left "$@"; }
+
 np_sha() { /usr/bin/shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; }
 
 # The values of "# <name> = " lines in a template.
@@ -174,7 +223,7 @@ np_expected() {
   [ -z "$NP_SHARED_CHOICES" ] || printf '%s\n' "$NP_SHARED_CHOICES" | /usr/bin/grep . | /usr/bin/sed 's/^/# shared choice: /'
   for t in "${NP_TEMPLATES[@]}"; do
     # A row in the MacGameFix group does not name it again; with no group, its label does.
-    /usr/bin/awk -v app="$NP_APPID" -v apps="$apps" -v group="$NP_SHARED_GROUP" -v nf="$nf" -v im="$im" '
+    np_readable "$t" | /usr/bin/awk -v app="$NP_APPID" -v apps="$apps" -v group="$NP_SHARED_GROUP" -v nf="$nf" -v im="$im" '
       /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
       /^needed_for[[:space:]]*=/ { if (nf) print; next }
       /^improves[[:space:]]*=/ { if (im) print; next }
@@ -184,7 +233,7 @@ np_expected() {
       /^subgroup[[:space:]]*=/ { if (group != "") { sub(/^subgroup[[:space:]]*=[[:space:]]*/, ""); print "group = " group " / " $0 }; next }
       /^depends[[:space:]]*=/ { sub(/[[:space:]]*$/, ""); print $0 "_" app; next }
       { print }
-      END { if (open && apps) print "apps = " app }' "$t"
+      END { if (open && apps) print "apps = " app }'
   done
 }
 
@@ -214,7 +263,7 @@ np_shared_template() {
 
 # The shared template's records, without its comments.
 np_shared_records() {
-  /usr/bin/grep -v -E '^[[:space:]]*(#|$)' "$(np_shared_template)"
+  np_readable "$(np_shared_template)" | /usr/bin/grep -v -E '^[[:space:]]*(#|$)'
 }
 
 # "<app> <id>" for every shared row each game's descriptor in the folder uses.
@@ -410,6 +459,18 @@ np_notproton_running() {
   /bin/ps -axo comm= | /usr/bin/grep -qE '/NotProton\.app/Contents/MacOS/[^/]+$'
 }
 
+# What an install says of each record it left out: every one in the templates given, or only
+# those named in the first argument.
+np_left_out_said() {
+  local only="$1" id name; shift
+  for id in $(np_left_out "$@"); do
+    [ -z "$only" ] || case " $only " in *" $id "*) ;; *) continue ;; esac
+    name="$(/usr/bin/awk -v id="[$id]" '$0 == id { on = 1; next } /^\[/ { on = 0 }
+      on && /^label[[:space:]]*=/ { sub(/^label[[:space:]]*=[[:space:]]*/, ""); print; exit }' "$@")"
+    echo "  NotProton: the row ${name:-$id} is left out: the NotProton in Steam does not read $(np_unread_fields "$@" | /usr/bin/sed 's/ $//; s/ /, /g'). Update NotProton, then install again."
+  done
+}
+
 np_plugins_install() {
   local l live
   [ -n "${NP_SWITCH:-}" ] || np_plugins_preflight || return 1
@@ -423,7 +484,9 @@ np_plugins_install() {
   np_expected > "$NP_CONF.mgf-new" && mv -f "$NP_CONF.mgf-new" "$NP_CONF"
   /bin/rm -f "$NP_CONF_OTHER"
   [ -z "$(np_ids)" ] || echo "  NotProton: $(np_ids | /usr/bin/grep -c .) row(s) in plugins/mgf-$NP_APPID.conf$(np_knows_apps && echo ", shown on this game's page only")"
+  np_left_out_said "" ${NP_TEMPLATES[@]+"${NP_TEMPLATES[@]}"}
   np_shared_write || return 1
+  [ -z "$NP_SHARED_USES" ] || np_left_out_said "$NP_SHARED_USES" "$(np_shared_template)"
   [ -z "$NP_SHARED_USES" ] || echo "  NotProton: $(printf '%s\n' $NP_SHARED_USES | /usr/bin/grep -c .) shared row(s) used, in plugins/mgf-shared.conf: $(/usr/bin/grep -c '^\[' "$NP_SHARED_CONF") row(s) for $(np_shared_table | cut -d' ' -f1 | sort -u | /usr/bin/grep -c .) game(s)"
   np_retire
   local first=1
@@ -572,6 +635,7 @@ np_every_install() {
   cmp -s "$NP_SHARED_LIBRARY" "$live" || { cp -p "$NP_SHARED_LIBRARY" "$live.mgf-new" && mv -f "$live.mgf-new" "$live"; } || return 1
   np_every_note > "$NP_EVERY_NOTE.mgf-new" && mv -f "$NP_EVERY_NOTE.mgf-new" "$NP_EVERY_NOTE" || return 1
   np_shared_write || return 1
+  np_left_out_said "$(np_every_ids | tr '\n' ' ')" "$(np_shared_template)"
   echo "  NotProton: $(np_every_ids | /usr/bin/grep -c .) row(s) for every game, in plugins/mgf-shared.conf, off until switched on for a game"
 }
 

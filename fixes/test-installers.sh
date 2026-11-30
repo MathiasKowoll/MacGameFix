@@ -375,6 +375,46 @@ nrun notproton-b " group improves needed_for"
   [ "$got" = '[NOTPROTON_MGF_ALL]|label = All (MacGameFix)|improves = 111 One.|needed_for = 222 Two.|[NOTPROTON_MGF_SOME]|label = Some (MacGameFix)|needed_for = 222 Two.|improves = 333 Three.|apps = 222|apps = 333|' ] ) \
   && say ok "shared rows: a row for every game names every game the template gives it; a row with apps names only the games that use it" \
   || say FAIL "shared rows: the games of a row with apps"
+# A row that does not work without a field (steam_client = wine, which starts the game through a
+# Windows Steam): written whole where every NotProton in Steam reads the field, left out whole
+# where one does not, with its switch, and the install says which row.
+printf '%s\n' '[NOTPROTON_T_ONE]' 'label = One' '[NOTPROTON_T_WINSTEAM]' 'label = Windows Steam' 'overrides = lsteamclient=d' 'steam_client = wine' '[NOTPROTON_T_THREE]' 'label = Three' > "$npc/sc-test.conf"
+printf '%s\n' '[NOTPROTON_T_WINSTEAM]' 'label = Windows Steam' 'steam_client = wine' > "$npc/sc-only.conf"
+printf '%s\n' '# every game = NOTPROTON_MGF_ALL' '[NOTPROTON_MGF_ALL]' 'label = All' '[NOTPROTON_MGF_WS]' 'label = Windows Steam' 'steam_client = wine' > "$npc/sc-shared.conf"
+sc_all='[NOTPROTON_T_ONE_999]|label = One (MacGameFix)|apps = 999|[NOTPROTON_T_WINSTEAM_999]|label = Windows Steam (MacGameFix)|overrides = lsteamclient=d|steam_client = wine|apps = 999|[NOTPROTON_T_THREE_999]|label = Three (MacGameFix)|apps = 999|'
+sc_less='[NOTPROTON_T_ONE_999]|label = One (MacGameFix)|apps = 999|[NOTPROTON_T_THREE_999]|label = Three (MacGameFix)|apps = 999|'
+# Each answer on a line of its own: the rows, the switches, the rows left out, what is said, the
+# name of the file of a game whose only row is that one, and the shared rows.
+sctry() { ( HOME="$nhome"; export MGVF_NOTPROTON_VERSION=1.2.8; . "$npc/fixes/notproton-plugins.sh"; NP_PLUGINS="$npc/no-plugins"
+  np_plugins_setup 999 "$npc/pfx" "$npc/sc-test.conf"
+  np_expected | /usr/bin/grep -v '^#' | tr '\n' '|'; echo
+  np_switches | tr '\n' ' '; echo
+  np_left_out "$npc/sc-test.conf" | tr '\n' ' '; echo
+  np_left_out_said "" "$npc/sc-test.conf" | tr '\n' ' '; echo
+  np_plugins_setup 999 "$npc/pfx" "$npc/sc-only.conf"; basename "$NP_CONF"
+  NP_SHARED_TEMPLATE="$npc/sc-shared.conf"
+  printf '222 NOTPROTON_MGF_ALL\n222 NOTPROTON_MGF_WS\n' | np_shared_expected | /usr/bin/grep -v '^#' | tr '\n' '|'; echo ); }
+scline() { printf '%s\n' "$sc" | /usr/bin/sed -n "$1p"; }
+nrun notproton-a " group steam_client"; nrun notproton-b " group steam_client"; sc="$(sctry)"
+[ "$(scline 1)" = "$sc_all" ] && [ "$(scline 2)" = 'NOTPROTON_T_ONE_999=1 NOTPROTON_T_WINSTEAM_999=1 NOTPROTON_T_THREE_999=1 ' ] && [ -z "$(scline 3)$(scline 4)" ] \
+  && [ "$(scline 5)" = mgf-999.conf ] && [ "$(scline 6)" = '[NOTPROTON_MGF_ALL]|label = All (MacGameFix)|[NOTPROTON_MGF_WS]|label = Windows Steam (MacGameFix)|steam_client = wine|apps = 222|' ] \
+  && say ok "rows: where every NotProton reads steam_client, a row that carries it is written whole, with its switch, in a game and in the shared rows" \
+  || say FAIL "rows: steam_client read by all ($(printf '%s' "$sc" | tr '\n' '~'))"
+nrun notproton-b " group"; sc="$(sctry)"
+[ "$(scline 1)" = "$sc_less" ] && [ "$(scline 2)" = 'NOTPROTON_T_ONE_999=1 NOTPROTON_T_THREE_999=1 ' ] && [ "$(scline 3)" = 'NOTPROTON_T_WINSTEAM ' ] \
+  && [ "$(scline 6)" = '[NOTPROTON_MGF_ALL]|label = All (MacGameFix)|' ] \
+  && say ok "rows: one NotProton that does not read steam_client, and the row is left out whole, its switch too, and the other rows are untouched" \
+  || say FAIL "rows: steam_client not read by one ($(printf '%s' "$sc" | tr '\n' '~'))"
+[ "$(scline 4)" = '  NotProton: the row Windows Steam is left out: the NotProton in Steam does not read steam_client. Update NotProton, then install again. ' ] \
+  && say ok "rows: the install names the row it left out, and the field" || say FAIL "rows: what is said of a row left out ($(scline 4))"
+[ "$(scline 5)" = mgf-999.uses ] && say ok "rows: a game whose only row is left out keeps a note, not a file with no row for NotProton to list" \
+  || say FAIL "rows: the file of a game whose only row is left out ($(scline 5))"
+sc="$(MGVF_NOTPROTON_FIELDS=all sctry)"
+[ "$(scline 1)" = "$sc_all" ] && [ "$(scline 5)" = mgf-999.conf ] && say ok "rows: a package carries the row whatever the NotProton of the Mac that makes it reads" \
+  || say FAIL "rows: steam_client in a package ($(scline 1))"
+! /usr/bin/grep -hE '^steam_client[[:space:]]*=' "$FIX"/np-plugin-*.conf | /usr/bin/grep -vqx 'steam_client = wine' \
+  && say ok "rows: no template carries a steam_client NotProton would refuse, which takes only wine" || say FAIL "rows: a steam_client that is not wine"
+rm -f "$npc/sc-test.conf" "$npc/sc-only.conf" "$npc/sc-shared.conf"
 rm -rf "$ntool" "$ncache" "$npc/shared-test.conf"
 npbzr > /dev/null 2>&1; [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$nshared0" ] && [ "$(cat "$ncache")" = "$ncache0" ] \
   || say FAIL "pbz rows: back to a NotProton without the fields ($(npstr))"
