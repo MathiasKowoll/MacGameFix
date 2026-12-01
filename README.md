@@ -703,6 +703,7 @@ port is not in Steam, Play opens its app.
 | TMNT: Splintered Fate | Opens a window, then closes | D3DMetal |
 | The Witcher 3: Wild Hunt | Black screen at start; DLSS said to be unsupported | D3DMetal |
 | Tormented Souls 2 | Fatal error before the first frame | D3DMetal |
+| WARRIORS OROCHI 3 Ultimate Definitive Edition | Startup and story videos are black | DXMT |
 | Wo Long: Fallen Dynasty | Cutscene with sound and a black picture | D3DMetal |
 
 **Being tested.** These are listed only with **Show fixes being tested** on (see
@@ -1459,6 +1460,7 @@ how, is in the game's page under `legacy/wiki/`.
 | `install-tmnt-fix.sh` | TMNT: Splintered Fate | `fmod.dll` (from `fmod-tmnt.dll`) | `d3d12-guards.c` | [TMNT](legacy/wiki/TMNT-Splintered-Fate.md) |
 | `install-tormented-fix.sh` | Tormented Souls 2 | `OpenColorIO_2_3.dll` under `TormentedSouls2/Binaries/Win64` (from `OpenColorIO_2_3-tormented.dll`) | `d3d12-guards.c` | [Tormented Souls 2](legacy/wiki/Tormented-Souls-2.md) |
 | `install-w3-fix.sh` | The Witcher 3: Wild Hunt | `amd_fidelityfx_loader_dx12.dll` under `bin/x64_dx12` (from `amd_fidelityfx_loader_dx12-w3.dll`), and a `bin/x64` link | `w3-streamout-fix.c` | [The Witcher 3](legacy/wiki/The-Witcher-3.md) |
+| `install-wo3u-bridge.sh` | WARRIORS OROCHI 3 Ultimate Definitive Edition | `steam_api64.dll` (from `steam_api64-wo3u.dll`), and the reader | `p5s-video-bridge.c` | — |
 
 - **The reader** (`mgvf-asf-reader.dll`) is `asf-reader.c`, `wmv-dmo.c`,
   `wm-reader.c` and `dshow-graph.c` over a static FFmpeg 9.0.2 cut down to the
@@ -1527,6 +1529,8 @@ how, is in the game's page under `legacy/wiki/`.
   NINJA GAIDEN 3's movies never start (Wine's ASF Reader blocks its audio
   behind the video) and built the patched `qasf`, `quartz` and `winegstreamer`
   its fix installs (LGPL-2.1-or-later).
+- **[TLin-Y](https://github.com/TLin-Y)** reported WARRIORS OROCHI 3 Ultimate's
+  black videos (#2) with the Media Foundation log that showed where they open.
 - **[d9vk](https://github.com/Sikarugir-App/d9vk) by Sikarugir-App** (zlib):
   the Direct3D 9 that NINJA GAIDEN 3 runs on.
 - **Hrava** wrote the ntdll patch that makes Rosetta's CPU look like the one

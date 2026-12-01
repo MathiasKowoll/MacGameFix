@@ -1,0 +1,42 @@
+{
+  "title": "WARRIORS OROCHI 3 Ultimate Definitive Edition",
+  "installer": "install-wo3u-bridge.sh",
+  "scope": "folder",
+  "executable": "WO3U.exe",
+  "carrierDirectory": null,
+  "summary": "Videos are black. They are WMV9 with WMA Pro, which the fix decodes itself where the engine cannot, and the game shares their surface between D3D9 and D3D11, which Wine cannot. Runs on DXMT only.",
+  "page": null,
+  "installs": [
+    "mgvf-asf-reader-LICENCES.md",
+    "mgvf-asf-reader.dll",
+    "pe.pl",
+    "steam_api64-wo3u.dll"
+  ],
+  "builtFrom": [
+    "p5s-video-bridge.c",
+    "asf-reader.c",
+    "wmv-dmo.c",
+    "wm-reader.c",
+    "dshow-graph.c"
+  ],
+  "license": "GPL-3.0-or-later",
+  "credits": [
+    {
+      "name": "TLin-Y",
+      "url": "https://github.com/TLin-Y",
+      "note": "Reported the black videos in issue 2 with a Media Foundation log that showed the game opening its startup video as ASF through MFCreateSourceReaderFromByteStream."
+    }
+  ],
+  "excerpts": [
+    {
+      "file": "p5s-video-bridge.c",
+      "symbol": "my_CreateRenderTarget",
+      "note": "Wine's d3d9 answers a shared render target with S_OK and a null handle; where it leaves that hole, the bridge hands the game a real shared handle."
+    }
+  ],
+  "cause": "CrossOver has no WVC1 or WMA Pro decoder, so Media Foundation refuses the game's videos; and the D3D9Ex render target the game shares with its D3D11 renderer comes back with a null share handle, so the game drops each reader before reading a frame.",
+  "symptom": "The startup and story videos stay black.",
+  "fix": "A proxy steam_api64.dll (the Persona 5 Strikers and Nioh bridge) hands the game a real shared handle from a DXMT texture and copies each frame into the texture the game opens on its own device; mgvf-asf-reader.dll decodes the stream Media Foundation refuses, with FFmpeg.",
+  "backend": "DXMT only, through NotProton; on D3DMetal the share handle stays null.",
+  "alsoRuns": []
+}
