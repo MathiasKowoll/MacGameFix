@@ -362,8 +362,8 @@ under NotProton's own file names, each off until it is switched on for a game:
 
 One more is MacGameFix's own:
 
-- **DualSense controllers** (`mgf-controls.conf`, `mgf-controls.dylib`, the
-  Rosetta tools): the DualSense in a game whose runner keeps CodeWeavers' own
+- **DualSense controllers** (`mgf-controls.conf`, `mgf-controls.dylib`, Preview
+  41303's Rosetta and FEX tools): the DualSense in a game whose runner keeps CodeWeavers' own
   `winebus.so` and `winecoreaudio.so`. The library takes those two files' calls
   to macOS and does what the Wine modules do inside their own: the Bluetooth
   pad as a wired one, haptics, XInput, trigger effects and DualShock 4 mode,

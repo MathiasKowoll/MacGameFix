@@ -18,7 +18,7 @@
 //
 // A row is switched on only where its plugin is installed and in place, only for a game a Steam
 // library has that runs on a NotProton tool the row is for (a game set up in Game Feel may run
-// on FEX's tool, where the controls row is not offered, or not on NotProton at all), only while
+// on CrossOver 26.3's tool, where the controls row is not offered, or not on NotProton at all), only while
 // Steam is closed (Steam writes the launch options back when it quits), and only once for each
 // game: steam-launch-options.pl writes it in front of the game's options and keeps a journal of
 // what was there. A row the player then switches off, in Steam or in Game Feel, stays off.

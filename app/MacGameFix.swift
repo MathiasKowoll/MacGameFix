@@ -2820,7 +2820,7 @@ struct PadGameSheet: View {
                 case .notInstalled:
                     Text("Not installed: Improvements, NotProton plugins").foregroundStyle(.secondary)
                 case .otherTool(let tool):
-                    Text("For NotProton's Rosetta tools; this game runs on \(tool ?? "another one")").foregroundStyle(.secondary)
+                    Text("For NotProton's Preview tools; this game runs on \(tool ?? "another one")").foregroundStyle(.secondary)
                 case .nonSteam:
                     Text("Turn it on in the game's NotProton options in Steam").foregroundStyle(.secondary)
                 case .noNotProton:

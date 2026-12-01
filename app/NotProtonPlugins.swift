@@ -158,7 +158,7 @@ enum NotProtonPlugins {
             group: "MacGameFix / Controllers", label: "DualSense controllers",
             description: "The DualSense in this game: Bluetooth as a cable, haptics, XInput, triggers. Set it up in MacGameFix's Game Feel",
             library: "mgf-controls.dylib", fields: [],
-            rest: ["on = 1", "inject = 1", "tools = notproton-fex-rosetta*"]),
+            rest: ["on = 1", "inject = 1", "tools = notproton-fex-rosetta*", "tools = notproton-fex-41303"]),
         Plugin(
             name: "Shaders kept whole", file: "mgf-shaders.conf", id: "NOTPROTON_MGF_SHADERS",
             group: "MacGameFix / Performance", label: "Shaders kept whole",
