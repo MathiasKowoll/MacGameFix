@@ -214,6 +214,14 @@
       "env": {},
       "symptom": "Cutscene refuses to play, then crashes"
     },
+    "WO3U.exe": {
+      "title": "WARRIORS OROCHI 3 Ultimate Definitive Edition",
+      "backend": "dxmt",
+      "codec": "",
+      "gptk": "",
+      "env": {},
+      "symptom": "Startup and story videos are black"
+    },
     "nioh2.exe": {
       "title": "Nioh 2",
       "backend": "dxmt",
