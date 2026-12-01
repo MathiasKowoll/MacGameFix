@@ -693,6 +693,134 @@ static struct strm *resolve(struct reader *r, DWORD index)
     return index < (DWORD)r->n ? &r->s[index] : NULL;
 }
 
+
+/* With the trace on, every call the caller makes on a reader, and the types it is handed:
+ * what a caller tried just before giving up on a stream is the only clue to why. */
+static LONG trace_calls;
+static void trace_guid_(char *out, size_t n, const GUID *g)
+{
+    snprintf(out, n, "%08lx-%04x-%04x-%02x%02x", (unsigned long)g->Data1, g->Data2, g->Data3, g->Data4[0], g->Data4[1]);
+}
+#define TRACE_CALL(...) do { if (trace_state == 2 && InterlockedIncrement(&trace_calls) <= 400) logf_(__VA_ARGS__); } while (0)
+static void trace_type_(const char *what, IMFAttributes *a)
+{
+    UINT32 n = 0, i;
+    if (trace_state != 2 || !a || FAILED(IMFAttributes_GetCount(a, &n))) return;
+    logf_("%s: %u attribute(s)", what, n);
+    for (i = 0; i < n; i++)
+    {
+        GUID key; PROPVARIANT v; char k[48], g[48];
+        PropVariantInit(&v);
+        if (FAILED(IMFAttributes_GetItemByIndex(a, i, &key, &v))) continue;
+        trace_guid_(k, sizeof k, &key);
+        if (v.vt == VT_UI4) logf_("  %s = %u", k, v.ulVal);
+        else if (v.vt == VT_UI8) logf_("  %s = %llu (%u:%u)", k, (unsigned long long)v.uhVal.QuadPart,
+                                       (unsigned)(v.uhVal.QuadPart >> 32), (unsigned)v.uhVal.QuadPart);
+        else if (v.vt == VT_CLSID && v.puuid) { trace_guid_(g, sizeof g, v.puuid); logf_("  %s = {%s}", k, g); }
+        else logf_("  %s = vt %u", k, v.vt);
+        PropVariantClear(&v);
+    }
+}
+
+/* With the trace on, the types handed to the caller are wrapped, so every attribute it
+ * reads off them is logged with what it got: which attribute a caller looks at before it
+ * drops a stream is what says why it dropped it. */
+struct ttype { IMFMediaType iface; IMFMediaType *real; LONG ref; char what[24]; };
+static struct ttype *tt_(IMFMediaType *i) { return CONTAINING_RECORD(i, struct ttype, iface); }
+#define TT_KEY(k) char kk_[48]; trace_guid_(kk_, sizeof kk_, (k))
+static HRESULT WINAPI tt_QueryInterface(IMFMediaType *i, REFIID iid, void **out)
+{
+    if (IsEqualIID(iid, &IID_IUnknown) || IsEqualIID(iid, &IID_IMFAttributes) || IsEqualIID(iid, &IID_IMFMediaType))
+    { *out = i; IMFMediaType_AddRef(i); return S_OK; }
+    { char g[48]; trace_guid_(g, sizeof g, iid); TRACE_CALL("%s type: QueryInterface({%s}) -> real", tt_(i)->what, g); }
+    return IMFMediaType_QueryInterface(tt_(i)->real, iid, out);
+}
+static ULONG WINAPI tt_AddRef(IMFMediaType *i) { return InterlockedIncrement(&tt_(i)->ref); }
+static ULONG WINAPI tt_Release(IMFMediaType *i)
+{
+    struct ttype *t = tt_(i); ULONG n = InterlockedDecrement(&t->ref);
+    if (!n) { IMFMediaType_Release(t->real); free(t); }
+    return n;
+}
+#define R (tt_(i)->real)
+#define W (tt_(i)->what)
+static HRESULT WINAPI tt_GetItem(IMFMediaType *i, REFGUID k, PROPVARIANT *v)
+{ HRESULT hr = IMFMediaType_GetItem(R, k, v); TT_KEY(k); TRACE_CALL("%s type: GetItem({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_GetItemType(IMFMediaType *i, REFGUID k, MF_ATTRIBUTE_TYPE *t)
+{ HRESULT hr = IMFMediaType_GetItemType(R, k, t); TT_KEY(k); TRACE_CALL("%s type: GetItemType({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_CompareItem(IMFMediaType *i, REFGUID k, REFPROPVARIANT v, BOOL *r)
+{ HRESULT hr = IMFMediaType_CompareItem(R, k, v, r); TT_KEY(k); TRACE_CALL("%s type: CompareItem({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_Compare(IMFMediaType *i, IMFAttributes *o, MF_ATTRIBUTES_MATCH_TYPE m, BOOL *r)
+{ HRESULT hr = IMFMediaType_Compare(R, o, m, r); TRACE_CALL("%s type: Compare -> 0x%08lx", W, hr); return hr; }
+static HRESULT WINAPI tt_GetUINT32(IMFMediaType *i, REFGUID k, UINT32 *v)
+{ HRESULT hr = IMFMediaType_GetUINT32(R, k, v); TT_KEY(k); TRACE_CALL("%s type: GetUINT32({%s}) -> 0x%08lx %u", W, kk_, hr, SUCCEEDED(hr) && v ? *v : 0); return hr; }
+static HRESULT WINAPI tt_GetUINT64(IMFMediaType *i, REFGUID k, UINT64 *v)
+{ HRESULT hr = IMFMediaType_GetUINT64(R, k, v); TT_KEY(k); TRACE_CALL("%s type: GetUINT64({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_GetDouble(IMFMediaType *i, REFGUID k, double *v)
+{ HRESULT hr = IMFMediaType_GetDouble(R, k, v); TT_KEY(k); TRACE_CALL("%s type: GetDouble({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_GetGUID(IMFMediaType *i, REFGUID k, GUID *v)
+{ HRESULT hr = IMFMediaType_GetGUID(R, k, v); TT_KEY(k); TRACE_CALL("%s type: GetGUID({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_GetStringLength(IMFMediaType *i, REFGUID k, UINT32 *v)
+{ HRESULT hr = IMFMediaType_GetStringLength(R, k, v); TT_KEY(k); TRACE_CALL("%s type: GetStringLength({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_GetString(IMFMediaType *i, REFGUID k, LPWSTR v, UINT32 n, UINT32 *l)
+{ HRESULT hr = IMFMediaType_GetString(R, k, v, n, l); TT_KEY(k); TRACE_CALL("%s type: GetString({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_GetAllocatedString(IMFMediaType *i, REFGUID k, LPWSTR *v, UINT32 *l)
+{ HRESULT hr = IMFMediaType_GetAllocatedString(R, k, v, l); TT_KEY(k); TRACE_CALL("%s type: GetAllocatedString({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_GetBlobSize(IMFMediaType *i, REFGUID k, UINT32 *v)
+{ HRESULT hr = IMFMediaType_GetBlobSize(R, k, v); TT_KEY(k); TRACE_CALL("%s type: GetBlobSize({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_GetBlob(IMFMediaType *i, REFGUID k, UINT8 *b, UINT32 n, UINT32 *l)
+{ HRESULT hr = IMFMediaType_GetBlob(R, k, b, n, l); TT_KEY(k); TRACE_CALL("%s type: GetBlob({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_GetAllocatedBlob(IMFMediaType *i, REFGUID k, UINT8 **b, UINT32 *l)
+{ HRESULT hr = IMFMediaType_GetAllocatedBlob(R, k, b, l); TT_KEY(k); TRACE_CALL("%s type: GetAllocatedBlob({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_GetUnknown(IMFMediaType *i, REFGUID k, REFIID iid, void **o)
+{ HRESULT hr = IMFMediaType_GetUnknown(R, k, iid, o); TT_KEY(k); TRACE_CALL("%s type: GetUnknown({%s}) -> 0x%08lx", W, kk_, hr); return hr; }
+static HRESULT WINAPI tt_SetItem(IMFMediaType *i, REFGUID k, REFPROPVARIANT v) { return IMFMediaType_SetItem(R, k, v); }
+static HRESULT WINAPI tt_DeleteItem(IMFMediaType *i, REFGUID k) { return IMFMediaType_DeleteItem(R, k); }
+static HRESULT WINAPI tt_DeleteAllItems(IMFMediaType *i) { return IMFMediaType_DeleteAllItems(R); }
+static HRESULT WINAPI tt_SetUINT32(IMFMediaType *i, REFGUID k, UINT32 v) { return IMFMediaType_SetUINT32(R, k, v); }
+static HRESULT WINAPI tt_SetUINT64(IMFMediaType *i, REFGUID k, UINT64 v) { return IMFMediaType_SetUINT64(R, k, v); }
+static HRESULT WINAPI tt_SetDouble(IMFMediaType *i, REFGUID k, double v) { return IMFMediaType_SetDouble(R, k, v); }
+static HRESULT WINAPI tt_SetGUID(IMFMediaType *i, REFGUID k, REFGUID v) { return IMFMediaType_SetGUID(R, k, v); }
+static HRESULT WINAPI tt_SetString(IMFMediaType *i, REFGUID k, LPCWSTR v) { return IMFMediaType_SetString(R, k, v); }
+static HRESULT WINAPI tt_SetBlob(IMFMediaType *i, REFGUID k, const UINT8 *b, UINT32 n) { return IMFMediaType_SetBlob(R, k, b, n); }
+static HRESULT WINAPI tt_SetUnknown(IMFMediaType *i, REFGUID k, IUnknown *u) { return IMFMediaType_SetUnknown(R, k, u); }
+static HRESULT WINAPI tt_LockStore(IMFMediaType *i) { return IMFMediaType_LockStore(R); }
+static HRESULT WINAPI tt_UnlockStore(IMFMediaType *i) { return IMFMediaType_UnlockStore(R); }
+static HRESULT WINAPI tt_GetCount(IMFMediaType *i, UINT32 *n)
+{ HRESULT hr = IMFMediaType_GetCount(R, n); TRACE_CALL("%s type: GetCount -> 0x%08lx", W, hr); return hr; }
+static HRESULT WINAPI tt_GetItemByIndex(IMFMediaType *i, UINT32 x, GUID *k, PROPVARIANT *v)
+{ HRESULT hr = IMFMediaType_GetItemByIndex(R, x, k, v); TRACE_CALL("%s type: GetItemByIndex(%u) -> 0x%08lx", W, x, hr); return hr; }
+static HRESULT WINAPI tt_CopyAllItems(IMFMediaType *i, IMFAttributes *d)
+{ HRESULT hr = IMFMediaType_CopyAllItems(R, d); TRACE_CALL("%s type: CopyAllItems -> 0x%08lx", W, hr); return hr; }
+static HRESULT WINAPI tt_GetMajorType(IMFMediaType *i, GUID *g)
+{ HRESULT hr = IMFMediaType_GetMajorType(R, g); TRACE_CALL("%s type: GetMajorType -> 0x%08lx", W, hr); return hr; }
+static HRESULT WINAPI tt_IsCompressedFormat(IMFMediaType *i, BOOL *c)
+{ HRESULT hr = IMFMediaType_IsCompressedFormat(R, c); TRACE_CALL("%s type: IsCompressedFormat -> 0x%08lx %d", W, hr, c ? *c : -1); return hr; }
+static HRESULT WINAPI tt_IsEqual(IMFMediaType *i, IMFMediaType *o, DWORD *f)
+{ HRESULT hr = IMFMediaType_IsEqual(R, o, f); TRACE_CALL("%s type: IsEqual -> 0x%08lx flags %#lx", W, hr, f ? *f : 0); return hr; }
+static HRESULT WINAPI tt_GetRepresentation(IMFMediaType *i, GUID g, void **r)
+{ char gg[48]; HRESULT hr = IMFMediaType_GetRepresentation(R, g, r); trace_guid_(gg, sizeof gg, &g);
+  TRACE_CALL("%s type: GetRepresentation({%s}) -> 0x%08lx", W, gg, hr); return hr; }
+static HRESULT WINAPI tt_FreeRepresentation(IMFMediaType *i, GUID g, void *r) { return IMFMediaType_FreeRepresentation(R, g, r); }
+#undef R
+#undef W
+static IMFMediaTypeVtbl tt_vtbl = {
+    tt_QueryInterface, tt_AddRef, tt_Release, tt_GetItem, tt_GetItemType, tt_CompareItem, tt_Compare,
+    tt_GetUINT32, tt_GetUINT64, tt_GetDouble, tt_GetGUID, tt_GetStringLength, tt_GetString,
+    tt_GetAllocatedString, tt_GetBlobSize, tt_GetBlob, tt_GetAllocatedBlob, tt_GetUnknown, tt_SetItem,
+    tt_DeleteItem, tt_DeleteAllItems, tt_SetUINT32, tt_SetUINT64, tt_SetDouble, tt_SetGUID, tt_SetString,
+    tt_SetBlob, tt_SetUnknown, tt_LockStore, tt_UnlockStore, tt_GetCount, tt_GetItemByIndex, tt_CopyAllItems,
+    tt_GetMajorType, tt_IsCompressedFormat, tt_IsEqual, tt_GetRepresentation, tt_FreeRepresentation,
+};
+/* Wraps *type in place when the trace is on. */
+static void trace_wrap_(IMFMediaType **type, const char *what)
+{
+    struct ttype *t;
+    if (trace_state != 2 || !type || !*type || !(t = calloc(1, sizeof(*t)))) return;
+    t->iface.lpVtbl = &tt_vtbl; t->real = *type; t->ref = 1;
+    lstrcpynA(t->what, what, sizeof(t->what));
+    *type = &t->iface;
+}
 static HRESULT WINAPI rd_QueryInterface(IMFSourceReader *iface, REFIID iid, void **out)
 {
     if (!out) return E_POINTER;
@@ -703,6 +831,7 @@ static HRESULT WINAPI rd_QueryInterface(IMFSourceReader *iface, REFIID iid, void
         return S_OK;
     }
     *out = NULL;
+    { char g[48]; trace_guid_(g, sizeof g, iid); TRACE_CALL("QueryInterface({%s}) -> E_NOINTERFACE", g); }
     return E_NOINTERFACE;
 }
 
@@ -760,6 +889,7 @@ static HRESULT WINAPI rd_GetStreamSelection(IMFSourceReader *iface, DWORD index,
     s = resolve(r, index);
     if (s) *selected = s->selected;
     LeaveCriticalSection(&r->cs);
+    TRACE_CALL("GetStreamSelection(%#lx) -> %s", index, s ? (s->selected ? "selected" : "not selected") : "no such stream");
     return s ? S_OK : MF_E_INVALIDSTREAMNUMBER;
 }
 
@@ -779,6 +909,7 @@ static HRESULT WINAPI rd_SetStreamSelection(IMFSourceReader *iface, DWORD index,
         else hr = MF_E_INVALIDSTREAMNUMBER;
     }
     LeaveCriticalSection(&r->cs);
+    TRACE_CALL("SetStreamSelection(%#lx, %d) -> 0x%08lx", index, selected, hr);
     return hr;
 }
 
@@ -806,6 +937,9 @@ static HRESULT WINAPI rd_GetNativeMediaType(IMFSourceReader *iface, DWORD index,
     else if (type_index >= (DWORD)s->n_native) hr = MF_E_NO_MORE_TYPES;
     else hr = copy_type(s->native[type_index], type);
     LeaveCriticalSection(&r->cs);
+    TRACE_CALL("GetNativeMediaType(%#lx, %lu) -> 0x%08lx", index, type_index, hr);
+    if (SUCCEEDED(hr) && trace_calls <= 400) trace_type_("  native type", (IMFAttributes *)*type);
+    if (SUCCEEDED(hr)) trace_wrap_(type, index == 0 ? "native video" : "native audio");
     return hr;
 }
 
@@ -819,6 +953,9 @@ static HRESULT WINAPI rd_GetCurrentMediaType(IMFSourceReader *iface, DWORD index
     s = resolve(r, index);
     hr = s ? copy_type(s->current, type) : MF_E_INVALIDSTREAMNUMBER;
     LeaveCriticalSection(&r->cs);
+    TRACE_CALL("GetCurrentMediaType(%#lx) -> 0x%08lx", index, hr);
+    if (SUCCEEDED(hr) && trace_calls <= 400) trace_type_("  current type", (IMFAttributes *)*type);
+    if (SUCCEEDED(hr)) trace_wrap_(type, index == 0 ? "current video" : "current audio");
     return hr;
 }
 
@@ -832,6 +969,7 @@ static HRESULT WINAPI rd_SetCurrentMediaType(IMFSourceReader *iface, DWORD index
     HRESULT hr = S_OK;
 
     if (!type) return E_POINTER;
+    if (trace_state == 2 && trace_calls <= 400) trace_type_("SetCurrentMediaType: the caller's type", (IMFAttributes *)type);
     if (FAILED(IMFMediaType_GetGUID(type, &MF_MT_MAJOR_TYPE, &major)) ||
         FAILED(IMFMediaType_GetGUID(type, &MF_MT_SUBTYPE, &sub)))
         return MF_E_INVALIDMEDIATYPE;
@@ -1004,6 +1142,8 @@ static HRESULT WINAPI rd_GetServiceForStream(IMFSourceReader *iface, DWORD index
                                              REFIID riid, void **object)
 {
     if (object) *object = NULL;
+    { char a[48], b[48]; trace_guid_(a, sizeof a, service ? service : &guid_null_); trace_guid_(b, sizeof b, riid);
+      TRACE_CALL("GetServiceForStream(%#lx, {%s}, {%s}) -> MF_E_UNSUPPORTED_SERVICE", index, a, b); }
     return MF_E_UNSUPPORTED_SERVICE;
 }
 
@@ -1013,6 +1153,7 @@ static HRESULT WINAPI rd_GetPresentationAttribute(IMFSourceReader *iface, DWORD 
     struct reader *r = impl(iface);
     if (!value) return E_POINTER;
     PropVariantInit(value);
+    { char k[48]; trace_guid_(k, sizeof k, key); TRACE_CALL("GetPresentationAttribute(%#lx, {%s})", index, k); }
     if (index != SEL_MEDIASOURCE)
         return resolve(r, index) ? MF_E_ATTRIBUTENOTFOUND : MF_E_INVALIDSTREAMNUMBER;
     if (IsEqualGUID(key, &MF_PD_DURATION))

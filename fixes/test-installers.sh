@@ -121,6 +121,10 @@ g="$W/nioh"; mkdir -p "$g"; touch "$g/nioh.exe"
 fake "$FIX/GfeSDK.dll" "$g/GfeSDK.dll" p5s-video-bridge.log
 cycle nioh install-nioh-bridge.sh "$g" "$g/GfeSDK.dll" "$FIX/GfeSDK.dll" "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll"
 
+g="$W/wo3u"; mkdir -p "$g"; touch "$g/WO3U.exe"
+fake "$FIX/steam_api64-wo3u.dll" "$g/steam_api64.dll" p5s-video-bridge.log
+cycle wo3u install-wo3u-bridge.sh "$g" "$g/steam_api64.dll" "$FIX/steam_api64-wo3u.dll" "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll"
+
 g="$W/nioh3"; mkdir -p "$g"; touch "$g/Nioh3.exe"
 fake "$FIX/amd_ags_x64-nioh3.dll" "$g/amd_ags_x64.dll" dwo-video-bridge.log
 cycle nioh3 install-nioh3-bridge.sh "$g" "$g/amd_ags_x64.dll" "$FIX/amd_ags_x64-nioh3.dll" "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll"
