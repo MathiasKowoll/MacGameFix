@@ -1306,6 +1306,16 @@ printf '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "2483
 f6do() { HOME="$f6home" MGVF_MODULES="$f6modules" MGVF_CX="$f6run" MGVF_BOTTLE="$f6pfx" /bin/bash "$f6fix/install-fh6-fix.sh" "$f6game" "$@"; }
 f6st() { f6do --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half)$' | tail -1; }
 [ "$(f6st)" = absent ] && say ok "fh6 on a fake prefix: absent before" || say FAIL "fh6: absent before ($(f6st))"
+# GAME_SHA lists every validated executable: the second one counts too, an unknown one is refused.
+f6shas() { sed -i '' "s/^GAME_SHA=.*/GAME_SHA=\"$1\"/" "$f6fix/fh6-runtime.sh"; }
+f6nr() { f6do --status 2>/dev/null | /usr/bin/grep -c '^norecipe$'; }
+f6shas "63791d0b686186c23ade10a1ae02efd785045bd818cc89816f472cad9a69fcb9 $fixturesha"
+if [ "$(f6st)" = absent ] && [ "$(f6nr)" = 0 ]; then
+  f6shas "63791d0b686186c23ade10a1ae02efd785045bd818cc89816f472cad9a69fcb9 4d20b8b9fd162c59dffcb55e0525c2ee09e4483dd67240ab65b873bd5b7ed3fa"
+  [ "$(f6nr)" = 1 ] && ! f6do --install > /dev/null 2>&1 && ! cmp -s "$f6game/d3d12.dll" "$FIX/d3d12-fh6.dll" \
+    && say ok "fh6: any validated build is accepted, another one refused" || say FAIL "fh6: an unknown build ($(f6nr))"
+else say FAIL "fh6: the second validated build ($(f6st), $(f6nr))"; fi
+f6shas "$fixturesha"
 f6do --install > "$f6/install.log" 2>&1 \
   && [ "$(f6st)" = installed ] \
   && cmp -s "$f6game/d3d12.dll" "$FIX/d3d12-fh6.dll" \

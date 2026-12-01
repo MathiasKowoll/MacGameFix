@@ -290,7 +290,7 @@ parts() {
 }
 
 status() {
-  if [ "$(fh6sha "$GAME/forzahorizon6.exe")" != "$GAME_SHA" ]; then
+  if ! fh6_game_ok; then
     echo "Why: this game update has not been validated for the FH6 runtime"
     echo norecipe; return
   fi
