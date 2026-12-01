@@ -16,4 +16,4 @@ Native ports: DOOM (2016) and four Wolfenstein games, by NightSightProductions. 
 NotProton plugins: their libraries (DualSense controllers, Shaders kept whole, the D3DMetal fixes, Red Dead Online) now come with this catalog, so an update to one reaches you without a new MacGameFix.
 WARRIORS OROCHI 3 Ultimate Definitive Edition: the startup video plays with its picture. Install the fix from Games, and set the game to DXMT in NotProton (the game's Properties › Compatibility): on D3DMetal the videos stay black.
 NotProton plugins, DualSense controllers: a game that maps hid.dll a second time no longer crashes when it looks for game pads. Forza Horizon 6 has done this since its 30 November update, and stopped with FHE21 at the title screen.
-Forza Horizon 6: the fix installs on the game's 30 November update (build 498592) too. Before, it refused it as not validated, and the game then failed to allocate graphics memory.
+Forza Horizon 6: the fix installs on the game's 30 November update (build 498592) too, with the exception handling that keeps it smooth under Rosetta. Before, it refused it as not validated, and the game then failed to allocate graphics memory.
