@@ -1008,6 +1008,16 @@
           ],
           "commit": "8a9097d6f11e6c9ba14daafaf222dcfaa147f86e",
           "url": "https://github.com/MathiasKowoll/MacGameFix/blob/8a9097d6f11e6c9ba14daafaf222dcfaa147f86e/engine/patches/wine-11.21/0043-win32u-shm-surface-flush-without-the-user-lock.patch"
+        },
+        {
+          "name": "0044-ntdll-fh6-chain-build-498592.patch",
+          "file": "engine/patches/wine-11.21/0044-ntdll-fh6-chain-build-498592.patch",
+          "subject": "FH6's exception chain also turns on for build 498592, the game's 30 November update, whose executable header is not the first build's; without it that build stuttered under Rosetta. Intel side, ntdll.dll only",
+          "modules": [
+            "ntdll"
+          ],
+          "commit": "6d765728555000f7a4fbf0548a9decfc26cac810",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/6d765728555000f7a4fbf0548a9decfc26cac810/engine/patches/wine-11.21/0044-ntdll-fh6-chain-build-498592.patch"
         }
       ]
     }
