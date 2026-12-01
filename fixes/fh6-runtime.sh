@@ -2,8 +2,10 @@
 # ntdll is owned by the existing Rosetta improvement, never a new section.
 # SPDX-License-Identifier: GPL-3.0-or-later
 MODULES="${MGVF_MODULES:-$HERE}"
-GAME_SHA=63791d0b686186c23ade10a1ae02efd785045bd818cc89816f472cad9a69fcb9
+# The game executables validated with this runtime: the first one, and build 498592 (Steam update of 2026-11-30).
+GAME_SHA="63791d0b686186c23ade10a1ae02efd785045bd818cc89816f472cad9a69fcb9 4d20b8b9fd162c59dffcb55e0525c2ee09e4483dd67240ab65b873bd5b7ed3fa"
 fh6sha() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; }
+fh6_game_ok() { local s; s="$(fh6sha "$GAME/forzahorizon6.exe")"; [ -n "$s" ] && case " $GAME_SHA " in *" $s "*) return 0 ;; esac; return 1; }
 # The NotProton runners whose Wine modules carry FH6's ntdll pair (ntdll.so with ntdll.dll):
 # Preview 41073's, the retained baseline, and 41303's, the same dispatcher built from
 # engine/patches/wine-11.21's 0023. The pair is the one the modules catalog has for that
@@ -43,7 +45,7 @@ fh6_options() { MGF_FH6_CHAIN_IN_NTDLL="$(fh6_chain_in_ntdll)" /usr/bin/perl "$H
 fh6_preflight() {
   [ -n "$FH6_BUILD" ] || {
     echo 'error: FH6 requires the standard NotProton runner for CrossOver Preview 27.0.0.41073 or 27.0.0.41303, using Rosetta.' >&2; return 1; }
-  [ "$(fh6sha "$GAME/forzahorizon6.exe")" = "$GAME_SHA" ] || { echo 'error: this FH6 executable has not been validated for this runtime. Nothing changed.' >&2; return 1; }
+  fh6_game_ok || { echo 'error: this FH6 executable has not been validated for this runtime. Nothing changed.' >&2; return 1; }
   fh6_pe_ok "$NT_DLL" && [ -f "$NT_UNIX" ] || { echo 'error: download this prerelease’s Wine modules in Improvements first.' >&2; return 1; }
   # All runtime copies must be backed up before an update. Unknown copies are not overwritten.
   local root f live stock
