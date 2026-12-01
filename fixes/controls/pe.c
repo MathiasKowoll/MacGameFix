@@ -23,15 +23,28 @@ typedef NTSTATUS (*alloc_fn)(HANDLE process, void **addr, uintptr_t zero_bits, s
                              uint32_t protect);
 typedef NTSTATUS (*protect_fn)(HANDLE process, void **addr, size_t *size, uint32_t prot, uint32_t *old);
 typedef NTSTATUS (*free_fn)(HANDLE process, void **addr, size_t *size, uint32_t type);
+typedef NTSTATUS (*query_fn)(HANDLE process, const void *addr, int info_class, void *info, size_t size, size_t *got);
+
+// MEMORY_BASIC_INFORMATION, for NtQueryVirtualMemory's MemoryBasicInformation (class 0).
+struct memory_info {
+    void *base, *allocation_base;
+    uint32_t allocation_protect;
+    uint16_t partition;
+    size_t region_size;
+    uint32_t state, protect, type;
+};
+#define MEM_IMAGE 0x1000000
 
 static map_fn real_map;
 static alloc_fn alloc;
 static protect_fn protect;
 static free_fn release;
+static query_fn query;
 
 static struct {
     const char *dll;
     pe_mapped_fn fn;
+    uint8_t *taken;  // the view given to fn, which keeps pointers into it
 } wanted[24];
 static unsigned wanted_count;
 
@@ -209,6 +222,15 @@ bool pe_write_pointer(uintptr_t *slot, uintptr_t value) {
     return true;
 }
 
+// Whether the image view at base is still mapped. Without NtQueryVirtualMemory every view counts
+// as gone, which takes the newest as before.
+static bool still_mapped(uint8_t *base) {
+    struct memory_info info;
+    size_t got = 0;
+    if (!query || query(CURRENT_PROCESS, base, 0, &info, sizeof(info), &got) < 0) return false;
+    return info.allocation_base == base && info.state == MEM_COMMIT && info.type == MEM_IMAGE;
+}
+
 static NTSTATUS map_hook(HANDLE section, HANDLE process, void **addr, uintptr_t zero_bits, size_t commit,
                          const int64_t *offset, size_t *size, uint32_t inherit, mgf_stack_u32 type,
                          mgf_stack_u32 protect_) {
@@ -218,8 +240,18 @@ static NTSTATUS map_hook(HANDLE section, HANDLE process, void **addr, uintptr_t 
         uint32_t dir_size;
         struct export_directory *d = exports_of(image.base, *size, &image.size, &dir_size);
         if (d)
-            for (unsigned i = 0; i < wanted_count; i++)
-                if (named(&image, d, wanted[i].dll)) wanted[i].fn(&image);
+            for (unsigned i = 0; i < wanted_count; i++) {
+                if (!named(&image, d, wanted[i].dll)) continue;
+                // A second view of a DLL already taken (a game mapping the file to check it,
+                // FH6 498592 does with hid.dll) is left alone: fn keeps the pointers of the view
+                // it took, and the second one may be unmapped while they are still called.
+                if (wanted[i].taken && still_mapped(wanted[i].taken)) {
+                    pad_log("controls: a second view of %s at %p left as it is\n", wanted[i].dll, image.base);
+                    continue;
+                }
+                wanted[i].taken = image.base;
+                wanted[i].fn(&image);
+            }
     }
     return status;
 }
@@ -231,6 +263,7 @@ void pe_arm(const struct np_plugin_api *api, const struct mach_header_64 *mh, in
     alloc = (alloc_fn)api->symbol(mh, slide, "_NtAllocateVirtualMemory");
     protect = (protect_fn)api->symbol(mh, slide, "_NtProtectVirtualMemory");
     release = (free_fn)api->symbol(mh, slide, "_NtFreeVirtualMemory");
+    query = (query_fn)api->symbol(mh, slide, "_NtQueryVirtualMemory");
     if (!alloc || !protect || !release) {
         pad_log("controls: ntdll.so lacks a memory function, the Windows modules are left as they are\n");
         return;
