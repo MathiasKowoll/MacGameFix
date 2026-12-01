@@ -32,7 +32,7 @@
     "x86_64-windows/xinput1_4.dll": "7cba3603e7a91af04c8e275ad2c40bf998de146f7651431b338f5abf21c21439",
     "x86_64-windows/xinput9_1_0.dll": "54a1574527fcc20a9b287ca1eb7c8ff561a49827884ef8a30ebfd481621d58df",
     "x86_64-windows/xinputuap.dll": "b15ed9f8e525d5747297a4012cd56a4e31000c0d4c404524c9dba599c50991b3",
-    "x86_64-windows/ntdll.dll": "1705a2489f759893865b1ea45343a066184308eb7826eb830cde56fc148fc02d"
+    "x86_64-windows/ntdll.dll": "194785cae1cdcd71118896b00c19fecea28861bb6316fd4ad6776d8610558b9d"
   },
   "ntdll_baseline": "fh6-20261111-destination-shifts"
 }

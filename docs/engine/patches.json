@@ -97,5 +97,6 @@
   "wine-11.0/0042-controls-diagnostics.patch": "What only diagnostics on writes to the pad's log, kept apart from the controls' patches",
   "wine-11.0/0043-win32u-shm-surface-flush-without-the-user-lock.patch": "A window drawn from another process is not flushed while Wine's USER lock is held. Forza Horizon 5's Xbox sign-in page (WebView2) stopped on Wine's lock check there, and the game closed with it",
   "wine-11.21/0042-controls-diagnostics.patch": "What only diagnostics on writes to the pad's log, kept apart from the controls' patches",
-  "wine-11.21/0043-win32u-shm-surface-flush-without-the-user-lock.patch": "A window drawn from another process is not flushed while Wine's USER lock is held. Forza Horizon 5's Xbox sign-in page (WebView2) stopped on Wine's lock check there, and the game closed with it"
+  "wine-11.21/0043-win32u-shm-surface-flush-without-the-user-lock.patch": "A window drawn from another process is not flushed while Wine's USER lock is held. Forza Horizon 5's Xbox sign-in page (WebView2) stopped on Wine's lock check there, and the game closed with it",
+  "wine-11.21/0044-ntdll-fh6-chain-build-498592.patch": "FH6's exception chain also turns on for build 498592, the game's 30 November update, whose executable header is not the first build's; without it that build stuttered under Rosetta. Intel side, ntdll.dll only"
 }
