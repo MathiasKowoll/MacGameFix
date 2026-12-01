@@ -44,6 +44,9 @@ echo "built: $OUT/mgf-controls.dylib $(/usr/bin/shasum -a 256 "$OUT/mgf-controls
 #     the same refusal with the library and without, and the library's log has to say it held
 #     them. What xinput.c translates is checked on the Mac by checks/xinput_map.c at every build;
 #     no check has a pad for xinput to open, nor a device for hidclass.c: those two need a game.
+#   - checks/hid_view.c maps hid.dll's file a second time and unmaps it, as FH6 498592 does,
+#     then asks the same five exports: hid.dll's own answers with the library and without, and
+#     the library's log has to say it left that view alone.
 #   - checks/hidclass.c maps ntoskrnl.exe, hidclass.sys and win32u.dll in winedevice.exe's
 #     order: the library's log has to say it took the three exports hidclass.sys calls.
 #   - checks/xaudio2.c names the stand-in's output to an XAudio2 mastering voice and counts the
@@ -133,6 +136,11 @@ left_out xaudio2 xaudio2 3
 same hid -lhid
 if ! /usr/bin/grep -q 'hid.dll answers xinput about a Sony pad' "$MGF_CONTROLS_DIR/pad.log" 2>/dev/null; then
   echo "  FAIL  hid: the library did not take hid.dll's exports in that check"; failed=1
+fi
+: > "$MGF_CONTROLS_DIR/pad.log"
+same hid_view -lhid
+if ! /usr/bin/grep -q 'a second view of hid.dll' "$MGF_CONTROLS_DIR/pad.log" 2>/dev/null; then
+  echo "  FAIL  hid_view: the library did not leave the second view of hid.dll alone"; failed=1
 fi
 : > "$MGF_CONTROLS_DIR/pad.log"
 cp "$STOCK/x86_64-windows/hidclass.sys" "$WORK/runner/lib/wine/x86_64-windows/hidclass.sys"
