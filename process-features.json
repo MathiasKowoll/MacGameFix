@@ -313,10 +313,11 @@
     "WoLong.exe": {
       "title": "Wo Long: Fallen Dynasty",
       "backend": "d3dmetal",
-      "codec": "",
+      "codec": "libgstmatroska",
       "gptk": "",
       "env": {},
-      "symptom": "Cutscene runs with sound, picture black"
+      "symptom": "Cutscene runs with sound, picture black",
+      "codec_shipped_by": "CrossOver Preview 27"
     }
   }
 }

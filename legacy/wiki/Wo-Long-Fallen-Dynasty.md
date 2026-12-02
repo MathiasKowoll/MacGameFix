@@ -6,12 +6,12 @@ that bridge since it was written.
 
 | | |
 | --- | --- |
-| Video | Delivered as NV12, 2560×1440, 29.97 fps, from the game's own archives |
+| Video | WebM in the game's own archives, delivered as NV12, 2560×1440, 29.97 fps |
 | Played by | `IMFSourceReader` on Media Foundation, D3D11 decode and a D3D12 renderer |
-| Symptom | The cutscene runs with sound and no picture |
+| Symptom | The cutscene runs with sound and no picture, and Skip does nothing |
 | Fix | The DYNASTY WARRIORS bridge, on `libxess.dll` |
 | Backend | **D3DMetal**, D3D12 |
-| CrossOver | Stable 26.3, on a copy of it carrying this project's `winegstreamer` (2026-08-31) |
+| CrossOver | Preview 27 (27.0.0.41303) through NotProton (2026-12-01); before that, stable 26.3 carrying this project's `winegstreamer` (2026-08-31) |
 
 ## Nothing new was written for it
 
@@ -61,15 +61,26 @@ it paid.
 
 Do not use this on a game with anti-cheat. The fix patches a running process.
 
-Measured on D3DMetal only: on 2026-08-31 on stable 26.3 — on a copy of it this
-project patched, carrying our `winegstreamer`, not a stock one. The picture has
-been read only on that patched copy. It was measured on
-`crossover-preview-arm64-20260821` before that, which stands as a record rather
-than a route, since Preview is no longer a supported engine here.
+Measured on D3DMetal only. On 2026-12-01 on CrossOver Preview 27
+(27.0.0.41303) through NotProton, D3DMetal 4.0b3, Steam version 1.305, nothing
+else installed but this fix: without it, the first cutscene of a new game was
+black with its sound and Skip did nothing; with it, the cutscene played. The
+bridge's log read the reader's samples to number 300 and more, none empty, with
+the picture's luma moving (16..16 on the first frame, 15..171 by frame 30,
+16..195 by frame 120). Before that, on 2026-08-31, on stable 26.3 carrying our
+`winegstreamer`, and on `crossover-preview-arm64-20260821`.
 
-No staged codec is needed: the reader reports its native type as NV12 with
-`MF_MT_COMPRESSED` at 0, so whatever decodes it does so upstream and the stored
-format never became visible here.
+**It needs a CrossOver that opens WebM.** An earlier version of this page said
+no staged codec was needed, because the reader reports its native type as NV12
+with `MF_MT_COMPRESSED` at 0. That only says the decoding happens upstream of
+the reader. The bridge also logs the first bytes of the clip, and they are
+`1a 45 df a3 … webm`: an EBML header, a WebM file, the container stable 26.3
+cannot open (see [DYNASTY WARRIORS](Dynasty-Warriors-Origins.md)). Our 26.3
+copy opened it because it carried our `winegstreamer`. On a stock 26.3 the
+report in [#60](https://github.com/MathiasKowoll/MacGameFix/issues/60) shows
+the result: the bridge arms and nothing follows, and a `+mfplat` trace has the
+game calling `MFStartup`/`MFShutdown` 782 times in ten seconds without ever
+creating a source reader. Preview 27 opens the WebM as it ships.
 
 ## What it cost
 
