@@ -6,12 +6,12 @@ one its two predecessors use.
 
 | | |
 | --- | --- |
-| Video | NV12, 2560×1440, 29.97 fps, inside the game's own `.fdata` packages |
+| Video | VP9 in WebM, inside the game's own `.fdata` packages: cutscenes at 2560×1440, skill demonstrations at 960×540, 29.97 fps |
 | Played by | `IMFSourceReader` on Media Foundation, presented through the D3D11 video processor |
 | Symptom | `Failed to play movie.` |
 | Fix | The DYNASTY WARRIORS video bridge, on `amd_ags_x64.dll` |
 | Backend | **D3DMetal**, D3D12 — the opposite of Nioh and Nioh 2 |
-| CrossOver | Stable 26.3, on an engine carrying this project's `winegstreamer`; CrossOver Preview 27 through NotProton, with its VP9 decoded by the fix (2026-10-14) |
+| CrossOver | Preview 27 through NotProton, with its VP9 decoded by the fix (2026-10-14, 2026-12-01). Stock 26.3 cannot open its WebM: the videos stay black |
 
 ## Magenta blocks on CrossOver Preview 27, and the fix's own VP9 decoder (2026-10-14)
 
@@ -38,6 +38,27 @@ files; it just decodes them badly.
 Measured on Preview 27 through NotProton: the reader opened the 2560x1440 VP9
 and delivered frames at the video's own 30 fps (frame 100 at 3.3 s). The
 picture is clean, with no magenta, and plays smoothly.
+
+## It needs a CrossOver that opens WebM (2026-12-01)
+
+Issue #235 reported a fatal error whenever a skill demonstration video played, on
+a CrossOver 26.3.0.39832 bottle with the fix installed; without the fix the game
+skipped the video. Both engines were then measured through NotProton, with the
+fix installed:
+
+- **CrossOver Preview 27 (27.0.0.41303), D3DMetal 4.0b3.** The skill videos play.
+  Each is a VP9 clip of 960x540 and 3.4 to 5.9 s. The game opens one per skill,
+  seeks it back to 0 to loop it, reads it to its end, and closes it when the
+  cursor moves on; the reader handles all of that. No crash.
+- **CrossOver 26.3.0.39832, D3DMetal 3.0.** The panel stays black and the game
+  does not crash. It never asks for a video decoder or calls
+  `MFCreateSourceReaderFromByteStream`, so neither the bridge nor the reader is
+  reached. The bridge's D3D12 hook did take on D3DMetal 3.0: its
+  `CreateCommittedResource` log lines appeared.
+
+So the videos are WebM, like Wo Long's, and a stock 26.3 has nothing that opens
+one: the game gives up before the fix can act. The reporter's crash was not
+reproduced on 26.3; it needs their logs.
 
 ## Not the same fault as Nioh or Nioh 2
 
@@ -100,9 +121,9 @@ Two things came out of that:
 
 Do not use this on a game with anti-cheat. The fix patches a running process.
 
-Measured on D3DMetal only, on stable 26.3. The four runs described below were
-made on `crossover-preview-arm64-20260821`, and they stand as a record rather
-than a route, since Preview is no longer a supported engine here.
+**It needs a CrossOver that opens WebM**: Preview 27 as it ships, or 26.3 with
+the codec staged. Measured on D3DMetal only. The four runs described below were
+made on `crossover-preview-arm64-20260821`, and stand as a record.
 
 The carrier is `amd_ags_x64.dll`, which is also Persona 5 Strikers' carrier —
 but with a different bridge inside and a different export set. The shipped
