@@ -63,6 +63,9 @@ echo "built: $OUT/mgf-controls.dylib $(/usr/bin/shasum -a 256 "$OUT/mgf-controls
 #     the same refusal with the library and without, and the library's log has to say it held
 #     them. What xinput.c translates is checked on the Mac by checks/xinput_map.c at every build;
 #     no check has a pad for xinput to open, nor a device for hidclass.c: those two need a game.
+#   - checks/hid_view.c maps hid.dll's file a second time and unmaps it, as FH6 498592 does,
+#     then asks the same five exports: hid.dll's own answers with the library and without, and
+#     the library's log has to say it left that view alone.
 #   - checks/hidclass.c maps ntoskrnl.exe, hidclass.sys and win32u.dll in winedevice.exe's
 #     order: the library's log has to say it took the three exports hidclass.sys calls.
 #   - checks/xaudio2.c names the stand-in's output to an XAudio2 mastering voice and counts the
@@ -154,6 +157,11 @@ if ! /usr/bin/grep -q 'hid.dll answers xinput about a Sony pad' "$MGF_CONTROLS_D
   echo "  FAIL  hid: the library did not take hid.dll's exports in that check"; failed=1
 fi
 : > "$MGF_CONTROLS_DIR/pad.log"
+same hid_view -lhid
+if ! /usr/bin/grep -q 'a second view of hid.dll' "$MGF_CONTROLS_DIR/pad.log" 2>/dev/null; then
+  echo "  FAIL  hid_view: the library did not leave the second view of hid.dll alone"; failed=1
+fi
+: > "$MGF_CONTROLS_DIR/pad.log"
 cp "$STOCK/x86_64-windows/hidclass.sys" "$WORK/runner/lib/wine/x86_64-windows/hidclass.sys"
 same hidclass
 if ! /usr/bin/grep -q "hidclass.sys offers a pad's collection with motors to xinput" "$MGF_CONTROLS_DIR/pad.log" 2>/dev/null; then
@@ -167,7 +175,7 @@ fi
 # NOTPROTON_PLUGIN_LIBS through npload.so, from the prefix's Steam folder.
 #   The game's side: the same x86_64 programs, which FEX runs. A system module is a hybrid image
 #   there, mapped as x64 sees it, and a part's Windows side is x64 code put into it
-#   (controls/winside.h): setupapi, mmdevapi, endpoints, xaudio2 and hid as on Rosetta's side;
+#   (controls/winside.h): setupapi, mmdevapi, endpoints, xaudio2, hid and hid_view as on Rosetta's side;
 #   container too, whose part is on the macOS side.
 #   The drivers' side: winedevice.exe is an arm64 program there, and NotProton's ntdll.dll loads
 #   the libraries only into an x64 one (its detour: the guest site alone, 2026-11-30). So hidclass's
@@ -237,6 +245,7 @@ fex xaudio2 2
 fex_left_out xaudio2 xaudio2 3
 { kill "$standin" && wait "$standin"; } 2>/dev/null || true
 fex_same hid 'hid.dll answers xinput about a Sony pad'
+fex_same hid_view 'a second view of hid.dll'
 LLVM_MINGW="${LLVM_MINGW:-$HOME/.local/cxge/toolchains/llvm-mingw}"
 if [ -x "$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" ]; then
   "$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" -O1 -Wall -Werror -o "$WORK/hidclass.exe" "$SRC/checks/hidclass.c" -lntdll

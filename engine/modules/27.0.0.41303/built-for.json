@@ -34,7 +34,7 @@
     "x86_64-windows/kernel32.dll": "4f25c994d0ee79d821f0d4e63c9b4958e79cb53700a57c2020a298e75d04de95",
     "x86_64-windows/kernelbase.dll": "e5fcdc57d665d9c69039a1d19c08ad97f7deb3cf73b2c37a93109b93e2e26eda",
     "x86_64-windows/mmdevapi.dll": "73148557549bcd0812a7d7e1ad52888f4f8d0001136b40f0c2f14c3c254551da",
-    "x86_64-windows/ntdll.dll": "4694a475c8a5ded68d4c9fde5cfd3dacd54368f3615978c5a19428755b4cc25e",
+    "x86_64-windows/ntdll.dll": "dff5ee784a2ab0de0a1e2bf3b1a20ae5fd6a80d06ee01050f167aa63c54f279b",
     "x86_64-windows/setupapi.dll": "248fba4a43d25e36ee5977d9898183c0d9e5984461f89eb9ba81d9b4bebe77df",
     "x86_64-windows/user32.dll": "999c4d2a6774e3dc2c3d043d02d7e4b92b29945026a045fe1bba8caa0fd96912",
     "x86_64-windows/winebus.sys": "71e057301e4559922936f0e27221870c0e9a0501c9553e6cd60cd525aee91a59",

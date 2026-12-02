@@ -121,6 +121,10 @@ g="$W/nioh"; mkdir -p "$g"; touch "$g/nioh.exe"
 fake "$FIX/GfeSDK.dll" "$g/GfeSDK.dll" p5s-video-bridge.log
 cycle nioh install-nioh-bridge.sh "$g" "$g/GfeSDK.dll" "$FIX/GfeSDK.dll" "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll"
 
+g="$W/wo3u"; mkdir -p "$g"; touch "$g/WO3U.exe"
+fake "$FIX/steam_api64-wo3u.dll" "$g/steam_api64.dll" p5s-video-bridge.log
+cycle wo3u install-wo3u-bridge.sh "$g" "$g/steam_api64.dll" "$FIX/steam_api64-wo3u.dll" "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll"
+
 g="$W/nioh3"; mkdir -p "$g"; touch "$g/Nioh3.exe"
 fake "$FIX/amd_ags_x64-nioh3.dll" "$g/amd_ags_x64.dll" dwo-video-bridge.log
 cycle nioh3 install-nioh3-bridge.sh "$g" "$g/amd_ags_x64.dll" "$FIX/amd_ags_x64-nioh3.dll" "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll"
@@ -1302,6 +1306,16 @@ printf '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "2483
 f6do() { HOME="$f6home" MGVF_MODULES="$f6modules" MGVF_CX="$f6run" MGVF_BOTTLE="$f6pfx" /bin/bash "$f6fix/install-fh6-fix.sh" "$f6game" "$@"; }
 f6st() { f6do --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half)$' | tail -1; }
 [ "$(f6st)" = absent ] && say ok "fh6 on a fake prefix: absent before" || say FAIL "fh6: absent before ($(f6st))"
+# GAME_SHA lists every validated executable: the second one counts too, an unknown one is refused.
+f6shas() { sed -i '' "s/^GAME_SHA=.*/GAME_SHA=\"$1\"/" "$f6fix/fh6-runtime.sh"; }
+f6nr() { f6do --status 2>/dev/null | /usr/bin/grep -c '^norecipe$'; }
+f6shas "63791d0b686186c23ade10a1ae02efd785045bd818cc89816f472cad9a69fcb9 $fixturesha"
+if [ "$(f6st)" = absent ] && [ "$(f6nr)" = 0 ]; then
+  f6shas "63791d0b686186c23ade10a1ae02efd785045bd818cc89816f472cad9a69fcb9 4d20b8b9fd162c59dffcb55e0525c2ee09e4483dd67240ab65b873bd5b7ed3fa"
+  [ "$(f6nr)" = 1 ] && ! f6do --install > /dev/null 2>&1 && ! cmp -s "$f6game/d3d12.dll" "$FIX/d3d12-fh6.dll" \
+    && say ok "fh6: any validated build is accepted, another one refused" || say FAIL "fh6: an unknown build ($(f6nr))"
+else say FAIL "fh6: the second validated build ($(f6st), $(f6nr))"; fi
+f6shas "$fixturesha"
 f6do --install > "$f6/install.log" 2>&1 \
   && [ "$(f6st)" = installed ] \
   && cmp -s "$f6game/d3d12.dll" "$FIX/d3d12-fh6.dll" \
@@ -1426,6 +1440,7 @@ git -C "$FIX/.." show 5e74061:engine/modules/27.0.0.41303/x86_64-windows/ntdll.d
 # shipped before them (fe379ae0, #117) is replaced like the others, and the chain still reads as in the DLL.
 git -C "$FIX/.." show 545bc09:engine/modules/27.0.0.41303/x86_64-windows/ntdll.dll > "$f6n/2xko.dll" 2>/dev/null
 printf 'not ours\n' > "$f6n/other.dll"
+git -C "$FIX/.." show 545bc09:engine/modules/27.0.0.41073/x86_64-windows/ntdll.dll > "$f6n/41073-before-0044.dll" 2>/dev/null
 f6n_run() {
   HERE="$f6n" MGVF_MODULES="$f6n/m" RUNNER="$1" /bin/bash -c '. "$0"; '"$2" "$FIX/fh6-runtime.sh"
 }
@@ -1440,7 +1455,9 @@ elif [ "$(f6n_run /x/runners/crossover-27.0.0.41303-fex/CrossOver fh6_chain_in_n
   && ! f6n_run /x/runners/crossover-27.0.0.41303-fex/CrossOver "fh6_pe_ok '$f6n/0025.dll'" \
   && ! f6n_run /x/runners/crossover-27.0.0.41303-fex/CrossOver "fh6_pe_ok '$f6n/old.dll'" \
   && ! f6n_run /x/runners/crossover-27.0.0.41303-fex/CrossOver "fh6_pe_known '$f6n/other.dll'" \
-  && ! f6n_run /x/runners/crossover-27.0.0.41073-fex/CrossOver "fh6_pe_known '$f6n/old.dll'"; then
+  && ! f6n_run /x/runners/crossover-27.0.0.41073-fex/CrossOver "fh6_pe_known '$f6n/old.dll'" \
+  && f6n_run /x/runners/crossover-27.0.0.41073-fex/CrossOver "fh6_pe_known '$f6n/41073-before-0044.dll'" \
+  && ! f6n_run /x/runners/crossover-27.0.0.41303-fex/CrossOver "fh6_pe_known '$f6n/41073-before-0044.dll'"; then
   say ok "fh6 on 41303: the modules' ntdll drops the chain variables, and the builds before it are updated, not refused"
 else
   say FAIL "fh6 on 41303: chain-in-ntdll detection or the previous build's acceptance"

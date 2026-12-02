@@ -34,7 +34,7 @@ four files above and the build script, is in `fixes/` of
 
 ## The binary, as shipped here
 
-- `mgvf-asf-reader.dll` — `17c08f55f701009813e91d6ea9bc0d3f02dbdce0fa169e831e96e29ae07d7f3b`
+- `mgvf-asf-reader.dll` — `cdf1559de8b7f7f02f0f17687527c55d6577ee863dc92602c643e4514be28e49`
 
 ## GNU Lesser General Public License, version 2.1
 

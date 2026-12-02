@@ -66,9 +66,12 @@ static BOOL software_chain_enabled(void)
             if (value.Length == 1 * sizeof(WCHAR) && buffer[0] == '1'
                 && RtlEqualUnicodeString(&base, &game, TRUE)
                 && nt->FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64
-                && nt->FileHeader.TimeDateStamp == 0x6aea6132
-                && nt->OptionalHeader.SizeOfImage == 0x0b3fd000
-                && nt->OptionalHeader.CheckSum == 0x0afc4fc1) mode = 2;
+                && ((nt->FileHeader.TimeDateStamp == 0x6aea6132        /* the first validated build */
+                     && nt->OptionalHeader.SizeOfImage == 0x0b3fd000
+                     && nt->OptionalHeader.CheckSum == 0x0afc4fc1)
+                    || (nt->FileHeader.TimeDateStamp == 0x6b05e3c7     /* build 498592, 2026-11-30 */
+                     && nt->OptionalHeader.SizeOfImage == 0x0b418000
+                     && nt->OptionalHeader.CheckSum == 0x0afd8890))) mode = 2;
         }
         {
             UNICODE_STRING stats_name = RTL_CONSTANT_STRING(L"WINE_SOFTWARE_EXCEPTION_STATS");

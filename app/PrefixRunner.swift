@@ -84,13 +84,13 @@ enum PrefixRunner {
         return out
     }
 
-    /// The tool Steam runs appid with, from config.vdf's CompatToolMapping; "0" is the
-    /// default Steam Play tool, used when the game names none.
-    static func mappedTool(_ appid: String) -> String? {
+    /// The tool Steam runs each app with, by app id, from config.vdf's CompatToolMapping; "0" is the
+    /// default Steam Play tool, used when a game names none.
+    static func toolMap() -> [String: String] {
         let config = steam.appendingPathComponent("config/config.vdf")
-        guard let text = try? String(contentsOf: config, encoding: .utf8) else { return nil }
+        guard let text = try? String(contentsOf: config, encoding: .utf8) else { return [:] }
         let t = tokens(text)
-        guard let start = t.firstIndex(of: "CompatToolMapping"), start + 1 < t.count, t[start + 1] == "{" else { return nil }
+        guard let start = t.firstIndex(of: "CompatToolMapping"), start + 1 < t.count, t[start + 1] == "{" else { return [:] }
         var names: [String: String] = [:]
         var depth = 0, i = start + 1, key: String?
         while i < t.count {
@@ -101,6 +101,12 @@ enum PrefixRunner {
             else if depth == 2, tok == "name", i + 1 < t.count, let k = key { names[k] = t[i + 1]; i += 1 }
             i += 1
         }
+        return names
+    }
+
+    /// The tool Steam runs appid with; `map` is toolMap(), for a caller that asks for many games.
+    static func mappedTool(_ appid: String, in map: [String: String]? = nil) -> String? {
+        let names = map ?? toolMap()
         for k in [appid, "0"] { if let n = names[k], !n.isEmpty { return n } }
         return nil
     }

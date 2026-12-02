@@ -399,11 +399,14 @@ one that stands in front of another fix's program in the game's launch options
 (a mod tool's play script, as EA SPORTS FC 27's): Game Feel reads the row
 there, and leaves writing such options to the fix that put the program in. It
 is offered for a Steam game on one of the tools the row is for, with the plugin
-installed. MacGameFix also switches the row on by itself, once, for a game
-whose pad was set up in Game Feel (`app/RowsByGame.swift`); the two write
-through one journal and one record, so a row turned off in Game Feel is not
-switched on again, and neither switches a row on for a game that runs on a
-tool the row is not for.
+installed. MacGameFix also switches the row on by itself, once, for every
+Steam game that runs on a tool the row is for (`app/RowsByGame.swift`), while
+Steam is closed: the pad's settings are every game's unless a game has its
+own, and on a runner that keeps CodeWeavers' files they reach a game only
+through the row. The two write through one journal and one record, so a row
+turned off in Game Feel is not switched on again, and neither switches a row
+on for a game that runs on a tool the row is not for. Removing the plugin
+gives every game its launch options back.
 
 And one is for every game:
 
@@ -700,7 +703,8 @@ port is not in Steam, Play opens its app.
 | TMNT: Splintered Fate | Opens a window, then closes | D3DMetal |
 | The Witcher 3: Wild Hunt | Black screen at start; DLSS said to be unsupported | D3DMetal |
 | Tormented Souls 2 | Fatal error before the first frame | D3DMetal |
-| Wo Long: Fallen Dynasty | Cutscene with sound and a black picture | D3DMetal |
+| WARRIORS OROCHI 3 Ultimate Definitive Edition | Startup and story videos are black | DXMT |
+| Wo Long: Fallen Dynasty | Cutscene with sound and a black picture, and Skip does nothing | D3DMetal, CrossOver Preview 27 |
 
 **Being tested.** These are listed only with **Show fixes being tested** on (see
 [Fixes being tested](#fixes-being-tested)), since nobody here has played them yet:
@@ -718,8 +722,9 @@ that codec as CodeWeavers distributes it.
 **Measured, and what was not.** Every Windows game's fix here was measured on a CrossOver 26.3
 that carried MacGameVideoFix's engine patches, which do not touch these fixes;
 Spider-Man 2, God of War and Mortal Kombat 11 on CrossOver Preview 27 through NotProton;
-NINJA GAIDEN 3 in a bottle of a patched CrossOver Preview 27 (27.0.0.40921), on 2026-08-28.
-For Wo Long, Nioh 3 and KINGDOM HEARTS Dream Drop Distance, that the fix needs
+NINJA GAIDEN 3 in a bottle of a patched CrossOver Preview 27 (27.0.0.40921), on 2026-08-28;
+Wo Long on CrossOver Preview 27 (27.0.0.41303) through NotProton, D3DMetal 4.0b3, on 2026-12-01.
+For Nioh 3 and KINGDOM HEARTS Dream Drop Distance, that the fix needs
 nothing of the engine is read off how it works, not established by a run on an
 untouched CrossOver. Cyberpunk 2077's, which no Wine runs, has its own
 measurements in its section.
@@ -906,6 +911,18 @@ itself. The fix is a bridge that carries each decoded frame from the game's
 D3D11 video device to its D3D12 renderer. Measured on 2026-10-14 on CrossOver
 Preview 27 through NotProton, D3DMetal, with nothing else installed: the
 cutscene plays with its sound.
+
+### Wo Long needs CrossOver Preview
+
+Its cutscenes are WebM too: the clip the game hands Media Foundation starts with
+the WebM header. It takes the DYNASTY WARRIORS bridge, on the same `libxess.dll`.
+Measured on 2026-12-01 on CrossOver Preview 27 (27.0.0.41303) through NotProton,
+D3DMetal 4.0b3, Steam version 1.305: without the fix the first cutscene of a new
+game is black with its sound and Skip does nothing; with it, the cutscene plays.
+On stable CrossOver 26.3, which cannot open a WebM, a `+mfplat` trace shows the
+game opening and closing Media Foundation hundreds of times without ever
+creating a reader, so the bridge has nothing to carry
+([#60](https://github.com/MathiasKowoll/MacGameFix/issues/60)).
 
 ### NINJA GAIDEN 4 needs CrossOver Preview
 
@@ -1456,6 +1473,7 @@ how, is in the game's page under `legacy/wiki/`.
 | `install-tmnt-fix.sh` | TMNT: Splintered Fate | `fmod.dll` (from `fmod-tmnt.dll`) | `d3d12-guards.c` | [TMNT](legacy/wiki/TMNT-Splintered-Fate.md) |
 | `install-tormented-fix.sh` | Tormented Souls 2 | `OpenColorIO_2_3.dll` under `TormentedSouls2/Binaries/Win64` (from `OpenColorIO_2_3-tormented.dll`) | `d3d12-guards.c` | [Tormented Souls 2](legacy/wiki/Tormented-Souls-2.md) |
 | `install-w3-fix.sh` | The Witcher 3: Wild Hunt | `amd_fidelityfx_loader_dx12.dll` under `bin/x64_dx12` (from `amd_fidelityfx_loader_dx12-w3.dll`), and a `bin/x64` link | `w3-streamout-fix.c` | [The Witcher 3](legacy/wiki/The-Witcher-3.md) |
+| `install-wo3u-bridge.sh` | WARRIORS OROCHI 3 Ultimate Definitive Edition | `steam_api64.dll` (from `steam_api64-wo3u.dll`), and the reader | `p5s-video-bridge.c` | — |
 
 - **The reader** (`mgvf-asf-reader.dll`) is `asf-reader.c`, `wmv-dmo.c`,
   `wm-reader.c` and `dshow-graph.c` over a static FFmpeg 9.0.2 cut down to the
@@ -1524,6 +1542,8 @@ how, is in the game's page under `legacy/wiki/`.
   NINJA GAIDEN 3's movies never start (Wine's ASF Reader blocks its audio
   behind the video) and built the patched `qasf`, `quartz` and `winegstreamer`
   its fix installs (LGPL-2.1-or-later).
+- **[TLin-Y](https://github.com/TLin-Y)** reported WARRIORS OROCHI 3 Ultimate's
+  black videos (#2) with the Media Foundation log that showed where they open.
 - **[d9vk](https://github.com/Sikarugir-App/d9vk) by Sikarugir-App** (zlib):
   the Direct3D 9 that NINJA GAIDEN 3 runs on.
 - **Hrava** wrote the ntdll patch that makes Rosetta's CPU look like the one

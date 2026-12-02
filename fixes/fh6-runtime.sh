@@ -2,8 +2,10 @@
 # ntdll is owned by the existing Rosetta improvement, never a new section; on 41303 neither half is ours.
 # SPDX-License-Identifier: GPL-3.0-or-later
 MODULES="${MGVF_MODULES:-$HERE}"
-GAME_SHA=63791d0b686186c23ade10a1ae02efd785045bd818cc89816f472cad9a69fcb9
+# The game executables validated with this runtime: the first one, and build 498592 (Steam update of 2026-11-30).
+GAME_SHA="63791d0b686186c23ade10a1ae02efd785045bd818cc89816f472cad9a69fcb9 4d20b8b9fd162c59dffcb55e0525c2ee09e4483dd67240ab65b873bd5b7ed3fa"
 fh6sha() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; }
+fh6_game_ok() { local s; s="$(fh6sha "$GAME/forzahorizon6.exe")"; [ -n "$s" ] && case " $GAME_SHA " in *" $s "*) return 0 ;; esac; return 1; }
 # The NotProton runners whose Wine modules carry FH6's ntdll pair (ntdll.so with ntdll.dll):
 # Preview 41073's, the retained baseline, and 41303's, the same dispatcher built from
 # engine/patches/wine-11.21's 0023. The pair is the one the modules catalog has for that
@@ -37,17 +39,22 @@ FH6_OWN_UNIX=1
 # 0031 took the diagnostics' 40 MB out of the file for 2XKO (#117); fe379ae0 is that one, with 0031
 # to 0035, before the modules were built again with 0038 to 0040, which gave 2d9b044e, and once
 # more from a new tree with 0041. None of 0038 to 0041 touches ntdll.dll's source: a module built
-# again is another file all the same, and this fix knows the file by its sha256.
-FH6_PREVIOUS_PE="6664770a4c9fa70e0dbfbd28f0bb5af37754f84f708045b30c9b9fd4754f479b 0e5f9579d9a84396b1c5761a1b7bb9d6f46bb010a768f88316a34ed06a696b48 fe379ae00dade5fcc76863aadcf32b940e43f4b770d534814ff722b4f0ccfdc1 2d9b044ec764ffa76b7a11b15f5c567ebd0e9c0c2fa6a1af2feff759afd33c41"
+# again is another file all the same, and this fix knows the file by its sha256. 4694a475 is the
+# last of those, before 0044 let the chain recognize build 498592 (dff5ee78); dddc0238 is fe379ae0
+# with 0044, which 1.6.7's modules catalog gave NotProton's runner.
+FH6_PREVIOUS_PE="6664770a4c9fa70e0dbfbd28f0bb5af37754f84f708045b30c9b9fd4754f479b 0e5f9579d9a84396b1c5761a1b7bb9d6f46bb010a768f88316a34ed06a696b48 fe379ae00dade5fcc76863aadcf32b940e43f4b770d534814ff722b4f0ccfdc1 2d9b044ec764ffa76b7a11b15f5c567ebd0e9c0c2fa6a1af2feff759afd33c41 4694a475c8a5ded68d4c9fde5cfd3dacd54368f3615978c5a19428755b4cc25e dddc0238bf3b78f9cd9fbca88a0029614cff6cdeb50ad95966252393f0830f35"
+# And for 41073: the pair's ntdll.dll before 0044's change reached its overlay (1705a248).
+FH6_PREVIOUS_PE_41073="1705a2489f759893865b1ea45343a066184308eb7826eb830cde56fc148fc02d"
 fh6_pe_known() {
   fh6_pe_ok "$1" && return 0
   [ "$FH6_BUILD" = 27.0.0.41303 ] && [ -f "$1" ] && case " $FH6_PREVIOUS_PE " in *" $(fh6sha "$1") "*) return 0 ;; esac
+  [ "$FH6_BUILD" = 27.0.0.41073 ] && [ -f "$1" ] && case " $FH6_PREVIOUS_PE_41073 " in *" $(fh6sha "$1") "*) return 0 ;; esac
   return 1
 }
 # The ntdll.dll builds with 0025, which need no chain variables in the launch options: 0025's own,
 # the one with 0031 to 0035 (#117), which keeps the chain as it was, and the two builds after it
-# (0038 to 0040, then 0041), which change nothing in ntdll.dll.
-FH6_CHAIN_IN_NTDLL="0e5f9579d9a84396b1c5761a1b7bb9d6f46bb010a768f88316a34ed06a696b48 fe379ae00dade5fcc76863aadcf32b940e43f4b770d534814ff722b4f0ccfdc1 2d9b044ec764ffa76b7a11b15f5c567ebd0e9c0c2fa6a1af2feff759afd33c41 4694a475c8a5ded68d4c9fde5cfd3dacd54368f3615978c5a19428755b4cc25e"
+# (0038 to 0040, then 0041), which change nothing in ntdll.dll; and the two with 0044.
+FH6_CHAIN_IN_NTDLL="0e5f9579d9a84396b1c5761a1b7bb9d6f46bb010a768f88316a34ed06a696b48 fe379ae00dade5fcc76863aadcf32b940e43f4b770d534814ff722b4f0ccfdc1 2d9b044ec764ffa76b7a11b15f5c567ebd0e9c0c2fa6a1af2feff759afd33c41 4694a475c8a5ded68d4c9fde5cfd3dacd54368f3615978c5a19428755b4cc25e dff5ee784a2ab0de0a1e2bf3b1a20ae5fd6a80d06ee01050f167aa63c54f279b dddc0238bf3b78f9cd9fbca88a0029614cff6cdeb50ad95966252393f0830f35"
 fh6_chain_in_ntdll() { case " $FH6_CHAIN_IN_NTDLL " in *" $BASELINE_PE "*) echo 1 ;; *) echo 0 ;; esac; }
 fh6_unix_ok() {
   [ -f "$1" ] && { { [ -n "$BASELINE_UNIX" ] && [ "$(fh6sha "$1")" = "$BASELINE_UNIX" ]; } || { [ -f "$NT_UNIX" ] && cmp -s "$1" "$NT_UNIX"; }; }
@@ -85,7 +92,7 @@ fh6_options() { MGF_FH6_CHAIN_IN_NTDLL="$(fh6_chain_in_ntdll)" /usr/bin/perl "$H
 fh6_preflight() {
   [ -n "$FH6_BUILD" ] || {
     echo 'error: FH6 requires the standard NotProton runner for CrossOver Preview 27.0.0.41073 or 27.0.0.41303, using Rosetta.' >&2; return 1; }
-  [ "$(fh6sha "$GAME/forzahorizon6.exe")" = "$GAME_SHA" ] || { echo 'error: this FH6 executable has not been validated for this runtime. Nothing changed.' >&2; return 1; }
+  fh6_game_ok || { echo 'error: this FH6 executable has not been validated for this runtime. Nothing changed.' >&2; return 1; }
   { [ "$FH6_OWN_UNIX" = 0 ] || [ -f "$NT_UNIX" ]; } && { [ "$FH6_OWN_PE" = 0 ] || fh6_pe_ok "$NT_DLL"; } || { echo 'error: download this prerelease’s Wine modules in Improvements first.' >&2; return 1; }
   # All runtime copies must be backed up before an update. Unknown copies are not overwritten.
   local root f live stock
