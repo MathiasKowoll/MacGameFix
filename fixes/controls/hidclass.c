@@ -42,7 +42,9 @@
 // The pads bus.c gave xinput's collections, by the product id they are shown with.
 struct mgf_xinput_pad mgf_xinput_pads[8];
 
-#if defined(__x86_64__)
+// On the FEX side the drivers are in winedevice.exe as on Rosetta's, and there it is an arm64
+// program: these functions are run as they are built for arm64 (windows.h), and the modules are
+// taken as an arm64 program sees them.
 static const wine_guid hid_interface = {0x4d1e55b2, 0xf16f, 0x11cf, {0x88, 0xcb, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30}};
 static const wine_guid winexinput_interface = {0x6c53d5fd, 0x6480, 0x440f, {0xb6, 0x18, 0x47, 0x67, 0x50, 0xc5, 0xe1, 0xa6}};
 
@@ -162,7 +164,9 @@ static WINAPI int32_t register_interface(void *device, const wine_guid *class, s
     return status;
 }
 
-static WINAPI int32_t set_state(struct unicode_string *link, uint8_t enable) {
+// `enable` is a BOOLEAN: taken as 32 bits and narrowed (windows.h).
+static WINAPI int32_t set_state(struct unicode_string *link, uint32_t wide_enable) {
+    uint8_t enable = (uint8_t)wide_enable;
     struct offered *entry = link && link->buffer && from_hidclass((uintptr_t)__builtin_return_address(0))
                                 ? offered_as(link) : NULL;
     int32_t status;
@@ -215,17 +219,30 @@ static void arm(void) {
         pad_log("controls: hidclass.sys offers a pad's collection with motors to xinput\n");
 }
 
+// An x64 program's view of one of the three (FEX side) is none of winedevice.exe's.
+static bool not_the_drivers(const struct pe_image *image) {
+#if defined(__aarch64__)
+    return pe_x64(image);
+#else
+    (void)image;
+    return false;
+#endif
+}
+
 static void ntoskrnl_mapped(const struct pe_image *image) {
+    if (not_the_drivers(image)) return;
     ntoskrnl = *image;
     arm();
 }
 
 static void win32u_mapped(const struct pe_image *image) {
+    if (not_the_drivers(image)) return;
     win32u = *image;
     arm();
 }
 
 static void hidclass_mapped(const struct pe_image *image) {
+    if (not_the_drivers(image)) return;
     if (pe_has_text(image, "offered to xinput")) {
         pad_log("controls: hidclass.sys is MacGameFix's own here, which does this itself: left alone\n");
         return;
@@ -235,13 +252,10 @@ static void hidclass_mapped(const struct pe_image *image) {
     hidclass_seen = true;
     arm();
 }
-#endif
 
 void mgf_controls_hidclass(void) {
-#if defined(__x86_64__)
     if (pad_part_off("hidclass")) return;
     pe_on_map("ntoskrnl.exe", ntoskrnl_mapped);
     pe_on_map("win32u.dll", win32u_mapped);
     pe_on_map("hidclass.sys", hidclass_mapped);
-#endif
 }

@@ -28,10 +28,12 @@
 #include "pad.h"
 #include "pe.h"
 #include "windows.h"
+#include "winside.h"
 
-#if defined(__x86_64__)
+#if WIN_SIDE
 static const wine_guid enumerator_class = {0xbcde0395, 0xe52f, 0x467c, {0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e}};
 static const wine_guid enumerator_interface = {0xa95664d2, 0x9614, 0x4f35, {0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6}};
+#endif
 
 // A COM object: a pointer to its table of methods, each taking the object first.
 typedef struct { uintptr_t *methods; } object;
@@ -63,20 +65,21 @@ enum { ENDPOINT_ID = 5 };
 #define RENDER 0
 #define DEVICE_STATE_ACTIVE 1
 
-static create_fn real_create;
-static create_version_fn real_create_version;
-static mastering_voice_fn real_mastering_voice;
-static default_endpoint_fn real_default_endpoint;
-static free_fn free_memory;  // combase.dll's CoTaskMemFree
+WIN_STATE create_fn real_create;
+WIN_STATE create_version_fn real_create_version;
+WIN_STATE mastering_voice_fn real_mastering_voice;
+WIN_STATE default_endpoint_fn real_default_endpoint;
+WIN_STATE free_fn free_memory;  // combase.dll's CoTaskMemFree
 
 // The device each thread that is creating a voice named: the id, without the path around it.
-static struct naming {
+WIN_STATE struct naming {
     uint32_t thread;  // 0: free
     const uint16_t *id;
     unsigned length;
 } naming[8];
 
 // ---- Run as Windows code (windows.h).
+#if WIN_SIDE
 
 static uint16_t lower(uint16_t c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; }
 
@@ -180,34 +183,45 @@ static void take_methods(object *xaudio2) {
         real_mastering_voice = NULL;
 }
 
-static WINAPI int32_t create(object **xaudio2, uint32_t flags, uint32_t processor) {
+WIN_ENTRY WINAPI int32_t create(object **xaudio2, uint32_t flags, uint32_t processor) {
     int32_t result = real_create(xaudio2, flags, processor);
     if (!result && xaudio2 && *xaudio2) take_methods(*xaudio2);
     return result;
 }
 
-static WINAPI int32_t create_version(object **xaudio2, uint32_t flags, uint32_t processor, uint32_t version) {
+WIN_ENTRY WINAPI int32_t create_version(object **xaudio2, uint32_t flags, uint32_t processor, uint32_t version) {
     int32_t result = real_create_version(xaudio2, flags, processor, version);
     if (!result && xaudio2 && *xaudio2) take_methods(*xaudio2);
     return result;
 }
 
+#endif
+
 // ---- Run on the macOS side, when xaudio2_9.dll has just been mapped.
+#if MAC_SIDE
+WIN_CODE(xaudio2)
 
 static void mapped(const struct pe_image *image) {
     static int told;
-    if (!pe_take_export(image, "XAudio2Create", create, (void **)&real_create) ||
-        !pe_take_export(image, "XAudio2CreateWithVersionInfo", create_version, (void **)&real_create_version)) {
+    // An arm64 program's view of it (FEX side) is left as it is: a game is x64.
+    if (!pe_x64(image)) return;
+    if (!WIN_LOAD(image)) {
+        pad_log("controls: xaudio2_9.dll has no room for the Windows side, the device a game names is not opened\n");
+        return;
+    }
+    void **was_create = (void **)&W(real_create), **was_create_version = (void **)&W(real_create_version);
+    void *with_create = (void *)W_ENTRY(create), *with_create_version = (void *)W_ENTRY(create_version);
+    if (WIN_MISSING) return;
+    if (!pe_take_export(image, "XAudio2Create", with_create, was_create) ||
+        !pe_take_export(image, "XAudio2CreateWithVersionInfo", with_create_version, was_create_version)) {
         pad_log("controls: xaudio2_9.dll's exports could not be pointed elsewhere, the device a game names is not opened\n");
         return;
     }
     if (!__atomic_exchange_n(&told, 1, __ATOMIC_RELAXED))
         pad_log("controls: xaudio2_9.dll opens the audio device a game names\n");
 }
-#endif
 
 void mgf_controls_xaudio2(void) {
-#if defined(__x86_64__)
     if (!pad_part_off("xaudio2")) pe_on_map("xaudio2_9.dll", mapped);
-#endif
 }
+#endif

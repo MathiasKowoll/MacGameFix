@@ -21,7 +21,9 @@
 
 #define SPDRP_BASE_CONTAINERID 0x24
 
-#if defined(__x86_64__)
+// The instructions are x64's, for an x64 caller: a game under Rosetta, and one under FEX, where
+// setupapi.dll is a hybrid image mapped as x64 sees it (pe_x64) and FEX runs these as it runs the
+// game. An arm64 program's view of it (winedevice.exe's) is left as it is: no game reads it there.
 static void mapped(const struct pe_image *image) {
     // BOOL SetupDiGetDeviceRegistryPropertyA(HDEVINFO, SP_DEVINFO_DATA *, DWORD property, ...): the
     // Windows x64 convention has the property in r8d.
@@ -34,6 +36,7 @@ static void mapped(const struct pe_image *image) {
         0xff, 0xe0,                                  // 28: jmp  rax
     };
     static int told;
+    if (!pe_x64(image)) return;
     uint8_t *ansi = pe_export(image, "SetupDiGetDeviceRegistryPropertyA");
     uint8_t *wide = pe_export(image, "SetupDiGetDeviceRegistryPropertyW");
     uint8_t *room;
@@ -43,7 +46,7 @@ static void mapped(const struct pe_image *image) {
         return;
     }
     if (!(room = pe_room(image, sizeof(code)))) {
-        pad_log("controls: no memory free within 4 GB above setupapi.dll, left as it is\n");
+        pad_log("controls: no memory free for setupapi.dll's change, left as it is\n");
         return;
     }
     memcpy(code + 8, &wide, 8);
@@ -56,10 +59,7 @@ static void mapped(const struct pe_image *image) {
     if (!__atomic_exchange_n(&told, 1, __ATOMIC_RELAXED))
         pad_log("controls: setupapi.dll answers a device's base container id in WCHAR from the ANSI function too\n");
 }
-#endif
 
 void mgf_controls_setupapi(void) {
-#if defined(__x86_64__)
     pe_on_map("setupapi.dll", mapped);
-#endif
 }
