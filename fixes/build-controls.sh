@@ -2,6 +2,9 @@
 # Builds mgf-controls.dylib, the DualSense controls as a NotProton plugin (controls/mgf-controls.c),
 # both sides (x86_64 for Rosetta, arm64 for FEX), ad hoc; tools/sign-payload.sh signs it before it
 # is committed.
+# And mgf-winedevice-fex.exe (controls/fex/winedevice.c), the winedevice.exe a game on NotProton's
+# FEX tool runs its drivers in, which gets the library there; built with llvm-mingw (LLVM_MINGW,
+# as build-engine.sh has it), and left as it is without one.
 #
 #   build-controls.sh [<out folder>]   # default: beside this script
 #   MGVF_CONTROLS_CHECKS=1 build-controls.sh [<out folder>]   # and run the Windows side's checks
@@ -37,6 +40,29 @@ done
   "$SRC/win-code.c" "$SRC/win-code.S"
 rm -rf "$WIN"
 /usr/bin/codesign -f -s - "$OUT/mgf-controls.dylib" 2>/dev/null
+# winedevice.exe for the FEX tool: Wine's own source, unchanged, after ours. Wine's file asks for
+# six of Wine's headers by name; an empty file answers each, and controls/fex/wine.h goes before.
+# Marked as a Wine builtin where winebuild marks one (0x40, over the DOS stub, with its zero): a
+# file of Wine's folder that is not marked is not loaded from there.
+LLVM_MINGW="${LLVM_MINGW:-$HOME/.local/cxge/toolchains/llvm-mingw}"
+if [ -x "$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" ]; then
+  if [ "$(/usr/bin/shasum -a 256 "$SRC/fex/wine/device.c" | cut -d' ' -f1)" != f3c957bdf1a50f8d4f326dc9c038df67bc1f0d15ae2071f8770f449556355269 ]; then
+    echo "error: controls/fex/wine/device.c is not Wine's file as controls/fex/wine/README names it" >&2; exit 1
+  fi
+  DEV="$(mktemp -d)"
+  mkdir -p "$DEV/empty/ddk" "$DEV/empty/wine"
+  for header in ntstatus.h windef.h winternl.h ddk/wdm.h wine/svcctl.h wine/debug.h; do : > "$DEV/empty/$header"; done
+  "$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" -O2 -Wall -Werror -Wno-unused-value -municode -iquote "$DEV/empty" \
+    -include "$SRC/fex/wine.h" -c "$SRC/fex/wine/device.c" -o "$DEV/device.o"
+  "$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" -O2 -Wall -Wextra -Werror -municode -c "$SRC/fex/winedevice.c" -o "$DEV/winedevice.o"
+  "$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" -municode -mwindows -Wl,--no-insert-timestamp \
+    -o "$OUT/mgf-winedevice-fex.exe" "$DEV/winedevice.o" "$DEV/device.o" -ladvapi32 -lntdll
+  printf 'Wine builtin DLL\0' | /bin/dd of="$OUT/mgf-winedevice-fex.exe" bs=1 seek=64 conv=notrunc 2>/dev/null
+  rm -rf "$DEV"
+  echo "built: $OUT/mgf-winedevice-fex.exe $(/usr/bin/shasum -a 256 "$OUT/mgf-winedevice-fex.exe" | cut -c1-8)"
+else
+  echo "note: no llvm-mingw at $LLVM_MINGW (LLVM_MINGW), mgf-winedevice-fex.exe is left as it is"
+fi
 # The Sony layout as Wine's xinput reads it (controls/xinput_map.h), checked on the Mac itself.
 MAPCHECK="$(mktemp -d)/xinput_map"
 /usr/bin/clang -std=c17 -Wall -Wextra -Werror -o "$MAPCHECK" "$SRC/checks/xinput_map.c" && "$MAPCHECK"
@@ -180,8 +206,11 @@ fi
 #   The drivers' side: winedevice.exe is an arm64 program there, and NotProton's ntdll.dll loads
 #   the libraries only into an x64 one (its detour: the guest site alone, 2026-11-30). So hidclass's
 #   check is built for arm64 (llvm-mingw, LLVM_MINGW, as build-engine.sh has it) and asks ntdll.so
-#   for the libraries itself; it says that the part is armed in an arm64 program, not that a game's
-#   winedevice.exe gets it.
+#   for the libraries itself; it says that the part is armed in an arm64 program.
+#   That a game's winedevice.exe gets the library is mgf-winedevice-fex.exe's doing, and its
+#   check: the prefix started with Wine's winedevice.exe has no winedevice.exe with the library
+#   mapped (vmmap), and started with ours in the runner's place every one of them has it. The bus
+#   drivers stay off, as above: no pad is opened.
 FEX_WINE="$RUNNER/lib/wine/aarch64-unix/wine.app/Contents/MacOS/wine"
 NPLOAD="${MGVF_CHECK_NPLOAD:-$HOME/Library/Application Support/notproton/bridge/npload.so}"
 if [ ! -x "$FEX_WINE" ] || [ ! -x "$RUNNER/bin/wineserver-arm64" ]; then
@@ -246,11 +275,36 @@ fex_left_out xaudio2 xaudio2 3
 { kill "$standin" && wait "$standin"; } 2>/dev/null || true
 fex_same hid 'hid.dll answers xinput about a Sony pad'
 fex_same hid_view 'a second view of hid.dll'
-LLVM_MINGW="${LLVM_MINGW:-$HOME/.local/cxge/toolchains/llvm-mingw}"
 if [ -x "$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" ]; then
   "$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" -O1 -Wall -Werror -o "$WORK/hidclass.exe" "$SRC/checks/hidclass.c" -lntdll
   fex_same hidclass "hidclass.sys offers a pad's collection with motors to xinput"
+  # winedevice.exe: how many of the prefix's have the library mapped, and how many there are.
+  # The prefix's are the ones with this runner copy mapped: a game being played has its own.
+  devices() {
+    local pid with=0 all=0
+    NOTPROTON_PLUGIN_LIBS="$OUT/mgf-controls.dylib" "$WINE" cmd /c "ping -n 9 127.0.0.1 >nul" >/dev/null 2>&1 &
+    /bin/sleep 4
+    for pid in $(/usr/bin/pgrep -f 'winedevice\.exe'); do
+      /usr/bin/vmmap "$pid" 2>/dev/null > "$WORK/vmmap.txt" || true
+      /usr/bin/grep -q -F "$WORK/runner-fex/" "$WORK/vmmap.txt" || continue
+      all=$((all + 1))
+      ! /usr/bin/grep -q 'mgf-controls' "$WORK/vmmap.txt" || with=$((with + 1))
+    done
+    wait
+    "$SERVER" -k 2>/dev/null || true; "$SERVER" -w 2>/dev/null || true
+    echo "$with of $all"
+  }
+  wines="$(devices)"
+  cp "$OUT/mgf-winedevice-fex.exe" "$WORK/runner-fex/lib/wine/aarch64-windows/winedevice.exe"
+  ours="$(devices)"
+  if [ "${ours% of *}" = 0 ] || [ "${ours% of *}" != "${ours#* of }" ]; then
+    echo "  FAIL  winedevice (FEX): with mgf-winedevice-fex.exe the library is in $ours of the prefix's winedevice.exe"; failed=1
+  elif [ "${wines% of *}" != 0 ]; then
+    echo "  note  winedevice (FEX): this runner's ntdll.dll already loads the library there ($wines with Wine's own): ours has it in $ours"
+  else
+    echo "  ok    winedevice (FEX): the library is in none with Wine's winedevice.exe ($wines), in every one with ours ($ours)"
+  fi
 else
-  echo "note: no llvm-mingw at $LLVM_MINGW (LLVM_MINGW), hidclass's check as an arm64 program is skipped"
+  echo "note: no llvm-mingw at $LLVM_MINGW (LLVM_MINGW), hidclass's check as an arm64 program and winedevice's are skipped"
 fi
 [ "$failed" = 0 ] || exit 1

@@ -5,6 +5,7 @@
 #   d3dmetal-freeze.dylib, d3dmetal-notifier.dylib, tcp-noopt.dylib   app/notproton-plugins/plugins/
 #   mgf-shaders.dylib                                                 app/notproton-plugins/mgf-shaders.c
 #   mgf-controls.dylib                                                fixes/controls/ (build-controls.sh)
+#   mgf-winedevice-fex.exe                                            fixes/controls/fex/ (build-controls.sh, with llvm-mingw)
 #
 #   build-plugins.sh [<out folder>]   # default: beside this script
 #

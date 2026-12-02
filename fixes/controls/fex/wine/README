@@ -1,0 +1,4 @@
+device.c is Wine's programs/winedevice/device.c as CodeWeavers' sources for CrossOver Preview
+27.0.0.41303 (20261111) have it, unchanged (LGPL-2.1-or-later, its own header). The 20261015
+Preview's is the same file; 26.3's differs by one line (#define WIN32_NO_STATUS).
+sha256 f3c957bdf1a50f8d4f326dc9c038df67bc1f0d15ae2071f8770f449556355269
