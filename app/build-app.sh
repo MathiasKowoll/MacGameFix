@@ -219,6 +219,9 @@ PAYLOAD+=("native-installers.json")
 # The NotProton plugins' libraries (NotProtonPlugins.swift), built and signed in fixes/ by
 # build-plugins.sh and tools/sign-payload.sh: part of the catalog, so a change to one needs no new app.
 PAYLOAD+=("d3dmetal-freeze.dylib" "d3dmetal-notifier.dylib" "tcp-noopt.dylib" "mgf-shaders.dylib" "mgf-controls.dylib")
+# The winedevice.exe the DualSense controllers plugin brings to a game on the FEX tool, as a runner
+# variant (fixes/controls/fex, build-controls.sh): a Windows program, so nothing signs it.
+PAYLOAD+=("mgf-winedevice-fex.exe")
 PAYLOAD=($(printf '%s\n' "${PAYLOAD[@]}" | sort -u))
 
 missing=0

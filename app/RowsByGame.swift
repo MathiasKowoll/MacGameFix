@@ -10,7 +10,8 @@
 //   Game Feel     a game whose DualSense options were set up there gets the DualSense
 //                 controllers row, which loads the library that reads those options.
 //   every game    the DualSense controllers row again, for every Steam game that runs on a tool
-//                 the row is for: the pad's options are every game's unless a game has its own
+//                 the row is for, and with it its second row (Controller drivers on FEX) for a
+//                 game on the tool that one is for: the pad's options are every game's unless a game has its own
 //                 (Pad.swift), and a runner that keeps CodeWeavers' files gives a game none of
 //                 them without the row. So installing the plugin is what puts the controls into
 //                 every game, as the Wine modules in a runner did, and Game Feel's switch takes
@@ -86,8 +87,12 @@ enum RowsByGame {
             }
         }
         let tools = PrefixRunner.toolMap()
-        for game in SteamGames.installed() where !game.nonSteam && runsOn(game.appid, controls, in: tools) {
-            out.append(Want(appid: game.appid, id: controls, why: "every game"))
+        let seconds = NotProtonPlugins.all.compactMap(\.companion).map(\.id)
+        for game in SteamGames.installed() where !game.nonSteam {
+            // A plugin's second row goes with it, on the tools that row is for.
+            for id in [controls] + seconds where runsOn(game.appid, id, in: tools) {
+                out.append(Want(appid: game.appid, id: id, why: "every game"))
+            }
         }
         // One for a game and a row: the first source that names it is the one the report gives.
         var seen: Set<String> = []
@@ -126,7 +131,9 @@ enum RowsByGame {
     /// caller that asks for many games.
     static func runsOn(_ appid: String, _ id: String, in map: [String: String]? = nil) -> Bool {
         guard let tool = PrefixRunner.mappedTool(appid, in: map)?.lowercased() else { return false }
-        let tools = (NotProtonPlugins.all.first { $0.id == id }?.rest ?? []).filter { $0.hasPrefix("tools = ") }
+        let second = NotProtonPlugins.all.compactMap(\.companion).first { $0.id == id }
+        let lines = second.map { $0.tools.map { "tools = \($0)" } } ?? (NotProtonPlugins.all.first { $0.id == id }?.rest ?? [])
+        let tools = lines.filter { $0.hasPrefix("tools = ") }
             .map { String($0.dropFirst(8)).trimmingCharacters(in: CharacterSet(charactersIn: "*")).lowercased() }
         return tools.isEmpty ? tool.hasPrefix("notproton") : tools.contains { tool.hasPrefix($0) }
     }
@@ -153,7 +160,10 @@ enum RowsByGame {
     /// The rows whose plugin is installed and in place, by id.
     static func ready() -> Set<String> {
         guard let states = NotProtonPlugins.states() else { return [] }
-        return Set(states.filter { $0.state == .inPlace }.map(\.id))
+        let ready = Set(states.filter { $0.state == .inPlace }.map(\.id))
+        // A second row is ready with its plugin, where NotProton can offer it.
+        let seconds = NotProtonPlugins.all.filter { ready.contains($0.id) }.compactMap { NotProtonPlugins.companion($0)?.id }
+        return ready.union(seconds)
     }
 
     /// Every wanted row not switched on yet, switched on: nothing while Steam is open. What was done.
