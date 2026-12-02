@@ -23,8 +23,8 @@
 # D3D11 device and present it with a D3D12 renderer, which is the shape this
 # was written for.
 #
-# This presents frames, it does not decode them. DYNASTY WARRIORS needs a
-# container the engine can open -- see the wiki -- and an earlier
+# This presents frames, it does not decode them. Both titles need a
+# container the engine can open, WebM -- see the wiki -- and an earlier
 # version of this file said it needed CrossOver patched with winevideo, which
 # was withdrawn: both builds decode VP9 identically and what stable lacks is a
 # WebM demuxer.
@@ -251,8 +251,9 @@ case "$MODE" in
   echo "installed — the cutscenes should play"
   # Not "patched with winevideo", which this said long after the header above
   # withdrew it: what an engine needs is to open a WebM. CrossOver Preview 27
-  # does that itself (measured 2026-10-14); stable 26.3 needs the demuxer staged.
-  echo "DYNASTY WARRIORS needs a CrossOver that opens WebM: Preview 27 as it ships, or 26.3 with the codec staged"
+  # does that itself (measured 2026-10-14 for DYNASTY WARRIORS, 2026-12-01 for Wo
+  # Long, whose clips are WebM too); stable 26.3 needs the demuxer staged.
+  echo "both games' videos are WebM: they need a CrossOver that opens it, Preview 27 as it ships, or 26.3 with the codec staged"
   echo "a log is written to the bottle's C:\\${MARKER} on each launch"
   ;;
 

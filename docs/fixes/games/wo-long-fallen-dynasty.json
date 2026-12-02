@@ -28,5 +28,7 @@
       "note": "On the D3D11 side IDXGIResource::GetSharedHandle returns E_NOTIMPL; the bridge hands out a handle of its own that the D3D12 side recognises."
     }
   ],
-  "cause": "The video is decoded on a D3D11 device and presented by a D3D12 renderer; the game negotiates a player, is told yes and tears it down, never reading a sample, because the frame has no way across."
+  "cause": "The cutscenes are WebM decoded by IMFSourceReader on a D3D11 device and presented by a D3D12 renderer: the game negotiates a player, is told yes and tears it down, never reading a sample, because the frame has no way across; and a stock CrossOver 26.3 ships no demuxer that opens a WebM.",
+  "fix": "A bridge in libxess.dll answers the shared handle of each decoded frame and carries it across to the D3D12 renderer. On CrossOver Preview 27 that is all it needs.",
+  "crossover": "Preview 27 (2026-12-01)"
 }
