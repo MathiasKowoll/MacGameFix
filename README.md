@@ -728,6 +728,7 @@ port is not in Steam, Play opens its app.
 | TMNT: Splintered Fate | Opens a window, then closes | D3DMetal |
 | The Witcher 3: Wild Hunt | Black screen at start; DLSS said to be unsupported | D3DMetal |
 | Tormented Souls 2 | Fatal error before the first frame | D3DMetal |
+| Town to City | Freezes on D3DMetal 3.0 and 4.0b2 | D3DMetal, NotProton |
 | WARRIORS OROCHI 3 Ultimate Definitive Edition | Startup and story videos are black | DXMT |
 | Wo Long: Fallen Dynasty | Cutscene with sound and a black picture, and Skip does nothing | D3DMetal, CrossOver Preview 27 |
 
@@ -1483,7 +1484,7 @@ how, is in the game's page under `legacy/wiki/`.
 
 | Installer | Games | What goes in the game folder | Built from | Findings |
 | --- | --- | --- | --- | --- |
-| `install-runtime-fix.sh` | Beast of Reincarnation, FATAL FURY: City of the Wolves, Life is Strange: Double Exposure, Life is Strange: Reunion, Mortal Shell 2 | `libogg_64.dll` under `Engine/Binaries/ThirdParty/Ogg/Win64` | `ue5-media-fix.c` | [Beast](legacy/wiki/Beast-of-Reincarnation.md), [Double Exposure](legacy/wiki/Life-is-Strange-Double-Exposure.md), [Reunion](legacy/wiki/Life-is-Strange-Reunion.md), [Mortal Shell 2](legacy/wiki/Mortal-Shell-2.md) |
+| `install-runtime-fix.sh` | Beast of Reincarnation, FATAL FURY: City of the Wolves, Life is Strange: Double Exposure, Life is Strange: Reunion, Mortal Shell 2, Town to City | `libogg_64.dll` under `Engine/Binaries/ThirdParty/Ogg/Win64` | `ue5-media-fix.c` | [Beast](legacy/wiki/Beast-of-Reincarnation.md), [Double Exposure](legacy/wiki/Life-is-Strange-Double-Exposure.md), [Reunion](legacy/wiki/Life-is-Strange-Reunion.md), [Mortal Shell 2](legacy/wiki/Mortal-Shell-2.md) |
 | `install-ctl-fix.sh` | CONTROL Resonant | `PxFoundation_x64.dll` (from `PxFoundation_x64-ctl.dll`) | `ctl-window-fix.c` | [CONTROL Resonant](legacy/wiki/Control-Resonant.md) |
 | `install-buckshot-fix.sh` | Buckshot Roulette | `steam_api64.dll` under `Buckshot Roulette_windows` (from `steam_api64-buckshot.dll`) | `godot-crossover-fix.c` | [Buckshot Roulette](legacy/wiki/Buckshot-Roulette.md) |
 | `install-cp2077-denoiser.sh` | Cyberpunk 2077 | Nothing beside the game: four bytes of `Cyberpunk2077.app/Contents/MacOS/Cyberpunk2077`, at the offset its build's row in `cp2077-denoiser.recipes` names, and the app signed again ad hoc; the original kept in MacGameFix's `app-backup` folder | Not built: a recipe for each game build, and none of CD PROJEKT's code ships | [Its section](#cyberpunk-2077-changes-four-bytes-of-its-app) |
@@ -1595,7 +1596,8 @@ how, is in the game's page under `legacy/wiki/`.
   They also found what Red Dead Online needs to connect on a Mac (TCP connections
   without TCP options) and handed us that fix too (engine patch `0037`, #129).
   They found that FATAL FURY: City of the Wolves needs the Unreal fix with all
-  three halves on, and handed us the change that adds it.
+  three halves on, and handed us the change that adds it, and the one that adds
+  Town to City, which keeps the adapter-node guard alone.
   They ported four of MacGameFix's fixes to NotProton plugins, which MacGameFix
   carries as they wrote them (`app/notproton-plugins/`).
 - **[NightSightProductions](https://github.com/NightSightProductions)**

@@ -2457,6 +2457,7 @@ static const struct policy3 wanted[] =
     { "Chronos-Win64-Shipping.exe",              FALSE, TRUE,  FALSE },
     { "BeastOfReincarnation-Win64-Shipping.exe", FALSE, FALSE, TRUE  },
     { "CotW-Win64-Shipping.exe",                 TRUE,  TRUE,  TRUE  },
+    { "TownToCity-Win64-Shipping.exe",           FALSE, TRUE,  FALSE },
 };
 
 static DWORD WINAPI worker(LPVOID unused)
