@@ -693,7 +693,7 @@ port is not in Steam, Play opens its app.
 | NINJA GAIDEN 4 | Says the VP9 codec is missing, then exits; on D3DMetal 4, nothing is ever drawn | D3DMetal 3 or 4.0b3, CrossOver Preview 27 |
 | Nioh | "Failure to play movie", then a crash | DXMT |
 | Nioh 2 | Cutscene refuses to play, then a crash | DXMT |
-| Nioh 3 | "Failed to play movie" | D3DMetal |
+| Nioh 3 | "Failed to play movie"; on CrossOver 26.3 its videos stay black | D3DMetal, CrossOver Preview 27 |
 | Ori and the Will of the Wisps | Hitches whenever something new comes on screen | NotProton with a Rosetta runner, D3DMetal |
 | Persona 5 Strikers | Video never starts; sound only | DXMT |
 | Phantom Blade Zero | Never opens a window under Rosetta (Denuvo); black menu video | D3DMetal 4, the Wine modules on, a prefix |
@@ -723,8 +723,9 @@ that codec as CodeWeavers distributes it.
 that carried MacGameVideoFix's engine patches, which do not touch these fixes;
 Spider-Man 2, God of War and Mortal Kombat 11 on CrossOver Preview 27 through NotProton;
 NINJA GAIDEN 3 in a bottle of a patched CrossOver Preview 27 (27.0.0.40921), on 2026-08-28;
-Wo Long on CrossOver Preview 27 (27.0.0.41303) through NotProton, D3DMetal 4.0b3, on 2026-12-01.
-For Nioh 3 and KINGDOM HEARTS Dream Drop Distance, that the fix needs
+Wo Long on CrossOver Preview 27 (27.0.0.41303) through NotProton, D3DMetal 4.0b3, on 2026-12-01;
+Nioh 3 on the same, with CrossOver 26.3.0.39832 through NotProton for comparison, on 2026-12-01.
+For KINGDOM HEARTS Dream Drop Distance, that the fix needs
 nothing of the engine is read off how it works, not established by a run on an
 untouched CrossOver. Cyberpunk 2077's, which no Wine runs, has its own
 measurements in its section.
@@ -771,6 +772,13 @@ with magenta blocks in the bright areas, so its fix decodes them itself, with
 the same reader, and asks for it before CrossOver's decoder. Measured on
 2026-10-14 on CrossOver Preview 27 through NotProton: the picture is clean and
 smooth.
+
+Its videos are WebM, so like Wo Long it needs a CrossOver that opens one.
+Measured on 2026-12-01 through NotProton, with the fix installed: on CrossOver
+Preview 27 (27.0.0.41303, D3DMetal 4.0b3) the skill tree's demonstration videos
+play, loop, and open and close as the cursor moves; on CrossOver 26.3.0.39832
+(D3DMetal 3.0) the panel stays black and the game never opens the video at all,
+so neither the bridge nor the reader is reached.
 
 ### NieR Replicant decodes its own video, and needs a prefix
 

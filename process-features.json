@@ -233,10 +233,11 @@
     "Nioh3.exe": {
       "title": "Nioh 3",
       "backend": "d3dmetal",
-      "codec": "",
+      "codec": "libgstmatroska",
       "gptk": "",
       "env": {},
-      "symptom": "Failed to play movie"
+      "symptom": "Failed to play movie",
+      "codec_shipped_by": "CrossOver Preview 27"
     },
     "oriwotw.exe": {
       "title": "Ori and the Will of the Wisps",
