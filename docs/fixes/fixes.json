@@ -54,6 +54,58 @@
       "notNeededFromGptk": null
     },
     {
+      "title": "Buckshot Roulette",
+      "installer": "install-buckshot-fix.sh",
+      "scope": "folder",
+      "executable": "Buckshot Roulette.exe",
+      "carrierDirectory": "Buckshot Roulette_windows",
+      "alsoRuns": [],
+      "summary": "Square tiles of the picture flicker black, and the sound crackles. The game is Godot on Vulkan: the fix stops it using GPU operations that Metal gets wrong, as Godot's own Mac build does, and has it keep its whole sound buffer full. Any graphics backend.",
+      "page": "legacy/wiki/Buckshot-Roulette.md",
+      "installs": [
+        "pe.pl",
+        "steam_api64-buckshot.dll"
+      ],
+      "builtFrom": [
+        "godot-crossover-fix.c"
+      ],
+      "license": "GPL-3.0-or-later",
+      "credits": [],
+      "excerpts": [
+        {
+          "file": "fixes/godot-crossover-fix.c",
+          "symbol": "hide_fragment_subgroups",
+          "note": "Takes the fragment stage out of the subgroup stages Vulkan reports on an Apple GPU, so Godot compiles its light-cluster shader as its own macOS build does.",
+          "language": "c",
+          "startLine": 170,
+          "endLine": 189,
+          "commit": "9401f9503889ee2e267720de1b39a7faa3e9107a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9401f9503889ee2e267720de1b39a7faa3e9107a/fixes/godot-crossover-fix.c#L170-L189",
+          "code": "static void hide_fragment_subgroups(void *props)\n{\n    PropertiesHead *head = (PropertiesHead *)props;\n    VkBaseOutStructure *s;\n\n    if (!head || head->vendorID != APPLE_VENDOR_ID) return;\n    for (s = (VkBaseOutStructure *)head->pNext; s; s = s->pNext)\n    {\n        unsigned int *stages = NULL;\n        if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES)\n            stages = &((VkPhysicalDeviceSubgroupProperties *)s)->supportedStages;\n        else if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES)\n            stages = &((Vulkan11PropertiesHead *)s)->subgroupSupportedStages;\n        if (!stages || !(*stages & VK_SHADER_STAGE_FRAGMENT_BIT)) continue;\n        if (InterlockedExchange(&logged_once, 1) == 0)\n            logf_(\"subgroup stages 0x%x -> 0x%x (fragment hidden, Apple GPU 0x%04x)\",\n                  *stages, *stages & ~VK_SHADER_STAGE_FRAGMENT_BIT, head->deviceID);\n        *stages &= ~VK_SHADER_STAGE_FRAGMENT_BIT;\n    }\n}"
+        },
+        {
+          "file": "fixes/godot-crossover-fix.c",
+          "symbol": "hook_Activate",
+          "note": "Refuses IAudioClient3, so Godot's WASAPI driver opens IAudioClient and keeps its whole buffer full instead of a single 10 ms period.",
+          "language": "c",
+          "startLine": 273,
+          "endLine": 284,
+          "commit": "9401f9503889ee2e267720de1b39a7faa3e9107a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9401f9503889ee2e267720de1b39a7faa3e9107a/fixes/godot-crossover-fix.c#L273-L284",
+          "code": "static HRESULT STDMETHODCALLTYPE hook_Activate(void *self, const GUID *iid, DWORD ctx,\n                                               void *params, void **out)\n{\n    if (iid && memcmp(iid, &IID_IAudioClient3_, sizeof(GUID)) == 0)\n    {\n        if (out) *out = NULL;\n        if (InterlockedIncrement(&refused_ac3) == 1)\n            logf_(\"IAudioClient3 refused: the game falls back to IAudioClient and a full buffer\");\n        return E_NOINTERFACE;\n    }\n    return real_Activate(self, iid, ctx, params, out);\n}"
+        }
+      ],
+      "symptom": "Square tiles of the 3D view flicker black or dark at random; everything the game plays crackles",
+      "cause": "Subgroup operations in a fragment shader, which Metal gets wrong; a sound buffer one period long, which CoreAudio drains faster",
+      "fix": "Hide fragment-stage subgroups from the game; refuse `IAudioClient3`, so Godot opens `IAudioClient`",
+      "backend": "**Vulkan**, any D3D backend: Godot 4.1.1 (custom build) on Forward+, through winevulkan and MoltenVK 1.2.10",
+      "crossover": "Stock 26.3.0.39832, through NotProton (2026-12-01), M5 Pro, Steam build 16736575",
+      "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Buckshot-Roulette.md",
+      "graphicsBackend": null,
+      "gptk": null,
+      "notNeededFromGptk": null
+    },
+    {
       "title": "CONTROL Resonant",
       "installer": "install-ctl-fix.sh",
       "scope": "folder",

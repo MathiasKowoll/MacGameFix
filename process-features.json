@@ -18,6 +18,14 @@
       "needs_engine": "winevideo",
       "engine_not_needed_on": "CrossOver Preview 27"
     },
+    "Buckshot Roulette.exe": {
+      "title": "Buckshot Roulette",
+      "backend": "",
+      "codec": "",
+      "gptk": "",
+      "env": {},
+      "symptom": "Square tiles of the picture flicker black; the sound crackles"
+    },
     "Chronos-Win64-Shipping.exe": {
       "title": "Life is Strange: Double Exposure",
       "backend": "d3dmetal",
