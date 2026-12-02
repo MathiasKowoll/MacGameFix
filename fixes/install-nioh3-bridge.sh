@@ -174,3 +174,6 @@ cp "$PROXY" "$LIVE" && cp "$READER" "$LIVE_READER" && cp "$READER_LICENCES" "$LI
 echo
 echo "installed"
 echo "  the video bridge is in place, and its VP9 is decoded by the fix's own reader"
+# Its videos are WebM. A stock 26.3 opens none, and the game gives up before the
+# bridge or the reader is reached: black panels, no crash (measured 2026-12-01).
+echo "  its videos are WebM: they need a CrossOver that opens it, Preview 27 as it ships, or 26.3 with the codec staged"

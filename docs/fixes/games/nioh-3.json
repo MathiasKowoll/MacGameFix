@@ -34,5 +34,7 @@
       "note": "On the D3D11 side IDXGIResource::GetSharedHandle returns E_NOTIMPL; the bridge hands out a handle of its own that the D3D12 side recognises."
     }
   ],
-  "cause": "The game asks for D3D-backed decode on a D3D12 renderer; the frames the D3D11 decoder produces never reach the renderer."
+  "cause": "The cutscenes and skill demonstrations are VP9 in WebM, decoded by IMFSourceReader on a D3D11 device and presented by a D3D12 renderer: the frames the D3D11 decoder produces never reach the renderer; and a stock CrossOver 26.3 ships nothing that opens a WebM, so there the game never opens its videos.",
+  "fix": "A bridge in amd_ags_x64.dll carries each decoded frame across to the D3D12 renderer, and the fix's own reader decodes the VP9, since Preview's decoder draws magenta blocks into it. On CrossOver Preview 27 that is all it needs.",
+  "crossover": "Preview 27 (2026-12-01)"
 }

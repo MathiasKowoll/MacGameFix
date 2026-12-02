@@ -1220,11 +1220,11 @@
           "code": "static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)\n{\n    HRESULT hr = real_res_get_shared_handle(self, handle);\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"GetSharedHandle -> 0x%08lx%s\", (unsigned long)hr,\n                  (FAILED(hr) && d3d12_bridge_armed) ? \"   (answering BRIDGE_HANDLE)\" : \"\");\n    }\n    /*\n     * Only invent a handle if the side that can recognise it is armed.\n     *\n     * BRIDGE_HANDLE is meaningful to d3d12_open_shared_handle and to nothing\n     * else. Handing it out while that hook is missing turns a clean failure --\n     * the game learns it cannot share, and says so -- into a real D3D12 device\n     * dereferencing 0xD3D12B21D. Nioh 3 crashed exactly that way, because its\n     * D3D12 arrives through Streamline and the hook had not been placed there\n     * yet. Reporting the original failure is the safe answer.\n     */\n    if (FAILED(hr) && handle && d3d12_bridge_armed) { *handle = BRIDGE_HANDLE; return S_OK; }\n    return hr;\n}"
         }
       ],
-      "cause": "The game asks for D3D-backed decode on a D3D12 renderer; the frames the D3D11 decoder produces never reach the renderer.",
+      "cause": "The cutscenes and skill demonstrations are VP9 in WebM, decoded by IMFSourceReader on a D3D11 device and presented by a D3D12 renderer: the frames the D3D11 decoder produces never reach the renderer; and a stock CrossOver 26.3 ships nothing that opens a WebM, so there the game never opens its videos.",
+      "fix": "A bridge in amd_ags_x64.dll carries each decoded frame across to the D3D12 renderer, and the fix's own reader decodes the VP9, since Preview's decoder draws magenta blocks into it. On CrossOver Preview 27 that is all it needs.",
+      "crossover": "Preview 27 (2026-12-01)",
       "symptom": "`Failed to play movie.`",
-      "fix": "The DYNASTY WARRIORS video bridge, on `amd_ags_x64.dll`",
       "backend": "**D3DMetal**, D3D12 — the opposite of Nioh and Nioh 2",
-      "crossover": "Stable 26.3, on an engine carrying this project's `winegstreamer`; CrossOver Preview 27 through NotProton, with its VP9 decoded by the fix (2026-10-14)",
       "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Nioh-3.md",
       "graphicsBackend": "d3dmetal",
       "gptk": null,
