@@ -125,6 +125,12 @@ g="$W/wo3u"; mkdir -p "$g"; touch "$g/WO3U.exe"
 fake "$FIX/steam_api64-wo3u.dll" "$g/steam_api64.dll" p5s-video-bridge.log
 cycle wo3u install-wo3u-bridge.sh "$g" "$g/steam_api64.dll" "$FIX/steam_api64-wo3u.dll" "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll"
 
+# Buckshot Roulette keeps its executable one folder down; the installer is given the
+# folder Steam made, as the app gives it.
+g="$W/buckshot"; mkdir -p "$g/Buckshot Roulette_windows"; touch "$g/Buckshot Roulette_windows/Buckshot Roulette.exe"
+fake "$FIX/steam_api64-buckshot.dll" "$g/Buckshot Roulette_windows/steam_api64.dll" godot-crossover-fix.log
+cycle buckshot install-buckshot-fix.sh "$g" "$g/Buckshot Roulette_windows/steam_api64.dll" "$FIX/steam_api64-buckshot.dll"
+
 g="$W/nioh3"; mkdir -p "$g"; touch "$g/Nioh3.exe"
 fake "$FIX/amd_ags_x64-nioh3.dll" "$g/amd_ags_x64.dll" dwo-video-bridge.log
 cycle nioh3 install-nioh3-bridge.sh "$g" "$g/amd_ags_x64.dll" "$FIX/amd_ags_x64-nioh3.dll" "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll"
