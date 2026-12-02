@@ -342,7 +342,7 @@
       "codec": "",
       "gptk": "",
       "env": {},
-      "symptom": "Startup video plays with sound, no picture"
+      "symptom": "Freezes on D3DMetal 3.0 and 4.0b2"
     },
     "WoLong.exe": {
       "title": "Wo Long: Fallen Dynasty",
