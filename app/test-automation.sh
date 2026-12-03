@@ -1247,6 +1247,7 @@ export MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240
 rm -f "$NPU" "$NPZ" "$NPN" "$NPT" "$NPC" "$NPH" "$NPP"/d3dmetal-freeze.dylib "$NPP"/d3dmetal-notifier.dylib "$NPP"/tcp-noopt.dylib "$NPP"/mgf-controls.dylib "$NPP"/mgf-shaders.dylib
 mkdir -p "$CT/notproton-a"
 printf '      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for", f, " ")\n' > "$CT/notproton-a/run"
+printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs without one"\n' >> "$CT/notproton-a/run"
 check '[ -f "$NPLIB/d3dmetal-freeze.dylib" ] && [ -f "$NPLIB/d3dmetal-notifier.dylib" ] && [ -f "$NPLIB/tcp-noopt.dylib" ] && has "$(lipo -archs "$NPLIB/tcp-noopt.dylib")" arm64 && has "$(lipo -archs "$NPLIB/tcp-noopt.dylib")" x86_64 && has "$(lipo -archs "$NPLIB/mgf-controls.dylib")" arm64 && has "$(lipo -archs "$NPLIB/mgf-controls.dylib")" x86_64 && has "$(lipo -archs "$NPLIB/mgf-shaders.dylib")" arm64 && has "$(lipo -archs "$NPLIB/mgf-shaders.dylib")" x86_64' "the app carries the five libraries, for both architectures"
 # Nothing goes into NotProton until the player installs, and an install wants Steam and NotProton
 # closed. MGVF_STEAM_RUNNING and MGVF_NOTPROTON_RUNNING answer for the Steam of the Mac the tests run on.
@@ -1275,14 +1276,20 @@ check 'has "$T6" "[NOTPROTON_TCP_NOOPT]" && has "$T6" "apps = 1174180" && has "$
 C6=$(cat "$NPC")
 check 'has "$C6" "[NOTPROTON_MGF_CONTROLS]" && has "$C6" "label = DualSense controllers" && has "$C6" "group = MacGameFix / Controllers" && has "$C6" "inject = 1" && has "$C6" "tools = notproton-fex-rosetta*" && has "$C6" "tools = notproton-fex-41303" && has "$C6" "requires = Library/Application Support/notproton/plugins/mgf-controls.dylib" && ! /usr/bin/grep -q "^apps" "$NPC" && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib"' "the DualSense controllers row is on every game's page, for Preview 41303's Rosetta and FEX tools, and loads the library the app carries"
 NPV="$SUPPORT/notproton/variants/mgf-controls-fex.conf"; NPX="$SUPPORT/MacGameFix/controls-fex/aarch64-windows/winedevice.exe"
-check 'has "$C6" "[NOTPROTON_MGF_CONTROLS_FEX]" && has "$C6" "label = Controller drivers on FEX" && has "$C6" "depends = NOTPROTON_MGF_CONTROLS" && has "$C6" "variants = mgf-controls-fex" && [ "$(/usr/bin/grep -c "^tools = " "$NPC")" = 3 ] && [ "$(sed -n "/_FEX\]/,\$p" "$NPC" | /usr/bin/grep "^tools = ")" = "tools = notproton-fex-41303" ]' "under it, a second row for the FEX tool alone, that brings a runner variant"
-check 'cmp -s "$NPLIB/mgf-winedevice-fex.exe" "$NPX" && [ "$(dd if="$NPX" bs=1 skip=64 count=16 2>/dev/null)" = "Wine builtin DLL" ] && /usr/bin/grep -qx "\[mgf-controls-fex\]" "$NPV" && /usr/bin/grep -qx "src = $SUPPORT/MacGameFix/controls-fex" "$NPV" && /usr/bin/grep -qx "dst = lib/wine" "$NPV" && /usr/bin/grep -qx "build = 27.0.0.41303-fex" "$NPV" && /usr/bin/grep -q "MacGameFix" "$NPV"' "the variant is the winedevice.exe the app carries, marked as Wine marks its own, laid over lib/wine of Preview 41303'"'"'s FEX runner"
+check 'has "$C6" "variants = mgf-controls-fex" && ! has "$C6" "NOTPROTON_MGF_CONTROLS_FEX" && [ "$(/usr/bin/grep -c "^\[" "$NPC")" = 1 ] && [ "$(/usr/bin/grep -c "^tools = " "$NPC")" = 2 ]' "the row itself brings the runner variant, with no second row"
+check 'cmp -s "$NPLIB/mgf-winedevice-fex.exe" "$NPX" && [ "$(dd if="$NPX" bs=1 skip=64 count=16 2>/dev/null)" = "Wine builtin DLL" ] && /usr/bin/grep -qx "\[mgf-controls-fex\]" "$NPV" && /usr/bin/grep -qx "src = $SUPPORT/MacGameFix/controls-fex" "$NPV" && /usr/bin/grep -qx "dst = lib/wine" "$NPV" && /usr/bin/grep -qx "build = 27.0.0.41303-fex" "$NPV" && /usr/bin/grep -qx "variant = Controller drivers" "$NPV" && /usr/bin/grep -q "MacGameFix" "$NPV"' "the variant is the winedevice.exe the app carries, marked as Wine marks its own, laid over lib/wine of Preview 41303's FEX runner"
 sed -i '' 's/ patch variants group / patch group /' "$CT/notproton-a/run"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
-check '! /usr/bin/grep -q "NOTPROTON_MGF_CONTROLS_FEX" "$NPC" && /usr/bin/grep -q "^\[NOTPROTON_MGF_CONTROLS\]" "$NPC" && [ ! -e "$NPV" ] && [ ! -e "$NPX" ] && has "$("$BIN" --plugins-report)" "DualSense controllers: in place"' "a NotProton that reads no variants gets the plugin'"'"'s own row alone, and no variant"
+check '! /usr/bin/grep -q "^variants" "$NPC" && /usr/bin/grep -q "^\[NOTPROTON_MGF_CONTROLS\]" "$NPC" && [ ! -e "$NPV" ] && [ ! -e "$NPX" ] && has "$("$BIN" --plugins-report)" "DualSense controllers: in place"' "a NotProton that reads no variants gets the plugin's own row alone, and no variant"
 sed -i '' 's/ patch group / patch variants group /' "$CT/notproton-a/run"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
-check '/usr/bin/grep -q "NOTPROTON_MGF_CONTROLS_FEX" "$NPC" && [ -f "$NPV" ] && cmp -s "$NPLIB/mgf-winedevice-fex.exe" "$NPX"' "and one that reads them gets both back at the next pass"
+check '/usr/bin/grep -q "^variants = mgf-controls-fex" "$NPC" && [ -f "$NPV" ] && cmp -s "$NPLIB/mgf-winedevice-fex.exe" "$NPX"' "and one that reads them gets both back at the next pass"
+sed -i '' 's/has no variant for this tool/has no variant here/' "$CT/notproton-a/run"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
+check '! /usr/bin/grep -q "^variants" "$NPC" && /usr/bin/grep -q "^\[NOTPROTON_MGF_CONTROLS\]" "$NPC" && [ ! -e "$NPV" ] && [ ! -e "$NPX" ]' "a NotProton that skips a row whose variant has nothing for the tool gets the row without it: the Rosetta tool keeps the controls"
+sed -i '' 's/has no variant here/has no variant for this tool/' "$CT/notproton-a/run"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
+check '/usr/bin/grep -q "^variants = mgf-controls-fex" "$NPC" && [ -f "$NPV" ]' "and gets it back once NotProton runs such a row without it"
 S6=$(cat "$NPH")
 check 'has "$S6" "[NOTPROTON_MGF_SHADERS]" && has "$S6" "label = Shaders kept whole" && has "$S6" "group = MacGameFix / Performance" && has "$S6" "inject = 1" && has "$S6" "requires = Library/Application Support/notproton/plugins/mgf-shaders.dylib" && has "$S6" "improves = 387290 " && has "$S6" "improves = 1057090 " && has "$S6" "improves = 4115450 " && ! /usr/bin/grep -q "^apps" "$NPH" && cmp -s "$NPLIB/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib"' "the shaders row is on every game's page, names Ori and Phantom Blade Zero to NotProton, and loads the library the app carries"
 # The library itself, loaded by a stand-in process on a stand-in cache (MGF_SHADERS_CACHE_DIR and
@@ -1315,6 +1322,7 @@ RDO0="$(printf '%s\n' '[NOTPROTON_TCP_NOOPT]' 'label = Red Dead Online fix' 'gro
   'on = 1' 'inject = 1' 'apps = 1174180' 'apps = 1404210' 'requires = Library/Application Support/notproton/plugins/tcp-noopt.dylib')"
 cp "$CT/notproton-a/run" "$T/run-with-fields"
 printf '      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group", f, " ")\n' > "$CT/notproton-a/run"
+printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs without one"\n' >> "$CT/notproton-a/run"
 OUT=$("$BIN" --rows-keep)
 check 'has "$OUT" "Red Dead Online row: written" && ! has "$OUT" "Unreal" && ! has "$OUT" "D3DMetal freeze" && ! has "$OUT" "video crash" && has "$OUT" "Shaders kept whole row: written" && ! /usr/bin/grep -q "^improves" "$NPH" && ! has "$OUT" "DualSense" && ! has "$OUT" "library" && [ "$(cat "$NPT")" = "$RDO0" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 6 ]' "a NotProton that does not read improves gets the Red Dead Online and shaders rows without the field, and no other carried plugin changes"
 cp "$T/run-with-fields" "$CT/notproton-a/run"
@@ -1461,7 +1469,7 @@ check '[ "$(printf "%s\n" "$R" | /usr/bin/grep -c .)" = 3 ] && has "$R" "NOTPROT
 OUT=$(pk --plugin-package NOTPROTON_MGF_CONTROLS "$PK/c")
 check '[ "$OUT" = "$(printf "mgf-controls.conf\nmgf-controls.dylib")" ] && [ "$(ls "$PK/c" | tr "\n" " ")" = "mgf-controls.conf mgf-controls.dylib " ]' "a package is the row and the library it requires, and nothing else"
 check 'head -1 "$PK/c/mgf-controls.conf" | /usr/bin/grep -qE "^# MacGameFix plugin package: DualSense controllers, fixes catalog [0-9]+$" && [ "$(sed -n 2p "$PK/c/mgf-controls.conf")" = "[NOTPROTON_MGF_CONTROLS]" ]' "its first line says what the package is and which catalog it was cut from, the row under it"
-check '! /usr/bin/grep -q "_FEX\|variants" "$PK/c/mgf-controls.conf"' "a package has the plugin's own row alone: the second row's variant is a file of this Mac"
+check '! /usr/bin/grep -q "_FEX\|variants" "$PK/c/mgf-controls.conf"' "a package has the plugin's own row alone: its variant is a file of this Mac"
 check '/usr/bin/grep -qx "group = MacGameFix / Controllers" "$PK/c/mgf-controls.conf" && /usr/bin/grep -qx "requires = Library/Application Support/notproton/plugins/mgf-controls.dylib" "$PK/c/mgf-controls.conf" && cmp -s "$PK/c/mgf-controls.dylib" "$NPLIB/mgf-controls.dylib"' "the row has its group and names its library where NotProton keeps plugins; the library is the one the app carries"
 pk --plugin-package NOTPROTON_MGF_SHADERS "$PK/s" >/dev/null
 check '[ "$(/usr/bin/grep -c "^improves = " "$PK/s/mgf-shaders.conf")" = 3 ]' "the games a row is for are in it, with no NotProton on the Mac to ask what it reads"
@@ -1544,8 +1552,7 @@ check 'has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_SHADERS (cata
 OUT=$("$BIN" --plugins-install 2>&1 || true)
 check 'has "$OUT" "387290 NOTPROTON_MGF_SHADERS: switched on (catalog)" && [ "$(opts 387290)" = "NOTPROTON_MGF_SHADERS=1 NOTPROTON_MGF_CONTROLS=1 MINE=1 %command%" ]' "installing the plugin with Steam closed puts the catalog's row in front of the game's own options"
 check 'has "$OUT" "387290 NOTPROTON_MGF_CONTROLS: switched on (every game)" && has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_CONTROLS (every game): switched on"' "a game nobody set up in Game Feel gets the DualSense controllers row too: every Steam game on a tool the row is for"
-check 'has "$OUT" "5555 NOTPROTON_MGF_CONTROLS: switched on (every game)" && has "$OUT" "5555 NOTPROTON_MGF_CONTROLS_FEX: switched on (every game)" && [ "$(opts 5555)" = "NOTPROTON_MGF_CONTROLS_FEX=1 NOTPROTON_MGF_CONTROLS=1 %command%" ]' "a game on Preview 41303's FEX tool gets it as well, and its second row with it"
-check '! has "$OUT" "387290 NOTPROTON_MGF_CONTROLS_FEX" && ! has "$(opts 387290)" "_FEX" && ! has "$(opts 1174180)" "_FEX"' "a game on the Rosetta tool gets no second row"
+check 'has "$OUT" "5555 NOTPROTON_MGF_CONTROLS: switched on (every game)" && [ "$(opts 5555)" = "NOTPROTON_MGF_CONTROLS=1 %command%" ] && ! has "$OUT" "_FEX"' "a game on Preview 41303's FEX tool gets it as well, and no second row"
 check 'has "$OUT" "1174180 NOTPROTON_MGF_CONTROLS: switched on (Game Feel)" && [ "$(opts 1174180)" = "NOTPROTON_MGF_CONTROLS=1 %command%" ]' "a game set up in Game Feel gets the DualSense controllers row"
 check 'has "$OUT" "4115450 NOTPROTON_MGF_SHADERS: not switched on, the game'"'"'s launch options start with a program" && has "$(opts 4115450)" "wrap.sh"' "options that start with a program are left as they are, and that is said"
 check '[ "$(opts 2222)" = "" ] && ! has "$OUT" "2222" && has "$("$BIN" --rows-by-game-report)" "2222 NOTPROTON_MGF_CONTROLS (Game Feel): the game does not run on a NotProton tool the row is for"' "a game set up in Game Feel that runs on a tool the row is not for is left alone, and the report says why"
@@ -1570,7 +1577,7 @@ mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fe
 check '! has "$("$BIN" --rows-by-game)" "4444"' "a game on a tool the row is not for, and not set up in Game Feel, is not named at all"
 OUT=$("$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS)
 check 'has "$OUT" "387290 NOTPROTON_MGF_CONTROLS: launch options given back" && [ "$(opts 387290)" = "MINE=1 %command%" ] && ! has "$(opts 1057090)" "NOTPROTON_MGF_CONTROLS"' "removing the plugin takes the row out of every game it went into, and leaves each game its own options"
-check 'has "$OUT" "5555 NOTPROTON_MGF_CONTROLS_FEX: launch options given back" && [ "$(opts 5555)" = "" ]' "and the second row out of a game on the FEX tool"
+check '[ "$(opts 5555)" = "" ]' "and out of a game on the FEX tool"
 check 'has "$OUT" "1174180 NOTPROTON_MGF_CONTROLS: launch options given back" && [ "$(opts 1174180)" = "" ] && [ ! -e "$SUPPORT/MacGameFix/notproton-rows/1174180-NOTPROTON_MGF_CONTROLS.json" ] && ! /usr/bin/grep -q "1174180" "$SUPPORT/MacGameFix/notproton-rows.applied"' "removing the plugin gives each game its launch options back as they were"
 printf '{"schema": 2, "games": [{"appid": "387290", "title": "x", "rows": ["NOTPROTON_MGF_SHADERS"]}]}\n' > "$T/rows-2.json"
 check '! has "$(MACGAMEFIX_ROWS_TABLE="$T/rows-2.json" "$BIN" --rows-by-game-report)" "(catalog)"' "a table of a newer schema than the app reads is not applied"

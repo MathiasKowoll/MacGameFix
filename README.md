@@ -394,12 +394,11 @@ One more is MacGameFix's own:
   Crysis 3 Remastered and Crash Bandicoot 4.
   On the FEX tool NotProton loads a plugin's library into x64 programs only,
   and the pad's drivers run in `winedevice.exe`, which is arm64 there. So the
-  plugin has a second row for that tool, **Controller drivers on FEX**, which
-  brings a NotProton runner variant: `mgf-winedevice-fex.exe`
+  row also brings a NotProton runner variant: `mgf-winedevice-fex.exe`
   (`fixes/controls/fex/`), Wine's `winedevice.exe` that first asks for
   NotProton's plugin loader. NotProton lays it over a copy of the runner for a
-  game with the row on; its own runner and its `ntdll.dll` stay as they are.
-  MacGameFix switches the row on with the first one for a game on that tool.
+  game with the row on, on the FEX tool only; its own runner and its
+  `ntdll.dll` stay as they are.
   Played that way on 2026-12-01: Crysis 3 Remastered over Bluetooth, control
   and vibration.
 

@@ -83,20 +83,15 @@ enum NotProtonPlugins {
         var companion: Companion? = nil
     }
 
-    /// A second row of a plugin, under its own in the same file, that brings a runner variant:
-    /// a file of MacGameFix's laid over a copy of the runner, for a game with the row on.
-    /// NotProton builds that copy itself and leaves its runner as it was. The row is for the
-    /// tools the variant fits and for no other: NotProton refuses a variant that has nothing
-    /// for a tool's architecture, and leaves out the row that names it, so the plugin's own
-    /// row, which is for both architectures, cannot be the one that names it.
+    /// A runner variant a plugin's row brings: a file of MacGameFix's laid over a copy of the
+    /// runner, for a game with the row on. NotProton builds that copy itself and leaves its
+    /// runner as it was; on a tool the variant has nothing for, the row runs without it.
     struct Companion {
-        let id: String
-        let label: String
-        let description: String
-        let tools: [String]
         /// The variant's id, and its file in NotProton's variants folder (<id>.conf).
         let variant: String
         let variantLabel: String
+        /// What the variant replaces, the name NotProton groups variants by.
+        let slot: String
         let builds: [String]
         /// The carried file, the folder of MacGameFix's it is laid from, and where in it.
         let program: String
@@ -141,10 +136,10 @@ enum NotProtonPlugins {
     ///   over Bluetooth and on a cable, Crysis 3 Remastered (XInput, triggers) and Crash
     ///   Bandicoot 4 (DualShock 4 mode).
     ///   On Preview 41303's FEX tool NotProton loads a plugin's library into x64 programs only,
-    ///   and the pad's drivers run in winedevice.exe, which is arm64 there. Its second row,
-    ///   Controller drivers on FEX, brings mgf-winedevice-fex.exe as a variant of the runner
-    ///   (fixes/controls/fex/winedevice.c): Wine's winedevice.exe that first asks for
-    ///   NotProton's plugin loader. Played that way, with NotProton's files as they are,
+    ///   and the pad's drivers run in winedevice.exe, which is arm64 there. So the row also
+    ///   brings mgf-winedevice-fex.exe as a variant of the runner (fixes/controls/fex/winedevice.c):
+    ///   Wine's winedevice.exe that first asks for NotProton's plugin loader. NotProton applies it
+    ///   on the FEX tool and runs the row without it on the others. Played that way, with NotProton's files as they are,
     ///   2026-12-01: Crysis 3 Remastered over Bluetooth, control and vibration.
     /// - Shaders kept whole: ShaderCache.swift's work, done by the game as it starts (mgf-shaders.c):
     ///   the first process of a start clones the latest full Metal cache file over the others while
@@ -188,10 +183,7 @@ enum NotProtonPlugins {
             library: "mgf-controls.dylib", fields: [],
             rest: ["on = 1", "inject = 1", "tools = notproton-fex-rosetta*", "tools = notproton-fex-41303"],
             companion: Companion(
-                id: "NOTPROTON_MGF_CONTROLS_FEX", label: "Controller drivers on FEX",
-                description: "Lets the DualSense's drivers load the controls on the FEX tool. Leave it on",
-                tools: ["notproton-fex-41303"],
-                variant: "mgf-controls-fex", variantLabel: "DualSense controllers on FEX",
+                variant: "mgf-controls-fex", variantLabel: "DualSense controllers on FEX", slot: "Controller drivers",
                 builds: ["27.0.0.41303-fex"],
                 program: "mgf-winedevice-fex.exe", folder: "controls-fex", lands: "aarch64-windows/winedevice.exe")),
         Plugin(
@@ -205,7 +197,7 @@ enum NotProtonPlugins {
                        "4115450 Phantom Blade Zero starts from all the shaders it compiled before."]),
     ]
 
-    /// `alone` leaves the plugin's second row out: a package's row, which has no variant with it.
+    /// `alone` leaves the plugin's variant out: a package's row, which has no variant with it.
     static func text(_ p: Plugin, grouped: Bool, alone: Bool = false) -> String {
         var lines = ["[\(p.id)]", NotProtonRow.label(p.label, grouped: grouped)]
         if grouped { lines.append("group = \(p.group)") }
@@ -215,20 +207,15 @@ enum NotProtonPlugins {
         if let library = p.library {
             lines.append("requires = Library/Application Support/notproton/plugins/\(library)")
         }
-        if !alone, let c = companion(p) {
-            lines += ["[\(c.id)]", NotProtonRow.label(c.label, grouped: grouped)]
-            if grouped { lines.append("group = \(p.group)") }
-            lines += ["description = \(c.description)", "depends = \(p.id)", "on = 1"]
-            lines += c.tools.map { "tools = \($0)" }
-            lines.append("variants = \(c.variant)")
-        }
+        if !alone, let c = companion(p) { lines.append("variants = \(c.variant)") }
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// A plugin's second row, where it can be offered: the NotProton in Steam reads the two
-    /// fields it needs, and this MacGameFix carries the variant's file.
+    /// A plugin's variant, where it can be offered: the NotProton in Steam reads variants, runs
+    /// the row without them on a tool they have nothing for, and this MacGameFix carries the
+    /// variant's file. A NotProton that skips the row there gets the row without its variant.
     static func companion(_ p: Plugin) -> Companion? {
-        guard let c = p.companion, NotProtonRow.knows("variants"), NotProtonRow.knows("depends"),
+        guard let c = p.companion, NotProtonRow.knows("variants"), NotProtonRow.runsRowWithoutVariant(),
               carried(c.program) != nil else { return nil }
         return c
     }
@@ -241,7 +228,7 @@ enum NotProtonPlugins {
     /// (a variant that replaces a file of Wine's has to name its builds).
     static func variantText(_ c: Companion) -> String {
         (["# MacGameFix writes this file with its \(c.variantLabel) row and removes it with it; edits do not last.",
-          "[\(c.variant)]", "label = \(c.variantLabel) (\(mark))", "variant = \(c.variantLabel)",
+          "[\(c.variant)]", "label = \(c.variantLabel) (\(mark))", "variant = \(c.slot)",
           "src = \(variantFolder(c).path)", "dst = lib/wine"] + c.builds.map { "build = \($0)" })
             .joined(separator: "\n") + "\n"
     }
@@ -464,10 +451,8 @@ enum NotProtonPlugins {
                 said.append("\(p.name) library: removed")
             }
         }
-        if let c = p.companion {
-            said += removeVariant(c, name: p.name)
-            said += RowsByGame.undo(c.id)
-        }
+        if let c = p.companion { said += removeVariant(c, name: p.name) }
+        said += RowsByGame.retired.flatMap(RowsByGame.undo)
         // Each game it was switched on for gets its launch options back as they were.
         said += RowsByGame.undo(p.id)
         list.waiting[p.id] = nil
@@ -776,7 +761,7 @@ enum PluginPackages {
     /// NotProton that can load the library reads groups.
     private static func plugin(_ id: String, into folder: URL) throws {
         guard let p = NotProtonPlugins.all.first(where: { $0.id == id }) else { throw Refusal(text: "\(id) has no row.") }
-        // Its own row alone: a second row's variant is a file outside the plugins folder, with a
+        // Its own row alone: the row's variant is a file outside the plugins folder, with a
         // path of this Mac in its descriptor, which a package cannot carry.
         try NotProtonPlugins.text(p, grouped: true, alone: true).write(to: folder.appendingPathComponent(p.file), atomically: true, encoding: .utf8)
         guard let library = p.library else { return }
