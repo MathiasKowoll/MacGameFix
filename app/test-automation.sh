@@ -1247,6 +1247,7 @@ export MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240
 rm -f "$NPU" "$NPZ" "$NPN" "$NPT" "$NPC" "$NPH" "$NPP"/d3dmetal-freeze.dylib "$NPP"/d3dmetal-notifier.dylib "$NPP"/tcp-noopt.dylib "$NPP"/mgf-controls.dylib "$NPP"/mgf-shaders.dylib
 mkdir -p "$CT/notproton-a"
 printf '      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for", f, " ")\n' > "$CT/notproton-a/run"
+printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs without one"\n' >> "$CT/notproton-a/run"
 check '[ -f "$NPLIB/d3dmetal-freeze.dylib" ] && [ -f "$NPLIB/d3dmetal-notifier.dylib" ] && [ -f "$NPLIB/tcp-noopt.dylib" ] && has "$(lipo -archs "$NPLIB/tcp-noopt.dylib")" arm64 && has "$(lipo -archs "$NPLIB/tcp-noopt.dylib")" x86_64 && has "$(lipo -archs "$NPLIB/mgf-controls.dylib")" arm64 && has "$(lipo -archs "$NPLIB/mgf-controls.dylib")" x86_64 && has "$(lipo -archs "$NPLIB/mgf-shaders.dylib")" arm64 && has "$(lipo -archs "$NPLIB/mgf-shaders.dylib")" x86_64' "the app carries the five libraries, for both architectures"
 # Nothing goes into NotProton until the player installs, and an install wants Steam and NotProton
 # closed. MGVF_STEAM_RUNNING and MGVF_NOTPROTON_RUNNING answer for the Steam of the Mac the tests run on.
@@ -1283,6 +1284,12 @@ check '! /usr/bin/grep -q "^variants" "$NPC" && /usr/bin/grep -q "^\[NOTPROTON_M
 sed -i '' 's/ patch group / patch variants group /' "$CT/notproton-a/run"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
 check '/usr/bin/grep -q "^variants = mgf-controls-fex" "$NPC" && [ -f "$NPV" ] && cmp -s "$NPLIB/mgf-winedevice-fex.exe" "$NPX"' "and one that reads them gets both back at the next pass"
+sed -i '' 's/has no variant for this tool/has no variant here/' "$CT/notproton-a/run"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
+check '! /usr/bin/grep -q "^variants" "$NPC" && /usr/bin/grep -q "^\[NOTPROTON_MGF_CONTROLS\]" "$NPC" && [ ! -e "$NPV" ] && [ ! -e "$NPX" ]' "a NotProton that skips a row whose variant has nothing for the tool gets the row without it: the Rosetta tool keeps the controls"
+sed -i '' 's/has no variant here/has no variant for this tool/' "$CT/notproton-a/run"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
+check '/usr/bin/grep -q "^variants = mgf-controls-fex" "$NPC" && [ -f "$NPV" ]' "and gets it back once NotProton runs such a row without it"
 S6=$(cat "$NPH")
 check 'has "$S6" "[NOTPROTON_MGF_SHADERS]" && has "$S6" "label = Shaders kept whole" && has "$S6" "group = MacGameFix / Performance" && has "$S6" "inject = 1" && has "$S6" "requires = Library/Application Support/notproton/plugins/mgf-shaders.dylib" && has "$S6" "improves = 387290 " && has "$S6" "improves = 1057090 " && has "$S6" "improves = 4115450 " && ! /usr/bin/grep -q "^apps" "$NPH" && cmp -s "$NPLIB/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib"' "the shaders row is on every game's page, names Ori and Phantom Blade Zero to NotProton, and loads the library the app carries"
 # The library itself, loaded by a stand-in process on a stand-in cache (MGF_SHADERS_CACHE_DIR and

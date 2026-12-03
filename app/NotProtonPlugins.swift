@@ -211,10 +211,11 @@ enum NotProtonPlugins {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// A plugin's variant, where it can be offered: the NotProton in Steam reads variants, and
-    /// this MacGameFix carries the variant's file.
+    /// A plugin's variant, where it can be offered: the NotProton in Steam reads variants, runs
+    /// the row without them on a tool they have nothing for, and this MacGameFix carries the
+    /// variant's file. A NotProton that skips the row there gets the row without its variant.
     static func companion(_ p: Plugin) -> Companion? {
-        guard let c = p.companion, NotProtonRow.knows("variants"),
+        guard let c = p.companion, NotProtonRow.knows("variants"), NotProtonRow.runsRowWithoutVariant(),
               carried(c.program) != nil else { return nil }
         return c
     }
