@@ -335,6 +335,17 @@ npbzr > "$W/pbzrows.install.log" 2>&1 && [ "$(npstr)" = installed ] \
 rm -f "$nplug/mgf-shared.conf"
 [ "$(npstr)" = half ] && say ok "pbz in NotProton on 41303 Rosetta: the shared row missing is half" || say FAIL "pbz rows: missing row ($(npstr))"
 npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && say ok "pbz in NotProton on 41303 Rosetta: installing again puts it back" || say FAIL "pbz rows: repair ($(npstr))"
+# No release of NotProton has the plugin host yet (1.2.9): without it the row's library
+# arms nothing, so the fix is not complete and says so, rather than reading installed.
+nphost="$nhome/Library/Application Support/notproton/plugin-host.dylib"; mv "$nphost" "$nphost.away"
+npwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.2.7 MGVF_STEAM_RUNNING=0 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1)"
+[ "$(npstr)" = half ] && case "$npwhy" in *"Why: everything else is in place, but NotProton's plugin host is not installed"*"no NotProton release has the plugin host yet"*) true ;; *) false ;; esac \
+  && npbzr > "$W/pbzrows.nohost.log" 2>&1 && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed" "$W/pbzrows.nohost.log" \
+  && ! /usr/bin/grep -q 'put the Rosetta improvement in it' "$W/pbzrows.nohost.log" && [ "$(npstr)" = half ] \
+  && say ok "pbz in NotProton on 41303 Rosetta without the plugin host: half, the status and the install say the host is missing and no release has it" \
+  || say FAIL "pbz rows: no host ($(npstr), $(printf '%s' "$npwhy" | tr '\n' ' '), $(tail -2 "$W/pbzrows.nohost.log" | tr '\n' ' '))"
+mv "$nphost.away" "$nphost"
+[ "$(npstr)" = installed ] && say ok "pbz in NotProton on 41303 Rosetta: with the plugin host back, installed" || say FAIL "pbz rows: host back ($(npstr))"
 # The games a row is for (needed_for, improves) are written only where every NotProton in Steam
 # reads the fields, which each tool's run script says. For one that does not, the rows are what
 # they were before the fields existed: it refuses a row with a field it does not know.
@@ -501,8 +512,8 @@ f1 > "$W/f125.install.log" 2>&1 || say FAIL "f1 25: install failed: $(tail -2 "$
   && say ok "f1 25 in NotProton: Swofty Launcher's window gets the two Wine modules as a runner variant for 41303; the player's launcher, the play script, the two values, the links, no row of its own but four shared rows for it, each saying where it was played, Swofty's profiles offered by name (not one it could not carry, nor vanilla twice), the engine library, both shared switches and the script in the launch options, on a runner without patch 0038" || say FAIL "f1 25: installed ($(f1st)): $(tail -3 "$W/f125.install.log")"
 mv "$fnp/plugin-host.dylib" "$fnp/plugin-host.away"
 fout="$(f1 --status 2>&1)"   # read whole: a reader that leaves early would end the status with a broken pipe
-[ "$(f1st)" = half ] && case "$fout" in *'update NotProton'*) true ;; *) false ;; esac \
-  && say ok "f1 25 in NotProton: without NotProton's plugin host it is half, and says to update NotProton" || say FAIL "f1 25: no plugin host ($(f1st))"
+[ "$(f1st)" = half ] && case "$fout" in *'no NotProton release has the plugin host yet'*) true ;; *) false ;; esac && case "$fout" in *'update NotProton'*) false ;; *) true ;; esac \
+  && say ok "f1 25 in NotProton: without NotProton's plugin host it is half, and says no release has it rather than to update NotProton" || say FAIL "f1 25: no plugin host ($(f1st))"
 mv "$fnp/plugin-host.away" "$fnp/plugin-host.dylib"
 echo '# older' >> "$fstore/f125-swofty-play.sh"
 [ "$(f1st)" = outdated ] && f1 > /dev/null 2>&1 && [ "$(f1st)" = installed ] \
@@ -773,9 +784,9 @@ ewin > "$W/fc27.install.log" 2>&1 || say FAIL "fc 27: install failed: $(tail -2 
   && say ok "fc 27 in NotProton: the folder the player chose (the one around Live Editor's) copied without its logs, the play script, no row of its own but the three shared rows for it and the engine library, the two shared switches and the script in the launch options, on a runner without patch 0041, nothing in the game folder, and the warning" || say FAIL "fc 27: installed ($(e1st)): $(tail -3 "$W/fc27.install.log")"
 mv "$enp/plugin-host.dylib" "$enp/plugin-host.away"
 eout="$(e1 --status 2>&1)"
-[ "$(e1st)" = half ] && case "$eout" in *'update NotProton'*) true ;; *) false ;; esac \
+[ "$(e1st)" = half ] && case "$eout" in *'no NotProton release has the plugin host yet'*) true ;; *) false ;; esac && case "$eout" in *'update NotProton'*) false ;; *) true ;; esac \
   && ! e1 > "$W/fc27.nohost.log" 2>&1 && /usr/bin/grep -q 'plugin host' "$W/fc27.nohost.log" \
-  && say ok "fc 27 in NotProton: without NotProton's plugin host it is half and says to update NotProton, and an install stops" || say FAIL "fc 27: no plugin host ($(e1st))"
+  && say ok "fc 27 in NotProton: without NotProton's plugin host it is half and says no release has it, and an install stops" || say FAIL "fc 27: no plugin host ($(e1st))"
 mv "$enp/plugin-host.away" "$enp/plugin-host.dylib"
 # An install from before the activation row: its switch was never put in. It reads half, and the
 # install that brings the row switches it on, once, with the play script already in the options.
@@ -1553,9 +1564,20 @@ printf 'not ours\n' > "$f6rplug/mgf-engine.dylib"
 ! f6rdo --install > "$f6r/install4.log" 2>&1 && /usr/bin/grep -q 'is a different library' "$f6r/install4.log" \
   && say ok "fh6 on 41303: an engine library that is not ours is refused" || say FAIL "fh6 rows: other library ($(tail -2 "$f6r/install4.log" | tr '\n' ' '))"
 cp "$FIX/mgf-engine.dylib" "$f6rplug/mgf-engine.dylib"
+# No release of NotProton has the plugin host yet (1.2.9). Without it the row's library arms
+# nothing, and on this runner nothing else carries its fixes (no online, freezes ending in "nested
+# exception on signal stack", seen 2026-12-02): the rest goes in, and the fix reads half, saying why.
 mv "$f6rnp/plugin-host.dylib" "$f6rnp/plugin-host.away"
-[ "$(f6rst)" = installed ] && say ok "fh6 on 41303 without the plugin host: the row is not part of the fix" || say FAIL "fh6 rows: no host ($(f6rst))"
+f6rwhy="$(f6rdo --status 2>&1)"
+[ "$(f6rst)" = half ] && case "$f6rwhy" in *"Why: everything else is in place, but NotProton's plugin host is not installed"*"online"*"nested exception on signal stack"*"no NotProton release has the plugin host yet"*) true ;; *) false ;; esac \
+  && say ok "fh6 on 41303 without the plugin host: half, and the status names the host, what is lost, and that no release has it" \
+  || say FAIL "fh6 rows: no host ($(f6rst), $(printf '%s' "$f6rwhy" | tr '\n' ' '))"
+f6rdo --install > "$f6r/install-nohost.log" 2>&1 && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed" "$f6r/install-nohost.log" \
+  && [ "$(tail -1 "$f6r/install-nohost.log")" = installed ] && [ "$(f6rst)" = half ] \
+  && say ok "fh6 on 41303 without the plugin host: the install puts the rest in and says it is not complete" \
+  || say FAIL "fh6 rows: no host install ($(f6rst), $(tail -3 "$f6r/install-nohost.log" | tr '\n' ' '))"
 mv "$f6rnp/plugin-host.away" "$f6rnp/plugin-host.dylib"
+[ "$(f6rst)" = installed ] && say ok "fh6 on 41303: with the plugin host back, installed" || say FAIL "fh6 rows: host back ($(f6rst))"
 f6rdo --restore > "$f6r/restore.log" 2>&1 \
   && [ ! -e "$f6rplug/mgf-2483190.uses" ] && [ ! -e "$f6rplug/mgf-shared.conf" ] && [ ! -e "$f6rplug/mgf-engine.dylib" ] \
   && ! f6ropts | /usr/bin/grep -q NOTPROTON_MGF_ENGINE \

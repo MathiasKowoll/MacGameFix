@@ -16,8 +16,8 @@
 // the same files rather than a second copy: NotProton refuses an id two files declare, and
 // neither row would show. A row another file already declares is left alone, with its library.
 //
-// The libraries need NotProton's plugin host (plugin-host.dylib, which NotProton's Update puts
-// in its support folder): without it a library loads and does nothing, so its row is not
+// The libraries need NotProton's plugin host (plugin-host.dylib, in its support folder; no
+// NotProton release has it yet, 2026-12-02, only one built from its plugin-pt3 branch): without it a library loads and does nothing, so its row is not
 // offered. The Unreal row needs a NotProton that reads "patch". Where a row cannot work, the
 // one MacGameFix wrote is taken out; a file MacGameFix did not write is never touched.
 //
