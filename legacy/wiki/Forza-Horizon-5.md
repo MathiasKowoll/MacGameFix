@@ -87,6 +87,31 @@ In a CrossOver bottle the same three go without the `NOTPROTON_ENV_` prefix, as
 the bottle's environment variables. The reference setup used them to pass the
 game's GPU checks; running without them has not been tried here.
 
+### Reported from a CrossOver bottle
+
+tombirdQAQ installed this fix by hand in a CrossOver Preview 27.0.0.41303
+bottle (Steam edition, D3DMetal), with `MGVF_BOTTLE` and `MGVF_CX`, and
+reported in [pull request 132](https://github.com/MathiasKowoll/MacGameFix/pull/132)
+that the blurred loading screen is gone there. Two things stood in the way of
+the Xbox sign-in in that bottle. Neither has been reproduced here, where this
+fix is tested on NotProton only.
+
+- **Passkey prompt.** With an account that signs in with a passkey by default,
+  Edge 91 shows its own passkey sheet. Closing it crashed the game with a NULL
+  `+0x30` read in a window message. With `--disable-blink-features=WebAuth`
+  among WebView2's extra browser arguments, the page offers a password or a
+  code instead. The crash reads like the one the Windows 7 setting above
+  avoids; whether it is the same fault is not known.
+- **Keyboard.** The sign-in window took no typing and no paste. Signing in
+  worked through the DevTools screencast, with `--remote-debugging-port=9222`
+  in the same arguments, the one-time sign-in the reference setup's README
+  describes.
+
+The installer writes one value for those arguments,
+`--disable-features=CalculateNativeWinOcclusion`, and writes it again at every
+install: an argument added to it by hand lasts until the fix is installed
+again. `--restore` leaves a value it did not write as it is.
+
 ## Online socket
 
 FH5 opens Xbox Live's UDP socket as dual-stack IPv6 on port 3074. Wine does not
@@ -129,6 +154,8 @@ known-working profile yet.
 - Test whether the NVIDIA identity variables can be reduced without bringing
   back FH302 or the loading failure.
 - Sign in with the WebView2 launch option removed, to prove the policy key alone.
+- Reproduce the passkey prompt and the sign-in window's keyboard on NotProton,
+  and try `--disable-blink-features=WebAuth` there.
 
 ## Credits
 
@@ -146,3 +173,6 @@ known-working profile yet.
 - **ADM1SH**, [Forza-Horizon-5-for-mac](https://github.com/ADM1SH/Forza-Horizon-5-for-mac):
   research notes on the same build that pointed at the memory counters and the
   WebView2 fatal at `exe+92df62`.
+- **tombirdQAQ**: the report from a CrossOver bottle, with the passkey and
+  keyboard notes under "Xbox sign-in"
+  ([pull request 132](https://github.com/MathiasKowoll/MacGameFix/pull/132)).
