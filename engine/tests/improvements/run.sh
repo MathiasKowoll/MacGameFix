@@ -263,13 +263,13 @@ np8() { [ "$(cat "$R8/lib/wine/x86_64-windows/ntdll.dll")" = "NotProton's x86_64
 mv "$T/notproton/plugin-host.dylib" "$T/notproton/plugin-host.away"
 check '[ "$(st3 "$R8" --part=rosetta)" = absent ] && [ "$(st3 "$R8" --part=controls)" = absent ]' "41303 without the plugin host: the runner's Rosetta and controls modules read absent, not nomodules"
 out8="$(E3 "$R8")"
-check 'ours3 "$R8" x86_64-unix/ntdll.so && ours3 "$R8" aarch64-unix/ntdll.so && ours3 "$R8" x86_64-unix/winecoreaudio.so && ours3 "$R8" x86_64-windows/winebus.sys && np8 && cw8 x86_64-windows/dwrite.dll && [ "$(st3 "$R8" --part=rosetta)" = installed ] && [ "$(st3 "$R8" --part=controls)" = installed ]' "41303 without the plugin host: ours ntdll.so (both sides) and the Intel controls go in; NotProton's ntdll.dll and CodeWeavers' dwrite.dll stay"
+check 'ours3 "$R8" x86_64-unix/ntdll.so && ours3 "$R8" aarch64-unix/ntdll.so && ours3 "$R8" x86_64-unix/winecoreaudio.so && ours3 "$R8" x86_64-windows/winebus.sys && ours3 "$R8" aarch64-unix/winecoreaudio.so && ours3 "$R8" aarch64-windows/winebus.sys && np8 && cw8 x86_64-windows/dwrite.dll && [ "$(st3 "$R8" --part=rosetta)" = installed ] && [ "$(st3 "$R8" --part=controls)" = installed ]' "41303 without the plugin host: ours ntdll.so and the controls (both sides) go in; NotProton's ntdll.dll and CodeWeavers' dwrite.dll stay"
 check 'case "$out8" in *"plugin host is not installed"*) true ;; *) false ;; esac' "and the install says why the runner takes them"
 check '[ "$(MGVF_NOTPROTON_HOST=1 st3 "$R8" --part=rosetta)" = outdated ]' "MGVF_NOTPROTON_HOST=1 answers for the host"
 mv "$T/notproton/plugin-host.away" "$T/notproton/plugin-host.dylib"
 check '[ "$(st3 "$R8" --part=rosetta)" = outdated ] && [ "$(st3 "$R8" --part=controls)" = outdated ]' "with the plugin host back: both read outdated"
 E3 "$R8" >/dev/null
-check 'cw8 x86_64-unix/ntdll.so && cw8 aarch64-unix/ntdll.so && cw8 x86_64-unix/winecoreaudio.so && np8 && ! grep -q "ntdll\|x86_64" "$S8/installed.list" && [ "$(st3 "$R8" --part=rosetta)" = nomodules ]' "and an install retires them, the runner's own back"
+check 'cw8 x86_64-unix/ntdll.so && cw8 aarch64-unix/ntdll.so && cw8 x86_64-unix/winecoreaudio.so && cw8 aarch64-unix/winecoreaudio.so && cw8 aarch64-windows/winebus.sys && np8 && ! grep -q "ntdll\|x86_64" "$S8/installed.list" && [ "$(st3 "$R8" --part=rosetta)" = nomodules ]' "and an install retires them, the runner's own back"
 E3 "$R8" --restore >/dev/null
 
 # 26.3 (CrossOver stable): the app gets the whole engine, ntdll.so, win32u.so, kernelbase.dll and
