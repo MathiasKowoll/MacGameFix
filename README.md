@@ -408,7 +408,10 @@ newer library with no new app, and `fixes/check-builds.sh` builds them again
 and compares their code, so a source changed without them does not pass. They
 need NotProton's plugin host, which no NotProton release has yet (1.2.9
 is the latest; it comes with NotProton's plugin-pt3 branch), and the Unreal row a NotProton that reads `patch`. Where one cannot
-work its row is taken out again. A row another plugin file already declares is
+work its row is taken out again. On the 41303 runner, a NotProton without the
+plugin host gets MacGameFix's own `ntdll.so`, `kernel32`, `kernelbase` and
+controls back instead (`engine/engine-modules.sh`), so the games those rows are
+for keep their fixes; with the host they go back to NotProton's. A row another plugin file already declares is
 left alone, with its library, so a NotProton that ships the same plugins keeps
 its own.
 

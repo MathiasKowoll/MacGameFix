@@ -163,7 +163,10 @@ check 'cw x86_64-windows/kernel32.dll && ! [ -d "$MGVF_ENGINE_BACKUP/crossover-$
 # CodeWeavers (what they carried for a game comes from NotProton's Engine fixes row now); a
 # CrossOver app keeps both. Ones the modules put in before are retired: the kept files come back
 # from the backup, and the improvement reads outdated until an install does it.
+# These runners' NotProton has its plugin host, beside runners/, so the rows carry those fixes
+# (without it, see "no plugin host" below).
 B3=27.0.0.41303
+mkdir -p "$T/notproton"; echo host >"$T/notproton/plugin-host.dylib"
 F3="x86_64-unix/ntdll.so x86_64-windows/ntdll.dll x86_64-windows/dwrite.dll x86_64-unix/winecoreaudio.so"
 for f in $F3; do printf 'ours %s wine-11.21\n' "$f" >"$CAT/engine-$B3-$(printf '%s' "$f" | tr / -)"; done
 printf '{"builds": [{"build": "%s", "crossover": "Preview", "wine": "11.21", "files": {}}]}\n' "$B3" >"$CAT/engine-modules.json"
@@ -247,6 +250,28 @@ E3 "$R7" --part=controls >/dev/null
 check 'cwca7 && cwfex7 && ! grep -q -e x86_64 -e aarch64 "$S7/installed.list" 2>/dev/null && [ "$(st3 "$R7" --part=controls)" = nomodules ]' "an install puts CodeWeavers' controls back on both sides and takes them off the list"
 E3 "$X3" --part=controls >/dev/null
 check 'ours3 "$X3" x86_64-unix/winecoreaudio.so && ours3 "$X3" x86_64-windows/winebus.sys && [ "$(st3 "$X3" --part=controls)" = installed ]' "41303, a CrossOver app: the Intel side's controls go in, as before"
+# No plugin host (no NotProton release has it yet, 1.2.9): the Engine fixes and DualSense controllers
+# rows arm nothing, so 41303's runner takes ours again, ntdll.so on both sides and the Intel side's
+# controls, as before 2026-11-26. NotProton's ntdll.dll and CodeWeavers' dwrite.dll stay (no row
+# carries them). With the host back, those read outdated and an install retires them again.
+R8="$T/notproton/runners/crossover-$B3-fex8/CrossOver"; S8="$MGVF_ENGINE_BACKUP/crossover-$B3-fex8"
+mkdir -p "$R8/lib/wine/x86_64-unix" "$R8/lib/wine/x86_64-windows" "$R8/lib/wine/aarch64-unix" "$R8/lib/wine/aarch64-windows"
+for f in x86_64-unix/ntdll.so x86_64-windows/dwrite.dll aarch64-unix/ntdll.so $C7; do printf "CodeWeavers' %s wine-11.21\n" "$f" >"$R8/lib/wine/$f"; done
+printf "NotProton's x86_64-windows/ntdll.dll\n" >"$R8/lib/wine/x86_64-windows/ntdll.dll"
+cw8() { [ "$(cat "$R8/lib/wine/$1")" = "CodeWeavers' $1 wine-11.21" ]; }
+np8() { [ "$(cat "$R8/lib/wine/x86_64-windows/ntdll.dll")" = "NotProton's x86_64-windows/ntdll.dll" ]; }
+mv "$T/notproton/plugin-host.dylib" "$T/notproton/plugin-host.away"
+check '[ "$(st3 "$R8" --part=rosetta)" = absent ] && [ "$(st3 "$R8" --part=controls)" = absent ]' "41303 without the plugin host: the runner's Rosetta and controls modules read absent, not nomodules"
+out8="$(E3 "$R8")"
+check 'ours3 "$R8" x86_64-unix/ntdll.so && ours3 "$R8" aarch64-unix/ntdll.so && ours3 "$R8" x86_64-unix/winecoreaudio.so && ours3 "$R8" x86_64-windows/winebus.sys && np8 && cw8 x86_64-windows/dwrite.dll && [ "$(st3 "$R8" --part=rosetta)" = installed ] && [ "$(st3 "$R8" --part=controls)" = installed ]' "41303 without the plugin host: ours ntdll.so (both sides) and the Intel controls go in; NotProton's ntdll.dll and CodeWeavers' dwrite.dll stay"
+check 'case "$out8" in *"plugin host is not installed"*) true ;; *) false ;; esac' "and the install says why the runner takes them"
+check '[ "$(MGVF_NOTPROTON_HOST=1 st3 "$R8" --part=rosetta)" = outdated ]' "MGVF_NOTPROTON_HOST=1 answers for the host"
+mv "$T/notproton/plugin-host.away" "$T/notproton/plugin-host.dylib"
+check '[ "$(st3 "$R8" --part=rosetta)" = outdated ] && [ "$(st3 "$R8" --part=controls)" = outdated ]' "with the plugin host back: both read outdated"
+E3 "$R8" >/dev/null
+check 'cw8 x86_64-unix/ntdll.so && cw8 aarch64-unix/ntdll.so && cw8 x86_64-unix/winecoreaudio.so && np8 && ! grep -q "ntdll\|x86_64" "$S8/installed.list" && [ "$(st3 "$R8" --part=rosetta)" = nomodules ]' "and an install retires them, the runner's own back"
+E3 "$R8" --restore >/dev/null
+
 # 26.3 (CrossOver stable): the app gets the whole engine, ntdll.so, win32u.so, kernelbase.dll and
 # the rest; NotProton's runner for 26.3 leaves those to CodeWeavers, as 41303's does, and the
 # ntdll.so earlier modules put in it goes back to CodeWeavers'. The controls go into both.
