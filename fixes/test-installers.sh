@@ -1239,8 +1239,11 @@ fnp() { HOME="$fnhome" MGVF_BOTTLE="$fnpfx" MGVF_NOTPROTON_VERSION=1.2.8 MGVF_ST
 fnst() { fnp --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half)$' | tail -1; }
 # No plugin host: the fix goes in without the row.
 fnrun_with " patch"
-fnp --install > "$fn/install0.log" 2>&1 && [ "$(fnst)" = installed ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
-  && say ok "fh5 in NotProton: without NotProton's plugin host the fix installs and writes no row" || say FAIL "fh5 NotProton: no host ($(fnst), $(tail -2 "$fn/install0.log" | tr '\n' ' '))"
+# Nothing else carries the sign-in fix on that runner, so the fix reads half and says why.
+fnp --install > "$fn/install0.log" 2>&1 && [ "$(fnst)" = half ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
+  && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed, so NotProton's Xbox sign-in window row cannot be offered" "$fn/install0.log" \
+  && fnp --status 2>&1 | /usr/bin/grep -q "^Why: everything else is in place, but NotProton's plugin host is not installed.*no NotProton release has the plugin host yet" \
+  && say ok "fh5 in NotProton: without NotProton's plugin host the fix installs, writes no row, reads half and says why" || say FAIL "fh5 NotProton: no host ($(fnst), $(tail -2 "$fn/install0.log" | tr '\n' ' '))"
 : > "$fnnp/plugin-host.dylib"; fnrun_with ""
 [ "$(fnst)" = installed ] && fnp --install > /dev/null 2>&1 && [ ! -e "$fnconf" ] \
   && say ok "fh5 in NotProton: a NotProton that does not read patch gets no row either" || say FAIL "fh5 NotProton: no patch field ($(fnst))"

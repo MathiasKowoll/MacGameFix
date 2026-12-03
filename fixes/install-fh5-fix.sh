@@ -155,7 +155,11 @@ SIGNIN_STATE="$PFX/.mgf-fh5-signin"
 # memory, for this game alone. Only where NotProton has its plugin host and
 # every NotProton in Steam reads "patch"; elsewhere nothing changes.
 # With the row, the sign-in completed on 2026-11-26.
-ROWS_ON=0; ROWS_KNOWN=0
+# Without the plugin host (no NotProton release has it yet) nothing carries the
+# fix on that runner, and taking MacGameFix's win32u.so instead would drop
+# NotProton's own: so the fix reads half there and says why (ROWS_NO_HOST), as
+# F1 25 does, rather than installed.
+ROWS_ON=0; ROWS_KNOWN=0; ROWS_NO_HOST=0
 if [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$HOME/Library/Application Support/notproton" ] \
    && [ -f "$HERE/notproton-plugins.sh" ] && [ -f "$HERE/np-plugin-fh5.conf" ] && [ -f "$HERE/steam-launch-options.pl" ]; then
   . "$HERE/notproton-plugins.sh"
@@ -176,12 +180,17 @@ if [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$HOME/Library/Application
   { IFS= read -r fh5_build || true; IFS= read -r fh5_side || true; } < "$(dirname "$PFX")/notproton-build"
   case "$fh5_build" in 27.0.0.41303|27.0.0.41303-fex)
     case "$fh5_side" in *Rosetta*)
-      [ -f "$NP_SUPPORT/plugin-host.dylib" ] && [ "$fh5_runs" = 1 ] && [ "$fh5_patch" = 1 ] && ROWS_ON=1 ;;
+      if [ -f "$NP_SUPPORT/plugin-host.dylib" ]; then
+        [ "$fh5_runs" = 1 ] && [ "$fh5_patch" = 1 ] && ROWS_ON=1
+      else
+        ROWS_NO_HOST=1
+      fi ;;
     esac ;;
   esac
 fi
 # The row's files and its first switch only: a row the player switched off is not a broken fix.
 rows_ok() { [ "$ROWS_ON" = 0 ] || [ "$(np_plugins_status 2>/dev/null | tail -1)" = installed ]; }
+FH5_NO_HOST_WHY="NotProton's plugin host is not installed, so NotProton's Xbox sign-in window row cannot be offered, and the game closes while you sign in to Xbox: ${NP_HOST_NEEDED:-no NotProton release has the plugin host yet}"
 
 [ -f "$PROXY" ] || { echo "error: d3d12-fh5.dll is not beside this installer" >&2; exit 1; }
 [ -x "$NET_INSTALLER" ] && [ -f "$NET_PROXY" ] || {
@@ -342,7 +351,10 @@ status() {
   read -r pieces total < <(d3d_parts)
   net="$(net_status || true)"
   echo "looking at $PFX and $RUNNER"
-  if [ "$pieces" -eq "$total" ] && [ "$net" = installed ] && rows_ok; then
+  if [ "$pieces" -eq "$total" ] && [ "$net" = installed ] && [ "$ROWS_NO_HOST" = 1 ]; then
+    echo "Why: everything else is in place, but $FH5_NO_HOST_WHY" >&2
+    echo half
+  elif [ "$pieces" -eq "$total" ] && [ "$net" = installed ] && rows_ok; then
     echo installed
   elif [ "$pieces" -eq "$total" ] && [ "$net" = installed ]; then
     echo "Why: NotProton's Xbox sign-in window row is not in place, or was never switched on: quit Steam and install again" >&2
@@ -497,6 +509,7 @@ if [ "$ROWS_ON" = 1 ]; then
 fi
 
 echo "installed the source-built FH5 D3DMetal and Xbox UDP fixes, and the Xbox sign-in values"
+[ "$ROWS_NO_HOST" = 1 ] && echo "note: not complete: $FH5_NO_HOST_WHY."
 # D3DMetal reads the GPU identity with the native getenv, inside D3DMetal.framework,
 # so no registry value reaches it: it has to come from the launch environment.
 if [ -f "$(dirname "$PFX")/notproton-build" ]; then
