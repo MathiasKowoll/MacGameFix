@@ -21,7 +21,8 @@
 #             looks up (0041); and on 41073's Intel side, and in CrossOver apps, ntdll.dll (a
 #             NotProton runner of 41303 keeps NotProton's own ntdll.dll, and CodeWeavers' ntdll.so,
 #             kernel32.dll, kernelbase.dll, user32.dll, win32u.so, dwrite.dll and directmanipulation.dll
-#             on its Intel side, and one of 26.3 keeps CodeWeavers' on its only side: see LEAVE below)
+#             on its Intel side, and one of 26.3 keeps CodeWeavers' on its only side: see LEAVE below;
+#             41303's takes ours again where NotProton has no plugin host, see "WITHOUT ... HOST")
 # Without --part every improvement the build carries is meant, as before there were two.
 # An improvement is in when the list in the backup folder names one of its modules. One
 # that was never installed, or was taken out with --part, is absent whatever the other is.
@@ -167,6 +168,35 @@ if [ -z "$APP" ]; then case "$BUILD" in 27.0.0.41303|26.3.0.39832)
   LEAVE="$LEAVE x86_64-unix/winebus.so x86_64-unix/winecoreaudio.so x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-windows/hidclass.sys x86_64-windows/setupapi.dll x86_64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'x86_64-windows/%s ' "$x"; done)"
   LEAVE="$LEAVE aarch64-unix/ntdll.so aarch64-windows/kernel32.dll aarch64-windows/kernelbase.dll aarch64-windows/user32.dll aarch64-unix/win32u.so aarch64-windows/dwrite.dll aarch64-windows/directmanipulation.dll"
   LEAVE="$LEAVE aarch64-unix/winebus.so aarch64-unix/winecoreaudio.so aarch64-windows/winebus.sys aarch64-windows/mmdevapi.dll aarch64-windows/hidclass.sys aarch64-windows/setupapi.dll aarch64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'aarch64-windows/%s ' "$x"; done)" ;; esac; fi
+# WITHOUT NOTPROTON'S PLUGIN HOST, 41303 keeps ours. The rows that took over from these modules,
+# Engine fixes (mgf-engine.dylib) and DualSense controllers (mgf-controls.dylib), arm only through
+# NotProton's plugin host (plugin-host.dylib, in NotProton's support folder, beside runners/). No
+# NotProton release has it yet (1.2.9, 2026-11-30): there the rows load and arm nothing, and a game
+# that leaves its fixes to them runs with none of them (Forza Horizon 6 froze with "nested exception
+# on signal stack" on 2026-12-02, without 0028/0029). So where the host is missing, the modules that
+# carried what those rows carry go in as before 2026-11-26: ntdll.so on both sides (0017 to 0021,
+# 0026 to 0029, 0038), kernel32.dll and kernelbase.dll (0041), and both sides' controls. What no
+# row carries stays left: NotProton's ntdll.dll (its Steam bridge; Forza Horizon 6's chain is its
+# proxy's), and the Intel side's user32.dll, win32u.so, dwrite.dll and directmanipulation.dll, which go
+# to a game alone as runner variants. Once the host is there, those modules are retired again (an
+# install reads outdated, and puts CrossOver's own back), as with the host from the start.
+# MGVF_NOTPROTON_HOST=0 or 1 answers for a test.
+# A stopgap: once a NotProton release has the plugin host, take this fallback out (np_host,
+# NO_HOST_TAKES and the block under them), with its R8 section in engine/tests/improvements/run.sh,
+# FH6's fh6_np_host and FH6's and Phantom Blade Zero's ROWS_NO_HOST, and set NP_HOST_NEEDED in
+# fixes/notproton-plugins.sh to name that release.
+np_host() {
+  case "${MGVF_NOTPROTON_HOST:-}" in 0) return 1 ;; 1) return 0 ;; esac
+  [ -f "$(dirname "$(dirname "$(dirname "$ROOT")")")/plugin-host.dylib" ]
+}
+NO_HOST_TAKES="x86_64-unix/ntdll.so x86_64-windows/kernel32.dll x86_64-windows/kernelbase.dll aarch64-unix/ntdll.so x86_64-unix/winebus.so x86_64-unix/winecoreaudio.so x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-windows/hidclass.sys x86_64-windows/setupapi.dll x86_64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'x86_64-windows/%s ' "$x"; done)"
+NO_HOST_TAKES="$NO_HOST_TAKES aarch64-unix/winebus.so aarch64-unix/winecoreaudio.so aarch64-windows/winebus.sys aarch64-windows/mmdevapi.dll aarch64-windows/hidclass.sys aarch64-windows/setupapi.dll aarch64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'aarch64-windows/%s ' "$x"; done)"
+if [ -z "$APP" ] && [ "$BUILD" = 27.0.0.41303 ] && ! np_host; then
+  kept=""
+  for f in $LEAVE; do case " $NO_HOST_TAKES " in *" $f "*) ;; *) kept="$kept $f" ;; esac; done
+  LEAVE="${kept# }"
+  [ "$MODE" = --status ] || say "NotProton's plugin host is not installed, so this runner takes MacGameFix's ntdll.so, kernel32.dll, kernelbase.dll and controls, whose fixes NotProton's rows would otherwise carry."
+fi
 leaves() { case " $LEAVE " in *" $1 "*) return 0 ;; esac; return 1; }
 # The improvement asked for alone.
 KEEP=""

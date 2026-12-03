@@ -32,8 +32,19 @@ FH6_OWN_PE=1
 # 0026 to 0029) comes from NotProton's Engine fixes row, which this fix switches on, and FH6 was
 # played that way online (2026-11-25). The Wine modules leave the runner's to CodeWeavers', and one
 # an earlier install put in the game's runner copy goes, the kept one back in its place.
+# That row arms only through NotProton's plugin host, which no NotProton release has yet (1.2.9):
+# without it the row arms nothing, and FH6 froze with "nested exception on signal stack" (no
+# 0028/0029) on 2026-12-02. So where NotProton has no plugin host, 41303 falls back to the modules'
+# ntdll.so as before 2026-11-26 (played online on 2026-11-25 with NotProton's ntdll.dll): the Rosetta
+# improvement puts it in the runner (engine-modules.sh takes it on a 41303 runner without the host)
+# and this fix in the game's runner copy. The host's place is the runner's NotProton support folder,
+# as engine-modules.sh looks for it; MGVF_NOTPROTON_HOST=0 or 1 answers for a test.
+fh6_np_host() {
+  case "${MGVF_NOTPROTON_HOST:-}" in 0) return 1 ;; 1) return 0 ;; esac
+  [ -f "$(dirname "$(dirname "$(dirname "$RUNNER")")")/plugin-host.dylib" ]
+}
 FH6_OWN_UNIX=1
-[ "$FH6_BUILD" = 27.0.0.41303 ] && FH6_OWN_UNIX=0
+[ "$FH6_BUILD" = 27.0.0.41303 ] && fh6_np_host && FH6_OWN_UNIX=0
 # ntdll.dll builds MacGameFix shipped before for 41303, which an update may replace like its own:
 # 6664770a is 0023 + 0024, before 0025 put the chain's switches in the DLL; 0e5f9579 is 0025, before
 # 0031 took the diagnostics' 40 MB out of the file for 2XKO (#117); fe379ae0 is that one, with 0031
@@ -133,8 +144,9 @@ fh6_install_runtime() {
   # On 41303 FH6 needs nothing of the improvement: the run only takes out what an earlier install left
   # on the runner's Intel side (--retire) and puts nothing in, the FEX side's modules included. A runner
   # whose Rosetta part is all left to NotProton and CodeWeavers has nothing to install: nomodules, not a failure.
+  # Without NotProton's plugin host the improvement's ntdll.so is FH6's again, and goes in.
   local retire=""
-  [ "$FH6_BUILD" = 27.0.0.41303 ] && retire=--retire
+  [ "$FH6_BUILD" = 27.0.0.41303 ] && [ "$FH6_OWN_UNIX" = 0 ] && retire=--retire
   if [ -f "$MODULES/engine-modules.sh" ]; then
     /bin/bash "$MODULES/engine-modules.sh" "$RUNNER" --part=rosetta ${retire:+"$retire"} \
       || [ "$(/bin/bash "$MODULES/engine-modules.sh" "$RUNNER" --status --part=rosetta 2>/dev/null | tail -1)" = nomodules ] || return 1

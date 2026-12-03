@@ -65,7 +65,8 @@ enum EnginePart: String, CaseIterable, Identifiable {
             return "Patched Wine modules for the DualSense. Game Feel sets the options per game."
         case .rosetta:
             return "Patched Wine modules for the CrossOver apps and the older Preview runners. "
-                + "NotProton's 26.3 and 41303 runners keep their own: there a game gets its fix from its own row."
+                + "NotProton's 26.3 and 41303 runners keep their own: there a game gets its fix from its own row. "
+                + "On 41303, a NotProton without its plugin host takes MacGameFix's ntdll, kernel32, kernelbase and controls instead."
         }
     }
 

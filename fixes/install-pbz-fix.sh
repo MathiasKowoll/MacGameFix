@@ -145,7 +145,7 @@ if [ -n "$PFX" ] && [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$NP_SUPP
 # game is added to its apps. On NotProton's runner for CrossOver Preview 41303 on Rosetta, with
 # its plugin host, only. That runner keeps NotProton's own ntdll.so, so there the row is what
 # shows the game the CPU (played on 2026-11-25), and the CPUID value below goes unread.
-ROWS_ON=0
+ROWS_ON=0; ROWS_NO_HOST=0
 if [ "$NOTPROTON" = 1 ]; then
   . "$HERE/notproton-plugins.sh"
   PBZ_STEAM="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"
@@ -161,10 +161,24 @@ if [ "$NOTPROTON" = 1 ]; then
   { IFS= read -r pbz_build || true; IFS= read -r pbz_side || true; } < "$(dirname "$PFX")/notproton-build"
   case "$pbz_build" in 27.0.0.41303|27.0.0.41303-fex)
     case "$pbz_side" in *Rosetta*)
-      [ -f "$NP_SUPPORT/plugin-host.dylib" ] && [ -f "$NP_SHARED_LIBRARY" ] && [ -f "$NP_SHARED_TEMPLATE" ] && ROWS_ON=1 ;;
+      # Without the plugin host the row's library loads and arms nothing. There the fix falls back to
+      # the Rosetta improvement's ntdll.so, which reads the CPUID value below (0017 to 0020): the
+      # install puts it in the runner (engine-modules.sh takes it on a 41303 runner without the host),
+      # and the fix reads half until the runner's ntdll.so reads the value.
+      # MGVF_NOTPROTON_HOST=0 or 1 answers for a test, as in engine-modules.sh.
+      if [ -f "$NP_SHARED_LIBRARY" ] && [ -f "$NP_SHARED_TEMPLATE" ]; then
+        case "${MGVF_NOTPROTON_HOST:-}" in
+          1) ROWS_ON=1 ;; 0) ROWS_NO_HOST=1 ;;
+          *) if [ -f "$NP_SUPPORT/plugin-host.dylib" ]; then ROWS_ON=1; else ROWS_NO_HOST=1; fi ;;
+        esac
+      fi ;;
     esac ;;
   esac
 fi
+PBZ_RUNNER="${NP_SUPPORT:-}/runners/crossover-${pbz_build:-}/CrossOver"
+# The runner's ntdll.so reads the CPUID value: the Rosetta improvement's is there.
+pbz_cpu_in_runner() { /usr/bin/grep -aqF "$CPUID_NAME" "$PBZ_RUNNER/lib/wine/x86_64-unix/ntdll.so" 2>/dev/null; }
+PBZ_NO_HOST_NOTE="NotProton's plugin host is not installed, so what shows the game's copy protection the CPU it checks for (CPUID leaf 7, CLWB, RDPID) comes from MacGameFix's ntdll.so in the runner (the Rosetta improvement) instead of NotProton's Engine fixes row. ${NP_HOST_NEEDED:-}"
 
 # bottles.sh answers from user.reg without starting wine, and edits a prefix's.
 [ -f "$HERE/bottles.sh" ] && . "$HERE/bottles.sh"
@@ -342,10 +356,11 @@ rows_ok() { [ "$ROWS_ON" = 0 ] || [ "$(np_plugins_status | tail -1)" = installed
 status() {
   local n
   n="$(present)"
-  if [ "$n" -eq "$COUNT" ] && decoder_placed && { [ "$NOTPROTON" = 0 ] || cache_on; } && rows_ok; then echo installed
+  if [ "$n" -eq "$COUNT" ] && decoder_placed && { [ "$NOTPROTON" = 0 ] || cache_on; } && rows_ok && { [ "$ROWS_NO_HOST" = 0 ] || pbz_cpu_in_runner; }; then echo installed
   elif [ "$n" -gt 0 ] || decoder_placed || { [ "$NOTPROTON" = 1 ] && cache_any; }; then
     if [ "$n" -eq "$COUNT" ] && decoder_placed; then
       if [ "$NOTPROTON" = 1 ] && ! cache_on; then echo "Why: the pipeline cache is not on in NotProton" >&2
+      elif [ "$ROWS_NO_HOST" = 1 ]; then echo "Why: everything else is in place, but without NotProton's plugin host the game needs MacGameFix's ntdll.so in the runner, which is not there: install the fix again" >&2
       else echo "Why: NotProton's Engine fixes row is not in place for the game" >&2; fi
     fi
     echo half
@@ -417,6 +432,13 @@ if [ -n "$PFX" ]; then
   echo "  $COUNT values written for $EXE only, into the prefix's user.reg"
   [ "$NOTPROTON" = 0 ] || cache_install || exit 1
   if [ "$ROWS_ON" = 1 ]; then np_plugins_install || exit 1
+  elif [ "$ROWS_NO_HOST" = 1 ]; then
+    # The Rosetta improvement's modules, from the catalog beside this installer, into the runner.
+    if [ -f "${MGVF_MODULES:-$HERE}/engine-modules.sh" ]; then
+      /bin/bash "${MGVF_MODULES:-$HERE}/engine-modules.sh" "$PBZ_RUNNER" --part=rosetta >/dev/null 2>&1 || true
+    fi
+    if pbz_cpu_in_runner; then echo "note: $PBZ_NO_HOST_NOTE"
+    else echo "note: not complete: NotProton's plugin host is not installed, and MacGameFix's ntdll.so could not be put in the runner ($PBZ_RUNNER): put the Rosetta improvement in it from Improvements. ${NP_HOST_NEEDED:-}"; fi
   elif [ "$NOTPROTON" = 1 ]; then
     # Without the row, only the Rosetta improvement's ntdll.so reads the value.
     pbz_ntdll="$NP_SUPPORT/runners/crossover-$pbz_build/CrossOver/lib/wine/x86_64-unix/ntdll.so"

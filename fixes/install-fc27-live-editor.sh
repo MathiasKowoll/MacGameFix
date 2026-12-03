@@ -75,8 +75,8 @@
 #     reads; and "Play opens", the game, the game with Wine's exception notes for a report, or
 #     Live Editor's launcher window. The two switches go on by the install that first brings
 #     them. Whatever a player may set is a row: nothing is typed into the launch options by hand.
-#     The library needs NotProton's plugin host, which NotProton's Update installs; the install
-#     refuses without it. An earlier install's rows of its own, mgf-d3dmetal-hookable.dylib and
+#     The library needs NotProton's plugin host, which no NotProton release has yet
+#     (NP_HOST_NEEDED); the install refuses without it. An earlier install's rows of its own, mgf-d3dmetal-hookable.dylib and
 #     mgf-package-family.dylib are taken out.
 # Nothing is written into the prefix. Live Editor's launcher keeps its own settings there
 # (C:\FC 27 Live Editor), and the play script raises one of them, the injection delay. At
@@ -267,7 +267,7 @@ case "$MODE" in
   if [ "$wrapped" = 0 ] && ! scripts_any && [ "$rows" = absent ]; then echo absent
   elif [ "$have" -eq "$of" ] && host_ok; then echo installed
   elif [ "$have" -eq "$of" ]; then
-    echo "Why: everything is in place, but NotProton's plugin host is not, so the rows that load the libraries are not offered: update NotProton, or the game says \"There is a problem with your game's setup\"" >&2
+    echo "Why: everything is in place, but NotProton's plugin host is not, so the rows that load the libraries are not offered, and the game says \"There is a problem with your game's setup\": $NP_HOST_NEEDED" >&2
     echo half
   elif [ "$have" -eq $((of-1)) ] && [ "$old_scripts" = 1 ] && editor_ok; then
     echo "an older play script is in place; installing again brings this one" >&2
@@ -297,7 +297,7 @@ esac
 
 right_runner || refuse "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41303's, on Rosetta."
 np_plugins_ready || refuse "NotProton's support folder ($NP_SUPPORT) is not there: open NotProton once, then install again."
-host_ok || refuse "NotProton's plugin host ($NP_SUPPORT/plugin-host.dylib) is not there, and the rows that load the libraries need it: update NotProton, then install again."
+host_ok || refuse "NotProton's plugin host ($NP_SUPPORT/plugin-host.dylib) is not there, and the rows that load the libraries need it: $NP_HOST_NEEDED. Install such a NotProton, then install again."
 [ -f "$ENGINE" ] && [ -f "$SHARED_ROWS" ] || refuse "mgf-engine.dylib and np-plugin-shared.conf are not beside the installer."
 stopped || exit 1
 # Everything that can refuse without the player's folder does so before the player is asked,

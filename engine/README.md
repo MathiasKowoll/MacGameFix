@@ -876,7 +876,10 @@ being flushed while the USER lock is held.
   a `patch =` on `win32u.so`. `window_surface_set_shape` ends in a jump to
   `window_surface_flush`, and the row turns that jump into a return (one byte, found once
   in CodeWeavers' file), which leaves the shape to the message loop's flush as well. It
-  needs NotProton's plugin host and a NotProton that reads `patch`.
+  needs NotProton's plugin host and a NotProton that reads `patch`. Without the plugin host
+  (no NotProton release has it yet) nothing carries the fix on that runner, and the 41303
+  fallback that puts MacGameFix's `ntdll.so`, `kernel32` and `kernelbase` back does not take
+  `win32u.so`, which would drop NotProton's own: the fix reads half there and says why.
 
 The same code is in Wine 11.0 and 11.17 as CrossOver ships them; `win32u.so` is built for
 41303 alone.

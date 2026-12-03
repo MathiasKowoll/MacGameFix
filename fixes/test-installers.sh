@@ -335,6 +335,25 @@ npbzr > "$W/pbzrows.install.log" 2>&1 && [ "$(npstr)" = installed ] \
 rm -f "$nplug/mgf-shared.conf"
 [ "$(npstr)" = half ] && say ok "pbz in NotProton on 41303 Rosetta: the shared row missing is half" || say FAIL "pbz rows: missing row ($(npstr))"
 npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && say ok "pbz in NotProton on 41303 Rosetta: installing again puts it back" || say FAIL "pbz rows: repair ($(npstr))"
+# No release of NotProton has the plugin host yet (1.2.9): without it the row's library arms
+# nothing, so the fix falls back to the Rosetta improvement's ntdll.so in the runner, which reads
+# the CPUID value. Without that ntdll.so the fix is half and says so; with it, installed.
+nphost="$nhome/Library/Application Support/notproton/plugin-host.dylib"; mv "$nphost" "$nphost.away"
+nprun="$nhome/Library/Application Support/notproton/runners/crossover-27.0.0.41303-fex/CrossOver/lib/wine/x86_64-unix"
+npwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.2.7 MGVF_STEAM_RUNNING=0 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1)"
+[ "$(npstr)" = half ] && case "$npwhy" in *"without NotProton's plugin host the game needs MacGameFix's ntdll.so in the runner"*) true ;; *) false ;; esac \
+  && npbzr > "$W/pbzrows.nohost.log" 2>&1 && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed, and MacGameFix's ntdll.so could not be put in the runner" "$W/pbzrows.nohost.log" \
+  && /usr/bin/grep -q "no NotProton release has the plugin host yet" "$W/pbzrows.nohost.log" && [ "$(npstr)" = half ] \
+  && say ok "pbz in NotProton on 41303 Rosetta without the plugin host or MacGameFix's ntdll.so in the runner: half, and says what is missing" \
+  || say FAIL "pbz rows: no host ($(npstr), $(printf '%s' "$npwhy" | tr '\n' ' '), $(tail -2 "$W/pbzrows.nohost.log" | tr '\n' ' '))"
+mkdir -p "$nprun"; printf 'ntdll.so of the Rosetta improvement, reads WINE_ROSETTA_CPUID7_OR\n' > "$nprun/ntdll.so"
+[ "$(npstr)" = installed ] && npbzr > "$W/pbzrows.fallback.log" 2>&1 \
+  && /usr/bin/grep -q "^note: NotProton's plugin host is not installed, so what shows the game's copy protection the CPU" "$W/pbzrows.fallback.log" && [ "$(npstr)" = installed ] \
+  && say ok "pbz in NotProton on 41303 Rosetta without the plugin host: with MacGameFix's ntdll.so in the runner, installed, and the install says where the CPU comes from" \
+  || say FAIL "pbz rows: fallback ($(npstr), $(tail -2 "$W/pbzrows.fallback.log" | tr '\n' ' '))"
+rm -rf "$nhome/Library/Application Support/notproton/runners"
+mv "$nphost.away" "$nphost"
+[ "$(npstr)" = installed ] && say ok "pbz in NotProton on 41303 Rosetta: with the plugin host back, installed" || say FAIL "pbz rows: host back ($(npstr))"
 # The games a row is for (needed_for, improves) are written only where every NotProton in Steam
 # reads the fields, which each tool's run script says. For one that does not, the rows are what
 # they were before the fields existed: it refuses a row with a field it does not know.
@@ -501,8 +520,8 @@ f1 > "$W/f125.install.log" 2>&1 || say FAIL "f1 25: install failed: $(tail -2 "$
   && say ok "f1 25 in NotProton: Swofty Launcher's window gets the two Wine modules as a runner variant for 41303; the player's launcher, the play script, the two values, the links, no row of its own but four shared rows for it, each saying where it was played, Swofty's profiles offered by name (not one it could not carry, nor vanilla twice), the engine library, both shared switches and the script in the launch options, on a runner without patch 0038" || say FAIL "f1 25: installed ($(f1st)): $(tail -3 "$W/f125.install.log")"
 mv "$fnp/plugin-host.dylib" "$fnp/plugin-host.away"
 fout="$(f1 --status 2>&1)"   # read whole: a reader that leaves early would end the status with a broken pipe
-[ "$(f1st)" = half ] && case "$fout" in *'update NotProton'*) true ;; *) false ;; esac \
-  && say ok "f1 25 in NotProton: without NotProton's plugin host it is half, and says to update NotProton" || say FAIL "f1 25: no plugin host ($(f1st))"
+[ "$(f1st)" = half ] && case "$fout" in *'no NotProton release has the plugin host yet'*) true ;; *) false ;; esac && case "$fout" in *'update NotProton'*) false ;; *) true ;; esac \
+  && say ok "f1 25 in NotProton: without NotProton's plugin host it is half, and says no release has it rather than to update NotProton" || say FAIL "f1 25: no plugin host ($(f1st))"
 mv "$fnp/plugin-host.away" "$fnp/plugin-host.dylib"
 echo '# older' >> "$fstore/f125-swofty-play.sh"
 [ "$(f1st)" = outdated ] && f1 > /dev/null 2>&1 && [ "$(f1st)" = installed ] \
@@ -773,9 +792,9 @@ ewin > "$W/fc27.install.log" 2>&1 || say FAIL "fc 27: install failed: $(tail -2 
   && say ok "fc 27 in NotProton: the folder the player chose (the one around Live Editor's) copied without its logs, the play script, no row of its own but the three shared rows for it and the engine library, the two shared switches and the script in the launch options, on a runner without patch 0041, nothing in the game folder, and the warning" || say FAIL "fc 27: installed ($(e1st)): $(tail -3 "$W/fc27.install.log")"
 mv "$enp/plugin-host.dylib" "$enp/plugin-host.away"
 eout="$(e1 --status 2>&1)"
-[ "$(e1st)" = half ] && case "$eout" in *'update NotProton'*) true ;; *) false ;; esac \
+[ "$(e1st)" = half ] && case "$eout" in *'no NotProton release has the plugin host yet'*) true ;; *) false ;; esac && case "$eout" in *'update NotProton'*) false ;; *) true ;; esac \
   && ! e1 > "$W/fc27.nohost.log" 2>&1 && /usr/bin/grep -q 'plugin host' "$W/fc27.nohost.log" \
-  && say ok "fc 27 in NotProton: without NotProton's plugin host it is half and says to update NotProton, and an install stops" || say FAIL "fc 27: no plugin host ($(e1st))"
+  && say ok "fc 27 in NotProton: without NotProton's plugin host it is half and says no release has it, and an install stops" || say FAIL "fc 27: no plugin host ($(e1st))"
 mv "$enp/plugin-host.away" "$enp/plugin-host.dylib"
 # An install from before the activation row: its switch was never put in. It reads half, and the
 # install that brings the row switches it on, once, with the play script already in the options.
@@ -1220,8 +1239,11 @@ fnp() { HOME="$fnhome" MGVF_BOTTLE="$fnpfx" MGVF_NOTPROTON_VERSION=1.2.8 MGVF_ST
 fnst() { fnp --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half)$' | tail -1; }
 # No plugin host: the fix goes in without the row.
 fnrun_with " patch"
-fnp --install > "$fn/install0.log" 2>&1 && [ "$(fnst)" = installed ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
-  && say ok "fh5 in NotProton: without NotProton's plugin host the fix installs and writes no row" || say FAIL "fh5 NotProton: no host ($(fnst), $(tail -2 "$fn/install0.log" | tr '\n' ' '))"
+# Nothing else carries the sign-in fix on that runner, so the fix reads half and says why.
+fnp --install > "$fn/install0.log" 2>&1 && [ "$(fnst)" = half ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
+  && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed, so NotProton's Xbox sign-in window row cannot be offered" "$fn/install0.log" \
+  && fnp --status 2>&1 | /usr/bin/grep -q "^Why: everything else is in place, but NotProton's plugin host is not installed.*no NotProton release has the plugin host yet" \
+  && say ok "fh5 in NotProton: without NotProton's plugin host the fix installs, writes no row, reads half and says why" || say FAIL "fh5 NotProton: no host ($(fnst), $(tail -2 "$fn/install0.log" | tr '\n' ' '))"
 : > "$fnnp/plugin-host.dylib"; fnrun_with ""
 [ "$(fnst)" = installed ] && fnp --install > /dev/null 2>&1 && [ ! -e "$fnconf" ] \
   && say ok "fh5 in NotProton: a NotProton that does not read patch gets no row either" || say FAIL "fh5 NotProton: no patch field ($(fnst))"
@@ -1448,7 +1470,7 @@ git -C "$FIX/.." show 545bc09:engine/modules/27.0.0.41303/x86_64-windows/ntdll.d
 printf 'not ours\n' > "$f6n/other.dll"
 git -C "$FIX/.." show 545bc09:engine/modules/27.0.0.41073/x86_64-windows/ntdll.dll > "$f6n/41073-before-0044.dll" 2>/dev/null
 f6n_run() {
-  HERE="$f6n" MGVF_MODULES="$f6n/m" RUNNER="$1" /bin/bash -c '. "$0"; '"$2" "$FIX/fh6-runtime.sh"
+  HERE="$f6n" MGVF_MODULES="$f6n/m" RUNNER="$1" MGVF_NOTPROTON_HOST="${F6HOST:-}" /bin/bash -c '. "$0"; '"$2" "$FIX/fh6-runtime.sh"
 }
 if [ "$(shasum -a 256 "$f6n/old.dll" | cut -c1-8)" != 6664770a ]; then
   say ok "fh6 on 41303: skipped, the shipped 6664770a is not in this checkout's history"
@@ -1468,21 +1490,22 @@ elif [ "$(f6n_run /x/runners/crossover-27.0.0.41303-fex/CrossOver fh6_chain_in_n
 else
   say FAIL "fh6 on 41303: chain-in-ntdll detection or the previous build's acceptance"
 fi
-# 41303: the game's runner copy loses an ntdll.so of ours an earlier install put in, the kept one back,
-# or, with none kept, the runner's own; one that is not ours stays. The fix asks for none.
+# 41303 with NotProton's plugin host: the game's runner copy loses an ntdll.so of ours an earlier install
+# put in, the kept one back, or, with none kept, the runner's own; one that is not ours stays. The fix
+# asks for none. Without the host it asks for ours again (the fallback, below).
 f6u="$W/fh6-unix"; mkdir -p "$f6u/clone" "$f6u/runner"
 printf 'ours\n' > "$f6n/m/engine-27.0.0.41303-x86_64-unix-ntdll.so"
 cp "$f6n/m/engine-27.0.0.41303-x86_64-unix-ntdll.so" "$f6u/clone/ntdll.so"; printf 'kept\n' > "$f6u/clone/ntdll.so.mgf-fh6-original"
 printf 'runner own\n' > "$f6u/runner/ntdll.so"
 cp "$f6n/m/engine-27.0.0.41303-x86_64-unix-ntdll.so" "$f6u/clone/second.so"
 printf 'someone else\n' > "$f6u/clone/other.so"
-f6u_run() { f6n_run /x/runners/crossover-27.0.0.41303-fex/CrossOver "$1"; }
-if [ "$(f6u_run 'echo $FH6_OWN_UNIX')" = 0 ] \
+f6u_run() { F6HOST=1 f6n_run /x/runners/crossover-27.0.0.41303-fex/CrossOver "$1"; }
+if [ "$(f6u_run 'echo $FH6_OWN_UNIX')" = 0 ] && [ "$(F6HOST=0 f6n_run /x/runners/crossover-27.0.0.41303-fex/CrossOver 'echo $FH6_OWN_UNIX')" = 1 ] \
    && f6u_run "fh6_unix_out '$f6u/clone/ntdll.so' '$f6u/runner/ntdll.so'" && [ "$(cat "$f6u/clone/ntdll.so")" = kept ] && [ ! -e "$f6u/clone/ntdll.so.mgf-fh6-original" ] \
    && f6u_run "fh6_unix_out '$f6u/clone/second.so' '$f6u/runner/ntdll.so'" && [ "$(cat "$f6u/clone/second.so")" = "runner own" ] \
    && f6u_run "fh6_unix_out '$f6u/clone/other.so' '$f6u/runner/ntdll.so'" && [ "$(cat "$f6u/clone/other.so")" = "someone else" ] \
    && [ "$(f6n_run /x/runners/crossover-27.0.0.41073-fex/CrossOver 'echo $FH6_OWN_UNIX')" = 1 ]; then
-  say ok "fh6 on 41303: an ntdll.so of ours in the game's runner copy goes, the kept or the runner's own back; 41073 keeps its pair"
+  say ok "fh6 on 41303 with the plugin host: an ntdll.so of ours in the game's runner copy goes, the kept or the runner's own back; without it the fix asks for ours; 41073 keeps its pair"
 else
   say FAIL "fh6 on 41303: the runner copy's ntdll.so ($(cat "$f6u/clone/ntdll.so" "$f6u/clone/second.so" "$f6u/clone/other.so" 2>&1 | tr '\n' ' '))"
 fi
@@ -1553,9 +1576,28 @@ printf 'not ours\n' > "$f6rplug/mgf-engine.dylib"
 ! f6rdo --install > "$f6r/install4.log" 2>&1 && /usr/bin/grep -q 'is a different library' "$f6r/install4.log" \
   && say ok "fh6 on 41303: an engine library that is not ours is refused" || say FAIL "fh6 rows: other library ($(tail -2 "$f6r/install4.log" | tr '\n' ' '))"
 cp "$FIX/mgf-engine.dylib" "$f6rplug/mgf-engine.dylib"
+# No release of NotProton has the plugin host yet (1.2.9). Without it the row's library arms
+# nothing (no online, freezes ending in "nested exception on signal stack", seen 2026-12-02), so the
+# fix falls back to the Rosetta improvement's ntdll.so, which carries the same patches: until it is in
+# the runner the fix reads half, and an install puts it there, both sides, and says why.
+f6rso() { cmp -s "$f6rrun/lib/wine/x86_64-unix/ntdll.so" "$f6modules/engine-27.0.0.41303-x86_64-unix-ntdll.so"; }
+f6rcw() { [ "$(cat "$f6rrun/lib/wine/x86_64-unix/ntdll.so")" = "CodeWeavers' x86_64-unix/ntdll.so wine-11.21" ]; }
 mv "$f6rnp/plugin-host.dylib" "$f6rnp/plugin-host.away"
-[ "$(f6rst)" = installed ] && say ok "fh6 on 41303 without the plugin host: the row is not part of the fix" || say FAIL "fh6 rows: no host ($(f6rst))"
+f6rwhy="$(f6rdo --status 2>&1)"
+[ "$(f6rst)" = half ] && f6rcw && case "$f6rwhy" in *"without NotProton's plugin host, FH6 needs MacGameFix's ntdll.so in the runner"*) true ;; *) false ;; esac \
+  && say ok "fh6 on 41303 without the plugin host: half until MacGameFix's ntdll.so is in the runner, and says so" \
+  || say FAIL "fh6 rows: no host ($(f6rst), $(printf '%s' "$f6rwhy" | tr '\n' ' '))"
+f6rdo --install > "$f6r/install-nohost.log" 2>&1 && /usr/bin/grep -q "^note: NotProton's plugin host is not installed, so FH6's timer-thread, online-socket and suspend fixes come from MacGameFix's ntdll.so" "$f6r/install-nohost.log" \
+  && f6rso && cmp -s "$f6rrun/lib/wine/aarch64-unix/ntdll.so" "$f6modules/engine-27.0.0.41303-aarch64-unix-ntdll.so" \
+  && [ "$(cat "$f6rrun/lib/wine/x86_64-windows/ntdll.dll")" != "$(cat "$f6modules/engine-27.0.0.41303-x86_64-windows-ntdll.dll")" ] \
+  && [ "$(tail -1 "$f6r/install-nohost.log")" = installed ] && [ "$(f6rst)" = installed ] \
+  && say ok "fh6 on 41303 without the plugin host: the install puts MacGameFix's ntdll.so in the runner (not its ntdll.dll), says why, and reads installed" \
+  || say FAIL "fh6 rows: no host install ($(f6rst), $(tail -3 "$f6r/install-nohost.log" | tr '\n' ' '))"
 mv "$f6rnp/plugin-host.away" "$f6rnp/plugin-host.dylib"
+[ "$(f6rst)" = half ] && say ok "fh6 on 41303: with the plugin host back, the fallback ntdll.so makes it half" || say FAIL "fh6 rows: host back ($(f6rst))"
+f6rdo --install > "$f6r/install-hostback.log" 2>&1 && f6rcw && [ "$(f6rst)" = installed ] \
+  && say ok "fh6 on 41303: and installing again retires it, CodeWeavers' ntdll.so back, installed" \
+  || say FAIL "fh6 rows: host back install ($(f6rst), $(tail -3 "$f6r/install-hostback.log" | tr '\n' ' '))"
 f6rdo --restore > "$f6r/restore.log" 2>&1 \
   && [ ! -e "$f6rplug/mgf-2483190.uses" ] && [ ! -e "$f6rplug/mgf-shared.conf" ] && [ ! -e "$f6rplug/mgf-engine.dylib" ] \
   && ! f6ropts | /usr/bin/grep -q NOTPROTON_MGF_ENGINE \
