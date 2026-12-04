@@ -1,0 +1,30 @@
+{
+  "title": "Rayman Legends Retold",
+  "installer": "install-rayman-retold-fix.sh",
+  "scope": "folder",
+  "executable": "RaymanLegendsRetold_steam.exe",
+  "carrierDirectory": null,
+  "alsoRuns": [],
+  "summary": "Glows and sparks burst into large bright shapes that flicker. The fix hands the game's three-float particle buffers to D3DMetal as four-float ones, which it reads correctly.",
+  "page": "legacy/wiki/Rayman-Legends-Retold.md",
+  "installs": [
+    "amd_ags_x64-rayman.dll",
+    "pe.pl"
+  ],
+  "builtFrom": [
+    "rayman-retold-fix.c"
+  ],
+  "license": "GPL-3.0-or-later",
+  "excerpts": [
+    {
+      "file": "rayman-retold-fix.c",
+      "symbol": "four_float_view",
+      "note": "A three-float view's elements are copied into a companion buffer, 16 bytes an element with 1 as the fourth float, and the view is made there as a four-float view. No shader is changed."
+    },
+    {
+      "file": "rayman-retold-fix.c",
+      "symbol": "companion_of",
+      "note": "One companion for each buffer the game makes such views of. An element's place in it depends on its index alone, so it follows whatever the game does with its own buffer."
+    }
+  ]
+}

@@ -43,6 +43,7 @@ engine of ours are the ones where that was not enough.
 | [Marvel's Spider-Man 2](Spider-Man-2.md) | Insomniac, in-house | Characters stay in a T-pose; the symbiote breaks; brief black blocks in the sandstorm | macprotips' raw views for the 2 GB mesh pool, and a barrier after the fog copy | D3DMetal | 12 | 4.0b2 | Stock | Preview 27, through NotProton | Fixed -- T-pose and symbiote; the black blocks were not seen again in a session with the barrier |
 | [God of War](God-of-War.md) | Santa Monica, in-house | White specks on characters in dim light | The EQUAL depth test after the prepass created as GREATER_EQUAL | **DXMT** | 11 | not measured | Stock | Preview 27, through NotProton | Fixed under Rosetta and under FEX; D3DMetal not measured |
 | [Mortal Kombat 11](Mortal-Kombat-11.md) | NetherRealm, in-house | Dark smeared patches on bare faces once they animate; movies grey with purple and green bands, and choppy | Three-float buffer views made one-float views, and the face morph rewritten to read them; NV12 offered to the movie decoder and its frames put back in display order | D3DMetal, DXMT | 12, 11 | 4.0b3 | Stock | Preview 27, through NotProton | Fixed -- faces clean on DirectX 12 and 11; movies in colour and smooth on DirectX 12, DirectX 11 not yet played |
+| [Rayman Legends Retold](Rayman-Legends-Retold.md) | Ubisoft, not identified | Glows and sparks burst into large bright shapes that flicker | Three-float particle buffers copied into four-float ones as the game makes its views | D3DMetal | 12 | 4.0b3 | Stock | Preview 27, through NotProton | Fixed -- world map and levels, with ray tracing on |
 
 **One engine, and update its toolkit.** The supported engine is stable
 CrossOver 26.3.0.39832 and nothing else: the winegstreamer pair this project
@@ -241,6 +242,7 @@ user on 2026-10-13 and 14.
 | TMNT: Splintered Fate | Its fault returns | Yes |
 | Wo Long: Fallen Dynasty | Its fault returns | Yes |
 | Mortal Kombat 11 | Its fault shows; it has never been run on 4.0b2 (2026-10-16) | Yes |
+| Rayman Legends Retold | Its fault shows on 4.0b3; no other toolkit was run (2026-12-03) | Yes |
 | God of War | Runs on DXMT, which the toolkit does not change | Yes |
 
 For the first four that played, the fix was checked to be absent rather than assumed:
@@ -301,6 +303,7 @@ to prefer our file at all.
 | [Marvel's Spider-Man 2](Spider-Man-2.md) | D3DMetal | 12 | 4.0b2 | `amd_ags_x64.dll` | `amd_ags_x64_real.dll` | `sm2-tpose-fix.c` | — | — | — |
 | [God of War](God-of-War.md) | **DXMT** | 11 | not measured | `libSceJobManager.dll` | `libSceJobManager_real.dll` | `gow-depth-fix.c` | — | — | — |
 | [Mortal Kombat 11](Mortal-Kombat-11.md) | D3DMetal, DXMT | 12, 11 | 4.0b3 | `amd_ags_x64.dll` | `amd_ags_x64_real.dll` | `mk11-face-fix.c` | — | — | — |
+| [Rayman Legends Retold](Rayman-Legends-Retold.md) | D3DMetal | 12 | 4.0b3 | `amd_ags_x64.dll` | `amd_ags_x64_real.dll` | `rayman-retold-fix.c` | — | — | — |
 
 **Carrier** is the DLL the fix rides on -- one the game already loads, chosen
 because it has nothing to do with video. **Kept as** is what the original is
