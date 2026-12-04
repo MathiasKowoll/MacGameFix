@@ -102,12 +102,16 @@ fh6_preflight() {
       [ -f "$live" ] || return 1
       [ "$FH6_OWN_PE" = 0 ] && [ "$f" = x86_64-windows/ntdll.dll ] && continue
       [ "$FH6_OWN_UNIX" = 0 ] && [ "$f" = x86_64-unix/ntdll.so ] && continue
-      if [ -f "$stock" ]; then
+      # A kept original the same as the live file is one NotProton put back (its Update or Repair
+      # copies its own files in again, #231): it is still the original, and the install goes on.
+      if [ -f "$stock" ] && ! cmp -s "$live" "$stock"; then
         case "$f" in *dll) fh6_pe_known "$live" ;; *) fh6_unix_ok "$live" ;; esac || { echo "error: $live changed outside MacGameFix; it stays." >&2; return 1; }
       fi
     done
   done
-  if [ "$FH6_OWN_PE" = 1 ] && [ -f "$SYS/ntdll.dll.mgf-fh6-original" ]; then fh6_pe_known "$SYS/ntdll.dll" || return 1; fi
+  if [ "$FH6_OWN_PE" = 1 ] && [ -f "$SYS/ntdll.dll.mgf-fh6-original" ] && ! cmp -s "$SYS/ntdll.dll" "$SYS/ntdll.dll.mgf-fh6-original"; then
+    fh6_pe_known "$SYS/ntdll.dll" || { echo "error: $SYS/ntdll.dll changed outside MacGameFix; it stays." >&2; return 1; }
+  fi
   fh6_options preflight
 }
 fh6_put() {
@@ -190,11 +194,20 @@ fh6_restore_runtime() {
       live="$root/lib/wine/$f"
       [ "$FH6_OWN_PE" = 0 ] && [ "$f" = x86_64-windows/ntdll.dll ] && continue   # none of ours there
       [ "$FH6_OWN_UNIX" = 0 ] && [ "$f" = x86_64-unix/ntdll.so ] && { fh6_unix_out "$live" "$RUNNER/lib/wine/$f" || return 1; continue; }
-      if [ -f "$live.mgf-fh6-original" ]; then
-        case "$f" in *dll) fh6_pe_ok "$live" ;; *) fh6_unix_ok "$live" ;; esac || return 1
+      # The live file already is the kept original: nothing to put back, the copy goes.
+      if [ -f "$live.mgf-fh6-original" ] && cmp -s "$live" "$live.mgf-fh6-original"; then
+        rm -f "$live.mgf-fh6-original"
+      elif [ -f "$live.mgf-fh6-original" ]; then
+        case "$f" in *dll) fh6_pe_ok "$live" ;; *) fh6_unix_ok "$live" ;; esac || { echo "error: $live changed outside MacGameFix; it stays." >&2; return 1; }
         mv -f "$live.mgf-fh6-original" "$live"
       fi
     done
   done
-  if [ "$FH6_OWN_PE" = 1 ] && [ -f "$SYS/ntdll.dll.mgf-fh6-original" ]; then fh6_pe_ok "$SYS/ntdll.dll" || return 1; mv -f "$SYS/ntdll.dll.mgf-fh6-original" "$SYS/ntdll.dll"; fi
+  [ "$FH6_OWN_PE" = 1 ] || return 0
+  if [ -f "$SYS/ntdll.dll.mgf-fh6-original" ] && cmp -s "$SYS/ntdll.dll" "$SYS/ntdll.dll.mgf-fh6-original"; then
+    rm -f "$SYS/ntdll.dll.mgf-fh6-original"
+  elif [ -f "$SYS/ntdll.dll.mgf-fh6-original" ]; then
+    fh6_pe_ok "$SYS/ntdll.dll" || { echo "error: $SYS/ntdll.dll changed outside MacGameFix; it stays." >&2; return 1; }
+    mv -f "$SYS/ntdll.dll.mgf-fh6-original" "$SYS/ntdll.dll"
+  fi
 }
