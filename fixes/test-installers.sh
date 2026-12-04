@@ -1363,6 +1363,28 @@ f6do --install > "$f6/other.log" 2>&1 && [ "$(f6st)" = installed ] \
   && say ok "fh6 on a fake prefix: another prefix advapi32 gets no sign-in fix" \
   || say FAIL "fh6: other advapi32 ($(f6st), $(tail -2 "$f6/other.log" | tr '\n' ' '))"
 f6do --restore > /dev/null 2>&1
+# NotProton's Update or Repair copies its own ntdll.dll into the prefix again (#231): the kept
+# original is then the same as the live file. The install goes on and puts the pair's back; a
+# file that is neither stays, and the install says so; a restore with the two the same drops the copy.
+f6sys="$f6pfx/drive_c/windows/system32"
+f6do --install > /dev/null 2>&1
+cp "$f6sys/ntdll.dll.mgf-fh6-original" "$f6sys/ntdll.dll"
+f6do --install > "$f6/stale.log" 2>&1 && [ "$(f6st)" = installed ] \
+  && cmp -s "$f6sys/ntdll.dll" "$f6modules/engine-27.0.0.41073-x86_64-windows-ntdll.dll" \
+  && [ "$(cat "$f6sys/ntdll.dll.mgf-fh6-original")" = "original prefix PE" ] \
+  && say ok "fh6 on a fake prefix: a kept ntdll.dll the same as the live one is NotProton's put back, and the install goes on" \
+  || say FAIL "fh6: kept original equal to the live file ($(f6st), $(tail -2 "$f6/stale.log" | tr '\n' ' '))"
+printf 'someone else\n' > "$f6sys/ntdll.dll"
+! f6do --install > "$f6/foreign.log" 2>&1 \
+  && /usr/bin/grep -q "system32/ntdll.dll changed outside MacGameFix; it stays" "$f6/foreign.log" \
+  && [ "$(cat "$f6sys/ntdll.dll")" = "someone else" ] && [ "$(cat "$f6sys/ntdll.dll.mgf-fh6-original")" = "original prefix PE" ] \
+  && say ok "fh6 on a fake prefix: an ntdll.dll changed by someone else stays, and the install says why it stopped" \
+  || say FAIL "fh6: a foreign ntdll.dll ($(f6st), $(tail -2 "$f6/foreign.log" | tr '\n' ' '))"
+cp "$f6sys/ntdll.dll.mgf-fh6-original" "$f6sys/ntdll.dll"
+f6do --restore > "$f6/stale-restore.log" 2>&1 && [ "$(f6st)" = absent ] \
+  && [ "$(cat "$f6sys/ntdll.dll")" = "original prefix PE" ] && [ ! -e "$f6sys/ntdll.dll.mgf-fh6-original" ] \
+  && say ok "fh6 on a fake prefix: restoring with the kept ntdll.dll already in place drops the copy" \
+  || say FAIL "fh6: restore with the original in place ($(f6st), $(tail -2 "$f6/stale-restore.log" | tr '\n' ' '))"
 # A kept "original" that is the fix's own DLL, beside the same DLL in place (seen on a real
 # FH6 folder, where the game ships no d3d12.dll): installed, the copy dropped; restored, no
 # d3d12.dll is left. The fixture's own d3d12.dll goes back afterwards.
