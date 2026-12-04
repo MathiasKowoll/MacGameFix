@@ -234,10 +234,10 @@
           "symbol": "my_create",
           "note": "When Media Foundation refuses a video (VC-1 in ASF, which no CrossOver decodes), the stream is handed to the fix's own ASF reader instead.",
           "language": "c",
-          "startLine": 109,
-          "endLine": 125,
-          "commit": "fd82acba69ac668e14f53027e22e21eb1346dc52",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fd82acba69ac668e14f53027e22e21eb1346dc52/fixes/mf-reader-fallback.c#L109-L125",
+          "startLine": 110,
+          "endLine": 126,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/mf-reader-fallback.c#L110-L126",
           "code": "static HRESULT WINAPI my_create(void *stream, void *attrs, void **reader)\n{\n    static LONG calls, ours;\n    HRESULT hr = real_create(stream, attrs, reader);\n    LONG n = InterlockedIncrement(&calls);\n    if (n == 1) logf_(\"MFCreateSourceReaderFromByteStream -> 0x%08lx (first call)\", hr);\n    if (FAILED(hr) && stream && reader && load_asf_reader_())\n    {\n        HRESULT mine = asf_reader_create(stream, attrs, reader);\n        LONG k = InterlockedIncrement(&ours);\n        if (k <= 5 || FAILED(mine))\n            logf_(\"Media Foundation refused a stream (0x%08lx); our ASF reader -> 0x%08lx (%ld so far)\",\n                  hr, mine, k);\n        if (SUCCEEDED(mine)) hr = mine;\n    }\n    return hr;\n}"
         }
       ],
@@ -275,10 +275,10 @@
           "symbol": "d3d12_open_shared_handle",
           "note": "The D3D12 renderer opens the handle of a frame decoded on the D3D11 device; the bridge answers with a texture on the game's own device that carries the frame across.",
           "language": "c",
-          "startLine": 2163,
-          "endLine": 2215,
-          "commit": "f57c3f6131cd9252c7f6f464078ff11a95c5db94",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f57c3f6131cd9252c7f6f464078ff11a95c5db94/fixes/dwo-video-bridge.c#L2163-L2215",
+          "startLine": 2164,
+          "endLine": 2216,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2164-L2216",
           "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : \"\");\n    }\n    if (handle == BRIDGE_HANDLE)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource)) return E_NOINTERFACE;\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return real_open_shared_handle(self, handle, iid, out);\n}"
         },
         {
@@ -286,10 +286,10 @@
           "symbol": "res_get_shared_handle",
           "note": "On the D3D11 side IDXGIResource::GetSharedHandle returns E_NOTIMPL; the bridge hands out a handle of its own that the D3D12 side recognises.",
           "language": "c",
-          "startLine": 1863,
-          "endLine": 1884,
-          "commit": "f57c3f6131cd9252c7f6f464078ff11a95c5db94",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f57c3f6131cd9252c7f6f464078ff11a95c5db94/fixes/dwo-video-bridge.c#L1863-L1884",
+          "startLine": 1864,
+          "endLine": 1885,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1864-L1885",
           "code": "static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)\n{\n    HRESULT hr = real_res_get_shared_handle(self, handle);\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"GetSharedHandle -> 0x%08lx%s\", (unsigned long)hr,\n                  (FAILED(hr) && d3d12_bridge_armed) ? \"   (answering BRIDGE_HANDLE)\" : \"\");\n    }\n    /*\n     * Only invent a handle if the side that can recognise it is armed.\n     *\n     * BRIDGE_HANDLE is meaningful to d3d12_open_shared_handle and to nothing\n     * else. Handing it out while that hook is missing turns a clean failure --\n     * the game learns it cannot share, and says so -- into a real D3D12 device\n     * dereferencing 0xD3D12B21D. Nioh 3 crashed exactly that way, because its\n     * D3D12 arrives through Streamline and the hook had not been placed there\n     * yet. Reporting the original failure is the safe answer.\n     */\n    if (FAILED(hr) && handle && d3d12_bridge_armed) { *handle = BRIDGE_HANDLE; return S_OK; }\n    return hr;\n}"
         }
       ],
@@ -859,10 +859,10 @@
           "symbol": "strip_d3d_attributes",
           "note": "The game asks for decode into D3D video textures; the reader gets a copy of its attributes without the two that ask for it, so it decodes in software.",
           "language": "c",
-          "startLine": 1508,
-          "endLine": 1524,
-          "commit": "f57c3f6131cd9252c7f6f464078ff11a95c5db94",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f57c3f6131cd9252c7f6f464078ff11a95c5db94/fixes/dwo-video-bridge.c#L1508-L1524",
+          "startLine": 1509,
+          "endLine": 1525,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1509-L1525",
           "code": "static IMFAttributes *strip_d3d_attributes(IMFAttributes *attrs)\n{\n    IMFAttributes *plain = NULL;\n    UINT32 count = 0;\n\n    if (!attrs || !real_MFCreateAttributes) return NULL;\n    IMFAttributes_GetCount(attrs, &count);\n    if (SUCCEEDED(real_MFCreateAttributes(&plain, count + 2)) && plain\n        && SUCCEEDED(IMFAttributes_CopyAllItems(attrs, plain)))\n    {\n        IMFAttributes_DeleteItem(plain, &MF_SOURCE_READER_D3D_MANAGER);\n        IMFAttributes_DeleteItem(plain, &MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS);\n        return plain;\n    }\n    if (plain) IMFAttributes_Release(plain);\n    return NULL;\n}"
         },
         {
@@ -870,10 +870,10 @@
           "symbol": "plane_write",
           "note": "The decoded NV12 frame is written straight into the luma and chroma textures the game created, so its own shader has planes to convert.",
           "language": "c",
-          "startLine": 2112,
-          "endLine": 2161,
-          "commit": "f57c3f6131cd9252c7f6f464078ff11a95c5db94",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f57c3f6131cd9252c7f6f464078ff11a95c5db94/fixes/dwo-video-bridge.c#L2112-L2161",
+          "startLine": 2113,
+          "endLine": 2162,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2113-L2162",
           "code": "static void plane_write(const BYTE *nv12, UINT stride, UINT width, UINT height)\n{\n    D3D12_TEXTURE_COPY_LOCATION dst = { 0 }, src = { 0 };\n    const BYTE *uv = nv12 + (size_t)stride * height;\n    BYTE *mapped = NULL;\n    UINT y;\n\n    if (!plane_ready || !bridge_list || !bridge_queue) return;\n    /*\n     * Copy the planes' geometry, not the frame's.\n     *\n     * The footprints were computed from the descriptors captured when the pair\n     * was created. If a later clip is larger and the game has not yet made a\n     * new pair, writing the frame's rows into those footprints runs off the end\n     * of the upload buffer. Refusing is the right answer: the next pair the\n     * game creates re-arms this.\n     */\n    if (width != plane_y_desc.Width || height != plane_y_desc.Height) return;\n    if (FAILED(ID3D12Resource_Map(plane_upload, 0, NULL, (void **)&mapped)) || !mapped)\n        return;\n    for (y = 0; y < height; ++y)\n        memcpy(mapped + plane_y_fp.Offset + (size_t)y * plane_y_fp.Footprint.RowPitch,\n               nv12 + (size_t)y * stride, width);\n    for (y = 0; y < height / 2; ++y)\n        memcpy(mapped + plane_uv_fp.Offset + (size_t)y * plane_uv_fp.Footprint.RowPitch,\n               uv + (size_t)y * stride, width);\n    ID3D12Resource_Unmap(plane_upload, 0, NULL);\n\n    ID3D12CommandAllocator_Reset(bridge_alloc);\n    ID3D12GraphicsCommandList_Reset(bridge_list, bridge_alloc, NULL);\n    src.pResource = plane_upload;\n    src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;\n    dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;\n    dst.pResource = plane_y;  src.PlacedFootprint = plane_y_fp;\n    ID3D12GraphicsCommandList_CopyTextureRegion(bridge_list, &dst, 0, 0, 0, &src, NULL);\n    dst.pResource = plane_uv; src.PlacedFootprint = plane_uv_fp;\n    ID3D12GraphicsCommandList_CopyTextureRegion(bridge_list, &dst, 0, 0, 0, &src, NULL);\n    ID3D12GraphicsCommandList_Close(bridge_list);\n    ID3D12CommandQueue_ExecuteCommandLists(bridge_queue, 1,\n            (ID3D12CommandList *const *)&bridge_list);\n\n    ++bridge_fence_value;\n    if (SUCCEEDED(ID3D12CommandQueue_Signal(bridge_queue, bridge_fence, bridge_fence_value))\n        && ID3D12Fence_GetCompletedValue(bridge_fence) < bridge_fence_value\n        && bridge_event)\n    {\n        ID3D12Fence_SetEventOnCompletion(bridge_fence, bridge_fence_value, bridge_event);\n        WaitForSingleObject(bridge_event, 1000);\n    }\n}"
         }
       ],
@@ -912,10 +912,10 @@
           "symbol": "strip_d3d_attributes",
           "note": "The game asks for decode into D3D video textures; the reader gets a copy of its attributes without the two that ask for it, so it decodes in software.",
           "language": "c",
-          "startLine": 1508,
-          "endLine": 1524,
-          "commit": "f57c3f6131cd9252c7f6f464078ff11a95c5db94",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f57c3f6131cd9252c7f6f464078ff11a95c5db94/fixes/dwo-video-bridge.c#L1508-L1524",
+          "startLine": 1509,
+          "endLine": 1525,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1509-L1525",
           "code": "static IMFAttributes *strip_d3d_attributes(IMFAttributes *attrs)\n{\n    IMFAttributes *plain = NULL;\n    UINT32 count = 0;\n\n    if (!attrs || !real_MFCreateAttributes) return NULL;\n    IMFAttributes_GetCount(attrs, &count);\n    if (SUCCEEDED(real_MFCreateAttributes(&plain, count + 2)) && plain\n        && SUCCEEDED(IMFAttributes_CopyAllItems(attrs, plain)))\n    {\n        IMFAttributes_DeleteItem(plain, &MF_SOURCE_READER_D3D_MANAGER);\n        IMFAttributes_DeleteItem(plain, &MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS);\n        return plain;\n    }\n    if (plain) IMFAttributes_Release(plain);\n    return NULL;\n}"
         },
         {
@@ -923,10 +923,10 @@
           "symbol": "plane_write",
           "note": "The decoded NV12 frame is written straight into the luma and chroma textures the game created, so its own shader has planes to convert.",
           "language": "c",
-          "startLine": 2112,
-          "endLine": 2161,
-          "commit": "f57c3f6131cd9252c7f6f464078ff11a95c5db94",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f57c3f6131cd9252c7f6f464078ff11a95c5db94/fixes/dwo-video-bridge.c#L2112-L2161",
+          "startLine": 2113,
+          "endLine": 2162,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2113-L2162",
           "code": "static void plane_write(const BYTE *nv12, UINT stride, UINT width, UINT height)\n{\n    D3D12_TEXTURE_COPY_LOCATION dst = { 0 }, src = { 0 };\n    const BYTE *uv = nv12 + (size_t)stride * height;\n    BYTE *mapped = NULL;\n    UINT y;\n\n    if (!plane_ready || !bridge_list || !bridge_queue) return;\n    /*\n     * Copy the planes' geometry, not the frame's.\n     *\n     * The footprints were computed from the descriptors captured when the pair\n     * was created. If a later clip is larger and the game has not yet made a\n     * new pair, writing the frame's rows into those footprints runs off the end\n     * of the upload buffer. Refusing is the right answer: the next pair the\n     * game creates re-arms this.\n     */\n    if (width != plane_y_desc.Width || height != plane_y_desc.Height) return;\n    if (FAILED(ID3D12Resource_Map(plane_upload, 0, NULL, (void **)&mapped)) || !mapped)\n        return;\n    for (y = 0; y < height; ++y)\n        memcpy(mapped + plane_y_fp.Offset + (size_t)y * plane_y_fp.Footprint.RowPitch,\n               nv12 + (size_t)y * stride, width);\n    for (y = 0; y < height / 2; ++y)\n        memcpy(mapped + plane_uv_fp.Offset + (size_t)y * plane_uv_fp.Footprint.RowPitch,\n               uv + (size_t)y * stride, width);\n    ID3D12Resource_Unmap(plane_upload, 0, NULL);\n\n    ID3D12CommandAllocator_Reset(bridge_alloc);\n    ID3D12GraphicsCommandList_Reset(bridge_list, bridge_alloc, NULL);\n    src.pResource = plane_upload;\n    src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;\n    dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;\n    dst.pResource = plane_y;  src.PlacedFootprint = plane_y_fp;\n    ID3D12GraphicsCommandList_CopyTextureRegion(bridge_list, &dst, 0, 0, 0, &src, NULL);\n    dst.pResource = plane_uv; src.PlacedFootprint = plane_uv_fp;\n    ID3D12GraphicsCommandList_CopyTextureRegion(bridge_list, &dst, 0, 0, 0, &src, NULL);\n    ID3D12GraphicsCommandList_Close(bridge_list);\n    ID3D12CommandQueue_ExecuteCommandLists(bridge_queue, 1,\n            (ID3D12CommandList *const *)&bridge_list);\n\n    ++bridge_fence_value;\n    if (SUCCEEDED(ID3D12CommandQueue_Signal(bridge_queue, bridge_fence, bridge_fence_value))\n        && ID3D12Fence_GetCompletedValue(bridge_fence) < bridge_fence_value\n        && bridge_event)\n    {\n        ID3D12Fence_SetEventOnCompletion(bridge_fence, bridge_fence_value, bridge_event);\n        WaitForSingleObject(bridge_event, 1000);\n    }\n}"
         }
       ],
@@ -1296,10 +1296,10 @@
           "symbol": "strip_d3d_attributes",
           "note": "The game asks for decode into D3D video textures; the reader gets a copy of its attributes without the two that ask for it, so it decodes in software.",
           "language": "c",
-          "startLine": 1508,
-          "endLine": 1524,
-          "commit": "f57c3f6131cd9252c7f6f464078ff11a95c5db94",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f57c3f6131cd9252c7f6f464078ff11a95c5db94/fixes/dwo-video-bridge.c#L1508-L1524",
+          "startLine": 1509,
+          "endLine": 1525,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1509-L1525",
           "code": "static IMFAttributes *strip_d3d_attributes(IMFAttributes *attrs)\n{\n    IMFAttributes *plain = NULL;\n    UINT32 count = 0;\n\n    if (!attrs || !real_MFCreateAttributes) return NULL;\n    IMFAttributes_GetCount(attrs, &count);\n    if (SUCCEEDED(real_MFCreateAttributes(&plain, count + 2)) && plain\n        && SUCCEEDED(IMFAttributes_CopyAllItems(attrs, plain)))\n    {\n        IMFAttributes_DeleteItem(plain, &MF_SOURCE_READER_D3D_MANAGER);\n        IMFAttributes_DeleteItem(plain, &MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS);\n        return plain;\n    }\n    if (plain) IMFAttributes_Release(plain);\n    return NULL;\n}"
         }
       ],
@@ -1454,10 +1454,10 @@
           "symbol": "my_CreateRenderTarget",
           "note": "Wine's d3d9 answers a shared render target with S_OK and a null handle; where it leaves that hole, the bridge hands the game a real shared handle.",
           "language": "c",
-          "startLine": 1437,
-          "endLine": 1466,
-          "commit": "fd82acba69ac668e14f53027e22e21eb1346dc52",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fd82acba69ac668e14f53027e22e21eb1346dc52/fixes/p5s-video-bridge.c#L1437-L1466",
+          "startLine": 1438,
+          "endLine": 1467,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/p5s-video-bridge.c#L1438-L1467",
           "code": "static HRESULT WINAPI my_CreateRenderTarget(void *self, UINT w, UINT h, DWORD fmt,\n                                            DWORD ms, DWORD msq, BOOL lockable,\n                                            void **surface, HANDLE *shared)\n{\n    HRESULT hr = real_CreateRenderTarget(self, w, h, fmt, ms, msq, lockable, surface, shared);\n    note_shared(\"CreateRenderTarget\", w, h, fmt, hr, shared);\n    /* Only where Wine left a hole: it succeeded and shared nothing. */\n    if (SUCCEEDED(hr) && shared && !*shared && make_sidecar(w, h))\n    {\n        static LONG said;\n        *shared = sidecar_handle;\n        sidecar_w = w; sidecar_h = h;\n        if (surface && *surface)\n        {\n            static void *su;\n            void **vt;\n            shared_surface = *surface;\n            vt = *(void ***)shared_surface;\n            real_SurfUnlock = (HRESULT (WINAPI *)(void *))vt[SLOT_SURF_UNLOCKRECT];\n            if (!watch_write_path || !patch_slot(\"surface UnlockRect\", shared_surface,\n                    SLOT_SURF_UNLOCKRECT, (void *)my_SurfUnlock, &su))\n                real_SurfUnlock = NULL;\n        }\n        if (InterlockedIncrement(&said) == 1)\n            logf_(\"  handed the game a real shared handle %p instead of null -- \"\n                  \"nothing copies into it yet; this only asks whether the game \"\n                  \"then carries on\", sidecar_handle);\n    }\n    return hr;\n}"
         }
       ],
@@ -1501,10 +1501,10 @@
           "symbol": "d3d12_open_shared_handle",
           "note": "The D3D12 renderer opens the handle of a frame decoded on the D3D11 device; the bridge answers with a texture on the game's own device that carries the frame across.",
           "language": "c",
-          "startLine": 2163,
-          "endLine": 2215,
-          "commit": "f57c3f6131cd9252c7f6f464078ff11a95c5db94",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f57c3f6131cd9252c7f6f464078ff11a95c5db94/fixes/dwo-video-bridge.c#L2163-L2215",
+          "startLine": 2164,
+          "endLine": 2216,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2164-L2216",
           "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : \"\");\n    }\n    if (handle == BRIDGE_HANDLE)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource)) return E_NOINTERFACE;\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return real_open_shared_handle(self, handle, iid, out);\n}"
         },
         {
@@ -1512,10 +1512,10 @@
           "symbol": "res_get_shared_handle",
           "note": "On the D3D11 side IDXGIResource::GetSharedHandle returns E_NOTIMPL; the bridge hands out a handle of its own that the D3D12 side recognises.",
           "language": "c",
-          "startLine": 1863,
-          "endLine": 1884,
-          "commit": "f57c3f6131cd9252c7f6f464078ff11a95c5db94",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f57c3f6131cd9252c7f6f464078ff11a95c5db94/fixes/dwo-video-bridge.c#L1863-L1884",
+          "startLine": 1864,
+          "endLine": 1885,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1864-L1885",
           "code": "static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)\n{\n    HRESULT hr = real_res_get_shared_handle(self, handle);\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"GetSharedHandle -> 0x%08lx%s\", (unsigned long)hr,\n                  (FAILED(hr) && d3d12_bridge_armed) ? \"   (answering BRIDGE_HANDLE)\" : \"\");\n    }\n    /*\n     * Only invent a handle if the side that can recognise it is armed.\n     *\n     * BRIDGE_HANDLE is meaningful to d3d12_open_shared_handle and to nothing\n     * else. Handing it out while that hook is missing turns a clean failure --\n     * the game learns it cannot share, and says so -- into a real D3D12 device\n     * dereferencing 0xD3D12B21D. Nioh 3 crashed exactly that way, because its\n     * D3D12 arrives through Streamline and the hook had not been placed there\n     * yet. Reporting the original failure is the safe answer.\n     */\n    if (FAILED(hr) && handle && d3d12_bridge_armed) { *handle = BRIDGE_HANDLE; return S_OK; }\n    return hr;\n}"
         }
       ],
@@ -1565,10 +1565,10 @@
           "symbol": "my_CreateRenderTarget",
           "note": "Wine's d3d9 answers a shared render target with S_OK and a null handle; where it leaves that hole, the bridge hands the game a real shared handle.",
           "language": "c",
-          "startLine": 1437,
-          "endLine": 1466,
-          "commit": "fd82acba69ac668e14f53027e22e21eb1346dc52",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fd82acba69ac668e14f53027e22e21eb1346dc52/fixes/p5s-video-bridge.c#L1437-L1466",
+          "startLine": 1438,
+          "endLine": 1467,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/p5s-video-bridge.c#L1438-L1467",
           "code": "static HRESULT WINAPI my_CreateRenderTarget(void *self, UINT w, UINT h, DWORD fmt,\n                                            DWORD ms, DWORD msq, BOOL lockable,\n                                            void **surface, HANDLE *shared)\n{\n    HRESULT hr = real_CreateRenderTarget(self, w, h, fmt, ms, msq, lockable, surface, shared);\n    note_shared(\"CreateRenderTarget\", w, h, fmt, hr, shared);\n    /* Only where Wine left a hole: it succeeded and shared nothing. */\n    if (SUCCEEDED(hr) && shared && !*shared && make_sidecar(w, h))\n    {\n        static LONG said;\n        *shared = sidecar_handle;\n        sidecar_w = w; sidecar_h = h;\n        if (surface && *surface)\n        {\n            static void *su;\n            void **vt;\n            shared_surface = *surface;\n            vt = *(void ***)shared_surface;\n            real_SurfUnlock = (HRESULT (WINAPI *)(void *))vt[SLOT_SURF_UNLOCKRECT];\n            if (!watch_write_path || !patch_slot(\"surface UnlockRect\", shared_surface,\n                    SLOT_SURF_UNLOCKRECT, (void *)my_SurfUnlock, &su))\n                real_SurfUnlock = NULL;\n        }\n        if (InterlockedIncrement(&said) == 1)\n            logf_(\"  handed the game a real shared handle %p instead of null -- \"\n                  \"nothing copies into it yet; this only asks whether the game \"\n                  \"then carries on\", sidecar_handle);\n    }\n    return hr;\n}"
         }
       ],
@@ -1671,10 +1671,10 @@
           "symbol": "my_CreateRenderTarget",
           "note": "Wine's d3d9 answers a shared render target with S_OK and a null handle; where it leaves that hole, the bridge hands the game a real shared handle.",
           "language": "c",
-          "startLine": 1437,
-          "endLine": 1466,
-          "commit": "fd82acba69ac668e14f53027e22e21eb1346dc52",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fd82acba69ac668e14f53027e22e21eb1346dc52/fixes/p5s-video-bridge.c#L1437-L1466",
+          "startLine": 1438,
+          "endLine": 1467,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/p5s-video-bridge.c#L1438-L1467",
           "code": "static HRESULT WINAPI my_CreateRenderTarget(void *self, UINT w, UINT h, DWORD fmt,\n                                            DWORD ms, DWORD msq, BOOL lockable,\n                                            void **surface, HANDLE *shared)\n{\n    HRESULT hr = real_CreateRenderTarget(self, w, h, fmt, ms, msq, lockable, surface, shared);\n    note_shared(\"CreateRenderTarget\", w, h, fmt, hr, shared);\n    /* Only where Wine left a hole: it succeeded and shared nothing. */\n    if (SUCCEEDED(hr) && shared && !*shared && make_sidecar(w, h))\n    {\n        static LONG said;\n        *shared = sidecar_handle;\n        sidecar_w = w; sidecar_h = h;\n        if (surface && *surface)\n        {\n            static void *su;\n            void **vt;\n            shared_surface = *surface;\n            vt = *(void ***)shared_surface;\n            real_SurfUnlock = (HRESULT (WINAPI *)(void *))vt[SLOT_SURF_UNLOCKRECT];\n            if (!watch_write_path || !patch_slot(\"surface UnlockRect\", shared_surface,\n                    SLOT_SURF_UNLOCKRECT, (void *)my_SurfUnlock, &su))\n                real_SurfUnlock = NULL;\n        }\n        if (InterlockedIncrement(&said) == 1)\n            logf_(\"  handed the game a real shared handle %p instead of null -- \"\n                  \"nothing copies into it yet; this only asks whether the game \"\n                  \"then carries on\", sidecar_handle);\n    }\n    return hr;\n}"
         }
       ],
@@ -1904,10 +1904,10 @@
           "symbol": "my_create",
           "note": "When Media Foundation refuses a video (VC-1 in ASF, which no CrossOver decodes), the stream is handed to the fix's own ASF reader instead.",
           "language": "c",
-          "startLine": 109,
-          "endLine": 125,
-          "commit": "fd82acba69ac668e14f53027e22e21eb1346dc52",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fd82acba69ac668e14f53027e22e21eb1346dc52/fixes/mf-reader-fallback.c#L109-L125",
+          "startLine": 110,
+          "endLine": 126,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/mf-reader-fallback.c#L110-L126",
           "code": "static HRESULT WINAPI my_create(void *stream, void *attrs, void **reader)\n{\n    static LONG calls, ours;\n    HRESULT hr = real_create(stream, attrs, reader);\n    LONG n = InterlockedIncrement(&calls);\n    if (n == 1) logf_(\"MFCreateSourceReaderFromByteStream -> 0x%08lx (first call)\", hr);\n    if (FAILED(hr) && stream && reader && load_asf_reader_())\n    {\n        HRESULT mine = asf_reader_create(stream, attrs, reader);\n        LONG k = InterlockedIncrement(&ours);\n        if (k <= 5 || FAILED(mine))\n            logf_(\"Media Foundation refused a stream (0x%08lx); our ASF reader -> 0x%08lx (%ld so far)\",\n                  hr, mine, k);\n        if (SUCCEEDED(mine)) hr = mine;\n    }\n    return hr;\n}"
         }
       ],
@@ -1952,10 +1952,10 @@
           "symbol": "my_create",
           "note": "When Media Foundation refuses a video (VC-1 in ASF, which no CrossOver decodes), the stream is handed to the fix's own ASF reader instead.",
           "language": "c",
-          "startLine": 109,
-          "endLine": 125,
-          "commit": "fd82acba69ac668e14f53027e22e21eb1346dc52",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fd82acba69ac668e14f53027e22e21eb1346dc52/fixes/mf-reader-fallback.c#L109-L125",
+          "startLine": 110,
+          "endLine": 126,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/mf-reader-fallback.c#L110-L126",
           "code": "static HRESULT WINAPI my_create(void *stream, void *attrs, void **reader)\n{\n    static LONG calls, ours;\n    HRESULT hr = real_create(stream, attrs, reader);\n    LONG n = InterlockedIncrement(&calls);\n    if (n == 1) logf_(\"MFCreateSourceReaderFromByteStream -> 0x%08lx (first call)\", hr);\n    if (FAILED(hr) && stream && reader && load_asf_reader_())\n    {\n        HRESULT mine = asf_reader_create(stream, attrs, reader);\n        LONG k = InterlockedIncrement(&ours);\n        if (k <= 5 || FAILED(mine))\n            logf_(\"Media Foundation refused a stream (0x%08lx); our ASF reader -> 0x%08lx (%ld so far)\",\n                  hr, mine, k);\n        if (SUCCEEDED(mine)) hr = mine;\n    }\n    return hr;\n}"
         }
       ],
@@ -2297,10 +2297,10 @@
           "symbol": "my_CreateRenderTarget",
           "note": "Wine's d3d9 answers a shared render target with S_OK and a null handle; where it leaves that hole, the bridge hands the game a real shared handle.",
           "language": "c",
-          "startLine": 1437,
-          "endLine": 1466,
-          "commit": "fd82acba69ac668e14f53027e22e21eb1346dc52",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fd82acba69ac668e14f53027e22e21eb1346dc52/fixes/p5s-video-bridge.c#L1437-L1466",
+          "startLine": 1438,
+          "endLine": 1467,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/p5s-video-bridge.c#L1438-L1467",
           "code": "static HRESULT WINAPI my_CreateRenderTarget(void *self, UINT w, UINT h, DWORD fmt,\n                                            DWORD ms, DWORD msq, BOOL lockable,\n                                            void **surface, HANDLE *shared)\n{\n    HRESULT hr = real_CreateRenderTarget(self, w, h, fmt, ms, msq, lockable, surface, shared);\n    note_shared(\"CreateRenderTarget\", w, h, fmt, hr, shared);\n    /* Only where Wine left a hole: it succeeded and shared nothing. */\n    if (SUCCEEDED(hr) && shared && !*shared && make_sidecar(w, h))\n    {\n        static LONG said;\n        *shared = sidecar_handle;\n        sidecar_w = w; sidecar_h = h;\n        if (surface && *surface)\n        {\n            static void *su;\n            void **vt;\n            shared_surface = *surface;\n            vt = *(void ***)shared_surface;\n            real_SurfUnlock = (HRESULT (WINAPI *)(void *))vt[SLOT_SURF_UNLOCKRECT];\n            if (!watch_write_path || !patch_slot(\"surface UnlockRect\", shared_surface,\n                    SLOT_SURF_UNLOCKRECT, (void *)my_SurfUnlock, &su))\n                real_SurfUnlock = NULL;\n        }\n        if (InterlockedIncrement(&said) == 1)\n            logf_(\"  handed the game a real shared handle %p instead of null -- \"\n                  \"nothing copies into it yet; this only asks whether the game \"\n                  \"then carries on\", sidecar_handle);\n    }\n    return hr;\n}"
         }
       ],
@@ -2339,10 +2339,10 @@
           "symbol": "d3d12_open_shared_handle",
           "note": "The D3D12 renderer opens the handle of a frame decoded on the D3D11 device; the bridge answers with a texture on the game's own device that carries the frame across.",
           "language": "c",
-          "startLine": 2163,
-          "endLine": 2215,
-          "commit": "f57c3f6131cd9252c7f6f464078ff11a95c5db94",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f57c3f6131cd9252c7f6f464078ff11a95c5db94/fixes/dwo-video-bridge.c#L2163-L2215",
+          "startLine": 2164,
+          "endLine": 2216,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2164-L2216",
           "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : \"\");\n    }\n    if (handle == BRIDGE_HANDLE)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource)) return E_NOINTERFACE;\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return real_open_shared_handle(self, handle, iid, out);\n}"
         },
         {
@@ -2350,10 +2350,10 @@
           "symbol": "res_get_shared_handle",
           "note": "On the D3D11 side IDXGIResource::GetSharedHandle returns E_NOTIMPL; the bridge hands out a handle of its own that the D3D12 side recognises.",
           "language": "c",
-          "startLine": 1863,
-          "endLine": 1884,
-          "commit": "f57c3f6131cd9252c7f6f464078ff11a95c5db94",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f57c3f6131cd9252c7f6f464078ff11a95c5db94/fixes/dwo-video-bridge.c#L1863-L1884",
+          "startLine": 1864,
+          "endLine": 1885,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1864-L1885",
           "code": "static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)\n{\n    HRESULT hr = real_res_get_shared_handle(self, handle);\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"GetSharedHandle -> 0x%08lx%s\", (unsigned long)hr,\n                  (FAILED(hr) && d3d12_bridge_armed) ? \"   (answering BRIDGE_HANDLE)\" : \"\");\n    }\n    /*\n     * Only invent a handle if the side that can recognise it is armed.\n     *\n     * BRIDGE_HANDLE is meaningful to d3d12_open_shared_handle and to nothing\n     * else. Handing it out while that hook is missing turns a clean failure --\n     * the game learns it cannot share, and says so -- into a real D3D12 device\n     * dereferencing 0xD3D12B21D. Nioh 3 crashed exactly that way, because its\n     * D3D12 arrives through Streamline and the hook had not been placed there\n     * yet. Reporting the original failure is the safe answer.\n     */\n    if (FAILED(hr) && handle && d3d12_bridge_armed) { *handle = BRIDGE_HANDLE; return S_OK; }\n    return hr;\n}"
         }
       ],
