@@ -5,6 +5,7 @@
 #     install-w3-fix.sh <game folder>            install
 #     install-w3-fix.sh <game folder> --status   report
 #     install-w3-fix.sh <game folder> --restore  undo
+#     install-w3-fix.sh <game folder> --install --plugin   install, loaded by NotProton
 #
 # The folder is the one Steam or GOG installed, holding bin/x64_dx12.
 #
@@ -31,20 +32,32 @@
 # forwarded straight back to the renamed original. Nothing is redistributed,
 # no registry key is written and no CrossOver file is copied.
 #
+# TWO WAYS IN. Beside the game, as a proxy of its amd_fidelityfx_loader_dx12.dll: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with nothing of the fix's code put in the
+# game's folder (--plugin, or MGVF_FIX_WAY=plugin; game-fix-row.sh says where that can be done):
+# a file verification or a game update in Steam then leaves the fix alone. One way at a time: an
+# install that names the other way (--folder, MGVF_FIX_WAY=folder) takes this one out first, one
+# that names none keeps the way in place, --status says which that is ("way: ..."), and
+# --restore takes out whichever is.
+#
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # MGVF-SCOPE: folder
 # MGVF-GAME: The Witcher 3: Wild Hunt | witcher3.exe | bin/x64_dx12
 # MGVF-WHY: Refuses the stream-output pipeline that crashes D3DMetal's shader converter, and lets the game offer DLSS and frame generation.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
-usage() { sed -n '3,32p' "$0" >&2; exit 1; }
+usage() { sed -n '3,33p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
 MODE="${2:---install}"
 if [ "${MGVF_STATUS_ONLY:-0}" = 1 ]; then MODE=--status; fi
+WAY="${MGVF_FIX_WAY:-}"
+case "${3:-}" in --plugin) WAY=plugin ;; --folder) WAY=folder ;; "") ;; *) usage ;; esac
+case "$WAY" in folder|plugin|"") ;; *) usage ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 BIN="$GAME/bin/x64_dx12"
@@ -89,8 +102,32 @@ x64_state() {
   exit 1
 }
 
-case "$MODE" in
---status)
+# A launch that still asks for bin/x64/witcher3.exe finds the DX12 build. The
+# link is relative, so it survives the library moving to another drive.
+x64_link() {
+  if [ ! -e "$X64" ] && [ ! -L "$X64" ]; then
+    if ln -s x64_dx12 "$X64" 2>/dev/null; then
+      echo "linked bin/x64 to x64_dx12"
+    else
+      echo "note: this drive cannot hold a link, so bin/x64 is still missing." >&2
+      echo "      A launch that asks for bin/x64 will fail with \"path not found\"." >&2
+    fi
+  fi
+}
+
+# What the row's way is made of, each named here: the app carries the files its installers name,
+# and an install by the row refuses when one is not beside this script.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "witcher3.exe" "$PROXY"
+# With no way named, an install keeps the way that is in place: the agent installs again after a
+# new catalog, and must not move a fix from NotProton's plugins folder into the game's. With
+# neither in place, beside the game.
+if [ -z "$WAY" ]; then if gfr_present; then WAY=plugin; else WAY=folder; fi; fi
+
+# The proxy beside the game: installed, outdated, broken, half or absent.
+folder_status() {
   # An older build of ours is "outdated"; installing again replaces it.
   if is_ours "$LIVE" && [ -f "$REAL" ]; then
     if cmp -s "$LIVE" "$PROXY"; then echo installed
@@ -99,9 +136,10 @@ case "$MODE" in
   elif [ ! -f "$LIVE" ] && [ -f "$REAL" ]; then echo half
   else echo absent; fi
   x64_state
-  exit 0
-  ;;
---restore)
+}
+
+# The game's own DLL back in its place. 0 when it is, or when nothing of ours was there.
+folder_restore() {
   if x64_is_ours; then rm "$X64"; echo "removed the bin/x64 link"; fi
   # mv -f overwrites, so the original goes back in one step. Removing $LIVE
   # first would open a window where neither file is in place, and being
@@ -117,26 +155,51 @@ case "$MODE" in
     # file that is plainly ours sends the reader looking in the wrong place.
     echo "our proxy is installed, but the game's own amd_fidelityfx_loader_dx12.dll is not saved here." >&2
     echo "  Verify the game files in Steam or GOG to get it back, then run --install." >&2
-    exit 1
+    return 1
   else
     echo "nothing of ours is installed"
   fi
+}
+
+case "$MODE" in
+--status)
+  # Whether the fix can go in by NotProton's row here, for the app's choice of way.
+  if gfr_can; then echo "plugin: yes"; else echo "plugin: no: $GFR_WHY"; fi
+  folder="$(folder_status | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | head -1)"; row="$(gfr_status)"
+  if [ "$row" != absent ] && [ "$folder" != absent ]; then
+    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
+    echo half
+  elif [ "$row" != absent ]; then echo "way: plugin"; echo "$row"
+  elif [ "$folder" != absent ]; then echo "way: folder"; folder_status
+  else folder_status; fi
+  exit 0
+  ;;
+--restore)
+  gfr_restore || exit 1
+  folder_restore || exit 1
   exit 0
   ;;
 --install) ;;
 *) usage ;;
 esac
 
-# A launch that still asks for bin/x64/witcher3.exe finds the DX12 build. The
-# link is relative, so it survives the library moving to another drive.
-if [ ! -e "$X64" ] && [ ! -L "$X64" ]; then
-  if ln -s x64_dx12 "$X64" 2>/dev/null; then
-    echo "linked bin/x64 to x64_dx12"
-  else
-    echo "note: this drive cannot hold a link, so bin/x64 is still missing." >&2
-    echo "      A launch that asks for bin/x64 will fail with \"path not found\"." >&2
-  fi
+if [ "$WAY" = plugin ]; then
+  gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
+               echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
+  # One way at a time: the proxy beside the game goes first, or the fix would load twice.
+  if [ "$(folder_status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | head -1)" != absent ]; then folder_restore || exit 1; fi
+  gfr_install || exit 1
+  # The link is not the fix's code and the launch needs it either way; taking the proxy out removed it.
+  x64_link
+  echo
+  echo "installed"
+  echo "  NotProton loads the fix into the game; none of its code is in the game's folder"
+  exit 0
 fi
+# Beside the game: the row's way goes first, for the same reason.
+gfr_restore || exit 1
+
+x64_link
 
 if is_ours "$LIVE" && [ -f "$REAL" ]; then
   if cmp -s "$LIVE" "$PROXY"; then

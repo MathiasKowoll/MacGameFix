@@ -7,13 +7,14 @@
  * reads at most 32 rows for every game together, and MacGameFix has more game fixes than that.
  * So there is one row, switched on per game, and this DLL chooses.
  *
- * THE LAYOUT, beside this DLL:
+ * THE LAYOUT, in NotProton's plugins folder:
  *
- *   mgf-game-fixes.dll
- *   mgf-game-fixes.log        one line per fix loaded, or per fix that would not load
- *   <Steam app id>/
- *     fix.txt                 one line per fix: <exe>[,<exe>...]|<dll>
- *     <dll>                   the fix, and beside it whatever it reads (ini, shaders, a reader)
+ *   mgf-game-fixes.dll          this DLL, which the row names
+ *   mgf-game-fixes/
+ *     mgf-game-fixes.log        one line per fix loaded, or per fix that would not load
+ *     <Steam app id>/
+ *       fix.txt                 one line per fix: <exe>[,<exe>...]|<dll>
+ *       <dll>                   the fix, and beside it whatever it reads (ini, shaders, a reader)
  *
  * A process that is none of a game's executables (a launcher, a crash reporter, Steam's own
  * helpers) loads nothing and logs nothing. The game is told by SteamAppId, which Steam sets
@@ -33,7 +34,7 @@
 #include <windows.h>
 #include "mgvf-self.h"
 
-static WCHAR g_dir[MAX_PATH * 2];   /* this DLL's folder, with its trailing backslash */
+static WCHAR g_dir[MAX_PATH * 2];   /* the folder mgf-game-fixes beside this DLL, with its trailing backslash */
 static size_t g_dirlen;
 static char g_exe[MAX_PATH];        /* this process's executable, its bare name */
 
@@ -63,7 +64,8 @@ static void logline(const char *game, const char *dll, const char *what, DWORD e
     HANDLE f;
     DWORD done;
     lstrcpyW(path, g_dir);
-    lstrcpyW(path + g_dirlen, L"mgf-game-fixes.log");
+    /* A narrow literal: check-builds.sh finds a DLL's source by the log name it carries. */
+    MultiByteToWideChar(CP_ACP, 0, "mgf-game-fixes.log", -1, path + g_dirlen, 32);
     f = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,
                     FILE_ATTRIBUTE_NORMAL, NULL);
     if (f == INVALID_HANDLE_VALUE) return;
@@ -159,7 +161,8 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
         for (p = g_dir; *p; p++) if (*p == L'\\' || *p == L'/') slash = p;
         if (!slash) return TRUE;
         slash[1] = 0;
-        g_dirlen = (size_t)(slash + 1 - g_dir);
+        lstrcatW(g_dir, L"mgf-game-fixes\\");
+        g_dirlen = (size_t)lstrlenW(g_dir);
         GetModuleFileNameA(NULL, full, sizeof(full));
         for (base = full + lstrlenA(full); base > full && base[-1] != '\\' && base[-1] != '/'; base--) ;
         lstrcpynA(g_exe, base, sizeof(g_exe));
