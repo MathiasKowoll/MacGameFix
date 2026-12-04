@@ -52,7 +52,7 @@ APP="$HERE/MacGameFix.app"
 MACOS="$APP/Contents/MacOS"
 RES="$APP/Contents/Resources"
 CACHE="${TMPDIR:-/tmp}/mgf-swift-cache"
-VERSION="1.6.7"
+VERSION="2.0.0"
 PRERELEASE_TAG=""
 # The oldest app that can use the catalog this build writes: the first with a
 # catalog it can take from a release.
@@ -219,6 +219,9 @@ PAYLOAD+=("native-installers.json")
 # The NotProton plugins' libraries (NotProtonPlugins.swift), built and signed in fixes/ by
 # build-plugins.sh and tools/sign-payload.sh: part of the catalog, so a change to one needs no new app.
 PAYLOAD+=("d3dmetal-freeze.dylib" "d3dmetal-notifier.dylib" "tcp-noopt.dylib" "mgf-shaders.dylib" "mgf-controls.dylib")
+# The winedevice.exe the DualSense controllers plugin brings to a game on the FEX tool, as a runner
+# variant (fixes/controls/fex, build-controls.sh): a Windows program, so nothing signs it.
+PAYLOAD+=("mgf-winedevice-fex.exe")
 PAYLOAD=($(printf '%s\n' "${PAYLOAD[@]}" | sort -u))
 
 missing=0
@@ -231,7 +234,7 @@ rm -rf "$APP"
 mkdir -p "$MACOS" "$RES" "$CACHE"
 
 echo "==> compiling"
-swiftc "$HERE/Core.swift" "$HERE/Engine.swift" "$HERE/GameMode.swift" "$HERE/ShaderCache.swift" "$HERE/Fans.swift" "$HERE/PrefixRunner.swift" "$HERE/ProcessorsRow.swift" "$HERE/GeneralRows.swift" "$HERE/NotProtonPlugins.swift" "$HERE/RowsByGame.swift" "$HERE/Pad.swift" "$HERE/PadTester.swift" "$HERE/Probe.swift" "$HERE/Automation.swift" "$HERE/AppUpdate.swift" "$HERE/MenuBar.swift" "$HERE/Instructions.swift" "$HERE/NativePort.swift" "$HERE/NativeInstallers.swift" "$HERE/MacGameFix.swift" -O -parse-as-library \
+swiftc "$HERE/GamesReport.swift" "$HERE/Core.swift" "$HERE/Engine.swift" "$HERE/GameMode.swift" "$HERE/ShaderCache.swift" "$HERE/Fans.swift" "$HERE/PrefixRunner.swift" "$HERE/ProcessorsRow.swift" "$HERE/GeneralRows.swift" "$HERE/NotProtonPlugins.swift" "$HERE/RowsByGame.swift" "$HERE/Pad.swift" "$HERE/PadTester.swift" "$HERE/Probe.swift" "$HERE/Automation.swift" "$HERE/AppUpdate.swift" "$HERE/MenuBar.swift" "$HERE/Instructions.swift" "$HERE/NativePort.swift" "$HERE/NativeInstallers.swift" "$HERE/MacGameFix.swift" -O -parse-as-library \
   -o "$MACOS/MacGameFix" \
   -framework SwiftUI -framework AppKit -framework IOKit -framework UserNotifications -framework GameController \
   -framework AVFoundation -framework CoreAudio -framework AudioToolbox \
@@ -268,6 +271,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>io.github.macgamefix</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>MacGameFixGamesReportSchemaVersion</key><integer>1</integer>
   <key>CFBundleExecutable</key><string>MacGameFix</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>

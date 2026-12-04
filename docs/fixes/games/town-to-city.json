@@ -1,0 +1,36 @@
+{
+  "title": "Town to City",
+  "installer": "install-runtime-fix.sh",
+  "scope": "folder",
+  "executable": "TownToCity-Win64-Shipping.exe",
+  "carrierDirectory": "Engine/Binaries/ThirdParty/Ogg/Win64",
+  "alsoRuns": [],
+  "summary": "Unreal Engine 5 titles that crash on the first cutscene. The carrier sits under a compiler-named subfolder, which the script discovers rather than assumes.",
+  "page": null,
+  "installs": [
+    "libogg_64.dll",
+    "pe.pl"
+  ],
+  "builtFrom": [
+    "ue5-media-fix.c"
+  ],
+  "license": "GPL-3.0-or-later",
+  "credits": [
+    {
+      "name": "NotProtonNot",
+      "url": "https://github.com/NotProtonNot",
+      "note": "NotProton's creator added the game to the Unreal fix and handed us the change."
+    }
+  ],
+  "excerpts": [
+    {
+      "file": "ue5-media-fix.c",
+      "symbol": "install_node_guard",
+      "note": "The adapter-node walk is guarded: a node the adapter does not have is refused instead of walked."
+    }
+  ],
+  "symptom": "The game freezes on D3DMetal 3.0 and 4.0b2.",
+  "fix": "Only the adapter-node guard of the Unreal fix. Electra's VPx threshold and its H.264 NV12 path stay as the game ships them: with them on, the menu's background video lost its colours and a small H.264 video wrote past its buffer.",
+  "backend": "D3DMetal, through NotProton.",
+  "cause": "Those D3DMetal versions freeze on a video memory question about a GPU node the Mac does not have; the guard refuses the node. The other two halves were tried on 2026-11-22 on CrossOver Preview 41303 with D3DMetal 4.0b3, one change at a time: the VPx change sends the background video down Electra's older output path, whose colour planes come out wrong, and the NV12 change lets a video that changes size from 1920x1080 to 464x256 as it starts overrun its buffer. With the guard alone the game played there and nothing stopped."
+}

@@ -49,6 +49,23 @@ enum NotProtonRow {
     /// Whether every NotProton Steam runs knows a field: its run script lists the fields it reads.
     static func knows(_ field: String) -> Bool {
         if everyField { return true }
+        return everyRun { script in
+            guard let line = script.split(separator: "\n").first(where: { $0.contains("split(\"label description") })
+            else { return false }
+            return line.split(whereSeparator: { $0 == " " || $0 == "\"" }).contains(Substring(field))
+        }
+    }
+
+    /// Whether every NotProton Steam runs keeps a row whose variants have nothing for the tool,
+    /// and runs it without them (NotProton's plugin-pt3, 2 December 2026). An older one skips the
+    /// row instead, so a row with a variant for the FEX tool alone would lose its library on the
+    /// Rosetta tool. The run script says so in the line it logs.
+    static func runsRowWithoutVariant() -> Bool {
+        everyField || everyRun { $0.contains("has no variant for this tool, runs without one") }
+    }
+
+    /// Whether every NotProton tool's run script passes a test; false with none.
+    private static func everyRun(_ test: (String) -> Bool) -> Bool {
         let tools = Paths.home.appendingPathComponent("Library/Application Support/Steam/compatibilitytools.d")
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: tools.path) else { return false }
         // A folder with no run script is no tool Steam can run (one NotProton emptied, with
@@ -58,10 +75,8 @@ enum NotProtonRow {
             .filter { FileManager.default.fileExists(atPath: $0.path) }
         guard !runs.isEmpty else { return false }
         return runs.allSatisfy { run in
-            guard let script = try? String(contentsOf: run, encoding: .utf8),
-                  let line = script.split(separator: "\n").first(where: { $0.contains("split(\"label description") })
-            else { return false }
-            return line.split(whereSeparator: { $0 == " " || $0 == "\"" }).contains(Substring(field))
+            guard let script = try? String(contentsOf: run, encoding: .utf8) else { return false }
+            return test(script)
         }
     }
 

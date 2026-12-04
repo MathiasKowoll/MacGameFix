@@ -27,8 +27,8 @@
           "language": "c",
           "startLine": 456,
           "endLine": 491,
-          "commit": "78bb29028f9a92b125ea1ccfc3c3346887d2259f",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/78bb29028f9a92b125ea1ccfc3c3346887d2259f/fixes/ue5-media-fix.c#L456-L491",
+          "commit": "fe4ec1827cf9624a80f030a79461b12dc8f3e9cc",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fe4ec1827cf9624a80f030a79461b12dc8f3e9cc/fixes/ue5-media-fix.c#L456-L491",
           "code": "static HRESULT WINAPI my_GetOutputAvailableType(void *self, DWORD stream,\n                                                DWORD index, void **type)\n{\n    HRESULT hr = real_GetOutputAvailableType(self, stream, index, type);\n    if (SUCCEEDED(hr) && type && *type)\n    {\n        GUID sub;\n        if (type_subtype(*type, &sub))\n        {\n            char label[32];\n            snprintf(label, sizeof(label), \"offers type %lu\", index);\n            describe_subtype(label, &sub);\n\n            if (restore_nv12 && !IsEqualGUID(&sub, &guid_MFVideoFormat_NV12))\n            {\n                static LONG said;\n                if (type_set_subtype(*type, &guid_MFVideoFormat_NV12))\n                {\n                    if (InterlockedIncrement(&said) == 1)\n                        logf_(\"  -> relabelled as NV12, which is what Electra \"\n                              \"requires and what winegstreamer censored\");\n                }\n                else if (InterlockedIncrement(&said) == 1)\n                    logf_(\"  -> could NOT relabel to NV12\");\n            }\n        }\n        else\n            logf_(\"  offers type %lu (subtype unreadable)\", index);\n    }\n    else if (hr == 0xC00D36B9L)   /* MF_E_NO_MORE_TYPES */\n        logf_(\"  ...that is all it offers (%lu total). The game picks from \"\n              \"this list, and stops here if none will do.\", index);\n    else\n        logf_(\"GetOutputAvailableType(%lu) -> 0x%08lx\", index, hr);\n    return hr;\n}"
         },
         {
@@ -38,8 +38,8 @@
           "language": "c",
           "startLine": 1284,
           "endLine": 1376,
-          "commit": "78bb29028f9a92b125ea1ccfc3c3346887d2259f",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/78bb29028f9a92b125ea1ccfc3c3346887d2259f/fixes/ue5-media-fix.c#L1284-L1376",
+          "commit": "fe4ec1827cf9624a80f030a79461b12dc8f3e9cc",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fe4ec1827cf9624a80f030a79461b12dc8f3e9cc/fixes/ue5-media-fix.c#L1284-L1376",
           "code": "static void force_electra_software(void)\n{\n    BYTE *base = (BYTE *)GetModuleHandleA(NULL);\n    int done = 0;\n    if (electra_sw_forced || !base) return;\n    electra_sw_forced = TRUE;\n\n    read_switches();\n    logf_(\"putting Electra on its old output path\");\n\n    /* The two IsSoftware call sites used to be patched here, by address.\n     *\n     * They are gone, and nothing is read off a disassembly any more. The\n     * software path comes from the engine instead: winegstreamer patch 0006,\n     * carried from winevideo, stops advertising MF_SA_D3D_AWARE on macOS, so\n     * Electra never builds a D3D11 device and answers its own IsSoftware()\n     * honestly. That is in the engine this project ships and it does not move\n     * when the game does.\n     *\n     * Those addresses broke three times in sixteen days -- 2026-08-24,\n     * 08-31 and 09-08 -- and each time they took the console variable down\n     * with them, because the check refused before reaching it. The variable is\n     * found by name and never needed the addresses at all; that coupling was\n     * the actual defect, and this is where it ends.\n     *\n     * Measured 2026-09-09 on UE5-CL-408709: with the variable set and no byte\n     * patched anywhere, the video plays. Without the variable the title\n     * crashes in the D3D path, EXCEPTION_ACCESS_VIOLATION reading 0x0 -- so\n     * patch 0006 alone is not enough and the variable below is load-bearing. */\n\n    /* The console variable is a pointer read from a fixed address and written\n     * through -- a wild write on any build but the one it was read from, and\n     * that build is gone. Left alone until it is found the same way the calls\n     * were. */\n    /* The values live at object + 0x50, and that was read off the vtable\n     * rather than guessed.\n     *\n     * What the fixed address holds in this build is an IConsoleVariable, not\n     * the two plain ints the old code wrote -- its first qword is a pointer\n     * into .rdata, so writing 1 at offset zero would destroy the vtable and\n     * produce exactly the null dereference this afternoon was spent chasing.\n     *\n     * Its vtable says where the data is. Slot 12 is `lea rax,[rcx+0x50] ; ret`\n     * -- AsVariableInt returning the embedded TConsoleVariableData<int32> --\n     * and slot 8 is `mov al,1 ; ret`, which is the \"this is an int variable\"\n     * answer. So the two int32s the old build had at offset zero are at 0x50\n     * here, and the old write is right about what to set and wrong only about\n     * where.\n     *\n     * Read before writing anyway: the default is 0, so anything else means\n     * this is not what it is thought to be, and then nothing is touched. */\n    {\n        void **slot = find_cvar_slot(base);\n        void *obj;\n        if (!slot)\n        {\n            /* There is no falling back to a remembered address any more. What\n             * made that safe was the call-site check proving this was the build\n             * the address came from, and that check is gone. A remembered\n             * address on a build it was not read from is a wild write. */\n            logf_(\"  the console variable was not found by name -- doing nothing\");\n            return;\n        }\n        obj = *slot;\n        if (!obj)\n        {\n            logf_(\"  console variable not registered yet\");\n        }\n        else\n        {\n            int *values = (int *)((BYTE *)obj + CVAR_VALUES_OFFSET);\n            logf_(\"  console variable at %p, values at +0x%X currently [%d, %d]\",\n                  obj, (unsigned)CVAR_VALUES_OFFSET, values[0], values[1]);\n            if (!opt_cvar)\n                logf_(\"    left at [%d, %d], by switch -- Electra keeps whichever \"\n                      \"output path it chooses for itself\", values[0], values[1]);\n            else if (values[0] == 0 && values[1] == 0)\n            {\n                values[0] = 1;\n                values[1] = 1;\n                cvar_ready = TRUE;\n                logf_(\"    set to 1 -- Electra takes the old CPU buffer path, \"\n                      \"which stores the sample instead of querying for a D3D \"\n                      \"resource that is not there\");\n            }\n            else\n                logf_(\"    left alone: the default for this variable is 0, so \"\n                      \"this is not the field it is thought to be\");\n        }\n    }\n\n    if (!done) logf_(\"nothing was patched\");\n}"
         }
       ],
@@ -50,6 +50,58 @@
       "crossover": "Stable 26.3, on an engine carrying **winevideo**'s `winegstreamer`. A plain 26.3 stalls after two frames",
       "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Beast-of-Reincarnation.md",
       "graphicsBackend": "d3dmetal",
+      "gptk": null,
+      "notNeededFromGptk": null
+    },
+    {
+      "title": "Buckshot Roulette",
+      "installer": "install-buckshot-fix.sh",
+      "scope": "folder",
+      "executable": "Buckshot Roulette.exe",
+      "carrierDirectory": "Buckshot Roulette_windows",
+      "alsoRuns": [],
+      "summary": "Square tiles of the picture flicker black, and the sound crackles. The game is Godot on Vulkan: the fix stops it using GPU operations that Metal gets wrong, as Godot's own Mac build does, and has it keep its whole sound buffer full. Any graphics backend.",
+      "page": "legacy/wiki/Buckshot-Roulette.md",
+      "installs": [
+        "pe.pl",
+        "steam_api64-buckshot.dll"
+      ],
+      "builtFrom": [
+        "godot-crossover-fix.c"
+      ],
+      "license": "GPL-3.0-or-later",
+      "credits": [],
+      "excerpts": [
+        {
+          "file": "fixes/godot-crossover-fix.c",
+          "symbol": "hide_fragment_subgroups",
+          "note": "Takes the fragment stage out of the subgroup stages Vulkan reports on an Apple GPU, so Godot compiles its light-cluster shader as its own macOS build does.",
+          "language": "c",
+          "startLine": 170,
+          "endLine": 189,
+          "commit": "9401f9503889ee2e267720de1b39a7faa3e9107a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9401f9503889ee2e267720de1b39a7faa3e9107a/fixes/godot-crossover-fix.c#L170-L189",
+          "code": "static void hide_fragment_subgroups(void *props)\n{\n    PropertiesHead *head = (PropertiesHead *)props;\n    VkBaseOutStructure *s;\n\n    if (!head || head->vendorID != APPLE_VENDOR_ID) return;\n    for (s = (VkBaseOutStructure *)head->pNext; s; s = s->pNext)\n    {\n        unsigned int *stages = NULL;\n        if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES)\n            stages = &((VkPhysicalDeviceSubgroupProperties *)s)->supportedStages;\n        else if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES)\n            stages = &((Vulkan11PropertiesHead *)s)->subgroupSupportedStages;\n        if (!stages || !(*stages & VK_SHADER_STAGE_FRAGMENT_BIT)) continue;\n        if (InterlockedExchange(&logged_once, 1) == 0)\n            logf_(\"subgroup stages 0x%x -> 0x%x (fragment hidden, Apple GPU 0x%04x)\",\n                  *stages, *stages & ~VK_SHADER_STAGE_FRAGMENT_BIT, head->deviceID);\n        *stages &= ~VK_SHADER_STAGE_FRAGMENT_BIT;\n    }\n}"
+        },
+        {
+          "file": "fixes/godot-crossover-fix.c",
+          "symbol": "hook_Activate",
+          "note": "Refuses IAudioClient3, so Godot's WASAPI driver opens IAudioClient and keeps its whole buffer full instead of a single 10 ms period.",
+          "language": "c",
+          "startLine": 273,
+          "endLine": 284,
+          "commit": "9401f9503889ee2e267720de1b39a7faa3e9107a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9401f9503889ee2e267720de1b39a7faa3e9107a/fixes/godot-crossover-fix.c#L273-L284",
+          "code": "static HRESULT STDMETHODCALLTYPE hook_Activate(void *self, const GUID *iid, DWORD ctx,\n                                               void *params, void **out)\n{\n    if (iid && memcmp(iid, &IID_IAudioClient3_, sizeof(GUID)) == 0)\n    {\n        if (out) *out = NULL;\n        if (InterlockedIncrement(&refused_ac3) == 1)\n            logf_(\"IAudioClient3 refused: the game falls back to IAudioClient and a full buffer\");\n        return E_NOINTERFACE;\n    }\n    return real_Activate(self, iid, ctx, params, out);\n}"
+        }
+      ],
+      "symptom": "Square tiles of the 3D view flicker black or dark at random; everything the game plays crackles",
+      "cause": "Subgroup operations in a fragment shader, which Metal gets wrong; a sound buffer one period long, which CoreAudio drains faster",
+      "fix": "Hide fragment-stage subgroups from the game; refuse `IAudioClient3`, so Godot opens `IAudioClient`",
+      "backend": "**Vulkan**, any D3D backend: Godot 4.1.1 (custom build) on Forward+, through winevulkan and MoltenVK 1.2.10",
+      "crossover": "Stock 26.3.0.39832, through NotProton (2026-12-01), M5 Pro, Steam build 16736575",
+      "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Buckshot-Roulette.md",
+      "graphicsBackend": null,
       "gptk": null,
       "notNeededFromGptk": null
     },
@@ -527,8 +579,8 @@
           "language": "c",
           "startLine": 456,
           "endLine": 491,
-          "commit": "78bb29028f9a92b125ea1ccfc3c3346887d2259f",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/78bb29028f9a92b125ea1ccfc3c3346887d2259f/fixes/ue5-media-fix.c#L456-L491",
+          "commit": "fe4ec1827cf9624a80f030a79461b12dc8f3e9cc",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fe4ec1827cf9624a80f030a79461b12dc8f3e9cc/fixes/ue5-media-fix.c#L456-L491",
           "code": "static HRESULT WINAPI my_GetOutputAvailableType(void *self, DWORD stream,\n                                                DWORD index, void **type)\n{\n    HRESULT hr = real_GetOutputAvailableType(self, stream, index, type);\n    if (SUCCEEDED(hr) && type && *type)\n    {\n        GUID sub;\n        if (type_subtype(*type, &sub))\n        {\n            char label[32];\n            snprintf(label, sizeof(label), \"offers type %lu\", index);\n            describe_subtype(label, &sub);\n\n            if (restore_nv12 && !IsEqualGUID(&sub, &guid_MFVideoFormat_NV12))\n            {\n                static LONG said;\n                if (type_set_subtype(*type, &guid_MFVideoFormat_NV12))\n                {\n                    if (InterlockedIncrement(&said) == 1)\n                        logf_(\"  -> relabelled as NV12, which is what Electra \"\n                              \"requires and what winegstreamer censored\");\n                }\n                else if (InterlockedIncrement(&said) == 1)\n                    logf_(\"  -> could NOT relabel to NV12\");\n            }\n        }\n        else\n            logf_(\"  offers type %lu (subtype unreadable)\", index);\n    }\n    else if (hr == 0xC00D36B9L)   /* MF_E_NO_MORE_TYPES */\n        logf_(\"  ...that is all it offers (%lu total). The game picks from \"\n              \"this list, and stops here if none will do.\", index);\n    else\n        logf_(\"GetOutputAvailableType(%lu) -> 0x%08lx\", index, hr);\n    return hr;\n}"
         },
         {
@@ -538,8 +590,8 @@
           "language": "c",
           "startLine": 1284,
           "endLine": 1376,
-          "commit": "78bb29028f9a92b125ea1ccfc3c3346887d2259f",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/78bb29028f9a92b125ea1ccfc3c3346887d2259f/fixes/ue5-media-fix.c#L1284-L1376",
+          "commit": "fe4ec1827cf9624a80f030a79461b12dc8f3e9cc",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fe4ec1827cf9624a80f030a79461b12dc8f3e9cc/fixes/ue5-media-fix.c#L1284-L1376",
           "code": "static void force_electra_software(void)\n{\n    BYTE *base = (BYTE *)GetModuleHandleA(NULL);\n    int done = 0;\n    if (electra_sw_forced || !base) return;\n    electra_sw_forced = TRUE;\n\n    read_switches();\n    logf_(\"putting Electra on its old output path\");\n\n    /* The two IsSoftware call sites used to be patched here, by address.\n     *\n     * They are gone, and nothing is read off a disassembly any more. The\n     * software path comes from the engine instead: winegstreamer patch 0006,\n     * carried from winevideo, stops advertising MF_SA_D3D_AWARE on macOS, so\n     * Electra never builds a D3D11 device and answers its own IsSoftware()\n     * honestly. That is in the engine this project ships and it does not move\n     * when the game does.\n     *\n     * Those addresses broke three times in sixteen days -- 2026-08-24,\n     * 08-31 and 09-08 -- and each time they took the console variable down\n     * with them, because the check refused before reaching it. The variable is\n     * found by name and never needed the addresses at all; that coupling was\n     * the actual defect, and this is where it ends.\n     *\n     * Measured 2026-09-09 on UE5-CL-408709: with the variable set and no byte\n     * patched anywhere, the video plays. Without the variable the title\n     * crashes in the D3D path, EXCEPTION_ACCESS_VIOLATION reading 0x0 -- so\n     * patch 0006 alone is not enough and the variable below is load-bearing. */\n\n    /* The console variable is a pointer read from a fixed address and written\n     * through -- a wild write on any build but the one it was read from, and\n     * that build is gone. Left alone until it is found the same way the calls\n     * were. */\n    /* The values live at object + 0x50, and that was read off the vtable\n     * rather than guessed.\n     *\n     * What the fixed address holds in this build is an IConsoleVariable, not\n     * the two plain ints the old code wrote -- its first qword is a pointer\n     * into .rdata, so writing 1 at offset zero would destroy the vtable and\n     * produce exactly the null dereference this afternoon was spent chasing.\n     *\n     * Its vtable says where the data is. Slot 12 is `lea rax,[rcx+0x50] ; ret`\n     * -- AsVariableInt returning the embedded TConsoleVariableData<int32> --\n     * and slot 8 is `mov al,1 ; ret`, which is the \"this is an int variable\"\n     * answer. So the two int32s the old build had at offset zero are at 0x50\n     * here, and the old write is right about what to set and wrong only about\n     * where.\n     *\n     * Read before writing anyway: the default is 0, so anything else means\n     * this is not what it is thought to be, and then nothing is touched. */\n    {\n        void **slot = find_cvar_slot(base);\n        void *obj;\n        if (!slot)\n        {\n            /* There is no falling back to a remembered address any more. What\n             * made that safe was the call-site check proving this was the build\n             * the address came from, and that check is gone. A remembered\n             * address on a build it was not read from is a wild write. */\n            logf_(\"  the console variable was not found by name -- doing nothing\");\n            return;\n        }\n        obj = *slot;\n        if (!obj)\n        {\n            logf_(\"  console variable not registered yet\");\n        }\n        else\n        {\n            int *values = (int *)((BYTE *)obj + CVAR_VALUES_OFFSET);\n            logf_(\"  console variable at %p, values at +0x%X currently [%d, %d]\",\n                  obj, (unsigned)CVAR_VALUES_OFFSET, values[0], values[1]);\n            if (!opt_cvar)\n                logf_(\"    left at [%d, %d], by switch -- Electra keeps whichever \"\n                      \"output path it chooses for itself\", values[0], values[1]);\n            else if (values[0] == 0 && values[1] == 0)\n            {\n                values[0] = 1;\n                values[1] = 1;\n                cvar_ready = TRUE;\n                logf_(\"    set to 1 -- Electra takes the old CPU buffer path, \"\n                      \"which stores the sample instead of querying for a D3D \"\n                      \"resource that is not there\");\n            }\n            else\n                logf_(\"    left alone: the default for this variable is 0, so \"\n                      \"this is not the field it is thought to be\");\n        }\n    }\n\n    if (!done) logf_(\"nothing was patched\");\n}"
         }
       ],
@@ -914,8 +966,8 @@
           "language": "c",
           "startLine": 2297,
           "endLine": 2315,
-          "commit": "78bb29028f9a92b125ea1ccfc3c3346887d2259f",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/78bb29028f9a92b125ea1ccfc3c3346887d2259f/fixes/ue5-media-fix.c#L2297-L2315",
+          "commit": "fe4ec1827cf9624a80f030a79461b12dc8f3e9cc",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fe4ec1827cf9624a80f030a79461b12dc8f3e9cc/fixes/ue5-media-fix.c#L2297-L2315",
           "code": "static HRESULT WINAPI guarded_query_vram(void *self, UINT node,\n                                         DXGI_MEMORY_SEGMENT_GROUP group,\n                                         DXGI_QUERY_VIDEO_MEMORY_INFO *info)\n{\n    /* One GPU means one node, so zero is the only valid index, and\n     * DXGI_ERROR_INVALID_CALL is what Windows returns past the end. */\n    {\n        static LONG asked;\n        if (InterlockedIncrement(&asked) == 1)\n            logf_(\"node guard: the adapter was asked for video memory (node %u) -- the walk reached us\", node);\n    }\n    if (node != 0)\n    {\n        if (InterlockedIncrement(&refusals) == 1)\n            logf_(\"node %u does not exist -- refused, which ends the caller's walk\", node);\n        return DXGI_ERROR_INVALID_CALL;\n    }\n    return real_query_vram(self, node, group, info);\n}"
         }
       ],
@@ -955,8 +1007,8 @@
           "language": "c",
           "startLine": 2297,
           "endLine": 2315,
-          "commit": "78bb29028f9a92b125ea1ccfc3c3346887d2259f",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/78bb29028f9a92b125ea1ccfc3c3346887d2259f/fixes/ue5-media-fix.c#L2297-L2315",
+          "commit": "fe4ec1827cf9624a80f030a79461b12dc8f3e9cc",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fe4ec1827cf9624a80f030a79461b12dc8f3e9cc/fixes/ue5-media-fix.c#L2297-L2315",
           "code": "static HRESULT WINAPI guarded_query_vram(void *self, UINT node,\n                                         DXGI_MEMORY_SEGMENT_GROUP group,\n                                         DXGI_QUERY_VIDEO_MEMORY_INFO *info)\n{\n    /* One GPU means one node, so zero is the only valid index, and\n     * DXGI_ERROR_INVALID_CALL is what Windows returns past the end. */\n    {\n        static LONG asked;\n        if (InterlockedIncrement(&asked) == 1)\n            logf_(\"node guard: the adapter was asked for video memory (node %u) -- the walk reached us\", node);\n    }\n    if (node != 0)\n    {\n        if (InterlockedIncrement(&refusals) == 1)\n            logf_(\"node %u does not exist -- refused, which ends the caller's walk\", node);\n        return DXGI_ERROR_INVALID_CALL;\n    }\n    return real_query_vram(self, node, group, info);\n}"
         }
       ],
@@ -1132,8 +1184,8 @@
           "language": "c",
           "startLine": 1284,
           "endLine": 1376,
-          "commit": "78bb29028f9a92b125ea1ccfc3c3346887d2259f",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/78bb29028f9a92b125ea1ccfc3c3346887d2259f/fixes/ue5-media-fix.c#L1284-L1376",
+          "commit": "fe4ec1827cf9624a80f030a79461b12dc8f3e9cc",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fe4ec1827cf9624a80f030a79461b12dc8f3e9cc/fixes/ue5-media-fix.c#L1284-L1376",
           "code": "static void force_electra_software(void)\n{\n    BYTE *base = (BYTE *)GetModuleHandleA(NULL);\n    int done = 0;\n    if (electra_sw_forced || !base) return;\n    electra_sw_forced = TRUE;\n\n    read_switches();\n    logf_(\"putting Electra on its old output path\");\n\n    /* The two IsSoftware call sites used to be patched here, by address.\n     *\n     * They are gone, and nothing is read off a disassembly any more. The\n     * software path comes from the engine instead: winegstreamer patch 0006,\n     * carried from winevideo, stops advertising MF_SA_D3D_AWARE on macOS, so\n     * Electra never builds a D3D11 device and answers its own IsSoftware()\n     * honestly. That is in the engine this project ships and it does not move\n     * when the game does.\n     *\n     * Those addresses broke three times in sixteen days -- 2026-08-24,\n     * 08-31 and 09-08 -- and each time they took the console variable down\n     * with them, because the check refused before reaching it. The variable is\n     * found by name and never needed the addresses at all; that coupling was\n     * the actual defect, and this is where it ends.\n     *\n     * Measured 2026-09-09 on UE5-CL-408709: with the variable set and no byte\n     * patched anywhere, the video plays. Without the variable the title\n     * crashes in the D3D path, EXCEPTION_ACCESS_VIOLATION reading 0x0 -- so\n     * patch 0006 alone is not enough and the variable below is load-bearing. */\n\n    /* The console variable is a pointer read from a fixed address and written\n     * through -- a wild write on any build but the one it was read from, and\n     * that build is gone. Left alone until it is found the same way the calls\n     * were. */\n    /* The values live at object + 0x50, and that was read off the vtable\n     * rather than guessed.\n     *\n     * What the fixed address holds in this build is an IConsoleVariable, not\n     * the two plain ints the old code wrote -- its first qword is a pointer\n     * into .rdata, so writing 1 at offset zero would destroy the vtable and\n     * produce exactly the null dereference this afternoon was spent chasing.\n     *\n     * Its vtable says where the data is. Slot 12 is `lea rax,[rcx+0x50] ; ret`\n     * -- AsVariableInt returning the embedded TConsoleVariableData<int32> --\n     * and slot 8 is `mov al,1 ; ret`, which is the \"this is an int variable\"\n     * answer. So the two int32s the old build had at offset zero are at 0x50\n     * here, and the old write is right about what to set and wrong only about\n     * where.\n     *\n     * Read before writing anyway: the default is 0, so anything else means\n     * this is not what it is thought to be, and then nothing is touched. */\n    {\n        void **slot = find_cvar_slot(base);\n        void *obj;\n        if (!slot)\n        {\n            /* There is no falling back to a remembered address any more. What\n             * made that safe was the call-site check proving this was the build\n             * the address came from, and that check is gone. A remembered\n             * address on a build it was not read from is a wild write. */\n            logf_(\"  the console variable was not found by name -- doing nothing\");\n            return;\n        }\n        obj = *slot;\n        if (!obj)\n        {\n            logf_(\"  console variable not registered yet\");\n        }\n        else\n        {\n            int *values = (int *)((BYTE *)obj + CVAR_VALUES_OFFSET);\n            logf_(\"  console variable at %p, values at +0x%X currently [%d, %d]\",\n                  obj, (unsigned)CVAR_VALUES_OFFSET, values[0], values[1]);\n            if (!opt_cvar)\n                logf_(\"    left at [%d, %d], by switch -- Electra keeps whichever \"\n                      \"output path it chooses for itself\", values[0], values[1]);\n            else if (values[0] == 0 && values[1] == 0)\n            {\n                values[0] = 1;\n                values[1] = 1;\n                cvar_ready = TRUE;\n                logf_(\"    set to 1 -- Electra takes the old CPU buffer path, \"\n                      \"which stores the sample instead of querying for a D3D \"\n                      \"resource that is not there\");\n            }\n            else\n                logf_(\"    left alone: the default for this variable is 0, so \"\n                      \"this is not the field it is thought to be\");\n        }\n    }\n\n    if (!done) logf_(\"nothing was patched\");\n}"
         }
       ],
@@ -1726,6 +1778,57 @@
       "notNeededFromGptk": null
     },
     {
+      "title": "Rayman Legends Retold",
+      "installer": "install-rayman-retold-fix.sh",
+      "scope": "folder",
+      "executable": "RaymanLegendsRetold_steam.exe",
+      "carrierDirectory": null,
+      "alsoRuns": [],
+      "summary": "Glows and sparks burst into large bright shapes that flicker. The fix hands the game's three-float particle buffers to D3DMetal as four-float ones, which it reads correctly.",
+      "page": "legacy/wiki/Rayman-Legends-Retold.md",
+      "installs": [
+        "amd_ags_x64-rayman.dll",
+        "pe.pl"
+      ],
+      "builtFrom": [
+        "rayman-retold-fix.c"
+      ],
+      "license": "GPL-3.0-or-later",
+      "excerpts": [
+        {
+          "file": "fixes/rayman-retold-fix.c",
+          "symbol": "four_float_view",
+          "note": "A three-float view's elements are copied into a companion buffer, 16 bytes an element with 1 as the fourth float, and the view is made there as a four-float view. No shader is changed.",
+          "language": "c",
+          "startLine": 173,
+          "endLine": 205,
+          "commit": "254e9c4032ab61090764c23537a159529cc6fde4",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/254e9c4032ab61090764c23537a159529cc6fde4/fixes/rayman-retold-fix.c#L173-L205",
+          "code": "static BOOL four_float_view(ID3D12Device *dev, ID3D12Resource *res, const D3D12_SHADER_RESOURCE_VIEW_DESC *desc,\n        D3D12_CPU_DESCRIPTOR_HANDLE h, create_view_fn orig)\n{\n    static const D3D12_RANGE none = { 0, 0 };\n    D3D12_HEAP_PROPERTIES hp; D3D12_HEAP_FLAGS flags;\n    D3D12_RESOURCE_DESC rd;\n    D3D12_SHADER_RESOURCE_VIEW_DESC four = *desc;\n    UINT64 first = desc->Buffer.FirstElement;\n    UINT n = desc->Buffer.NumElements;\n    struct companion *c;\n    void *base = NULL;\n    BOOL ok = FALSE;\n\n    memset(&hp, 0, sizeof(hp)); memset(&rd, 0, sizeof(rd));\n    if (FAILED(ID3D12Resource_GetHeapProperties(res, &hp, &flags)) || hp.Type != D3D12_HEAP_TYPE_UPLOAD) return FALSE;\n    res->lpVtbl->GetDesc(res, &rd);\n    if (rd.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER || (first + n) * 12 > rd.Width) return FALSE;\n\n    EnterCriticalSection(&copy_lock);\n    if ((c = companion_of(dev, res, rd.Width)) && SUCCEEDED(ID3D12Resource_Map(res, 0, NULL, &base)) && base)\n    {\n        copy3to4((const float *)((const char *)base + first * 12), c->mem + first * 4, n);\n        ID3D12Resource_Unmap(res, 0, &none);\n        four.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;\n        orig(dev, c->copy, &four, h);\n        ok = TRUE;\n        if (InterlockedIncrement(&copies_made) == 1)\n            log_msg(\"first three-float view: %u elements from %llu, served from a four-float copy\", n,\n                    (unsigned long long)first);\n    }\n    LeaveCriticalSection(&copy_lock);\n    return ok;\n}"
+        },
+        {
+          "file": "fixes/rayman-retold-fix.c",
+          "symbol": "companion_of",
+          "note": "One companion for each buffer the game makes such views of. An element's place in it depends on its index alone, so it follows whatever the game does with its own buffer.",
+          "language": "c",
+          "startLine": 139,
+          "endLine": 170,
+          "commit": "254e9c4032ab61090764c23537a159529cc6fde4",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/254e9c4032ab61090764c23537a159529cc6fde4/fixes/rayman-retold-fix.c#L139-L170",
+          "code": "static struct companion *companion_of(ID3D12Device *dev, ID3D12Resource *res, UINT64 width)\n{\n    static const D3D12_HEAP_PROPERTIES upload = { D3D12_HEAP_TYPE_UPLOAD, 0, 0, 0, 0 };\n    D3D12_RESOURCE_DESC bd;\n    struct companion *c;\n    ID3D12Resource *copy = NULL;\n    void *mem = NULL;\n    unsigned int i;\n    for (i = 0; i < companion_n; i++)\n        if (companions[i].src == res && companions[i].width == width) return &companions[i];\n    memset(&bd, 0, sizeof(bd));\n    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;\n    bd.Width = (width / 12 + 1) * 16;\n    bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1;\n    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;\n    if (FAILED(ID3D12Device_CreateCommittedResource(dev, &upload, D3D12_HEAP_FLAG_NONE, &bd,\n            D3D12_RESOURCE_STATE_GENERIC_READ, NULL, &IID_ID3D12Resource, (void **)&copy)) || !copy)\n        return NULL;\n    if (FAILED(ID3D12Resource_Map(copy, 0, NULL, &mem)) || !mem) { ID3D12Resource_Release(copy); return NULL; }\n    for (i = 0; i < companion_n; i++) if (companions[i].src == res) break;      /* same address, another size */\n    if (i == companion_n)\n    {\n        if (companion_n < ARRAYSIZE(companions)) i = companion_n++;\n        else i = companion_next++ % ARRAYSIZE(companions);\n    }\n    c = &companions[i];\n    if (c->copy) ID3D12Resource_Release(c->copy);\n    c->src = res; c->width = width; c->copy = copy; c->mem = mem;\n    log_msg(\"companion %ld: for a buffer of %llu bytes\", InterlockedIncrement(&companions_made),\n            (unsigned long long)width);\n    return c;\n}"
+        }
+      ],
+      "symptom": "Glows, light shafts and sparks -- around lums, portals and cages -- are drawn away from where they belong: blurred discs beside their object, or large bright polygons and streaks that burst out for a frame and change every frame",
+      "cause": "The vertex shaders fetch each particle's position and direction from `DXGI_FORMAT_R32G32B32_FLOAT` buffer views, and D3DMetal serves those as two floats an element with z = 0",
+      "fix": "Each buffer the game makes such a view of is copied into a four-float one as the view is made, and the view is made there; no shader is changed",
+      "backend": "**D3DMetal** with D3D12 (`RaymanLegendsRetold_steam.exe -dx12`), through Streamline",
+      "crossover": "Preview 27 through NotProton (Rosetta), Game Porting Toolkit 4.0b3, M4 Max, Steam build 26720422 (2026-12-03)",
+      "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Rayman-Legends-Retold.md",
+      "graphicsBackend": "d3dmetal",
+      "gptk": null,
+      "notNeededFromGptk": null
+    },
+    {
       "title": "Red Dead Redemption 2",
       "installer": "install-rdo-tcp.sh",
       "scope": "prefix",
@@ -2108,6 +2211,53 @@
       "backend": "**D3DMetal**, D3D12 (and D3D11 — it fails identically either way)",
       "crossover": "Stable 26.3 with Game Porting Toolkit 4.0b2 (2026-08-31). The measurements below were made on `crossover-preview-arm64-20260821`, which is no longer a supported engine",
       "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Tormented-Souls-2.md",
+      "graphicsBackend": "d3dmetal",
+      "gptk": null,
+      "notNeededFromGptk": null
+    },
+    {
+      "title": "Town to City",
+      "installer": "install-runtime-fix.sh",
+      "scope": "folder",
+      "executable": "TownToCity-Win64-Shipping.exe",
+      "carrierDirectory": "Engine/Binaries/ThirdParty/Ogg/Win64",
+      "alsoRuns": [],
+      "summary": "Unreal Engine 5 titles that crash on the first cutscene. The carrier sits under a compiler-named subfolder, which the script discovers rather than assumes.",
+      "page": null,
+      "installs": [
+        "libogg_64.dll",
+        "pe.pl"
+      ],
+      "builtFrom": [
+        "ue5-media-fix.c"
+      ],
+      "license": "GPL-3.0-or-later",
+      "credits": [
+        {
+          "name": "NotProtonNot",
+          "url": "https://github.com/NotProtonNot",
+          "note": "NotProton's creator added the game to the Unreal fix and handed us the change."
+        }
+      ],
+      "excerpts": [
+        {
+          "file": "fixes/ue5-media-fix.c",
+          "symbol": "install_node_guard",
+          "note": "The adapter-node walk is guarded: a node the adapter does not have is refused instead of walked.",
+          "language": "c",
+          "startLine": 2404,
+          "endLine": 2412,
+          "commit": "fe4ec1827cf9624a80f030a79461b12dc8f3e9cc",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fe4ec1827cf9624a80f030a79461b12dc8f3e9cc/fixes/ue5-media-fix.c#L2404-L2412",
+          "code": "static void install_node_guard(void)\n{\n    real_CreateDXGIFactory  = hook_import(\"dxgi.dll\", \"CreateDXGIFactory\",  my_CreateDXGIFactory);\n    real_CreateDXGIFactory1 = hook_import(\"dxgi.dll\", \"CreateDXGIFactory1\", my_CreateDXGIFactory1);\n    real_CreateDXGIFactory2 = hook_import(\"dxgi.dll\", \"CreateDXGIFactory2\", my_CreateDXGIFactory2);\n    logf_(\"node guard: %s\",\n          (real_CreateDXGIFactory || real_CreateDXGIFactory1 || real_CreateDXGIFactory2)\n          ? \"armed\" : \"this game creates no DXGI factory by name\");\n}"
+        }
+      ],
+      "symptom": "The game freezes on D3DMetal 3.0 and 4.0b2.",
+      "fix": "Only the adapter-node guard of the Unreal fix. Electra's VPx threshold and its H.264 NV12 path stay as the game ships them: with them on, the menu's background video lost its colours and a small H.264 video wrote past its buffer.",
+      "backend": "D3DMetal, through NotProton.",
+      "cause": "Those D3DMetal versions freeze on a video memory question about a GPU node the Mac does not have; the guard refuses the node. The other two halves were tried on 2026-11-22 on CrossOver Preview 41303 with D3DMetal 4.0b3, one change at a time: the VPx change sends the background video down Electra's older output path, whose colour planes come out wrong, and the NV12 change lets a video that changes size from 1920x1080 to 464x256 as it starts overrun its buffer. With the guard alone the game played there and nothing stopped.",
+      "crossover": null,
+      "pageUrl": null,
       "graphicsBackend": "d3dmetal",
       "gptk": null,
       "notNeededFromGptk": null

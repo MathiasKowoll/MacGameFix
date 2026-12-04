@@ -18,7 +18,7 @@
 //
 // A row is switched on only where its plugin is installed and in place, only for a game a Steam
 // library has that runs on a NotProton tool the row is for (a game set up in Game Feel may run
-// on FEX's tool, where the controls row is not offered, or not on NotProton at all), only while
+// on CrossOver 26.3's tool, where the controls row is not offered, or not on NotProton at all), only while
 // Steam is closed (Steam writes the launch options back when it quits), and only once for each
 // game: steam-launch-options.pl writes it in front of the game's options and keeps a journal of
 // what was there. A row the player then switches off, in Steam or in Game Feel, stays off.
@@ -41,6 +41,9 @@ enum RowsByGame {
     /// The notproton-rows.json schema this app reads.
     static let schema = 1
     static let controls = "NOTPROTON_MGF_CONTROLS"
+    /// Rows MacGameFix no longer writes, taken back out of the games they were switched on for:
+    /// the controls' FEX row, whose variant the controls row brings itself now.
+    static let retired = ["NOTPROTON_MGF_CONTROLS_FEX"]
 
     struct Table: Decodable {
         let schema: Int
@@ -126,7 +129,8 @@ enum RowsByGame {
     /// caller that asks for many games.
     static func runsOn(_ appid: String, _ id: String, in map: [String: String]? = nil) -> Bool {
         guard let tool = PrefixRunner.mappedTool(appid, in: map)?.lowercased() else { return false }
-        let tools = (NotProtonPlugins.all.first { $0.id == id }?.rest ?? []).filter { $0.hasPrefix("tools = ") }
+        let lines = NotProtonPlugins.all.first { $0.id == id }?.rest ?? []
+        let tools = lines.filter { $0.hasPrefix("tools = ") }
             .map { String($0.dropFirst(8)).trimmingCharacters(in: CharacterSet(charactersIn: "*")).lowercased() }
         return tools.isEmpty ? tool.hasPrefix("notproton") : tools.contains { tool.hasPrefix($0) }
     }
@@ -159,13 +163,15 @@ enum RowsByGame {
     /// Every wanted row not switched on yet, switched on: nothing while Steam is open. What was done.
     static func pass() -> [String] {
         let ready = ready()
-        var done = done()
+        let stale = retired.filter { id in Self.done().keys.contains { $0.hasSuffix(" \(id)") } }
+        var done = Self.done()
         let todo = wanted().filter {
             ready.contains($0.id) && done["\($0.appid) \($0.id)"] == nil && installed($0.appid) && runsOn($0.appid, $0.id)
         }
-        guard !todo.isEmpty, !NotProtonHost.open().contains("Steam") else { return [] }
+        guard !todo.isEmpty || !stale.isEmpty, !NotProtonHost.open().contains("Steam") else { return [] }
+        var said = stale.flatMap(undo)
+        done = Self.done()
         try? FileManager.default.createDirectory(at: journals, withIntermediateDirectories: true)
-        var said: [String] = []
         for want in todo {
             let (status, output) = options("install", want.appid, want.id)
             let key = "\(want.appid) \(want.id)"
@@ -187,7 +193,7 @@ enum RowsByGame {
     /// Every game's launch options given back for one row, as they were before it was switched on;
     /// for a plugin being removed (Steam closed). What was done.
     static func undo(_ id: String) -> [String] {
-        var done = done()
+        var done = Self.done()
         var said: [String] = []
         for key in done.keys.sorted() where key.hasSuffix(" \(id)") {
             let appid = String(key.split(separator: " ")[0])

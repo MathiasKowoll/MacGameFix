@@ -107,6 +107,20 @@ and *Goes into* says "Its app". See
 
 `MacGameFix --games-report` prints the same in a terminal.
 
+`MacGameFix --games-report-json` is its machine-readable companion. It uses the
+same game discovery and writes one JSON object with `schemaVersion` (currently
+`1`), `appVersion`, and a `games` array. Each entry has `name`, `executable`,
+`requirement`, `manualInstall`, `needsPrefix`, and `prefixCount` (the number of
+chosen prefixes). An empty library is `"games": []`. Game and prefix paths,
+account details, and raw logs are not included. This is a discovery report;
+it does not check whether a fix is installed or whether gameplay works.
+The app advertises this interface with the integer Info.plist key
+`MacGameFixGamesReportSchemaVersion = 1`, so clients need not probe an unknown
+command-line flag on older versions.
+
+`app/test-games-report-json.sh` checks the serialization; add `--integration`
+after building the app to check empty and populated libraries in a throwaway home.
+
 Forza Horizon 5's fix is made from source in this repository. It puts the
 D3D12 proxy in the game folder, makes `apd12.dll` from the runner's own
 D3DMetal DLL, adds that private alias to the runner and prefix, and applies the
@@ -362,8 +376,8 @@ under NotProton's own file names, each off until it is switched on for a game:
 
 One more is MacGameFix's own:
 
-- **DualSense controllers** (`mgf-controls.conf`, `mgf-controls.dylib`, the
-  Rosetta tools): the DualSense in a game whose runner keeps CodeWeavers' own
+- **DualSense controllers** (`mgf-controls.conf`, `mgf-controls.dylib`, Preview
+  41303's Rosetta and FEX tools): the DualSense in a game whose runner keeps CodeWeavers' own
   `winebus.so` and `winecoreaudio.so`. The library takes those two files' calls
   to macOS and does what the Wine modules do inside their own: the Bluetooth
   pad as a wired one, haptics, XInput, trigger effects and DualShock 4 mode,
@@ -378,6 +392,15 @@ One more is MacGameFix's own:
   been played yet with CodeWeavers' file in a runner. The macOS side was
   played on 2026-11-26 with Marvel's Spider-Man 2 (Bluetooth and a cable),
   Crysis 3 Remastered and Crash Bandicoot 4.
+  On the FEX tool NotProton loads a plugin's library into x64 programs only,
+  and the pad's drivers run in `winedevice.exe`, which is arm64 there. So the
+  row also brings a NotProton runner variant: `mgf-winedevice-fex.exe`
+  (`fixes/controls/fex/`), Wine's `winedevice.exe` that first asks for
+  NotProton's plugin loader. NotProton lays it over a copy of the runner for a
+  game with the row on, on the FEX tool only; its own runner and its
+  `ntdll.dll` stay as they are.
+  Played that way on 2026-12-01: Crysis 3 Remastered over Bluetooth, control
+  and vibration.
 
 The libraries are files of the fixes catalog, built and signed in `fixes/`
 (`fixes/build-plugins.sh`, `tools/sign-payload.sh`): a newer catalog brings a
@@ -672,6 +695,7 @@ port is not in Steam, Play opens its app.
 | Game | What the fix is for | Needs |
 | --- | --- | --- |
 | Beast of Reincarnation | Startup video plays with sound, no picture | D3DMetal, CrossOver Preview 27 |
+| Buckshot Roulette | Square tiles of the picture flicker black; the sound crackles | Any backend: the game draws through Vulkan |
 | CONTROL Resonant | Lit rooms behind windows drawn in flat colours | D3DMetal |
 | Cyberpunk 2077 | The MetalFX denoiser it ships is left off | The macOS version 2.5.0, an M3 or later |
 | Devil May Cry 5 | Crashes when a skill preview plays | D3DMetal |
@@ -697,12 +721,14 @@ port is not in Steam, Play opens its app.
 | Ori and the Will of the Wisps | Hitches whenever something new comes on screen | NotProton with a Rosetta runner, D3DMetal |
 | Persona 5 Strikers | Video never starts; sound only | DXMT |
 | Phantom Blade Zero | Never opens a window under Rosetta (Denuvo); black menu video | D3DMetal 4, the Wine modules on, a prefix |
+| Rayman Legends Retold | Glows and sparks burst into large bright shapes that flicker | D3DMetal |
 | RESIDENT EVIL 2 | Crashes when a video plays | D3DMetal |
 | RESIDENT EVIL 3 | Crashes when a video plays | D3DMetal |
 | RESONANCE: A Plague Tale Legacy | "Shader Model 6.7 is not supported" | D3DMetal |
 | TMNT: Splintered Fate | Opens a window, then closes | D3DMetal |
 | The Witcher 3: Wild Hunt | Black screen at start; DLSS said to be unsupported | D3DMetal |
 | Tormented Souls 2 | Fatal error before the first frame | D3DMetal |
+| Town to City | Freezes on D3DMetal 3.0 and 4.0b2 | D3DMetal, NotProton |
 | WARRIORS OROCHI 3 Ultimate Definitive Edition | Startup and story videos are black | DXMT |
 | Wo Long: Fallen Dynasty | Cutscene with sound and a black picture, and Skip does nothing | D3DMetal, CrossOver Preview 27 |
 
@@ -1458,9 +1484,11 @@ how, is in the game's page under `legacy/wiki/`.
 
 | Installer | Games | What goes in the game folder | Built from | Findings |
 | --- | --- | --- | --- | --- |
-| `install-runtime-fix.sh` | Beast of Reincarnation, FATAL FURY: City of the Wolves, Life is Strange: Double Exposure, Life is Strange: Reunion, Mortal Shell 2 | `libogg_64.dll` under `Engine/Binaries/ThirdParty/Ogg/Win64` | `ue5-media-fix.c` | [Beast](legacy/wiki/Beast-of-Reincarnation.md), [Double Exposure](legacy/wiki/Life-is-Strange-Double-Exposure.md), [Reunion](legacy/wiki/Life-is-Strange-Reunion.md), [Mortal Shell 2](legacy/wiki/Mortal-Shell-2.md) |
+| `install-runtime-fix.sh` | Beast of Reincarnation, FATAL FURY: City of the Wolves, Life is Strange: Double Exposure, Life is Strange: Reunion, Mortal Shell 2, Town to City | `libogg_64.dll` under `Engine/Binaries/ThirdParty/Ogg/Win64` | `ue5-media-fix.c` | [Beast](legacy/wiki/Beast-of-Reincarnation.md), [Double Exposure](legacy/wiki/Life-is-Strange-Double-Exposure.md), [Reunion](legacy/wiki/Life-is-Strange-Reunion.md), [Mortal Shell 2](legacy/wiki/Mortal-Shell-2.md) |
 | `install-ctl-fix.sh` | CONTROL Resonant | `PxFoundation_x64.dll` (from `PxFoundation_x64-ctl.dll`) | `ctl-window-fix.c` | [CONTROL Resonant](legacy/wiki/Control-Resonant.md) |
+| `install-buckshot-fix.sh` | Buckshot Roulette | `steam_api64.dll` under `Buckshot Roulette_windows` (from `steam_api64-buckshot.dll`) | `godot-crossover-fix.c` | [Buckshot Roulette](legacy/wiki/Buckshot-Roulette.md) |
 | `install-cp2077-denoiser.sh` | Cyberpunk 2077 | Nothing beside the game: four bytes of `Cyberpunk2077.app/Contents/MacOS/Cyberpunk2077`, at the offset its build's row in `cp2077-denoiser.recipes` names, and the app signed again ad hoc; the original kept in MacGameFix's `app-backup` folder | Not built: a recipe for each game build, and none of CD PROJEKT's code ships | [Its section](#cyberpunk-2077-changes-four-bytes-of-its-app) |
+| `install-rayman-retold-fix.sh` | Rayman Legends Retold | `amd_ags_x64.dll` (from `amd_ags_x64-rayman.dll`) | `rayman-retold-fix.c` | [Rayman Legends Retold](legacy/wiki/Rayman-Legends-Retold.md) |
 | `install-re-vc1-fix.sh` | Devil May Cry 5, RESIDENT EVIL 2, RESIDENT EVIL 3 | `amd_ags_x64.dll` (from `amd_ags_x64-dmc5.dll`, or `amd_ags_x64-re2.dll` for both RE titles), and the reader | `mf-reader-fallback.c` | [RE Engine VC-1](legacy/wiki/RE-Engine-VC1.md) |
 | `install-dwo-bridge.sh` | DYNASTY WARRIORS: ORIGINS, Wo Long: Fallen Dynasty | `libxess.dll` | `dwo-video-bridge.c` | [DYNASTY WARRIORS: ORIGINS](legacy/wiki/Dynasty-Warriors-Origins.md), [Wo Long](legacy/wiki/Wo-Long-Fallen-Dynasty.md) |
 | `install-fh5-fix.sh` | Forza Horizon 5 | `d3d12.dll` (from `d3d12-fh5.dll`); the runner and prefix receive a private `apd12` alias made from their own D3DMetal, and the prefix receives the source-built Xbox UDP proxy | `fh5-d3d12/`; `fh5-netfix.c` | [Forza Horizon 5](legacy/wiki/Forza-Horizon-5.md) |
@@ -1569,7 +1597,8 @@ how, is in the game's page under `legacy/wiki/`.
   They also found what Red Dead Online needs to connect on a Mac (TCP connections
   without TCP options) and handed us that fix too (engine patch `0037`, #129).
   They found that FATAL FURY: City of the Wolves needs the Unreal fix with all
-  three halves on, and handed us the change that adds it.
+  three halves on, and handed us the change that adds it, and the one that adds
+  Town to City, which keeps the adapter-node guard alone.
   They ported four of MacGameFix's fixes to NotProton plugins, which MacGameFix
   carries as they wrote them (`app/notproton-plugins/`).
 - **[NightSightProductions](https://github.com/NightSightProductions)**

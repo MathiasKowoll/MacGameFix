@@ -529,6 +529,14 @@ if /bin/bash "$HERE/build-plugins.sh" "$PLUG" > /dev/null 2> "$TMP/plugins.err";
       plug_drift=1
     fi
   done
+  # The FEX tool's winedevice.exe is a Windows program, built the same from the same source
+  # (no time in it): compared whole. Without llvm-mingw it is not built, and that is said.
+  if [ ! -f "$PLUG/mgf-winedevice-fex.exe" ]; then
+    echo "  plugins: fixes/mgf-winedevice-fex.exe was not built again (no llvm-mingw): not compared"
+  elif ! cmp -s "$PLUG/mgf-winedevice-fex.exe" "$HERE/mgf-winedevice-fex.exe"; then
+    echo "  plugins: fixes/mgf-winedevice-fex.exe is not what its source builds now; run fixes/build-plugins.sh"
+    plug_drift=1
+  fi
   [ "$plug_drift" = 0 ] && echo "  plugins: all $plug_same libraries in fixes/ are what their sources build"
 else
   echo "  plugins: they could not be built again: $(tail -1 "$TMP/plugins.err")"

@@ -224,8 +224,9 @@ E3 "$R6" --part=rosetta >/dev/null
 check 'npfex6 && ! grep -q ntdll "$S6/installed.list" && [ "$(st3 "$R6" --part=rosetta)" = nomodules ]' "an install puts the runner's own FEX ntdll.so back and takes it off the list"
 check 'ours3 "$R6" aarch64-unix/winecoreaudio.so && grep -q winecoreaudio "$S6/installed.list"' "and the FEX side's controls stay"
 # 41303's Intel side leaves the controls too (2026-11-27): NotProton's DualSense controllers row does
-# them in memory for a game, on CodeWeavers' files. Ones the modules put in before are retired; the
-# FEX side's go in as before, and a CrossOver app keeps both sides'.
+# them in memory for a game, on CodeWeavers' files, and its FEX side leaves them as well once the row
+# is offered on the FEX tool. Ones the modules put in before are retired, on either side; a CrossOver
+# app keeps both sides'.
 R7="$T/notproton/runners/crossover-$B3-fex7/CrossOver"; S7="$MGVF_ENGINE_BACKUP/crossover-$B3-fex7"
 C7="x86_64-unix/winecoreaudio.so x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll aarch64-unix/winecoreaudio.so aarch64-windows/winebus.sys aarch64-windows/mmdevapi.dll"
 for f in $C7; do printf 'ours %s wine-11.21\n' "$f" >"$CAT/engine-$B3-$(printf '%s' "$f" | tr / -)"; done
@@ -234,13 +235,16 @@ for f in x86_64-unix/ntdll.so $C7; do printf "CodeWeavers' %s wine-11.21\n" "$f"
 for f in x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll; do printf "CodeWeavers' %s wine-11.21\n" "$f" >"$X3/lib/wine/$f"; done
 cwca7() { [ "$(cat "$R7/lib/wine/x86_64-unix/winecoreaudio.so")" = "CodeWeavers' x86_64-unix/winecoreaudio.so wine-11.21" ]; }
 E3 "$R7" --part=controls >/dev/null
-check 'cwca7 && ours3 "$R7" aarch64-unix/winecoreaudio.so && ours3 "$R7" aarch64-windows/winebus.sys && ! grep -q x86_64 "$S7/installed.list" && [ "$(st3 "$R7" --part=controls)" = installed ]' "41303, a NotProton runner: its Intel side keeps CodeWeavers' controls, its FEX side gets ours"
-mkdir -p "$S7/x86_64-unix"; cp "$R7/lib/wine/x86_64-unix/winecoreaudio.so" "$S7/x86_64-unix/winecoreaudio.so"
-cp "$CAT/engine-$B3-x86_64-unix-winecoreaudio.so" "$R7/lib/wine/x86_64-unix/winecoreaudio.so"
-printf '%s  %s\n' "$(shasum -a 256 "$R7/lib/wine/x86_64-unix/winecoreaudio.so" | cut -d' ' -f1)" x86_64-unix/winecoreaudio.so >>"$S7/installed.list"
-check '[ "$(st3 "$R7" --part=controls)" = outdated ]' "41303, a runner whose Intel side still has the modules' controls: outdated"
+cwfex7() { [ "$(cat "$R7/lib/wine/aarch64-unix/winecoreaudio.so")" = "CodeWeavers' aarch64-unix/winecoreaudio.so wine-11.21" ] && [ "$(cat "$R7/lib/wine/aarch64-windows/winebus.sys")" = "CodeWeavers' aarch64-windows/winebus.sys wine-11.21" ]; }
+check 'cwca7 && cwfex7 && ! grep -q . "$S7/installed.list" 2>/dev/null && [ "$(st3 "$R7" --part=controls)" = nomodules ]' "41303, a NotProton runner: both sides keep CodeWeavers' controls, and there is nothing of the improvement for it"
+for f in x86_64-unix/winecoreaudio.so aarch64-unix/winecoreaudio.so aarch64-windows/winebus.sys; do
+  mkdir -p "$S7/$(dirname "$f")"; cp "$R7/lib/wine/$f" "$S7/$f"
+  cp "$CAT/engine-$B3-$(printf '%s' "$f" | tr / -)" "$R7/lib/wine/$f"
+  printf '%s  %s\n' "$(shasum -a 256 "$R7/lib/wine/$f" | cut -d' ' -f1)" "$f" >>"$S7/installed.list"
+done
+check '[ "$(st3 "$R7" --part=controls)" = outdated ]' "41303, a runner that still has the modules' controls, on either side: outdated"
 E3 "$R7" --part=controls >/dev/null
-check 'cwca7 && ours3 "$R7" aarch64-unix/winecoreaudio.so && ! grep -q x86_64 "$S7/installed.list" && [ "$(st3 "$R7" --part=controls)" = installed ]' "an install puts CodeWeavers' Intel-side controls back, takes them off the list and leaves the FEX side's"
+check 'cwca7 && cwfex7 && ! grep -q -e x86_64 -e aarch64 "$S7/installed.list" 2>/dev/null && [ "$(st3 "$R7" --part=controls)" = nomodules ]' "an install puts CodeWeavers' controls back on both sides and takes them off the list"
 E3 "$X3" --part=controls >/dev/null
 check 'ours3 "$X3" x86_64-unix/winecoreaudio.so && ours3 "$X3" x86_64-windows/winebus.sys && [ "$(st3 "$X3" --part=controls)" = installed ]' "41303, a CrossOver app: the Intel side's controls go in, as before"
 # 26.3 (CrossOver stable): the app gets the whole engine, ntdll.so, win32u.so, kernelbase.dll and

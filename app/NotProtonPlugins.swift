@@ -80,6 +80,23 @@ enum NotProtonPlugins {
         /// this repository names the game by its Steam app.
         var neededFor: [String] = []
         var improves: [String] = []
+        var companion: Companion? = nil
+    }
+
+    /// A runner variant a plugin's row brings: a file of MacGameFix's laid over a copy of the
+    /// runner, for a game with the row on. NotProton builds that copy itself and leaves its
+    /// runner as it was; on a tool the variant has nothing for, the row runs without it.
+    struct Companion {
+        /// The variant's id, and its file in NotProton's variants folder (<id>.conf).
+        let variant: String
+        let variantLabel: String
+        /// What the variant replaces, the name NotProton groups variants by.
+        let slot: String
+        let builds: [String]
+        /// The carried file, the folder of MacGameFix's it is laid from, and where in it.
+        let program: String
+        let folder: String
+        let lands: String
     }
 
     /// Every row MacGameFix writes names it: in its group, or in its label where there is none.
@@ -118,6 +135,12 @@ enum NotProtonPlugins {
     ///   them alone. Played on NotProton 41303 (Rosetta), 2026-11-26: Marvel's Spider-Man 2
     ///   over Bluetooth and on a cable, Crysis 3 Remastered (XInput, triggers) and Crash
     ///   Bandicoot 4 (DualShock 4 mode).
+    ///   On Preview 41303's FEX tool NotProton loads a plugin's library into x64 programs only,
+    ///   and the pad's drivers run in winedevice.exe, which is arm64 there. So the row also
+    ///   brings mgf-winedevice-fex.exe as a variant of the runner (fixes/controls/fex/winedevice.c):
+    ///   Wine's winedevice.exe that first asks for NotProton's plugin loader. NotProton applies it
+    ///   on the FEX tool and runs the row without it on the others. Played that way, with NotProton's files as they are,
+    ///   2026-12-01: Crysis 3 Remastered over Bluetooth, control and vibration.
     /// - Shaders kept whole: ShaderCache.swift's work, done by the game as it starts (mgf-shaders.c):
     ///   the first process of a start clones the latest full Metal cache file over the others while
     ///   none is held, so the game gets them all whatever file it takes. The agent still does it
@@ -158,7 +181,11 @@ enum NotProtonPlugins {
             group: "MacGameFix / Controllers", label: "DualSense controllers",
             description: "The DualSense in this game: Bluetooth as a cable, haptics, XInput, triggers. Set it up in MacGameFix's Game Feel",
             library: "mgf-controls.dylib", fields: [],
-            rest: ["on = 1", "inject = 1", "tools = notproton-fex-rosetta*"]),
+            rest: ["on = 1", "inject = 1", "tools = notproton-fex-rosetta*", "tools = notproton-fex-41303"],
+            companion: Companion(
+                variant: "mgf-controls-fex", variantLabel: "DualSense controllers on FEX", slot: "Controller drivers",
+                builds: ["27.0.0.41303-fex"],
+                program: "mgf-winedevice-fex.exe", folder: "controls-fex", lands: "aarch64-windows/winedevice.exe")),
         Plugin(
             name: "Shaders kept whole", file: "mgf-shaders.conf", id: "NOTPROTON_MGF_SHADERS",
             group: "MacGameFix / Performance", label: "Shaders kept whole",
@@ -170,7 +197,8 @@ enum NotProtonPlugins {
                        "4115450 Phantom Blade Zero starts from all the shaders it compiled before."]),
     ]
 
-    static func text(_ p: Plugin, grouped: Bool) -> String {
+    /// `alone` leaves the plugin's variant out: a package's row, which has no variant with it.
+    static func text(_ p: Plugin, grouped: Bool, alone: Bool = false) -> String {
         var lines = ["[\(p.id)]", NotProtonRow.label(p.label, grouped: grouped)]
         if grouped { lines.append("group = \(p.group)") }
         lines.append("description = \(p.description)")
@@ -179,7 +207,73 @@ enum NotProtonPlugins {
         if let library = p.library {
             lines.append("requires = Library/Application Support/notproton/plugins/\(library)")
         }
+        if !alone, let c = companion(p) { lines.append("variants = \(c.variant)") }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// A plugin's variant, where it can be offered: the NotProton in Steam reads variants, runs
+    /// the row without them on a tool they have nothing for, and this MacGameFix carries the
+    /// variant's file. A NotProton that skips the row there gets the row without its variant.
+    static func companion(_ p: Plugin) -> Companion? {
+        guard let c = p.companion, NotProtonRow.knows("variants"), NotProtonRow.runsRowWithoutVariant(),
+              carried(c.program) != nil else { return nil }
+        return c
+    }
+
+    static var variants: URL { Engine.notproton.appendingPathComponent("variants") }
+    static func variantFile(_ c: Companion) -> URL { variants.appendingPathComponent("\(c.variant).conf") }
+    static func variantFolder(_ c: Companion) -> URL { Paths.support.appendingPathComponent(c.folder) }
+
+    /// The variant as NotProton reads it: the folder laid over lib/wine of the builds it names
+    /// (a variant that replaces a file of Wine's has to name its builds).
+    static func variantText(_ c: Companion) -> String {
+        (["# MacGameFix writes this file with its \(c.variantLabel) row and removes it with it; edits do not last.",
+          "[\(c.variant)]", "label = \(c.variantLabel) (\(mark))", "variant = \(c.slot)",
+          "src = \(variantFolder(c).path)", "dst = lib/wine"] + c.builds.map { "build = \($0)" })
+            .joined(separator: "\n") + "\n"
+    }
+
+    /// Whether the variant's file and its descriptor are the ones this MacGameFix carries.
+    static func variantInPlace(_ c: Companion) -> Bool {
+        let fm = FileManager.default
+        guard let source = carried(c.program), let carried = fm.contents(atPath: source.path) else { return false }
+        return fm.contents(atPath: variantFolder(c).appendingPathComponent(c.lands).path) == carried
+            && (try? String(contentsOf: variantFile(c), encoding: .utf8)) == variantText(c)
+    }
+
+    /// The variant's file and descriptor put in place; what was done, or why not.
+    static func keepVariant(_ c: Companion, name: String) -> [String] {
+        guard let source = carried(c.program) else { return [] }
+        var said: [String] = []
+        switch place(source, as: variantFolder(c).appendingPathComponent(c.lands)) {
+        case .some(.success): said.append("\(name) variant: its file put in place")
+        case .some(.failure(let error)): return ["\(name) variant: \(error.localizedDescription)"]
+        case .none: break
+        }
+        let text = variantText(c)
+        if (try? String(contentsOf: variantFile(c), encoding: .utf8)) != text {
+            do {
+                try FileManager.default.createDirectory(at: variants, withIntermediateDirectories: true)
+                try text.write(to: variantFile(c), atomically: true, encoding: .utf8)
+                said.append("\(name) variant: written")
+            } catch {
+                said.append("\(name) variant: \(error.localizedDescription)")
+            }
+        }
+        return said
+    }
+
+    /// The variant taken out: its descriptor where MacGameFix wrote it, and its file. A runner
+    /// NotProton built with it stays until NotProton clears it; nothing asks for it any more.
+    static func removeVariant(_ c: Companion, name: String) -> [String] {
+        let fm = FileManager.default
+        var said: [String] = []
+        if let text = try? String(contentsOf: variantFile(c), encoding: .utf8), text.contains(mark) {
+            try? fm.removeItem(at: variantFile(c))
+            said.append("\(name) variant: removed")
+        }
+        try? fm.removeItem(at: variantFolder(c))
+        return said
     }
 
     /// Why a plugin cannot work with the NotProton on this Mac, or nil when it can.
@@ -261,6 +355,7 @@ enum NotProtonPlugins {
                   fm.contents(atPath: NotProtonRow.folder.appendingPathComponent(library).path) == carried
             else { return .behind }
         }
+        if let c = companion(p), !variantInPlace(c) { return .behind }
         return .inPlace
     }
 
@@ -356,6 +451,8 @@ enum NotProtonPlugins {
                 said.append("\(p.name) library: removed")
             }
         }
+        if let c = p.companion { said += removeVariant(c, name: p.name) }
+        said += RowsByGame.retired.flatMap(RowsByGame.undo)
         // Each game it was switched on for gets its launch options back as they were.
         said += RowsByGame.undo(p.id)
         list.waiting[p.id] = nil
@@ -408,6 +505,9 @@ enum NotProtonPlugins {
                 case .none: break
                 }
             }
+            // The variant before the row that names it; one NotProton cannot offer goes out.
+            if let c = companion(p) { said += keepVariant(c, name: p.name) }
+            else if let c = p.companion { said += removeVariant(c, name: p.name) }
             if let line = NotProtonRow.keep(name: p.name, id: p.id, file: p.file, written: "written",
                                             text: { .success(text(p, grouped: $0)) }) {
                 said.append(line)
@@ -661,7 +761,9 @@ enum PluginPackages {
     /// NotProton that can load the library reads groups.
     private static func plugin(_ id: String, into folder: URL) throws {
         guard let p = NotProtonPlugins.all.first(where: { $0.id == id }) else { throw Refusal(text: "\(id) has no row.") }
-        try NotProtonPlugins.text(p, grouped: true).write(to: folder.appendingPathComponent(p.file), atomically: true, encoding: .utf8)
+        // Its own row alone: the row's variant is a file outside the plugins folder, with a
+        // path of this Mac in its descriptor, which a package cannot carry.
+        try NotProtonPlugins.text(p, grouped: true, alone: true).write(to: folder.appendingPathComponent(p.file), atomically: true, encoding: .utf8)
         guard let library = p.library else { return }
         guard let carried = NotProtonPlugins.carried(library) else { throw Refusal(text: "This MacGameFix carries no \(library).") }
         try FileManager.default.copyItem(at: carried, to: folder.appendingPathComponent(library))

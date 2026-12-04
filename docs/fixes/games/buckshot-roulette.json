@@ -1,0 +1,31 @@
+{
+  "title": "Buckshot Roulette",
+  "installer": "install-buckshot-fix.sh",
+  "scope": "folder",
+  "executable": "Buckshot Roulette.exe",
+  "carrierDirectory": "Buckshot Roulette_windows",
+  "alsoRuns": [],
+  "summary": "Square tiles of the picture flicker black, and the sound crackles. The game is Godot on Vulkan: the fix stops it using GPU operations that Metal gets wrong, as Godot's own Mac build does, and has it keep its whole sound buffer full. Any graphics backend.",
+  "page": "legacy/wiki/Buckshot-Roulette.md",
+  "installs": [
+    "pe.pl",
+    "steam_api64-buckshot.dll"
+  ],
+  "builtFrom": [
+    "godot-crossover-fix.c"
+  ],
+  "license": "GPL-3.0-or-later",
+  "credits": [],
+  "excerpts": [
+    {
+      "file": "godot-crossover-fix.c",
+      "symbol": "hide_fragment_subgroups",
+      "note": "Takes the fragment stage out of the subgroup stages Vulkan reports on an Apple GPU, so Godot compiles its light-cluster shader as its own macOS build does."
+    },
+    {
+      "file": "godot-crossover-fix.c",
+      "symbol": "hook_Activate",
+      "note": "Refuses IAudioClient3, so Godot's WASAPI driver opens IAudioClient and keeps its whole buffer full instead of a single 10 ms period."
+    }
+  ]
+}

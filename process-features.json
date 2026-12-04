@@ -18,6 +18,14 @@
       "needs_engine": "winevideo",
       "engine_not_needed_on": "CrossOver Preview 27"
     },
+    "Buckshot Roulette.exe": {
+      "title": "Buckshot Roulette",
+      "backend": "",
+      "codec": "",
+      "gptk": "",
+      "env": {},
+      "symptom": "Square tiles of the picture flicker black; the sound crackles"
+    },
     "Chronos-Win64-Shipping.exe": {
       "title": "Life is Strange: Double Exposure",
       "backend": "d3dmetal",
@@ -263,6 +271,14 @@
       "env": {},
       "symptom": "Red Dead Online never connects to its servers"
     },
+    "RaymanLegendsRetold_steam.exe": {
+      "title": "Rayman Legends Retold",
+      "backend": "d3dmetal",
+      "codec": "",
+      "gptk": "",
+      "env": {},
+      "symptom": "Glows and sparks burst into large bright shapes that flicker"
+    },
     "re2.exe": {
       "title": "RESIDENT EVIL 2",
       "backend": "d3dmetal",
@@ -327,6 +343,14 @@
       "gptk": "",
       "env": {},
       "symptom": "Black screen at start; DLSS said to be unsupported"
+    },
+    "TownToCity-Win64-Shipping.exe": {
+      "title": "Town to City",
+      "backend": "d3dmetal",
+      "codec": "",
+      "gptk": "",
+      "env": {},
+      "symptom": "Freezes on D3DMetal 3.0 and 4.0b2"
     },
     "WoLong.exe": {
       "title": "Wo Long: Fallen Dynasty",
