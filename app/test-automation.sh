@@ -1588,15 +1588,17 @@ rm -rf "$CT"
 unset MACGAMEFIX_LAUNCH_OPTIONS MACGAMEFIX_ROWS_TABLE MGVF_STEAM_RUNNING MGVF_NOTPROTON_RUNNING MGVF_NOTPROTON_VERSION
 
 echo "== Native ports with their own installer"
-# NightSightProductions' ports come as a disk image with an installer. MacGameFix downloads the one
-# file the catalog names, checks its size and SHA-256, takes the installer out and lets the image go
+# NightSightProductions' ports and the two Ori ports come as a disk image with an installer.
+# MacGameFix downloads the one file the catalog names, checks its size and SHA-256, takes the
+# installer out and lets the image go
 # (NativeInstallers.swift). A disk image made here stands in for a port's, at a file:// address.
 NIRES="$HERE/MacGameFix.app/Contents/Resources"
 check '/usr/bin/python3 -c "
 import json, re, sys
 t = json.load(open(sys.argv[1]))
-ok = t[\"schema\"] == 1 and len(t[\"ports\"]) == 5 and all(p[\"bundle\"] == \"recomp\" and re.fullmatch(\"[0-9a-f]{64}\", p[\"sha256\"]) and p[\"size\"] > 0 and p[\"url\"].startswith(\"https://github.com/NightSightProductions/\") and p[\"url\"].endswith(\".dmg\") and \"/v\" + p[\"version\"] + \"/\" in p[\"url\"] for p in t[\"ports\"])
-sys.exit(0 if ok else 1)" "$NIRES/native-installers.json"' "the app carries the table of five ports, each with one release's file by its address, size and SHA-256"
+ns = [p for p in t[\"ports\"] if p[\"by\"] == \"NightSightProductions\"]; own = [p for p in t[\"ports\"] if p[\"by\"] == \"MathiasKowoll\"]
+ok = t[\"schema\"] == 1 and len(ns) == 5 and len(own) == 2 and len(t[\"ports\"]) == 7 and all(p[\"bundle\"] == \"recomp\" and p[\"url\"].startswith(\"https://github.com/NightSightProductions/\") for p in ns) and all(p[\"bundle\"].endswith(\"-recomp\") and p[\"url\"].startswith(\"https://github.com/MathiasKowoll/\") and p[\"buildTime\"] for p in own) and all(re.fullmatch(\"[0-9a-f]{64}\", p[\"sha256\"]) and p[\"size\"] > 0 and p[\"url\"].endswith(\".dmg\") and \"/v\" + p[\"version\"] + \"/\" in p[\"url\"] for p in t[\"ports\"])
+sys.exit(0 if ok else 1)" "$NIRES/native-installers.json"' "the app carries the table of seven ports (five of NightSightProductions', two Ori ports), each with one release's file by its address, size and SHA-256"
 NI="$T/ni"; mkdir -p "$NI/dmg/Install Fake Recomp.app/Contents/MacOS"
 # A program of its own, so that it shows as a process by its path when it runs (a copy of the
 # system's sleep is not let run from another place).
