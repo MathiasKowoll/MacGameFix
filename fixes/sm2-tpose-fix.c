@@ -61,6 +61,7 @@
 
 #include "sm2fix_core.h"
 #include "sm2fix_core.c"
+#include "mgvf-self.h"
 
 #define FIX_VERSION "1.3"
 /* A plain string, so runtime/check-builds.sh can tie this DLL to this source. */
@@ -127,7 +128,7 @@ static void path_next_to_self(WCHAR *out, size_t len, const WCHAR *file)
 {
     WCHAR *slash;
 
-    GetModuleFileNameW(g_self, out, (DWORD)len);
+    mgvf_self_path_w(g_self, out, (DWORD)len);
     slash = wcsrchr(out, L'\\');
     if (!slash)
         slash = wcsrchr(out, L'/');

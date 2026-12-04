@@ -66,6 +66,7 @@
 #include "mk11-morph-shaders.h"
 #include "dxbc-checksum.c"
 #include "rgb32-loads.c"
+#include "mgvf-self.h"
 
 #define LOG_NAME "mk11-face-fix.log"
 #define DEV_IDX(m) (offsetof(ID3D12Device8Vtbl, m) / sizeof(void *))
@@ -511,7 +512,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     DisableThreadLibraryCalls(inst);
     InitializeCriticalSection(&cs);
-    GetModuleFileNameA(inst, path, sizeof(path));
+    mgvf_self_path_a(inst, path, sizeof(path));
     if ((slash = strrchr(path, '\\'))) strcpy(slash + 1, LOG_NAME);
     logf = fopen(path, "w");
     imports12 = redirect_exe_import();
