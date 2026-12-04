@@ -36,6 +36,7 @@ refuses a release where the shipped copy differs.
 | `PxFoundation_x64-ctl.dll` | `ctl-window-fix.c` | CONTROL Resonant |
 | `amd_fidelityfx_loader_dx12-w3.dll` | `w3-streamout-fix.c` | The Witcher 3: Wild Hunt |
 | `amd_ags_x64-mk11.dll` | `mk11-face-fix.c` | Mortal Kombat 11 |
+| `amd_ags_x64-rayman.dll` | `rayman-retold-fix.c` | Rayman Legends Retold |
 
 **Where they go:** into the game's own folder, beside the executable, with the
 game's original renamed to `<name>_real.dll`. The installer for each title

@@ -271,6 +271,14 @@
       "env": {},
       "symptom": "Red Dead Online never connects to its servers"
     },
+    "RaymanLegendsRetold_steam.exe": {
+      "title": "Rayman Legends Retold",
+      "backend": "d3dmetal",
+      "codec": "",
+      "gptk": "",
+      "env": {},
+      "symptom": "Glows and sparks burst into large bright shapes that flicker"
+    },
     "re2.exe": {
       "title": "RESIDENT EVIL 2",
       "backend": "d3dmetal",
