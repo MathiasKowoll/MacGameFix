@@ -1771,6 +1771,17 @@ cp "$FIX/amd_ags_x64-rayman.dll" "$gg/amd_ags_x64.dll.x" && mv "$gg/amd_ags_x64.
 gfr --restore > "$W/gfr6.log" 2>&1 && [ "$(gfrst)" = absent ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ ! -e "$gg/amd_ags_x64_real.dll" ] \
   && [ ! -e "$gplug/mgf-game-fixes" ] && [ ! -e "$gplug/mgf-shared.conf" ] && [ ! -e "$gplug/mgf-game-fixes.dll" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
   && say ok "game fix row: restore takes both ways out and gives the launch options back" || say FAIL "game fix row: restore ($(gfrst), $(tail -2 "$W/gfr6.log"))"
+# The shared row is for NotProton's Rosetta tools: on its FEX tool the fix would be in place and never loaded.
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$gc/notproton-build"
+! gfr --install --plugin > "$W/gfr8.log" 2>&1 && [ "$(/usr/bin/grep -c 'FEX tool' "$W/gfr8.log")" = 1 ] && [ ! -e "$gplug/mgf-game-fixes" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
+  && say ok "game fix row: refused for a game on NotProton's FEX tool, nothing written" || say FAIL "game fix row: FEX tool ($(tail -2 "$W/gfr8.log"))"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gc/notproton-build"
+gfr --install --plugin > /dev/null 2>&1
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$gc/notproton-build"
+[ "$(gfrst)" = half ] && [ "$(gfr --status 2>&1 | /usr/bin/grep -c 'FEX tool now')" = 1 ] \
+  && say ok "game fix row: installed, then the game moved to the FEX tool: half, and it says the fix is not loaded there" || say FAIL "game fix row: moved to FEX ($(gfrst))"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gc/notproton-build"
+[ "$(gfrst)" = installed ] && gfr --restore > /dev/null 2>&1 && [ "$(gfrst)" = absent ] && say ok "game fix row: back on a Rosetta tool it is installed again" || say FAIL "game fix row: back on Rosetta ($(gfrst))"
 g="$W/rayman"
 ! HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 /bin/bash "$gfix/install-rayman-retold-fix.sh" "$g" --install --plugin > "$W/gfr7.log" 2>&1 \
   && /usr/bin/grep -q 'not in a Steam library' "$W/gfr7.log" && [ "$(st install-rayman-retold-fix.sh "$g")" = absent ] \

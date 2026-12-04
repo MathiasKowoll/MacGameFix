@@ -102,10 +102,18 @@ gfr_knows_groups() {
   return 1
 }
 
+# The shared row is for NotProton's Rosetta tools (np-plugin-shared.conf): on a FEX tool NotProton
+# neither shows it nor loads its DLL, and a fix installed by it would be in place and do nothing.
+# NotProton writes the side the prefix was last built for on the second line of notproton-build.
+# (Found on 2026-12-04: Persona 5 Strikers, mapped to the FEX tool, read "installed" and its
+# videos' fix was never loaded.)
+gfr_rosetta() { /usr/bin/sed -n 2p "$(dirname "$GFR_PFX")/notproton-build" 2>/dev/null | /usr/bin/grep -q Rosetta; }
+
 gfr_can() {
   GFR_WHY=""
   if [ -z "$GFR_APPID" ]; then GFR_WHY="the game is not in a Steam library, so NotProton has no page for it"
   elif [ -z "$GFR_PFX" ] || [ ! -f "$(dirname "$GFR_PFX")/notproton-build" ]; then GFR_WHY="NotProton does not keep this game's prefix: run the game once with a NotProton tool"
+  elif ! gfr_rosetta; then GFR_WHY="the game runs on a NotProton FEX tool, where the Game fix row is not offered: choose a Rosetta tool for the game in Steam, or put the fix beside the game"
   elif ! np_knows_dll_rows; then GFR_WHY="the NotProton in Steam does not load a Windows DLL from a row: update NotProton"
   elif [ ! -f "$NP_SUPPORT/plugin-host.dylib" ]; then GFR_WHY="NotProton's plugin host is not there: update NotProton"
   else
@@ -150,6 +158,7 @@ gfr_status() {
   done < <(gfr_payload)
   [ "$(cat "$GFR_DIR/fix.txt" 2>/dev/null)" = "$(gfr_manifest)" ] || { echo "Why: fix.txt in NotProton's plugins folder is not what this fix writes" >&2; echo half; return; }
   if ! np_knows_dll_rows; then echo "Why: the NotProton in Steam does not load a Windows DLL from a row: update NotProton, or put the fix beside the game" >&2; echo half; return; fi
+  if ! gfr_rosetta; then echo "Why: the game runs on a NotProton FEX tool now, where the Game fix row is not offered and the fix is not loaded: choose a Rosetta tool for the game in Steam, or install the fix beside the game" >&2; echo half; return; fi
   rows="$(np_plugins_status | tail -1)"
   [ "$rows" = installed ] || { echo half; return; }
   echo installed
