@@ -1350,10 +1350,10 @@
           "symbol": null,
           "note": "The four DLLs go into the prefix's system32, its own copies kept aside, and Wine is told to load them for this game's executable only; each override is read back rather than assumed.",
           "language": "bash",
-          "startLine": 483,
-          "endLine": 503,
-          "commit": "e16e2e8539fec54d65e64f2078a8f93a72647ca5",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/e16e2e8539fec54d65e64f2078a8f93a72647ca5/fixes/install-ng3-fix.sh#L483-L503",
+          "startLine": 502,
+          "endLine": 522,
+          "commit": "ae73c54299dfbc27ed467359e5d8a2b3e0eda29c",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/ae73c54299dfbc27ed467359e5d8a2b3e0eda29c/fixes/install-ng3-fix.sh#L502-L522",
           "code": "for d in $DLLS; do\n  s=\"$(src_for \"$d\")\" || { echo \"error: $d is not beside this script\" >&2; exit 1; }\n  # Only the prefix's own file is kept aside: ours, from an earlier install,\n  # is not an original to put back.\n  if [ -f \"$SYS/$d\" ] && [ ! -f \"$SYS/$d.mgvf-stock\" ] && ! cmp -s \"$SYS/$d\" \"$s\"; then\n    mv \"$SYS/$d\" \"$SYS/$d.mgvf-stock\"\n  fi\n  cp \"$s\" \"$SYS/$d\"\n  echo \"  $d  <- ${s#$HOME/}\"\ndone\n\nif [ -n \"$PFX\" ]; then\n  for n in d3d9 qasf quartz winegstreamer; do\n    # Written and then read back, as below for a bottle.\n    if ! user_reg_edit \"$PFX\" set \"$REG_KEY\" \"*$n\" \"native,builtin\" \\\n       || ! user_reg_has_value \"$PFX\" \"$REG_KEY\" \"*$n\"; then\n      echo \"error: could not write the override for $n into $PFX/user.reg\" >&2\n      exit 1\n    fi\n  done\n  echo \"  overrides written for this executable only, into the prefix's user.reg\""
         }
       ],
