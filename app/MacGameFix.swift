@@ -654,9 +654,23 @@ final class Model: ObservableObject {
         } else {
             let look = await Fixer.look(hit.game, folder: hit.folder, prefix: nil, catalog: resources)
             (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
+            (hit.way, hit.rowCan, hit.rowWhy) = (look.way, look.rowCan, look.rowWhy)
         }
         if !hit.selectable { hit.selected = false }
         return hit
+    }
+
+    /// How a fix with two ways goes in at the next install: what the person chose for this game,
+    /// else the way it is in place, else NotProton's row where it can load the fix, else the
+    /// game's folder. A choice of the row where it cannot be used falls back to the folder.
+    func way(_ hit: Hit) -> String {
+        let chosen = UserDefaults.standard.string(forKey: "fixWay." + hit.key) ?? hit.way ?? (hit.rowCan ? "plugin" : "folder")
+        return chosen == "plugin" && !hit.rowCan ? "folder" : chosen
+    }
+
+    func chooseWay(_ hit: Hit, _ way: String) {
+        UserDefaults.standard.set(way, forKey: "fixWay." + hit.key)
+        objectWillChange.send()
     }
 
     func setFH6Diagnostics(_ on: Bool) {
@@ -745,8 +759,12 @@ final class Model: ObservableObject {
                 note(""); note("▸ \(hit.game.name) — \(hit.folder.path)")
                 if hit.game.needsPrefix { for p in hit.chosen { note("  into the \(p.label)") } }
                 let started = Date()
+                if install, hit.game.hasRowWay {
+                    note(way(hit) == "plugin" ? "  loaded by NotProton's Game fix row: nothing goes into the game's folder" : "  beside the game, in its folder")
+                }
                 let code = await Fixer.run(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
                                            catalog: resources, install ? [] : ["--restore"],
+                                           way: install && hit.game.hasRowWay ? way(hit) : nil,
                                            onProgress: { fraction in
                     Task { @MainActor in
                         self.progress = fraction
@@ -1726,10 +1744,35 @@ struct GamePrefixCell: View {
         return p.label + " (" + root.deletingLastPathComponent().lastPathComponent + "/" + root.lastPathComponent + ")"
     }
 
+    /// What each way means, where the fix is now when that is the other one, and why
+    /// NotProton's row cannot be used here when it cannot.
+    private func wayHelp(_ now: String) -> String {
+        var text = now == "plugin"
+            ? "NotProton loads the fix into the game: nothing goes into the game's folder, so a file verification or a game update in Steam leaves the fix alone."
+            : "The fix goes beside the game, in its folder. A file verification or a game update in Steam can take it out."
+        if let installed = hit.way, installed != now {
+            text += " It is installed " + (installed == "plugin" ? "in NotProton's plugins" : "in the game's folder") + " now; Install moves it."
+        }
+        if !hit.rowCan, let why = hit.rowWhy { text += " NotProton's plugins cannot be used here: " + why + "." }
+        return text
+    }
+
     var body: some View {
         if hit.game.inApp {
             Text("Its app").font(.caption).foregroundStyle(.secondary)
                 .help("Changes the game's executable and signs it again ad hoc; the original is kept in MacGameFix's app-backup folder.")
+        } else if hit.game.hasRowWay {
+            // Two ways in: the person chooses. What is checked is what the next install does.
+            let now = model.way(hit)
+            Menu {
+                Toggle("NotProton's plugins", isOn: Binding(get: { now == "plugin" }, set: { if $0 { model.chooseWay(hit, "plugin") } }))
+                    .disabled(!hit.rowCan)
+                Toggle("Its folder", isOn: Binding(get: { now == "folder" }, set: { if $0 { model.chooseWay(hit, "folder") } }))
+            } label: {
+                Text(now == "plugin" ? "NotProton's plugins" : "Its folder").font(.caption)
+            }
+            .disabled(model.busy)
+            .help(wayHelp(now))
         } else if !hit.game.needsPrefix {
             Text(hit.game.inPrefix ? "Its prefix" : "Its folder").font(.caption).foregroundStyle(.secondary)
         } else if hit.prefixes.count <= 1 {

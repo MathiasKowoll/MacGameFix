@@ -156,6 +156,10 @@ struct Game: Decodable, Identifiable, Hashable {
     /// "registry" for a fix in the prefix that writes registry values alone; empty, or
     /// absent from older catalogs, for one that puts DLLs there too.
     let inPrefixWhat: String?
+    /// The ways the fix goes in (an installer's MGVF-WAYS line): "plugin" beside "folder" for one
+    /// NotProton's "Game fix" row can load with nothing put in the game's folder; absent for a
+    /// fix with one way and from catalogs older than the field.
+    let ways: [String]?
     let carrierDir: String
     let script: String
     let needsPrefix: Bool
@@ -197,6 +201,8 @@ struct Game: Decodable, Identifiable, Hashable {
 
     /// NINJA GAIDEN 3's: its DLLs and overrides go into the prefix, a CrossOver
     /// bottle or a Steam Play prefix, and nothing into the game folder.
+    /// Whether NotProton's "Game fix" row can load this fix, where the installer says it can.
+    var hasRowWay: Bool { ways?.contains("plugin") == true }
     var inPrefix: Bool { scope == "prefix" }
 
     /// Cyberpunk 2077's: a macOS game, whose executable the fix changes and
@@ -332,6 +338,14 @@ struct Hit: Identifiable {
     /// Why, in the installer's words, when it says so on a "Why:" line: what a
     /// fix for a macOS game's app gives for a row it cannot install.
     var note: String?
+    /// The way the fix is in place, as its installer's --status says on a "way:" line:
+    /// "plugin" (loaded by NotProton's row) or "folder" (beside the game); nil when it is not
+    /// installed or its installer has one way.
+    var way: String?
+    /// Whether the fix can go in by NotProton's row here, and why not when it cannot (the
+    /// installer's "plugin:" line).
+    var rowCan = false
+    var rowWhy: String?
     var selected = false
     /// What went wrong the last time this game's fix was installed or removed.
     var outcome: String?
@@ -736,6 +750,11 @@ enum Fixer {
         var state: FixState
         var build: String? = nil
         var note: String? = nil
+        /// "plugin" or "folder" from a "way:" line; whether NotProton's row can load the fix
+        /// here, and why not, from a "plugin: yes" or "plugin: no: <why>" line.
+        var way: String? = nil
+        var rowCan = false
+        var rowWhy: String? = nil
     }
 
     static func look(_ game: Game, folder: URL, prefix: String?, catalog: URL) async -> Look {
@@ -760,6 +779,11 @@ enum Fixer {
             lines.first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
         }
         var look = Look(state: .noCarrier, build: after("Game build: "), note: after("Why: "))
+        look.way = after("way: ")
+        if let row = after("plugin: ") {
+            look.rowCan = row == "yes"
+            if row.hasPrefix("no: ") { look.rowWhy = String(row.dropFirst(4)) }
+        }
         guard code == 0, let word else { return look }
         switch word {
         case "installed": look.state = .installed
@@ -780,11 +804,13 @@ enum Fixer {
     /// An installer that takes minutes says how far it is, when asked to (MGVF_PROGRESS=1), with
     /// lines of "MGVF-PROGRESS <done> <total>". They go to `onProgress` as a fraction and never
     /// to `onLine`: whoever passes none simply does not see them.
-    static func run(_ game: Game, folder: URL, prefixes: [String], catalog: URL, _ extra: [String],
+    /// `way` names how a fix with two ways goes in ("plugin" or "folder", MGVF_FIX_WAY); with
+    /// none, the installer keeps the way that is in place, which is what the agent wants.
+    static func run(_ game: Game, folder: URL, prefixes: [String], catalog: URL, _ extra: [String], way: String? = nil,
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
         guard game.needsPrefix, !prefixes.isEmpty else {
-            return await run(game, folder: folder, prefix: nil, catalog: catalog, extra, onProgress: onProgress, onLine: onLine)
+            return await run(game, folder: folder, prefix: nil, catalog: catalog, extra, way: way, onProgress: onProgress, onLine: onLine)
         }
         for p in prefixes {
             let code = await run(game, folder: folder, prefix: p, catalog: catalog, extra, onProgress: onProgress, onLine: onLine)
@@ -801,7 +827,7 @@ enum Fixer {
         return min(1, max(0, done / total))
     }
 
-    static func run(_ game: Game, folder: URL, prefix: String?, catalog: URL, _ extra: [String],
+    static func run(_ game: Game, folder: URL, prefix: String?, catalog: URL, _ extra: [String], way: String? = nil,
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
         let lock = InstallLock()
@@ -811,6 +837,7 @@ enum Fixer {
         if game.needsPrefix, let prefix { env["MGVF_BOTTLE"] = prefix }
         // Where a fix that changes a game's app keeps its original.
         if game.inApp { env["MGVF_APP_BACKUP"] = Paths.appBackup.path }
+        if game.hasRowWay, let way { env["MGVF_FIX_WAY"] = way }
         return await runStreaming("/bin/bash", [script, folder.path] + extra, environment: env) { line in
             if let fraction = progress(line) { onProgress?(fraction) } else { onLine(line) }
         }
