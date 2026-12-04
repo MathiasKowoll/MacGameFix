@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Native ports that come with an installer of their own, which MacGameFix downloads, checks and opens (app/NativeInstallers.swift). Each entry names one published file by its SHA-256 and size: the installer is not notarized, so MacGameFix opens that file and no other. A new release of a port reaches players when its entry here is changed. steamApp is the Windows game's Steam app id; app is what the installer leaves in Applications, and bundle a part of that app's bundle identifier, which tells it from another application of the same name (Steam leaves a shortcut called after the game in the same folder); installer is the application inside the disk image.",
+  "note": "Native ports that come with an installer of their own, which MacGameFix downloads, checks and opens (app/NativeInstallers.swift). Each entry names one published file by its SHA-256 and size: the installer is not notarized, so MacGameFix opens that file and no other. A new release of a port reaches players when its entry here is changed. steamApp is the Windows game's Steam app id; app is what the installer leaves in Applications, and bundle a part of that app's bundle identifier, which tells it from another application of the same name (Steam leaves a shortcut called after the game in the same folder); bundleID, when there, is that app's whole bundle identifier, by which MacGameFix also finds it outside Applications (installers that let the player choose the folder); installer is the application inside the disk image. buildTime, when there, is how long the installer takes to build the game, as the player reads it (\"in <buildTime>\"); without it, about 15 minutes.",
   "ports": [
     {
       "id": "doom-2016",
@@ -81,6 +81,42 @@
       "sha256": "b27e39eebc31dcbfaa451fcdb1ad632b7c82a7bce630fac672afcee08d6bd7b3",
       "size": 1117643,
       "page": "https://github.com/NightSightProductions/Wolfenstein-TNO-Recomp"
+    },
+    {
+      "id": "ori-will-of-the-wisps",
+      "title": "Ori and the Will of the Wisps, native",
+      "summary": "This port builds an Apple silicon app from your own Windows copy, with no Wine. With NotProton, the game's own Steam entry can start it, and saves sync with Windows through Steam Cloud.",
+      "by": "MathiasKowoll",
+      "steamApp": "1057090",
+      "gameExecutable": "oriwotw.exe",
+      "app": "OriWotW.app",
+      "bundle": "oriwotw-recomp",
+      "bundleID": "io.github.mathiaskowoll.oriwotw-recomp",
+      "installer": "Install WotW Recomp.app",
+      "version": "0.1.0",
+      "buildTime": "30 minutes to an hour",
+      "url": "https://github.com/MathiasKowoll/WotW-Recomp/releases/download/v0.1.0/WotW-Recomp-macOS.dmg",
+      "sha256": "a04ffd8139be8968595e17edf8a99f47cd36ca2b6d52b8a5e7c42df235f14b82",
+      "size": 22130096,
+      "page": "https://github.com/MathiasKowoll/WotW-Recomp"
+    },
+    {
+      "id": "ori-blind-forest-de",
+      "title": "Ori and the Blind Forest: Definitive Edition, native",
+      "summary": "This port builds an Apple silicon app from your own Windows copy, with no Wine. With NotProton, the game's own Steam entry can start it, and saves sync with Windows through Steam Cloud.",
+      "by": "MathiasKowoll",
+      "steamApp": "387290",
+      "gameExecutable": "oriDE.exe",
+      "app": "OriDE.app",
+      "bundle": "oride-recomp",
+      "bundleID": "io.github.mathiaskowoll.oride-recomp",
+      "installer": "Install OriDE Recomp.app",
+      "version": "0.1.0",
+      "buildTime": "20 minutes to an hour",
+      "url": "https://github.com/MathiasKowoll/OriDE-Recomp/releases/download/v0.1.0/OriDE-Recomp-macOS.dmg",
+      "sha256": "f17dd68ee129cbe330b9371707eeac9d5418f2b93b2f875ddd9ae932c049884e",
+      "size": 10259367,
+      "page": "https://github.com/MathiasKowoll/OriDE-Recomp"
     }
   ]
 }

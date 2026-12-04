@@ -23,3 +23,4 @@ Town to City: the fix that stops its freeze on D3DMetal 3.0 and 4.0b2 is in Game
 Rayman Legends Retold: glows and sparks no longer burst into large bright shapes that flicker. Install the fix from Games.
 NotProton plugins, Engine fixes: Rayman Origins Enhanced Edition starts. It used to close a few seconds after Ubisoft Connect started it. Leave the row on for the game.
 NotProton plugins, DualSense controllers and Engine fixes: they keep working in a game that also has a row loading a Windows DLL (NotProton 1.2.9.3 and later). The controllers' Windows side used to be left out there.
+Native: Ori and the Will of the Wisps and Ori and the Blind Forest: Definitive Edition, built on your Mac from your Windows copy, with no Wine. Install them from the Native tab.
