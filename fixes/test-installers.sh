@@ -1314,7 +1314,8 @@ mkdir -p "$(dirname "$f6clone")"; cp -R "$f6run" "$f6clone"
 printf '27.0.0.41073-fex\n' > "$f6/notproton-build"
 f6config="$f6home/Library/Application Support/Steam/userdata/1/config"; mkdir -p "$f6config"
 printf '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "2483190" { "LaunchOptions" "PERSONAL=keep %%command%%" } } } } } }\n' > "$f6config/localconfig.vdf"
-f6do() { HOME="$f6home" MGVF_MODULES="$f6modules" MGVF_CX="$f6run" MGVF_BOTTLE="$f6pfx" /bin/bash "$f6fix/install-fh6-fix.sh" "$f6game" "$@"; }
+# MGVF_FH6_GPU_IDENTITY: the tests decide, not the Mac they run on (F6GPU=1 for the M5 case).
+f6do() { HOME="$f6home" MGVF_MODULES="$f6modules" MGVF_CX="$f6run" MGVF_BOTTLE="$f6pfx" MGVF_FH6_GPU_IDENTITY="${F6GPU:-0}" /bin/bash "$f6fix/install-fh6-fix.sh" "$f6game" "$@"; }
 f6st() { f6do --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half)$' | tail -1; }
 [ "$(f6st)" = absent ] && say ok "fh6 on a fake prefix: absent before" || say FAIL "fh6: absent before ($(f6st))"
 # GAME_SHA lists every validated executable: the second one counts too, an unknown one is refused.
@@ -1386,6 +1387,28 @@ f6do --restore > "$f6/stale-restore.log" 2>&1 && [ "$(f6st)" = absent ] \
   && [ "$(cat "$f6sys/ntdll.dll")" = "original prefix PE" ] && [ ! -e "$f6sys/ntdll.dll.mgf-fh6-original" ] \
   && say ok "fh6 on a fake prefix: restoring with the kept ntdll.dll already in place drops the copy" \
   || say FAIL "fh6: restore with the original in place ($(f6st), $(tail -2 "$f6/stale-restore.log" | tr '\n' ' '))"
+# Apple M5 (#231, #245): FHE21 at startup until D3DMetal shows the game an NVIDIA GPU. There the
+# install adds the three identity values, an install without them reads half, a value the player
+# set is kept, and a restore gives back the player's launch options as they were.
+f6opts() { /usr/bin/perl -ne 'if (/"LaunchOptions" "((?:\\.|[^"\\])*)"/) { ($o = $1) =~ s/\\(.)/$1/g; print "$o\n" }' "$f6config/localconfig.vdf"; }
+f6gpu_before="$(f6opts)"
+f6do --install > /dev/null 2>&1
+F6GPU=1 f6st | /usr/bin/grep -qx half \
+  && F6GPU=1 f6do --install > "$f6/gpu.log" 2>&1 && [ "$(F6GPU=1 f6st)" = installed ] \
+  && f6opts | /usr/bin/grep -q 'NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION="NVIDIA GeForce RTX 4070" NOTPROTON_ENV_D3DM_DEVICE_ID=10118 NOTPROTON_ENV_D3DM_VENDOR_ID=4318 .*PERSONAL=keep %command%$' \
+  && [ "$(f6st)" = installed ] \
+  && say ok "fh6 on an M5: the install adds the NVIDIA identity to the launch options, and reads half without it" \
+  || say FAIL "fh6: M5 GPU identity ($(F6GPU=1 f6st), $(f6opts), $(tail -2 "$f6/gpu.log" | tr '\n' ' '))"
+f6do --restore > /dev/null 2>&1
+[ "$(f6opts)" = "$f6gpu_before" ] && say ok "fh6 on an M5: a restore gives back the launch options as they were" || say FAIL "fh6: M5 restore ($(f6opts))"
+f6gpu_vdf="$(cat "$f6config/localconfig.vdf")"
+printf '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "2483190" { "LaunchOptions" "NOTPROTON_ENV_D3DM_VENDOR_ID=4098 PERSONAL=keep %%command%%" } } } } } }\n' > "$f6config/localconfig.vdf"
+F6GPU=1 f6do --install > "$f6/gpu-own.log" 2>&1 && [ "$(F6GPU=1 f6st)" = installed ] \
+  && f6opts | /usr/bin/grep -q 'NOTPROTON_ENV_D3DM_VENDOR_ID=4098 PERSONAL=keep %command%$' && [ "$(f6opts | /usr/bin/grep -o 'D3DM_VENDOR_ID' | wc -l | tr -d ' ')" = 1 ] \
+  && say ok "fh6 on an M5: a GPU vendor the player set stays, and the rest is added" \
+  || say FAIL "fh6: M5 with the player's own vendor ($(F6GPU=1 f6st), $(f6opts))"
+F6GPU=1 f6do --restore > /dev/null 2>&1
+printf '%s\n' "$f6gpu_vdf" > "$f6config/localconfig.vdf"
 # A kept "original" that is the fix's own DLL, beside the same DLL in place (seen on a real
 # FH6 folder, where the game ships no d3d12.dll): installed, the copy dropped; restored, no
 # d3d12.dll is left. The fixture's own d3d12.dll goes back afterwards.
@@ -1537,7 +1560,7 @@ sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$f6rfix/fh6-launch-options.pl" 
 sed -i '' "s/^GAME_SHA=.*/GAME_SHA=$fixturesha/" "$f6rfix/fh6-runtime.sh"
 f6rconfig="$f6rhome/Library/Application Support/Steam/userdata/1/config"; mkdir -p "$f6rconfig"
 printf '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "2483190" { "LaunchOptions" "PERSONAL=keep %%command%%" } } } } } }\n' > "$f6rconfig/localconfig.vdf"
-f6rdo() { HOME="$f6rhome" MGVF_MODULES="$f6modules" MGVF_CX="$f6rrun" MGVF_BOTTLE="$f6rpfx" MGVF_NOTPROTON_VERSION=1.2.7 MGVF_STEAM_RUNNING=0 /bin/bash "$f6rfix/install-fh6-fix.sh" "$f6r/game" "$@"; }
+f6rdo() { HOME="$f6rhome" MGVF_MODULES="$f6modules" MGVF_CX="$f6rrun" MGVF_BOTTLE="$f6rpfx" MGVF_NOTPROTON_VERSION=1.2.7 MGVF_STEAM_RUNNING=0 MGVF_FH6_GPU_IDENTITY="${F6GPU:-0}" /bin/bash "$f6rfix/install-fh6-fix.sh" "$f6r/game" "$@"; }
 f6rst() { f6rdo --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half)$' | tail -1; }
 f6ropts() { /usr/bin/perl -ne 'print "$1\n" if /"LaunchOptions" "([^"]*)"/' "$f6rconfig/localconfig.vdf"; }
 [ "$(f6rst)" = absent ] && say ok "fh6 on 41303 with the plugin host: absent before" || say FAIL "fh6 rows: absent before ($(f6rst))"

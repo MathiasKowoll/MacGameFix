@@ -16,6 +16,8 @@ MGF_FANS=max NOTPROTON_ENV_WINENCPU=8 D3DM_MAX_FPS=60 MGF_FH6_ROSETTA_PACER=60 N
 
 The first is needed and MacGameFix writes it. The other four are recommended: write them yourself, before `%command%`.
 
+On a Mac with an Apple M5 chip, MacGameFix also writes `NOTPROTON_ENV_D3DM_VENDOR_ID=4318 NOTPROTON_ENV_D3DM_DEVICE_ID=10118 NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION="NVIDIA GeForce RTX 4070"`, so D3DMetal shows the game an NVIDIA GPU, as the Forza Horizon 5 fix does. Without it, build 498592 closed at startup on M5 Macs with **FHE21** (an `ACCESS_VIOLATION_READ` at address `0x10`, #231 and #245), and with it the game started (#245, 2026-12-03). An M4 Max starts without it, so other Macs don't get it. A value you set yourself for one of the three stays as it is.
+
 With that line, DLSS in a performance mode and the game's own frame rate setting on unlimited, it was played on a MacBook Pro M4 Max: on 2026-11-16 with `40`, in the open world and in races, and the player saw a steady 60 frames a second; on 2026-11-17 with `60`, 43 minutes in the open world and in races, and the player noticed no stop.
 
 On NotProton's runner for CrossOver Preview 41303, FH6's exception handling needs no variables of its own. Installing the improvement again takes out what earlier versions wrote for it (`NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_CHAIN=1`, `NOTPROTON_ENV_WINE_SOFTWARE_ALU_BRIDGE=1`, `NOTPROTON_ENV_WINE_SOFTWARE_BRIDGE_RESUME=0` and `NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_STATS=0`), each only while it still has the value MacGameFix gave it. On the 41073 runner the first three are still needed, and MacGameFix keeps writing them there.
