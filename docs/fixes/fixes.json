@@ -1802,8 +1802,8 @@
           "language": "c",
           "startLine": 173,
           "endLine": 205,
-          "commit": "87ed0156ebd847eaf5666f486c0b4019f592eada",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/87ed0156ebd847eaf5666f486c0b4019f592eada/fixes/rayman-retold-fix.c#L173-L205",
+          "commit": "254e9c4032ab61090764c23537a159529cc6fde4",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/254e9c4032ab61090764c23537a159529cc6fde4/fixes/rayman-retold-fix.c#L173-L205",
           "code": "static BOOL four_float_view(ID3D12Device *dev, ID3D12Resource *res, const D3D12_SHADER_RESOURCE_VIEW_DESC *desc,\n        D3D12_CPU_DESCRIPTOR_HANDLE h, create_view_fn orig)\n{\n    static const D3D12_RANGE none = { 0, 0 };\n    D3D12_HEAP_PROPERTIES hp; D3D12_HEAP_FLAGS flags;\n    D3D12_RESOURCE_DESC rd;\n    D3D12_SHADER_RESOURCE_VIEW_DESC four = *desc;\n    UINT64 first = desc->Buffer.FirstElement;\n    UINT n = desc->Buffer.NumElements;\n    struct companion *c;\n    void *base = NULL;\n    BOOL ok = FALSE;\n\n    memset(&hp, 0, sizeof(hp)); memset(&rd, 0, sizeof(rd));\n    if (FAILED(ID3D12Resource_GetHeapProperties(res, &hp, &flags)) || hp.Type != D3D12_HEAP_TYPE_UPLOAD) return FALSE;\n    res->lpVtbl->GetDesc(res, &rd);\n    if (rd.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER || (first + n) * 12 > rd.Width) return FALSE;\n\n    EnterCriticalSection(&copy_lock);\n    if ((c = companion_of(dev, res, rd.Width)) && SUCCEEDED(ID3D12Resource_Map(res, 0, NULL, &base)) && base)\n    {\n        copy3to4((const float *)((const char *)base + first * 12), c->mem + first * 4, n);\n        ID3D12Resource_Unmap(res, 0, &none);\n        four.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;\n        orig(dev, c->copy, &four, h);\n        ok = TRUE;\n        if (InterlockedIncrement(&copies_made) == 1)\n            log_msg(\"first three-float view: %u elements from %llu, served from a four-float copy\", n,\n                    (unsigned long long)first);\n    }\n    LeaveCriticalSection(&copy_lock);\n    return ok;\n}"
         },
         {
@@ -1813,8 +1813,8 @@
           "language": "c",
           "startLine": 139,
           "endLine": 170,
-          "commit": "87ed0156ebd847eaf5666f486c0b4019f592eada",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/87ed0156ebd847eaf5666f486c0b4019f592eada/fixes/rayman-retold-fix.c#L139-L170",
+          "commit": "254e9c4032ab61090764c23537a159529cc6fde4",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/254e9c4032ab61090764c23537a159529cc6fde4/fixes/rayman-retold-fix.c#L139-L170",
           "code": "static struct companion *companion_of(ID3D12Device *dev, ID3D12Resource *res, UINT64 width)\n{\n    static const D3D12_HEAP_PROPERTIES upload = { D3D12_HEAP_TYPE_UPLOAD, 0, 0, 0, 0 };\n    D3D12_RESOURCE_DESC bd;\n    struct companion *c;\n    ID3D12Resource *copy = NULL;\n    void *mem = NULL;\n    unsigned int i;\n    for (i = 0; i < companion_n; i++)\n        if (companions[i].src == res && companions[i].width == width) return &companions[i];\n    memset(&bd, 0, sizeof(bd));\n    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;\n    bd.Width = (width / 12 + 1) * 16;\n    bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1;\n    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;\n    if (FAILED(ID3D12Device_CreateCommittedResource(dev, &upload, D3D12_HEAP_FLAG_NONE, &bd,\n            D3D12_RESOURCE_STATE_GENERIC_READ, NULL, &IID_ID3D12Resource, (void **)&copy)) || !copy)\n        return NULL;\n    if (FAILED(ID3D12Resource_Map(copy, 0, NULL, &mem)) || !mem) { ID3D12Resource_Release(copy); return NULL; }\n    for (i = 0; i < companion_n; i++) if (companions[i].src == res) break;      /* same address, another size */\n    if (i == companion_n)\n    {\n        if (companion_n < ARRAYSIZE(companions)) i = companion_n++;\n        else i = companion_next++ % ARRAYSIZE(companions);\n    }\n    c = &companions[i];\n    if (c->copy) ID3D12Resource_Release(c->copy);\n    c->src = res; c->width = width; c->copy = copy; c->mem = mem;\n    log_msg(\"companion %ld: for a buffer of %llu bytes\", InterlockedIncrement(&companions_made),\n            (unsigned long long)width);\n    return c;\n}"
         }
       ],

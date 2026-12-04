@@ -283,7 +283,9 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
     InitializeCriticalSection(&cs);
     InitializeCriticalSection(&copy_lock);
     GetModuleFileNameA(inst, path, sizeof(path));
-    if ((slash = strrchr(path, '\\'))) strcpy(slash + 1, LOG_NAME);
+    /* lstrcpyA and not strcpy: the compiler turns a strcpy of a literal into stores of its pieces, and a piece of
+     * this name that ends in ".log" then sits in the code where fixes/check-builds.sh reads it as the DLL's log. */
+    if ((slash = strrchr(path, '\\'))) lstrcpyA(slash + 1, LOG_NAME);
     logf = fopen(path, "w");
     log_msg("Rayman Legends Retold particle fix: three-float buffer views are served from four-float copies");
     CloseHandle(CreateThread(NULL, 0, starter, NULL, 0, NULL));
