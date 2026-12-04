@@ -9,6 +9,7 @@
 #     install-sm2-fix.sh <game folder>            install, or rebuild after a game update
 #     install-sm2-fix.sh <game folder> --status   report
 #     install-sm2-fix.sh <game folder> --restore  undo
+#     install-sm2-fix.sh <game folder> --install --plugin   install, loaded by NotProton
 #
 # On M1-M4 Macs D3DMetal returns 0 for typed buffer reads past element 2^28 and
 # drops typed writes past it, and the game reads and writes its 2 GB character
@@ -28,17 +29,27 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: Marvel's Spider-Man 2 | Spider-Man2.exe |
 # MGVF-WHY: Characters stay in a T-pose and the symbiote breaks on M1-M4 Macs: D3DMetal reads and writes typed buffers only to element 2^28.
+# MGVF-WAYS: folder plugin
 # MGVF-LOG: sm2-tpose-fix.log
 
 set -euo pipefail
 
-usage() { sed -n '3,7p' "$0" >&2; exit 1; }
+usage() { sed -n '3,8p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
 MODE="${2:---install}"
 # See install-p5s-bridge.sh: a read-only caller must never land on --install.
 if [ "${MGVF_STATUS_ONLY:-0}" = 1 ]; then MODE=--status; fi
+# TWO WAYS IN. Beside the game, as a proxy of its amd_ags_x64.dll with its shaders and settings
+# file there: everywhere, and the only way on CrossOver. Or loaded by NotProton's "Game fix" row
+# (--plugin or MGVF_FIX_WAY=plugin; --folder names the other; game-fix-row.sh says where it can
+# be done): the DLL, the shaders rebuilt from this game's executable and the settings file all
+# go into NotProton's plugins folder, where the DLL finds them beside itself, and nothing goes
+# into the game's folder. An install that names no way keeps the one in place.
+WAY="${MGVF_FIX_WAY:-}"
+case "${3:-}" in --plugin) WAY=plugin ;; --folder) WAY=folder ;; "") ;; *) usage ;; esac
+case "$WAY" in folder|plugin|"") ;; *) usage ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 EXE="$GAME/Spider-Man2.exe"
@@ -105,8 +116,24 @@ is_current() {
   exit 1
 }
 
-case "$MODE" in
---status)
+# What the row's way is made of, each named here: the app carries the files its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "Spider-Man2.exe" "$PROXY"
+if [ -z "$WAY" ]; then if gfr_present; then WAY=plugin; else WAY=folder; fi; fi
+
+# The settings file's values, from the one beside the game or the one in NotProton's plugins.
+ini_of() { [ -r "$1" ] || return 0; sed -n "s/^$2[[:space:]]*=[[:space:]]*//p" "$1" | head -1; }
+
+# The settings file the DLL reads beside itself: <game build> <fog barrier, 0 or 1>.
+sm2_ini() {
+  printf '# Spider-Man 2 T-Pose Fix (MacGameVideoFix). The fix only acts on this game build.\ngame_build = %s\nshaders = %s\n# A UAV barrier after the volumetric fog copy; 0 turns it off.\nmgvf_fog_barrier = %s\n' \
+    "$1" "$SHADER_LIST" "$2"
+}
+
+# The proxy beside the game: installed, broken, half or absent.
+folder_status() {
   if is_ours "$LIVE" && [ -f "$REAL" ]; then
     # After a game update the DLL stands down until the shaders are rebuilt for
     # the new build, and an install from an older version of this fix lacks
@@ -117,9 +144,25 @@ case "$MODE" in
   elif is_ours "$LIVE"; then echo broken
   elif [ ! -f "$LIVE" ] && [ -f "$REAL" ]; then echo half
   else echo absent; fi
-  exit 0
-  ;;
---restore)
+}
+
+# The row's way: the DLL in NotProton's plugins folder, and beside it the shaders and a settings
+# file for this build of the game.
+row_status() {
+  local word ini="$GFR_DIR/sm2fix.ini" build id
+  word="$(gfr_status)"
+  [ "$word" = installed ] || { echo "$word"; return; }
+  build="$(game_build "$EXE")"
+  if [ "$(ini_of "$ini" game_build)" != "$build" ] || [ "$(ini_of "$ini" shaders)" != "$SHADER_LIST" ] || [ -z "$(ini_of "$ini" mgvf_fog_barrier)" ]; then
+    echo "the game or this fix changed since it was installed; install again" >&2; echo broken; return
+  fi
+  for id in $SHADER_LIST; do
+    [ -f "$GFR_DIR/sm2fix-pool-$id.dxil" ] || { echo "Why: a shader of the fix is missing from NotProton's plugins folder; install again" >&2; echo broken; return; }
+  done
+  echo installed
+}
+
+folder_restore() {
   if [ -f "$REAL" ]; then
     mv -f "$REAL" "$LIVE"
     echo "restored -- the game is back to its own amd_ags_x64.dll"
@@ -132,11 +175,37 @@ case "$MODE" in
   else
     rm -f "$INI" "$GAME"/sm2fix-pool-*.dxil
   fi
+}
+
+case "$MODE" in
+--status)
+  # Whether the fix can go in by NotProton's row here, for the app's choice of way.
+  if gfr_can; then echo "plugin: yes"; else echo "plugin: no: $GFR_WHY"; fi
+  folder="$(folder_status)"; row="$(row_status)"
+  if [ "$row" != absent ] && [ "$folder" != absent ]; then
+    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
+    echo half
+  elif [ "$row" != absent ]; then echo "way: plugin"; echo "$row"
+  elif [ "$folder" != absent ]; then echo "way: folder"; echo "$folder"
+  else echo absent; fi
+  exit 0
+  ;;
+--restore)
+  gfr_restore || exit 1
+  folder_restore
   exit 0
   ;;
 --install) ;;
 *) usage ;;
 esac
+
+# The fog barrier someone turned off is kept, whichever way the fix was in and is going.
+kept_fog="$(ini_of "$GFR_DIR/sm2fix.ini" mgvf_fog_barrier)"
+[ -n "$kept_fog" ] || kept_fog="$(ini_of "$INI" mgvf_fog_barrier)"
+if [ "$WAY" = plugin ]; then
+  gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
+               echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
+fi
 
 [ "$(uname -m)" = arm64 ] || {
   echo "error: this fix is for Apple Silicon Macs (the shader tools are arm64)." >&2
@@ -144,11 +213,15 @@ esac
 }
 build="$(game_build "$EXE")" || { echo "error: cannot read the game build from Spider-Man2.exe" >&2; exit 1; }
 
-if is_ours "$LIVE" && [ -f "$REAL" ] && is_current "$build"; then
+if [ "$WAY" = plugin ] && [ "$(row_status 2>/dev/null)" = installed ] && [ "$(folder_status 2>/dev/null)" = absent ]; then
   echo "the fix is already installed for this game build, nothing to do"
   exit 0
 fi
-if is_ours "$LIVE" && [ ! -f "$REAL" ]; then
+if [ "$WAY" = folder ] && ! gfr_present && is_ours "$LIVE" && [ -f "$REAL" ] && is_current "$build"; then
+  echo "the fix is already installed for this game build, nothing to do"
+  exit 0
+fi
+if [ "$WAY" = folder ] && is_ours "$LIVE" && [ ! -f "$REAL" ]; then
   echo "error: $LIVE is already the fix but $REAL is gone." >&2
   echo "       Verify the game files in Steam, then run this again." >&2
   exit 1
@@ -156,7 +229,7 @@ fi
 # The saved original must never be overwritten: a live DLL that is not this fix,
 # with an original already set aside, is some other proxy (an older build, or
 # another tool's), and moving it over $REAL would lose the game's own file.
-if ! is_ours "$LIVE" && [ -f "$REAL" ]; then
+if [ "$WAY" = folder ] && ! is_ours "$LIVE" && [ -f "$REAL" ]; then
   echo "error: $REAL already exists and $LIVE is not this fix." >&2
   echo "       Run this with --restore first, or verify the game files in Steam." >&2
   exit 1
@@ -225,7 +298,9 @@ while read -r source kind space register want; do
   echo "  $source: identical to the verified shader"
 done <<< "$SHADERS"
 
-if ! is_ours "$LIVE"; then
+if [ "$WAY" = plugin ]; then
+  echo "[3/4] NotProton loads the fix: nothing of the game's is replaced, so there is nothing to compare"
+elif ! is_ours "$LIVE"; then
   echo "[3/4] checking the proxy forwards everything the game imports"
   # Read each side separately (see install-p5s-bridge.sh).
   if ! live_exports="$(/usr/bin/perl "$EXPORTS" exports "$LIVE" 2>&1)"; then
@@ -246,16 +321,28 @@ else
 fi
 
 echo "[4/4] installing"
+fog_barrier="$kept_fog"
+[ "$fog_barrier" = 0 ] || fog_barrier=1
+if [ "$WAY" = plugin ]; then
+  # One way at a time: the proxy beside the game goes first, with its shaders and settings.
+  if [ "$(folder_status 2>/dev/null)" != absent ]; then folder_restore; fi
+  gfr_install || exit 1
+  for f in "$WORK"/shaders/sm2fix-pool-*.dxil; do cp "$f" "$GFR_DIR/"; done
+  sm2_ini "$build" "$fog_barrier" > "$GFR_DIR/sm2fix.ini.new" && mv -f "$GFR_DIR/sm2fix.ini.new" "$GFR_DIR/sm2fix.ini"
+  echo
+  echo "installed"
+  echo "  NotProton loads the fix into the game; its shaders and settings are beside it in NotProton's plugins folder"
+  exit 0
+fi
+# Beside the game: the row's way goes first, or the fix would load twice.
+gfr_restore || exit 1
 for f in "$WORK"/shaders/sm2fix-pool-*.dxil; do cp "$f" "$GAME/"; done
 if is_ours "$LIVE" && ! cmp -s "$LIVE" "$PROXY"; then
   # The original stays where it is, under $REAL; only our own file is replaced.
   cp "$PROXY" "$LIVE.new" && mv -f "$LIVE.new" "$LIVE" || {
     rm -f "$LIVE.new"; echo "error: could not replace the older fix DLL" >&2; exit 1; }
 fi
-fog_barrier="$(ini_fog_barrier)"
-[ "$fog_barrier" = 0 ] || fog_barrier=1
-printf '# Spider-Man 2 T-Pose Fix (MacGameVideoFix). The fix only acts on this game build.\ngame_build = %s\nshaders = %s\n# A UAV barrier after the volumetric fog copy; 0 turns it off.\nmgvf_fog_barrier = %s\n' \
-  "$build" "$SHADER_LIST" "$fog_barrier" > "$INI.new"
+sm2_ini "$build" "$fog_barrier" > "$INI.new"
 mv -f "$INI.new" "$INI"
 if ! is_ours "$LIVE"; then
   # The original is moved aside before anything is written over it

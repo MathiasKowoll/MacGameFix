@@ -40,6 +40,7 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: The Wolf Among Us Remastered | TheWolfAmongUsRemastered.exe |
 # MGVF-WHY: A d3d11.dll beside the game reads the 4 MSAA samples D3DMetal gives instead of the 8 the shaders expect, so the TAA stops leaving trails behind anything that moves.
+# MGVF-WAYS: folder plugin
 # MGVF-TESTING: macprotips
 # MGVF-CREDIT: macprotips | https://github.com/macprotips/WolfAmongUsFix
 
@@ -99,6 +100,22 @@ override() {
   user_reg_has_value "$PLACE" "$KEY" d3d11 || rc=$?
   return "$rc"
 }
+
+# TWO WAYS IN. Beside the game, as its d3d11.dll with an override for this executable: everywhere,
+# and the only way on CrossOver. Or loaded by NotProton's "Game fix" row, with nothing put in the
+# game's folder and no override (--plugin or MGVF_FIX_WAY=plugin; --folder names the other;
+# game-fix-row.sh says where it can be done). The DLL was built to stand in d3d11.dll's place,
+# and loaded by the row it does not: so the row's loader points the game's own imports of the two
+# functions it exports at it (GFR_REDIRECT, mgf-game-fixes.c), and the DLL, used as macprotips
+# built it, reaches the real d3d11.dll in system32 as it always did. An install that names no way
+# keeps the one in place. The files the row's way uses are named here: the app carries what its
+# installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+GFR_REDIRECT="d3d11.dll:D3D11CreateDevice,D3D11CreateDeviceAndSwapChain"
+gfr_setup "$GAME" "$EXE" "$OURS"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

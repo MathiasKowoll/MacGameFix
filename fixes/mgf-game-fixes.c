@@ -13,8 +13,14 @@
  *   mgf-game-fixes/
  *     mgf-game-fixes.log        one line per fix loaded, or per fix that would not load
  *     <Steam app id>/
- *       fix.txt                 one line per fix: <exe>[,<exe>...]|<dll>
+ *       fix.txt                 one line per fix: <exe>[,<exe>...]|<dll>[|<library>:<function>[,<function>...]]
  *       <dll>                   the fix, and beside it whatever it reads (ini, shaders, a reader)
+ *
+ * THE THIRD FIELD is for a fix made to stand in the place of a library the game imports (a
+ * d3d11.dll beside the game that passes everything on but one function): it cannot stand there
+ * when it is loaded from here, so the functions named are pointed at it instead, in the
+ * executable's own import table. The fix is used as it was built; where it finds the real
+ * library is its own business, as it was beside the game.
  *
  * A process that is none of a game's executables (a launcher, a crash reporter, Steam's own
  * helpers) loads nothing and logs nothing. The game is told by SteamAppId, which Steam sets
@@ -104,6 +110,60 @@ static int bare(const char *s, size_t len)
     return !(len <= 2 && s[0] == '.');
 }
 
+/* The executable's import of <library>!<function>, pointed at <to>. 1 when it was. */
+static int redirect_import(const char *library, size_t liblen, const char *function, size_t fnlen, void *to)
+{
+    BYTE *base = (BYTE *)GetModuleHandleW(NULL);
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY *dir = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    IMAGE_IMPORT_DESCRIPTOR *imp;
+    if (!dir->VirtualAddress) return 0;
+    for (imp = (IMAGE_IMPORT_DESCRIPTOR *)(base + dir->VirtualAddress); imp->Name; imp++) {
+        IMAGE_THUNK_DATA *names, *slots;
+        if (!same_name(library, liblen, (const char *)(base + imp->Name)) || !imp->OriginalFirstThunk) continue;
+        names = (IMAGE_THUNK_DATA *)(base + imp->OriginalFirstThunk);
+        slots = (IMAGE_THUNK_DATA *)(base + imp->FirstThunk);
+        for (; names->u1.AddressOfData; names++, slots++) {
+            IMAGE_IMPORT_BY_NAME *by;
+            DWORD old;
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
+            by = (IMAGE_IMPORT_BY_NAME *)(base + names->u1.AddressOfData);
+            if ((size_t)lstrlenA((const char *)by->Name) != fnlen || memcmp(by->Name, function, fnlen)) continue;
+            if (!VirtualProtect(&slots->u1.Function, sizeof(void *), PAGE_READWRITE, &old)) return 0;
+            slots->u1.Function = (ULONG_PTR)to;
+            VirtualProtect(&slots->u1.Function, sizeof(void *), old, &old);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* "<library>:<function>[,<function>...]": each function of the fix that the executable imports
+ * from that library, pointed at the fix. */
+static void redirect(const char *game, const char *dll, HMODULE fix, const char *spec, size_t len)
+{
+    const char *colon = spec, *end = spec + len, *fn;
+    while (colon < end && *colon != ':') colon++;
+    if (colon == spec || colon >= end) return;
+    for (fn = colon + 1; fn < end; ) {
+        const char *comma = fn;
+        char name[96], what[160], *o;
+        void *to;
+        while (comma < end && *comma != ',') comma++;
+        if (comma > fn && (size_t)(comma - fn) < sizeof(name)) {
+            CopyMemory(name, fn, (size_t)(comma - fn));
+            name[comma - fn] = 0;
+            to = (void *)GetProcAddress(fix, name);
+            o = app(what, name);
+            if (!to) app(o, ": the fix does not export it");
+            else if (redirect_import(spec, (size_t)(colon - spec), name, (size_t)(comma - fn), to)) app(o, ": the game's import now reaches the fix");
+            else app(o, ": the game does not import it by name from that library");
+            logline(game, dll, what, 0);
+        }
+        fn = comma + (comma < end);
+    }
+}
+
 /* One game's folder: load each fix its fix.txt names for this executable. */
 static void load_game(const char *game)
 {
@@ -121,9 +181,12 @@ static void load_game(const char *game)
     CloseHandle(f);
     text[got] = 0;
     for (line = text; *line; line = end) {
-        char *bar = NULL, *p, *exe;
+        char *bar = NULL, *bar2 = NULL, *p, *exe;
         int mine = 0;
-        for (end = line; *end && *end != '\n'; end++) if (*end == '|' && !bar) bar = end;
+        for (end = line; *end && *end != '\n'; end++) {
+            if (*end != '|') continue;
+            if (!bar) bar = end; else if (!bar2) bar2 = end;
+        }
         p = end;
         if (*end) end++;
         while (p > line && (p[-1] == '\r' || p[-1] == ' ' || p[-1] == '\t')) p--;
@@ -137,14 +200,18 @@ static void load_game(const char *game)
         if (!mine) continue;
         {
             char dll[100];
-            size_t len = (size_t)(p - bar - 1);
+            char *dllend = bar2 && bar2 < p ? bar2 : p;
+            size_t len = (size_t)(dllend - bar - 1);
+            HMODULE fix;
             if (!bare(bar + 1, len)) continue;
             CopyMemory(dll, bar + 1, len);
             dll[len] = 0;
             path[at] = L'\\';
             MultiByteToWideChar(CP_ACP, 0, dll, -1, path + at + 1, 100);
-            if (LoadLibraryW(path)) logline(game, dll, "loaded", 0);
-            else logline(game, dll, "would not load", GetLastError());
+            fix = LoadLibraryW(path);
+            if (!fix) { logline(game, dll, "would not load", GetLastError()); continue; }
+            logline(game, dll, "loaded", 0);
+            if (dllend < p) redirect(game, dll, fix, dllend + 1, (size_t)(p - dllend - 1));
         }
     }
 }

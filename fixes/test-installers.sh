@@ -1919,4 +1919,101 @@ n3 --restore > "$W/n3.4.log" 2>&1 && [ "$(n3st)" = absent ] && [ ! -e "$n3d" ] &
   && say ok "ng3 by a row: restore takes the row out, puts the prefix's own d3d9 back and takes out the DLLs it had none of" \
   || say FAIL "ng3 by a row: restore ($(n3st), $(tail -2 "$W/n3.4.log"), $(ls "$n3s" | tr '\n' ' '))"
 
+# Marvel's Spider-Man 2: its installer rebuilds four shaders from the game's executable with Microsoft's tools and
+# writes a settings file for the game's build. By the row, all of that goes beside the DLL in NotProton's plugins
+# folder. The shader tools are stood in for here: what is tested is where the installer puts things, not the shaders.
+s2app=2651280; s2g="$gl/common/Marvel's Spider-Man 2"; s2d="$gplug/mgf-game-fixes/$s2app"; s2tools="$W/gfr/sm2tools"
+mkdir -p "$s2g" "$gl/compatdata/$s2app/pfx/drive_c" "$s2tools/Helpers" "$s2tools/Frameworks"
+/usr/bin/python3 -I -c 'import sys,struct
+b=bytearray(4096); b[0:2]=b"MZ"; b[0x3c:0x40]=struct.pack("<I",0x80); b[0x80:0x84]=b"PE\0\0"
+b[0x88:0x8c]=struct.pack("<I",0x6a79a155); b[0xd0:0xd4]=struct.pack("<I",0x0d069000); open(sys.argv[1],"wb").write(b)' "$s2g/Spider-Man2.exe"
+fake "$FIX/amd_ags_x64-sm2.dll" "$s2g/amd_ags_x64.dll" sm2-tpose-fix.log; cp "$s2g/amd_ags_x64.dll" "$W/gfr/own-sm2.dll"
+printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"installdir"\t\t"%s"\n}\n' "$s2app" "Marvel's Spider-Man 2" > "$gl/appmanifest_$s2app.acf"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gl/compatdata/$s2app/notproton-build"
+cp "$FIX/install-sm2-fix.sh" "$FIX/amd_ags_x64-sm2.dll" "$gfix/"
+for n in $(/usr/bin/grep -oE '\$HERE/[A-Za-z0-9._-]+' "$FIX/install-sm2-fix.sh" | sed 's|\$HERE/||' | sort -u); do [ -e "$gfix/$n" ] || [ ! -f "$FIX/$n" ] || cp "$FIX/$n" "$gfix/$n"; done
+# Stand-ins: the shader tool hands each shader's id through and answers the hash the installer expects for it.
+cat > "$gfix/sm2-shadertool" <<'TOOL'
+#!/bin/bash
+case "$1" in
+  extract) printf '%s\n' "$3" > "$4" ;;
+  rewrite|rewrite-uav) cp "$2" "$5" ;;
+  hash) case "$(cat "$2")" in 3d50acdb571dce22) echo 589ed5a9fddc545f ;; 14902794dd7134e4) echo ee434fbf42f24d08 ;; 9538ca33c087a84c) echo ce7b280115b2aa10 ;; 125a4957ab64d24d) echo b84c589e5ae4b5c5 ;; esac ;;
+esac
+TOOL
+chmod +x "$gfix/sm2-shadertool"
+printf '#!/bin/bash\nif [ "$1" = --version ]; then echo "dxc 6e0fab36"; else cp "$2" "$4"; fi\n' > "$s2tools/Helpers/dxc"
+printf '#!/bin/bash\ncp "$3" "$2"\n' > "$s2tools/Helpers/dxa"; printf '#!/bin/bash\ncp "$1" "$3"\n' > "$s2tools/Helpers/dxv"
+chmod +x "$s2tools/Helpers/"*; : > "$s2tools/Frameworks/libdxcompiler.dylib"
+/usr/bin/perl -0pi -e 's/(\t\} \} \} \}\n\}\n)$/\t\t"'"$s2app"'"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%command%"\n\t\t}\n$1/' "$gvdf"
+s2before="$(cat "$gvdf")"; g="$s2g"
+s2() { HOME="$gh" MGVF_SM2_TOOLS="$s2tools" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-sm2-fix.sh" "$s2g" "$@"; }
+s2st() { s2 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+s2way() { s2 --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
+if [ "$(uname -m)" = arm64 ]; then
+[ "$(s2st)" = absent ] && say ok "sm2 by the row: absent before" || say FAIL "sm2 by the row: before ($(s2st))"
+s2 --install --plugin > "$W/s2.1.log" 2>&1 && [ "$(s2st)" = installed ] && [ "$(s2way)" = plugin ] \
+  && cmp -s "$s2d/mgf-amd_ags_x64-sm2.dll" "$FIX/amd_ags_x64-sm2.dll" && [ "$(ls "$s2d" | /usr/bin/grep -c '^sm2fix-pool-.*\.dxil$')" = 4 ] \
+  && /usr/bin/grep -qx 'game_build = 6a79a155-0d069000' "$s2d/sm2fix.ini" && /usr/bin/grep -qx 'mgvf_fog_barrier = 1' "$s2d/sm2fix.ini" \
+  && cmp -s "$s2g/amd_ags_x64.dll" "$W/gfr/own-sm2.dll" && [ "$(ls -A "$s2g" | /usr/bin/grep -c .)" = 2 ] \
+  && say ok "sm2 by the row: installed, the DLL, four shaders and the settings for the game's build in NotProton's plugins folder, nothing in the game's" \
+  || say FAIL "sm2 by the row: install ($(s2st) $(s2way), $(tail -2 "$W/s2.1.log"))"
+rm "$s2d/sm2fix-pool-9538ca33c087a84c.dxil"
+[ "$(s2st)" = broken ] && s2 > /dev/null 2>&1 && [ "$(s2st)" = installed ] && [ "$(s2way)" = plugin ] && [ ! -e "$s2g/sm2fix.ini" ] \
+  && say ok "sm2 by the row: a shader gone is broken, and installing again with no way named rebuilds it there" || say FAIL "sm2 by the row: repair ($(s2st) $(s2way))"
+sed -i '' 's/^mgvf_fog_barrier = .*/mgvf_fog_barrier = 0/' "$s2d/sm2fix.ini"
+s2 --install --folder > "$W/s2.2.log" 2>&1 && [ "$(s2st)" = installed ] && [ "$(s2way)" = folder ] && [ ! -e "$s2d" ] && [ "$(cat "$gvdf")" = "$s2before" ] \
+  && cmp -s "$s2g/amd_ags_x64.dll" "$FIX/amd_ags_x64-sm2.dll" && cmp -s "$s2g/amd_ags_x64_real.dll" "$W/gfr/own-sm2.dll" \
+  && /usr/bin/grep -qx 'mgvf_fog_barrier = 0' "$s2g/sm2fix.ini" && [ "$(ls "$s2g" | /usr/bin/grep -c '^sm2fix-pool-')" = 4 ] \
+  && say ok "sm2 by the row: installing beside the game takes the row's way out, and the fog barrier someone turned off stays off" \
+  || say FAIL "sm2 by the row: to the folder ($(s2st) $(s2way), $(tail -2 "$W/s2.2.log"))"
+s2 --install --plugin > "$W/s2.3.log" 2>&1 && [ "$(s2st)" = installed ] && [ "$(s2way)" = plugin ] && cmp -s "$s2g/amd_ags_x64.dll" "$W/gfr/own-sm2.dll" \
+  && [ "$(ls -A "$s2g" | /usr/bin/grep -c .)" = 2 ] && /usr/bin/grep -qx 'mgvf_fog_barrier = 0' "$s2d/sm2fix.ini" \
+  && say ok "sm2 by the row: and back by the row: the game's folder holds the game's own files alone, the setting kept" \
+  || say FAIL "sm2 by the row: to the row ($(s2st) $(s2way), $(tail -2 "$W/s2.3.log"), $(ls -A "$s2g" | tr '\n' ' '))"
+s2 --restore > "$W/s2.4.log" 2>&1; [ "$(s2st)" = absent ] && [ ! -e "$s2d" ] && [ "$(cat "$gvdf")" = "$s2before" ] && cmp -s "$s2g/amd_ags_x64.dll" "$W/gfr/own-sm2.dll" \
+  && say ok "sm2 by the row: restore takes it out" || say FAIL "sm2 by the row: restore ($(s2st), $(tail -2 "$W/s2.4.log"))"
+fi
+
+# NINJA GAIDEN 4 by the row. DirectStorage has to be off either way, which is a file of the game's renamed.
+rowcycle ng4 install-ng4-fix.sh 2627260 "NINJAGAIDEN4" "" NINJAGAIDEN4-Steam.exe dstorage.dll dstorage-ng4.dll NINJAGAIDEN4-Steam.exe
+n4g="$gl/common/NINJAGAIDEN4"; g="$n4g"; echo "the game's DirectStorage core" > "$n4g/dstoragecore.dll"
+n4() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-ng4-fix.sh" "$n4g" "$@"; }
+n4st() { n4 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+n4 --install --plugin > "$W/n4.1.log" 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4g/dstoragecore.dll" ] \
+  && [ "$(cat "$n4g/dstoragecore.dll.mgvf-off")" = "the game's DirectStorage core" ] && cmp -s "$n4g/dstorage.dll" "$W/gfr/own-2627260.dll" \
+  && say ok "ng4 by the row: installed, DirectStorage turned off by renaming the game's file, its dstorage.dll the game's own" \
+  || say FAIL "ng4 by the row: DirectStorage ($(n4st), $(tail -2 "$W/n4.1.log"))"
+echo "the game's DirectStorage core" > "$n4g/dstoragecore.dll"
+[ "$(n4st)" = broken ] && n4 > /dev/null 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4g/dstoragecore.dll" ] \
+  && say ok "ng4 by the row: the file back after a verification is broken, and installing again turns it off" || say FAIL "ng4 by the row: verification ($(n4st))"
+n4 --restore > "$W/n4.2.log" 2>&1; [ "$(n4st)" = absent ] && [ "$(cat "$n4g/dstoragecore.dll")" = "the game's DirectStorage core" ] && [ ! -e "$n4g/dstoragecore.dll.mgvf-off" ] \
+  && say ok "ng4 by the row: restore gives the game its DirectStorage file back" || say FAIL "ng4 by the row: restore ($(n4st), $(tail -2 "$W/n4.2.log"))"
+# The Wolf Among Us: macprotips' d3d11.dll, built to stand in d3d11.dll's place beside the game. By the row it is loaded
+# as it is and the loader is told which of the game's imports to point at it.
+wfapp=990030; wfg="$gl/common/TheWolfAmongUs"; wfp="$gl/compatdata/$wfapp/pfx"; wfd="$gplug/mgf-game-fixes/$wfapp"
+mkdir -p "$wfg" "$wfp/drive_c/windows/system32"; : > "$wfg/TheWolfAmongUsRemastered.exe"; : > "$wfp/system.reg"
+printf 'WINE REGISTRY Version 2\n;; All keys relative to \\\\User\\\\S-1-5-21-0-0-0-1000\n\n#arch=win64\n' > "$wfp/user.reg"
+printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"installdir"\t\t"TheWolfAmongUs"\n}\n' "$wfapp" > "$gl/appmanifest_$wfapp.acf"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gl/compatdata/$wfapp/notproton-build"
+cp "$FIX/install-wolf-fix.sh" "$gfix/"
+for n in $(/usr/bin/grep -oE '\$HERE/[A-Za-z0-9._-]+' "$FIX/install-wolf-fix.sh" | sed 's|\$HERE/||' | sort -u); do [ -e "$gfix/$n" ] || [ ! -f "$FIX/$n" ] || cp "$FIX/$n" "$gfix/$n"; done
+/usr/bin/perl -0pi -e 's/(\t\} \} \} \}\n\}\n)$/\t\t"'"$wfapp"'"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%command%"\n\t\t}\n$1/' "$gvdf"
+wfbefore="$(cat "$gvdf")"; g="$wfg"
+wf() { HOME="$gh" MGVF_BOTTLE="$wfp" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-wolf-fix.sh" "$wfg" "$@"; }
+wfst() { wf --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+wfway() { wf --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
+wf --install --plugin > "$W/wf.1.log" 2>&1 && [ "$(wfst)" = installed ] && [ "$(wfway)" = plugin ] && cmp -s "$wfd/mgf-d3d11-wolf.dll" "$FIX/d3d11-wolf.dll" \
+  && /usr/bin/grep -qx 'TheWolfAmongUsRemastered.exe|mgf-d3d11-wolf.dll|d3d11.dll:D3D11CreateDevice,D3D11CreateDeviceAndSwapChain' "$wfd/fix.txt" \
+  && [ "$(ls -A "$wfg" | /usr/bin/grep -c .)" = 1 ] && ! /usr/bin/grep -q 'native,builtin' "$wfp/user.reg" \
+  && say ok "wolf by the row: installed as it was built, the loader told which imports to point at it, no d3d11.dll beside the game and no override" \
+  || say FAIL "wolf by the row: install ($(wfst) $(wfway), $(tail -2 "$W/wf.1.log"))"
+wf --install --folder > "$W/wf.2.log" 2>&1 && [ "$(wfst)" = installed ] && [ "$(wfway)" = folder ] && [ ! -e "$wfd" ] && cmp -s "$wfg/d3d11.dll" "$FIX/d3d11-wolf.dll" \
+  && /usr/bin/grep -qF '"d3d11"="native,builtin"' "$wfp/user.reg" && [ "$(cat "$gvdf")" = "$wfbefore" ] \
+  && say ok "wolf by the row: installing beside the game takes the row's way out and writes the override" || say FAIL "wolf by the row: to the folder ($(wfst) $(wfway), $(tail -2 "$W/wf.2.log"))"
+wf --install --plugin > "$W/wf.3.log" 2>&1 && [ "$(wfst)" = installed ] && [ "$(wfway)" = plugin ] && [ ! -e "$wfg/d3d11.dll" ] && ! /usr/bin/grep -q 'native,builtin' "$wfp/user.reg" \
+  && say ok "wolf by the row: and back by the row: the d3d11.dll and its override are gone" || say FAIL "wolf by the row: to the row ($(wfst) $(wfway), $(tail -2 "$W/wf.3.log"))"
+wf --restore > "$W/wf.4.log" 2>&1; [ "$(wfst)" = absent ] && [ ! -e "$wfd" ] && [ "$(cat "$gvdf")" = "$wfbefore" ] \
+  && say ok "wolf by the row: restore takes it out" || say FAIL "wolf by the row: restore ($(wfst), $(tail -2 "$W/wf.4.log"))"
+
 if [ "$fails" = 0 ]; then echo "==> every installer: installed, outdated, updated, restored; Cyberpunk 2077's app patched, signed and put back"; else echo "==> $fails failed"; exit 1; fi

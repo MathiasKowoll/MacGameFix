@@ -9,8 +9,16 @@
 #   gfr_status     installed, half or absent, with "Why:" lines on stderr
 #   gfr_install    the DLL, its files and fix.txt, the row, and its switch the first time
 #   gfr_restore    all of that out again
+#   GFR_REDIRECT="<library>:<function>[,<function>...]"   set before gfr_setup for a fix built
+#                  to stand in a library's place beside the game (a d3d11.dll that passes all
+#                  on but one function): the loader points the game's imports of those
+#                  functions at the fix, which is used as it was built (mgf-game-fixes.c)
 #   GFR_DIR        where the fix goes: the installer of a fix that makes files for the DLL
 #                  (shaders, a settings file) writes them there
+#   gfr_also_install, gfr_also_restore, gfr_also_status   functions an installer may define
+#                  before gfr_main for what its fix needs beside the row, whichever way it is in
+#                  (a file of the game's that has to be renamed): run after the row's install and
+#                  restore, and asked for the word once the row itself reads installed
 #   gfr_main <this script> <mode> <way, or empty> <the installer's own arguments>...
 #                  the whole of it for an installer with nothing of its own to carry between
 #                  the ways: called once the game, its executables and the fix's DLL are known
@@ -39,6 +47,7 @@ GFR_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$GFR_HERE/notproton-plugins.sh"
 
 GFR_APPID=""; GFR_PFX=""; GFR_EXES=""; GFR_DLL=""; GFR_FILES=(); GFR_DIR=""; GFR_WHY=""
+[ -n "${GFR_REDIRECT+x}" ] || GFR_REDIRECT=""
 [ -n "${GFR_PARTS+x}" ] || GFR_PARTS=()
 GFR_ROW=NOTPROTON_MGF_GAME_FIX
 
@@ -111,7 +120,7 @@ gfr_can() {
 # fix.txt as this fix writes it.
 gfr_manifest() {
   printf '# MacGameFix writes this file for app %s and removes it with the fix; edits do not last.\n' "$GFR_APPID"
-  printf '%s|%s\n' "$GFR_EXES" "$(gfr_name)"
+  printf '%s|%s%s\n' "$GFR_EXES" "$(gfr_name)" "${GFR_REDIRECT:+|$GFR_REDIRECT}"
 }
 
 # The fix's name in the plugins folder: never the name of a DLL the game has. Several fixes are
@@ -204,7 +213,10 @@ gfr_main() {
     if [ "$row" != absent ] && [ -n "$folder" ] && [ "$folder" != absent ]; then
       echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
       echo half
-    elif [ "$row" != absent ]; then echo "way: plugin"; echo "$row"
+    elif [ "$row" != absent ]; then
+      # What the installer itself needs beside the row (a file of the game's renamed): its word.
+      if [ "$row" = installed ] && declare -F gfr_also_status >/dev/null; then row="$(gfr_also_status)"; fi
+      echo "way: plugin"; echo "$row"
     else
       [ -z "$folder" ] || [ "$folder" = absent ] || echo "way: folder"
       GFR_INNER=1 /bin/bash "$script" "$@" --status
@@ -218,6 +230,7 @@ gfr_main() {
     # like its own files without their override.)
     if gfr_present; then
       gfr_restore || exit 1
+      if declare -F gfr_also_restore >/dev/null; then gfr_also_restore || exit 1; fi
       folder="$(gfr_folder_word "$script" "$@")"
       if [ "$folder" = absent ]; then echo "restored -- the fix is out of NotProton's plugins folder"; exit 0; fi
     fi
@@ -240,6 +253,7 @@ gfr_main() {
     GFR_INNER=1 /bin/bash "$script" "$@" --restore || { echo "error: the fix beside the game could not be taken out; nothing else was changed" >&2; exit 1; }
   fi
   gfr_install || exit 1
+  if declare -F gfr_also_install >/dev/null; then gfr_also_install || exit 1; fi
   echo
   echo "installed"
   echo "  NotProton puts the fix into the game at each start; switch it in the game's Compatibility page"
