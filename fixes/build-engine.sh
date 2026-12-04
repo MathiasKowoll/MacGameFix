@@ -192,6 +192,18 @@ echo "== d3dmetal-hookable, with the library"
 /usr/bin/clang -arch x86_64 -O1 -mmacosx-version-min=14.0 -Wall -Wextra -Werror "$HERE/d3dmetal-hookable/check.c" -o "$WORK/hookable-check"
 MGF_ENGINE_FIXES=d3dmetal-hookable MGF_D3DM_HOOKABLE_TEST=1 MGF_D3DM_HOOKABLE_LOG=/dev/null \
   DYLD_INSERT_LIBRARIES="$WORK/mgf-engine.dylib" "$WORK/hookable-check"
+# mgf_syscall_slot (mgf_hooks.h, which the controls' library shares) against the runner's own
+# ntdll.so, each side built for its architecture and run natively, with no Wine: an entry is
+# found as the table has it, and found again once someone else's hook is in it, as NotProton's
+# plugin-host puts one in NtMapViewOfSection for a row that loads a Windows DLL.
+for side in x86_64 aarch64; do
+  NTDLL="$RUNNER/lib/wine/$side-unix/ntdll.so"
+  if [ ! -f "$NTDLL" ]; then echo "note: no $side ntdll.so in $RUNNER, its syscall table is not checked"; continue; fi
+  arch="$side"; [ "$side" != aarch64 ] || arch=arm64
+  echo "== syscall-slot, $side ntdll.so"
+  /usr/bin/clang -arch "$arch" -O1 -mmacosx-version-min=14.0 -Wall -Wextra -Werror "$SRC/syscall-slot-check.c" -o "$WORK/slot-check-$arch"
+  "$WORK/slot-check-$arch" "$NTDLL"
+done
 shasum -a 256 "$WORK/mgf-engine.dylib"
 [ "${1:-}" = --sign ] || exit 0
 ID="${MGVF_SIGN_ID:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"

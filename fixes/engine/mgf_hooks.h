@@ -27,7 +27,10 @@
 #include <dlfcn.h>
 #include "../../app/notproton-plugins/notproton_plugin.h"
 
+#include <mach-o/loader.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 struct mgf_service_table {
@@ -98,9 +101,67 @@ struct mgf_taken_slot {
 #define MGF_TAKEN_SLOTS 32
 __attribute__((weak, visibility("default"))) struct mgf_taken_slot mgf_taken_slots[MGF_TAKEN_SLOTS];
 
+// The syscall table as ntdll.so's file has it, `count` entries, each made the address it has in
+// this process; 0 when it cannot be read. For an entry that no longer holds its function:
+// NotProton's plugin-host takes NtMapViewOfSection (and NtMapViewOfSectionEx) for itself as
+// soon as a game has a row that loads a Windows DLL or patches a Windows module, before any
+// plugin is armed, and the entry then points into plugin-host.dylib (2026-12-04, NotProton
+// 1.2.9.3: Rayman Legends Retold with a DLL row on, and the controls' Windows side was left
+// out in every process of the game). The file still says which function each entry is for.
+//
+// A pointer in the file is the address the linker gave it (CrossOver 26.3's ntdll.so: classic
+// rebases) or a chained fixup whose low 36 bits are that address or the offset from the image's
+// start (Preview 41303's, both sides). ntdll.so is linked at 0, so the three read the same:
+// low 36 bits, plus where the image is. That is checked, not assumed: the entries read this way
+// must be the live ones for all but a few, or the file is not used.
+static inline int mgf_file_table(const struct mach_header_64 *mh, intptr_t slide, const void *table,
+                                 uintptr_t *out, uint32_t count) {
+    const struct load_command *lc = (const struct load_command *)(mh + 1);
+    const uintptr_t *live = (const uintptr_t *)table;
+    uint64_t at = 0, base = 0, slice = 0;
+    uint32_t same = 0;
+    Dl_info info;
+    FILE *file;
+    int have = 0, text = 0;
+    if (!count || !dladdr(mh, &info) || !info.dli_fname) return 0;
+    for (uint32_t i = 0; i < mh->ncmds; i++, lc = (const struct load_command *)((const char *)lc + lc->cmdsize)) {
+        const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
+        uintptr_t lo;
+        if (lc->cmd != LC_SEGMENT_64) continue;
+        if (!strcmp(seg->segname, "__TEXT")) base = seg->vmaddr, text = 1;
+        lo = (uintptr_t)seg->vmaddr + (uintptr_t)slide;
+        if ((uintptr_t)table >= lo && (uintptr_t)table + 8ull * count <= lo + seg->filesize)
+            at = seg->fileoff + ((uintptr_t)table - lo), have = 1;
+    }
+    if (!have || !text || !(file = fopen(info.dli_fname, "rb"))) return 0;
+    {   // a universal file: the slice of this process's architecture
+        unsigned char head[8], arch[20];
+        if (fread(head, 1, 8, file) == 8 && head[0] == 0xca && head[1] == 0xfe && head[2] == 0xba && head[3] == 0xbe) {
+            uint32_t n = (uint32_t)head[4] << 24 | (uint32_t)head[5] << 16 | (uint32_t)head[6] << 8 | head[7];
+            have = 0;
+            for (uint32_t i = 0; i < n && i < 8 && !have; i++) {
+                if (fread(arch, 1, 20, file) != 20) break;
+                uint32_t type = (uint32_t)arch[0] << 24 | (uint32_t)arch[1] << 16 | (uint32_t)arch[2] << 8 | arch[3];
+                if (type != (uint32_t)mh->cputype) continue;
+                slice = (uint64_t)arch[8] << 24 | (uint64_t)arch[9] << 16 | (uint64_t)arch[10] << 8 | arch[11];
+                have = 1;
+            }
+        }
+    }
+    if (have && (fseeko(file, (off_t)(slice + at), SEEK_SET) || fread(out, 8, count, file) != count)) have = 0;
+    fclose(file);
+    if (!have) return 0;
+    for (uint32_t i = 0; i < count; i++) {
+        out[i] = out[i] ? (uintptr_t)((out[i] & 0xfffffffffull) - base) + (uintptr_t)mh : 0;
+        if (out[i] == live[i]) same++;
+    }
+    return same + 8 >= count && same * 4 >= count * 3;
+}
+
 // The syscall table's one entry for `name` (as nm spells it, with its underscore), the entry
 // itself or a thunk to it; NULL when there is none or more than one. *old gets what it holds:
-// the function, its thunk, or the hook another of MacGameFix's libraries put there.
+// the function, its thunk, the hook another of MacGameFix's libraries put there, or the hook of
+// someone else who took the entry first (mgf_file_table), which the caller's hook chains to.
 static inline uintptr_t *mgf_syscall_slot(const struct np_plugin_api *api, const struct mach_header_64 *mh,
                                           intptr_t slide, const char *name, uintptr_t *old) {
     struct mgf_service_table *t = (struct mgf_service_table *)api->symbol(mh, slide, "_KeServiceDescriptorTable");
@@ -122,6 +183,20 @@ static inline uintptr_t *mgf_syscall_slot(const struct np_plugin_api *api, const
             count++;
         }
     }
+    if (!count) {
+        // No entry holds the function: someone took it. The file says which entry was its.
+        uintptr_t *file = malloc(sizeof(*file) * t->limit);
+        if (file && mgf_file_table(mh, slide, t->table, file, t->limit))
+            for (uint32_t i = 0; i < t->limit; i++) {
+                // an entry that is as the file has it was looked at above
+                if (!file[i] || file[i] == (uintptr_t)t->table[i]) continue;
+                if (file[i] == fn || mgf_thunk_target(file[i]) == fn) {
+                    found = (uintptr_t *)&t->table[i];
+                    count++;
+                }
+            }
+        free(file);
+    }
     if (count != 1) return NULL;
     for (int i = 0; i < MGF_TAKEN_SLOTS; i++)
         if (!taken[i].fn) {
@@ -131,6 +206,15 @@ static inline uintptr_t *mgf_syscall_slot(const struct np_plugin_api *api, const
         }
     *old = *found;
     return found;
+}
+
+// Whether what an entry holds is a hook and not `name`'s function or its thunk: one of
+// MacGameFix's, or someone else's who took the entry first. A caller says so in its log, as the
+// game then runs through both.
+static inline int mgf_slot_hooked(const struct np_plugin_api *api, const struct mach_header_64 *mh, intptr_t slide,
+                                  const char *name, uintptr_t held) {
+    uintptr_t fn = api->symbol(mh, slide, name);
+    return held != fn && mgf_thunk_target(held) != fn;
 }
 
 #include <signal.h>
