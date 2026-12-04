@@ -806,10 +806,10 @@
           "symbol": "hk_CreateDepthStencilState",
           "note": "Every depth state that tests EQUAL is kept, and a twin with the replacement test read from gow-depth-fix.ini is made beside it.",
           "language": "c",
-          "startLine": 292,
-          "endLine": 318,
-          "commit": "34d2e07cd16e6a44e74531b206c39d82d6ee3a49",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/34d2e07cd16e6a44e74531b206c39d82d6ee3a49/fixes/gow-depth-fix.c#L292-L318",
+          "startLine": 305,
+          "endLine": 331,
+          "commit": "57190ffb56a7ba2897b07391fea76bea95413198",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/57190ffb56a7ba2897b07391fea76bea95413198/fixes/gow-depth-fix.c#L305-L331",
           "code": "static HRESULT STDMETHODCALLTYPE hk_CreateDepthStencilState(ID3D11Device *device,\n        const D3D11_DEPTH_STENCIL_DESC *desc, ID3D11DepthStencilState **state)\n{\n    HRESULT (STDMETHODCALLTYPE *orig)(ID3D11Device *, const D3D11_DEPTH_STENCIL_DESC *, ID3D11DepthStencilState **)\n            = orig_fn(device, DEV_IDX(CreateDepthStencilState));\n    D3D11_DEPTH_STENCIL_DESC changed;\n    ID3D11DepthStencilState *repl = NULL;\n    HRESULT hr;\n\n    hr = orig(device, desc, state);\n    if (FAILED(hr) || !state || !*state || !desc || !desc->DepthEnable\n            || desc->DepthFunc != D3D11_COMPARISON_EQUAL || !g_equal_to)\n        return hr;\n    if (InterlockedIncrement(&g_equal_seen) <= 24)\n        log_msg(\"EQUAL state %p: depth writes %s, stencil %s read %02x write %02x, \"\n                \"front %s pass %s fail %s zfail %s, back %s pass %s\",\n                (void *)*state, desc->DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL ? \"on\" : \"off\",\n                desc->StencilEnable ? \"on\" : \"off\", desc->StencilReadMask, desc->StencilWriteMask,\n                func_name(desc->FrontFace.StencilFunc), op_name(desc->FrontFace.StencilPassOp),\n                op_name(desc->FrontFace.StencilFailOp), op_name(desc->FrontFace.StencilDepthFailOp),\n                func_name(desc->BackFace.StencilFunc), op_name(desc->BackFace.StencilPassOp));\n    changed = *desc;\n    changed.DepthFunc = g_equal_to;\n    if (SUCCEEDED(orig(device, &changed, &repl)) && repl)\n        remember_state(*state, repl);\n    return hr;\n}"
         },
         {
@@ -817,10 +817,10 @@
           "symbol": "hk_OMSetDepthStencilState",
           "note": "The twin is bound only when the stencil reference is one of stencil_refs: characters and small objects, not grass and leaves.",
           "language": "c",
-          "startLine": 401,
-          "endLine": 416,
-          "commit": "34d2e07cd16e6a44e74531b206c39d82d6ee3a49",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/34d2e07cd16e6a44e74531b206c39d82d6ee3a49/fixes/gow-depth-fix.c#L401-L416",
+          "startLine": 414,
+          "endLine": 429,
+          "commit": "57190ffb56a7ba2897b07391fea76bea95413198",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/57190ffb56a7ba2897b07391fea76bea95413198/fixes/gow-depth-fix.c#L414-L429",
           "code": "static void STDMETHODCALLTYPE hk_OMSetDepthStencilState(ID3D11DeviceContext *ctx,\n        ID3D11DepthStencilState *state, UINT ref)\n{\n    void (STDMETHODCALLTYPE *orig)(ID3D11DeviceContext *, ID3D11DepthStencilState *, UINT)\n            = orig_fn(ctx, CTX_IDX(OMSetDepthStencilState));\n    ID3D11DepthStencilState *repl;\n\n    poll_keys();\n    if ((repl = twin_of(state)))\n    {\n        InterlockedIncrement(&g_ref_count[ref & 0xff]);\n        if (wants_replacement(ref))\n            state = repl;\n    }\n    orig(ctx, state, ref);\n}"
         }
       ],
@@ -1056,10 +1056,10 @@
           "symbol": "hk_CreateShaderResourceView",
           "note": "macprotips': the wide R32 views past element 2^28 are created raw, which D3DMetal reads in full.",
           "language": "c",
-          "startLine": 565,
-          "endLine": 587,
-          "commit": "fabb97bc1bd6acc3c69d52f28c4f3f2da7fcfef0",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fabb97bc1bd6acc3c69d52f28c4f3f2da7fcfef0/fixes/sm2-tpose-fix.c#L565-L587",
+          "startLine": 566,
+          "endLine": 588,
+          "commit": "3b57a4e5e98efbe027806aecdff40ac7eacb9c25",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3b57a4e5e98efbe027806aecdff40ac7eacb9c25/fixes/sm2-tpose-fix.c#L566-L588",
           "code": "static void STDMETHODCALLTYPE hk_CreateShaderResourceView(ID3D12Device *device, ID3D12Resource *resource,\n        const D3D12_SHADER_RESOURCE_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE handle)\n{\n    void (STDMETHODCALLTYPE *orig)(ID3D12Device *, ID3D12Resource *, const D3D12_SHADER_RESOURCE_VIEW_DESC *,\n            D3D12_CPU_DESCRIPTOR_HANDLE) = orig_fn(device, DEV_IDX(CreateShaderResourceView));\n\n    if (desc && desc->ViewDimension == D3D12_SRV_DIMENSION_BUFFER && desc->Buffer.NumElements > WIDE_VIEW\n            && !(desc->Buffer.Flags & D3D12_BUFFER_SRV_FLAG_RAW)\n            && (desc->Format == DXGI_FORMAT_R32_UINT || desc->Format == DXGI_FORMAT_R32_SINT\n                || desc->Format == DXGI_FORMAT_R32_FLOAT))\n    {\n        D3D12_SHADER_RESOURCE_VIEW_DESC raw = *desc;\n\n        raw.Format = DXGI_FORMAT_R32_TYPELESS;\n        raw.Buffer.Flags |= D3D12_BUFFER_SRV_FLAG_RAW;\n        raw.Buffer.StructureByteStride = 0;\n        if (InterlockedIncrement(&g_views) <= 4)\n            log_msg(\"Wide typed view (%u elements) created as a raw view\", desc->Buffer.NumElements);\n        orig(device, resource, &raw, handle);\n        return;\n    }\n    orig(device, resource, desc, handle);\n}"
         },
         {
@@ -1067,10 +1067,10 @@
           "symbol": "hk_Dispatch",
           "note": "Ours: a UAV barrier after the volumetric fog copy, which removed the black blocks in the sandstorm stage.",
           "language": "c",
-          "startLine": 411,
-          "endLine": 426,
-          "commit": "fabb97bc1bd6acc3c69d52f28c4f3f2da7fcfef0",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/fabb97bc1bd6acc3c69d52f28c4f3f2da7fcfef0/fixes/sm2-tpose-fix.c#L411-L426",
+          "startLine": 412,
+          "endLine": 427,
+          "commit": "3b57a4e5e98efbe027806aecdff40ac7eacb9c25",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3b57a4e5e98efbe027806aecdff40ac7eacb9c25/fixes/sm2-tpose-fix.c#L412-L427",
           "code": "static void STDMETHODCALLTYPE hk_Dispatch(ID3D12GraphicsCommandList *list, UINT x, UINT y, UINT z)\n{\n    void (STDMETHODCALLTYPE *orig)(ID3D12GraphicsCommandList *, UINT, UINT, UINT) = orig_fn(list, LIST_IDX(Dispatch));\n\n    orig(list, x, y, z);\n    if (t_bound.list == list && t_bound.fog)\n    {\n        D3D12_RESOURCE_BARRIER barrier;\n\n        memset(&barrier, 0, sizeof(barrier));\n        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;\n        barrier.UAV.pResource = NULL;   /* every UAV access before, against every one after */\n        list->lpVtbl->ResourceBarrier(list, 1, &barrier);\n        InterlockedIncrement(&g_fog_barriers);\n    }\n}"
         }
       ],
@@ -1119,10 +1119,10 @@
           "symbol": "hk_CreateShaderResourceView",
           "note": "The faces. Every three-float buffer view is created as a one-float view three times as long, which D3DMetal and DXMT both read correctly; the rewritten morph shaders then read a delta's three floats one by one.",
           "language": "c",
-          "startLine": 155,
-          "endLine": 172,
-          "commit": "f5d5640fdb90bfa4714baaab10c63c2d38d9353a",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f5d5640fdb90bfa4714baaab10c63c2d38d9353a/fixes/mk11-face-fix.c#L155-L172",
+          "startLine": 156,
+          "endLine": 173,
+          "commit": "3b57a4e5e98efbe027806aecdff40ac7eacb9c25",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3b57a4e5e98efbe027806aecdff40ac7eacb9c25/fixes/mk11-face-fix.c#L156-L173",
           "code": "static void STDMETHODCALLTYPE hk_CreateShaderResourceView(ID3D12Device *dev, ID3D12Resource *res,\n        const D3D12_SHADER_RESOURCE_VIEW_DESC *desc, D3D12_CPU_DESCRIPTOR_HANDLE h)\n{\n    void (STDMETHODCALLTYPE *orig)(ID3D12Device *, ID3D12Resource *, const D3D12_SHADER_RESOURCE_VIEW_DESC *,\n            D3D12_CPU_DESCRIPTOR_HANDLE) = orig_fn(dev, DEV_IDX(CreateShaderResourceView));\n    if (desc && desc->ViewDimension == D3D12_SRV_DIMENSION_BUFFER && desc->Format == DXGI_FORMAT_R32G32B32_FLOAT\n            && !(desc->Buffer.Flags & D3D12_BUFFER_SRV_FLAG_RAW))\n    {\n        D3D12_SHADER_RESOURCE_VIEW_DESC one = *desc;\n        one.Format = DXGI_FORMAT_R32_FLOAT;\n        one.Buffer.FirstElement = desc->Buffer.FirstElement * 3;\n        one.Buffer.NumElements = desc->Buffer.NumElements * 3;\n        InterlockedIncrement(&views_made);\n        orig(dev, res, &one, h);\n        return;\n    }\n    orig(dev, res, desc, h);\n}"
         },
         {
@@ -1800,10 +1800,10 @@
           "symbol": "four_float_view",
           "note": "A three-float view's elements are copied into a companion buffer, 16 bytes an element with 1 as the fourth float, and the view is made there as a four-float view. No shader is changed.",
           "language": "c",
-          "startLine": 173,
-          "endLine": 205,
-          "commit": "254e9c4032ab61090764c23537a159529cc6fde4",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/254e9c4032ab61090764c23537a159529cc6fde4/fixes/rayman-retold-fix.c#L173-L205",
+          "startLine": 174,
+          "endLine": 206,
+          "commit": "3b57a4e5e98efbe027806aecdff40ac7eacb9c25",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3b57a4e5e98efbe027806aecdff40ac7eacb9c25/fixes/rayman-retold-fix.c#L174-L206",
           "code": "static BOOL four_float_view(ID3D12Device *dev, ID3D12Resource *res, const D3D12_SHADER_RESOURCE_VIEW_DESC *desc,\n        D3D12_CPU_DESCRIPTOR_HANDLE h, create_view_fn orig)\n{\n    static const D3D12_RANGE none = { 0, 0 };\n    D3D12_HEAP_PROPERTIES hp; D3D12_HEAP_FLAGS flags;\n    D3D12_RESOURCE_DESC rd;\n    D3D12_SHADER_RESOURCE_VIEW_DESC four = *desc;\n    UINT64 first = desc->Buffer.FirstElement;\n    UINT n = desc->Buffer.NumElements;\n    struct companion *c;\n    void *base = NULL;\n    BOOL ok = FALSE;\n\n    memset(&hp, 0, sizeof(hp)); memset(&rd, 0, sizeof(rd));\n    if (FAILED(ID3D12Resource_GetHeapProperties(res, &hp, &flags)) || hp.Type != D3D12_HEAP_TYPE_UPLOAD) return FALSE;\n    res->lpVtbl->GetDesc(res, &rd);\n    if (rd.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER || (first + n) * 12 > rd.Width) return FALSE;\n\n    EnterCriticalSection(&copy_lock);\n    if ((c = companion_of(dev, res, rd.Width)) && SUCCEEDED(ID3D12Resource_Map(res, 0, NULL, &base)) && base)\n    {\n        copy3to4((const float *)((const char *)base + first * 12), c->mem + first * 4, n);\n        ID3D12Resource_Unmap(res, 0, &none);\n        four.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;\n        orig(dev, c->copy, &four, h);\n        ok = TRUE;\n        if (InterlockedIncrement(&copies_made) == 1)\n            log_msg(\"first three-float view: %u elements from %llu, served from a four-float copy\", n,\n                    (unsigned long long)first);\n    }\n    LeaveCriticalSection(&copy_lock);\n    return ok;\n}"
         },
         {
@@ -1811,10 +1811,10 @@
           "symbol": "companion_of",
           "note": "One companion for each buffer the game makes such views of. An element's place in it depends on its index alone, so it follows whatever the game does with its own buffer.",
           "language": "c",
-          "startLine": 139,
-          "endLine": 170,
-          "commit": "254e9c4032ab61090764c23537a159529cc6fde4",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/254e9c4032ab61090764c23537a159529cc6fde4/fixes/rayman-retold-fix.c#L139-L170",
+          "startLine": 140,
+          "endLine": 171,
+          "commit": "3b57a4e5e98efbe027806aecdff40ac7eacb9c25",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3b57a4e5e98efbe027806aecdff40ac7eacb9c25/fixes/rayman-retold-fix.c#L140-L171",
           "code": "static struct companion *companion_of(ID3D12Device *dev, ID3D12Resource *res, UINT64 width)\n{\n    static const D3D12_HEAP_PROPERTIES upload = { D3D12_HEAP_TYPE_UPLOAD, 0, 0, 0, 0 };\n    D3D12_RESOURCE_DESC bd;\n    struct companion *c;\n    ID3D12Resource *copy = NULL;\n    void *mem = NULL;\n    unsigned int i;\n    for (i = 0; i < companion_n; i++)\n        if (companions[i].src == res && companions[i].width == width) return &companions[i];\n    memset(&bd, 0, sizeof(bd));\n    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;\n    bd.Width = (width / 12 + 1) * 16;\n    bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1;\n    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;\n    if (FAILED(ID3D12Device_CreateCommittedResource(dev, &upload, D3D12_HEAP_FLAG_NONE, &bd,\n            D3D12_RESOURCE_STATE_GENERIC_READ, NULL, &IID_ID3D12Resource, (void **)&copy)) || !copy)\n        return NULL;\n    if (FAILED(ID3D12Resource_Map(copy, 0, NULL, &mem)) || !mem) { ID3D12Resource_Release(copy); return NULL; }\n    for (i = 0; i < companion_n; i++) if (companions[i].src == res) break;      /* same address, another size */\n    if (i == companion_n)\n    {\n        if (companion_n < ARRAYSIZE(companions)) i = companion_n++;\n        else i = companion_next++ % ARRAYSIZE(companions);\n    }\n    c = &companions[i];\n    if (c->copy) ID3D12Resource_Release(c->copy);\n    c->src = res; c->width = width; c->copy = copy; c->mem = mem;\n    log_msg(\"companion %ld: for a buffer of %llu bytes\", InterlockedIncrement(&companions_made),\n            (unsigned long long)width);\n    return c;\n}"
         }
       ],
@@ -2044,10 +2044,10 @@
           "symbol": "refuse",
           "note": "tholtman1-del's rule: a geometry-shader pipeline that streams out, or has no pixel shader, is refused.",
           "language": "c",
-          "startLine": 101,
-          "endLine": 112,
-          "commit": "8b3a7abe54860cc4ac90c78825390086849cf16a",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/8b3a7abe54860cc4ac90c78825390086849cf16a/fixes/w3-streamout-fix.c#L101-L112",
+          "startLine": 102,
+          "endLine": 113,
+          "commit": "3b57a4e5e98efbe027806aecdff40ac7eacb9c25",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3b57a4e5e98efbe027806aecdff40ac7eacb9c25/fixes/w3-streamout-fix.c#L102-L113",
           "code": "static BOOL refuse(BOOL gs, BOOL ps, UINT so_entries)\n{\n#ifdef W3_RTPROBE\n    if (allow_gs_without_ps && gs && !so_entries && !ps)\n    {\n        logline(\"let through geometry-shader pipeline %ld with no pixel shader and no stream output\",\n                InterlockedIncrement(&let_through));\n        return FALSE;\n    }\n#endif\n    return gs && (so_entries || !ps);\n}"
         },
         {
@@ -2055,10 +2055,10 @@
           "symbol": "my_gfx",
           "note": "The refusal: E_INVALIDARG before the pipeline reaches Apple's shader converter, which crashed on it and left the game deadlocked on a black screen.",
           "language": "c",
-          "startLine": 119,
-          "endLine": 139,
-          "commit": "8b3a7abe54860cc4ac90c78825390086849cf16a",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/8b3a7abe54860cc4ac90c78825390086849cf16a/fixes/w3-streamout-fix.c#L119-L139",
+          "startLine": 120,
+          "endLine": 140,
+          "commit": "3b57a4e5e98efbe027806aecdff40ac7eacb9c25",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3b57a4e5e98efbe027806aecdff40ac7eacb9c25/fixes/w3-streamout-fix.c#L120-L140",
           "code": "static HRESULT WINAPI my_gfx(void *dev, const void *desc, REFIID iid, void **out)\n{\n    const char *d = desc;\n    InterlockedIncrement(&seen_gfx);\n    if (d && refuse(has_shader(d + 72), has_shader(d + 24), *(const UINT *)(d + 96)))\n    {\n        LONG n = InterlockedIncrement(&refused);\n        logline(\"refused stream-output pipeline %ld (graphics desc, %u entries)\", n, *(const UINT *)(d + 96));\n        if (out) *out = NULL;\n        return E_INVALIDARG;\n    }\n#ifdef W3_RTPROBE\n    {\n        HRESULT hr = real_gfx(dev, desc, iid, out);\n        if (FAILED(hr)) logline(\"CreateGraphicsPipelineState failed: %08lx\", (unsigned long)hr);\n        return hr;\n    }\n#else\n    return real_gfx(dev, desc, iid, out);\n#endif\n}"
         },
         {
@@ -2066,10 +2066,10 @@
           "symbol": "allow_frame_generation",
           "note": "The game's DLSS-G check stops reading the flag its Wine check sets, so the menu offers frame generation; the flag stays set and ray tracing stays off.",
           "language": "c",
-          "startLine": 809,
-          "endLine": 843,
-          "commit": "8b3a7abe54860cc4ac90c78825390086849cf16a",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/8b3a7abe54860cc4ac90c78825390086849cf16a/fixes/w3-streamout-fix.c#L809-L843",
+          "startLine": 810,
+          "endLine": 844,
+          "commit": "3b57a4e5e98efbe027806aecdff40ac7eacb9c25",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3b57a4e5e98efbe027806aecdff40ac7eacb9c25/fixes/w3-streamout-fix.c#L810-L844",
           "code": "static void allow_frame_generation(void)\n{\n    static const unsigned char head[] = { 0xc6, 0x41, 0x1a, 0x00, 0x48, 0x8b, 0xd9, 0x80, 0x3d };\n    unsigned char *exe = (unsigned char *)GetModuleHandleW(NULL), *found = NULL;\n    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(exe + ((IMAGE_DOS_HEADER *)exe)->e_lfanew);\n    IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt);\n    int i, count = 0;\n    DWORD old;\n    for (i = 0; i < nt->FileHeader.NumberOfSections; i++, sec++)\n    {\n        unsigned char *p = exe + sec->VirtualAddress, *end;\n        if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) || sec->Misc.VirtualSize < 32) continue;\n        end = p + sec->Misc.VirtualSize - 16;\n        while (p < end && (p = memchr(p, 0xc6, (size_t)(end - p))))\n        {\n            /* head, a 32-bit displacement, the 0 it is compared with, and je rel8 */\n            if (!memcmp(p, head, sizeof(head)) && p[13] == 0x00 && p[14] == 0x74) { found = p + 14; count++; }\n            p++;\n        }\n    }\n    if (count != 1)\n    {\n        logline(\"frame generation: the DLSS-G check was found %d times, not once; left as it is\", count);\n        return;\n    }\n    if (!VirtualProtect(found, 1, PAGE_EXECUTE_READWRITE, &old))\n    {\n        logline(\"frame generation: the DLSS-G check at witcher3.exe+0x%lx could not be written\", (unsigned long)(found - exe));\n        return;\n    }\n    *found = 0xeb;\n    VirtualProtect(found, 1, old, &old);\n    FlushInstructionCache(GetCurrentProcess(), found, 1);\n    logline(\"frame generation: the DLSS-G check at witcher3.exe+0x%lx no longer reads the Wine flag\", (unsigned long)(found - exe));\n}"
         }
       ],
