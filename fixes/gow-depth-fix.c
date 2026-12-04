@@ -62,6 +62,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include "mgvf-self.h"
 
 #define LOG_NAME "gow-depth-fix.log"
 #define INI_NAME "gow-depth-fix.ini"
@@ -76,6 +77,7 @@ static D3D11_COMPARISON_FUNC g_equal_to = D3D11_COMPARISON_GREATER_EQUAL;
 static volatile LONG g_equal_seen;
 static struct { void **vtbl; unsigned int index; void *orig; } g_hooks[64];
 static unsigned int g_hook_count;
+static unsigned int g_unprotected;   /* slots patched where VirtualProtect refused */
 
 /* Which stencil references get the replacement test. */
 static BOOL g_ini_all;                      /* stencil_refs = all */
@@ -113,7 +115,7 @@ static void path_next_to_self(char *out, size_t len, const char *file)
 {
     char *slash;
 
-    GetModuleFileNameA(g_self, out, (DWORD)len);
+    mgvf_self_path_a(g_self, out, (DWORD)len);
     slash = strrchr(out, '\\');
     if (slash)
         slash[1] = 0;
@@ -213,23 +215,34 @@ static void hook_slot(void *obj, unsigned int index, void *hook)
 {
     void **vtbl = *(void ***)obj;
     DWORD old;
+    BOOL protect, first_unprotected = FALSE;
     unsigned int i;
 
     AcquireSRWLockExclusive(&g_lock);
     for (i = 0; i < g_hook_count; i++)
         if (g_hooks[i].vtbl == vtbl && g_hooks[i].index == index)
             goto done;
-    if (g_hook_count == ARRAYSIZE(g_hooks) || !vtbl[index] || vtbl[index] == hook
-            || !VirtualProtect(&vtbl[index], sizeof(void *), PAGE_READWRITE, &old))
+    if (g_hook_count == ARRAYSIZE(g_hooks) || !vtbl[index] || vtbl[index] == hook)
+        goto done;
+    /* D3DMetal 3 keeps its D3D11 objects and their method tables in memory of the host's that Wine has no
+     * record of: VirtualQuery calls it free and VirtualProtect refuses it (error 87), yet it is writable as it
+     * is. Giving up there left the fix with "0 hooks" on CrossOver 26.3's D3DMetal 3.0 (issue 226). Measured
+     * with a device of that D3DMetal: both tables take the write, and the hooks then run. */
+    protect = VirtualProtect(&vtbl[index], sizeof(void *), PAGE_READWRITE, &old);
+    if (!protect && IsBadWritePtr(&vtbl[index], sizeof(void *)))
         goto done;
     g_hooks[g_hook_count].vtbl = vtbl;
     g_hooks[g_hook_count].index = index;
     g_hooks[g_hook_count].orig = vtbl[index];
     g_hook_count++;
     vtbl[index] = hook;
-    VirtualProtect(&vtbl[index], sizeof(void *), old, &old);
+    if (protect) VirtualProtect(&vtbl[index], sizeof(void *), old, &old);
+    else first_unprotected = !g_unprotected++;
 done:
     ReleaseSRWLockExclusive(&g_lock);
+    /* log_msg takes the same lock */
+    if (first_unprotected)
+        log_msg("the method tables are outside Wine's memory and writable as they are (D3DMetal 3): patched in place");
 }
 
 /* ---------------------------------------------------------------- state twins */
