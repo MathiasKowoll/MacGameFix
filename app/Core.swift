@@ -160,6 +160,12 @@ struct Game: Decodable, Identifiable, Hashable {
     /// NotProton's "Game fix" row can load with nothing put in the game's folder; absent for a
     /// fix with one way and from catalogs older than the field.
     let ways: [String]?
+    /// "notproton" for a fix whose installer refuses a CrossOver bottle (MGVF-ONLY); absent
+    /// for the rest and from catalogs older than the field.
+    let only: String?
+    /// Whether the fix puts rows into NotProton where NotProton keeps the game's prefix;
+    /// absent for one that does not and from catalogs older than the field.
+    let rows: Bool?
     let carrierDir: String
     let script: String
     let needsPrefix: Bool
@@ -203,6 +209,8 @@ struct Game: Decodable, Identifiable, Hashable {
     /// bottle or a Steam Play prefix, and nothing into the game folder.
     /// Whether NotProton's "Game fix" row can load this fix, where the installer says it can.
     var hasRowWay: Bool { ways?.contains("plugin") == true }
+    var notProtonOnly: Bool { only == "notproton" }
+    var hasRows: Bool { rows == true }
     var inPrefix: Bool { scope == "prefix" }
 
     /// Cyberpunk 2077's: a macOS game, whose executable the fix changes and

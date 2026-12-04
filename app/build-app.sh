@@ -124,6 +124,9 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
     # row can load with nothing put in the game's folder (game-fix-row.sh). The app then lets
     # the person choose.
     ways = re.search(r"^# MGVF-WAYS: (.*)$", text, re.M)
+    # A fix for NotProton alone (MGVF-ONLY: notproton): its installer refuses a CrossOver
+    # bottle, so the app does not offer one.
+    only = re.search(r"^# MGVF-ONLY: (\S+)$", text, re.M)
     # Special instructions the user needs (MGVF-INSTRUCTIONS: <file> in fixes/): their
     # Markdown goes into games.json, and the app shows it from the game's row.
     instructions = re.search(r"^# MGVF-INSTRUCTIONS: (\S+)$", text, re.M)
@@ -164,6 +167,11 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
             "improvements": needs.group(1).split() if needs else [],
             "inPrefixWhat": in_prefix.group(1) if in_prefix else "",
             **({"ways": ways.group(1).split()} if ways else {}),
+            **({"only": only.group(1)} if only else {}),
+            # Whether the fix puts rows into NotProton (it uses notproton-plugins.sh, or switches
+            # a row on in the launch options): in a prefix NotProton keeps, the app then says
+            # the fix goes into NotProton's plugins, not into "a Steam Play prefix".
+            **({"rows": True} if ("notproton-plugins.sh" in text or "steam-launch-options.pl" in text) else {}),
             "carrierDir": carrier,
             "script": script.name,
             # folder, prefix or app: the app then says where the fix goes.

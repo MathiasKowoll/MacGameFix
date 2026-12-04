@@ -96,6 +96,7 @@
 # player. Not played: the editors themselves, a long session, a match.
 #
 # MGVF-SCOPE: prefix
+# MGVF-ONLY: notproton
 # MGVF-GAME: EA SPORTS FC 27 | FC27.exe |
 # MGVF-TESTING: Mathias Kowoll
 # MGVF-INSTRUCTIONS: fc27-instructions.md
