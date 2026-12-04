@@ -14,9 +14,9 @@
 //   timer-overflow   engine patch 0021  Forza Horizon 6 (2483190)  the threadpool's timer thread kept still
 //   dualstack-ipv4   engine patch 0026  Forza Horizon 6 (2483190)  IPv4 options on its dual-stack game
 //                                       socket, for the online sessions
-//   direct-syscall   engine patches     Forza Horizon 6 (2483190)  a direct system call or an
-//                    0028, 0029                        exception Rosetta delivers on top of a
-//                                                      suspend, replayed after it
+//   direct-syscall   engine patches     Forza Horizon 6 (2483190),  a direct system call or an
+//                    0028, 0029         Rayman Origins Enhanced     exception Rosetta delivers on top
+//                                       Edition (4315530)           of a suspend, replayed after it
 //   rosetta-cpu      engine patches     every game the row is on for  Rosetta's CPUID leaf 7, CLWB,
 //                    0017, 0019, 0020                     RDPID, faults and execution breakpoints
 //                                                         (Dr0-3) as copy protection expects them
@@ -66,19 +66,29 @@ static const struct fix {
     const char *name;
     arm_fn arm;
     start_fn start;
-    unsigned app;
+    unsigned apps[4];  // the games it is for; none listed: every game
 } FIXES[] = {
-    {"low-allocations", mgf_low_allocations_arm, NULL, 3059520},
-    {"package-family", mgf_package_family_arm, NULL, 4080220},
-    {"timer-overflow", mgf_timer_overflow_arm, NULL, 2483190},
-    {"dualstack-ipv4", mgf_dualstack_ipv4_arm, NULL, 2483190},
-    {"rosetta-cpu", mgf_rosetta_cpu_arm, NULL, 0},  // every game: what engine patch 0020 did
-    {"direct-syscall", mgf_direct_syscall_arm, NULL, 2483190},
-    {"once-reentry", mgf_once_reentry_arm, NULL, 0},  // every game
-    {"enumerator-name", mgf_enumerator_name_arm, NULL, 4080220},
-    {"d3dmetal-hookable", NULL, mgf_d3dmetal_hookable_start, 4080220},
+    {"low-allocations", mgf_low_allocations_arm, NULL, {3059520}},
+    {"package-family", mgf_package_family_arm, NULL, {4080220}},
+    {"timer-overflow", mgf_timer_overflow_arm, NULL, {2483190}},
+    {"dualstack-ipv4", mgf_dualstack_ipv4_arm, NULL, {2483190}},
+    {"rosetta-cpu", mgf_rosetta_cpu_arm, NULL, {0}},  // every game: what engine patch 0020 did
+    // Rayman Origins Enhanced Edition: its copy protection steps and faults on purpose while other threads suspend
+    // the one doing it, and the main thread ended at start with "nested exception on signal stack".
+    {"direct-syscall", mgf_direct_syscall_arm, NULL, {2483190, 4315530}},
+    {"once-reentry", mgf_once_reentry_arm, NULL, {0}},  // every game
+    {"enumerator-name", mgf_enumerator_name_arm, NULL, {4080220}},
+    {"d3dmetal-hookable", NULL, mgf_d3dmetal_hookable_start, {4080220}},
 };
 #define COUNT (sizeof(FIXES) / sizeof(FIXES[0]))
+
+// Whether fix `f` is for the game `app`.
+static int for_app(const struct fix *f, unsigned app) {
+    if (!f->apps[0]) return 1;
+    for (unsigned i = 0; i < sizeof(f->apps) / sizeof(f->apps[0]); i++)
+        if (f->apps[i] && f->apps[i] == app) return 1;
+    return 0;
+}
 
 static const struct np_plugin_api *api;
 static int wanted[COUNT];
@@ -115,7 +125,7 @@ __attribute__((constructor)) static void mgf_engine_init(void) {
     const char *only = getenv("MGF_ENGINE_FIXES");
     unsigned app = this_app(), arms = 0, starts = 0;
     for (unsigned i = 0; i < COUNT; i++) {
-        wanted[i] = (only && *only) ? listed(only, FIXES[i].name) : (FIXES[i].app == 0 || FIXES[i].app == app);
+        wanted[i] = (only && *only) ? listed(only, FIXES[i].name) : for_app(&FIXES[i], app);
         if (!wanted[i]) continue;
         if (FIXES[i].start) {
             FIXES[i].start();

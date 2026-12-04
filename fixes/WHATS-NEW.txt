@@ -21,3 +21,4 @@ NotProton plugins, DualSense controllers: on NotProton's FEX tool (CrossOver Pre
 Buckshot Roulette: the 3D view no longer flickers with black squares, and the sound no longer crackles. Install the fix from Games; it works on any graphics backend. For sharper pixels on a Retina screen, see the game's instructions.
 Town to City: the fix that stops its freeze on D3DMetal 3.0 and 4.0b2 is in Games.
 Rayman Legends Retold: glows and sparks no longer burst into large bright shapes that flicker. Install the fix from Games.
+NotProton plugins, Engine fixes: Rayman Origins Enhanced Edition starts. It used to close a few seconds after Ubisoft Connect started it. Leave the row on for the game.

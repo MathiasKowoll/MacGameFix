@@ -1,6 +1,6 @@
 {
   "about": "The games that run because of an improvement: one of the Wine modules MacGameFix installs into a CrossOver app or a NotProton runner, not a fix in the game's folder or prefix. A game is added after it was played, by us or by someone who reported it, never from what it should do. A report from someone else stays 'reported' until we play it, and a game we tried that does not run yet is 'in-progress'. A game that also needs a fix of its own names it in 'fix' (docs/fixes/games/<fix>.json).",
-  "updated": "2026-11-19",
+  "updated": "2026-12-03",
   "improvements": {
     "rosetta-copy-protection": {
       "name": "Copy protection under Rosetta",
@@ -148,6 +148,26 @@
           "crossover": "Preview 27.0.0.41303",
           "runner": "NotProton, Intel side",
           "notes": "Non-Steam shortcut to RiotClientServices.exe. Same as in the bottle. The FEX side does not run it: the Riot Client's window never draws and the protection's exceptions break there."
+        }
+      ]
+    },
+    {
+      "name": "Rayman Origins Enhanced Edition",
+      "steamAppId": "4315530",
+      "improvement": "rosetta-copy-protection",
+      "fix": null,
+      "status": "played",
+      "description": "Starts with NotProton's Engine fixes row on, no launch option. Without the row's fix for it the game closed about 3 s after Ubisoft Connect started it: its copy protection faults and single-steps on purpose while other threads suspend the thread doing it, Rosetta delivers such a signal on top of the suspend's, and Wine ended the main thread (\"nested exception on signal stack\"). The fix replays the signal after the suspend, as engine patches 0028 and 0029 did for Forza Horizon 6.",
+      "tests": [
+        {
+          "date": "2026-12-03",
+          "status": "played",
+          "by": "MacGameFix",
+          "mac": "M4 Max",
+          "macos": "27.2",
+          "crossover": "Preview 27.0.0.41303",
+          "runner": "NotProton, Intel side",
+          "notes": "Direct3D 9, so it draws through wined3d. With the fix armed through a launch option it reached its main menu in four of five starts; the other one ended with a stack overflow in the main thread about 3 s in and has not been explained. Played no further than the menu."
         }
       ]
     }

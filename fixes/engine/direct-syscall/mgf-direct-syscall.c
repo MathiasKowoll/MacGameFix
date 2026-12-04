@@ -41,7 +41,8 @@
 // that needs no lock. A runner whose ntdll still carries 0028 and 0029 does the same once more
 // and finds nothing left to do; WINE_DIRECT_SYSCALL_DEFERRAL=0 turns its copy off.
 //
-// It is part of mgf-engine.dylib (../mgf-engine.c), which arms it in Forza Horizon 6.
+// It is part of mgf-engine.dylib (../mgf-engine.c), which arms it in Forza Horizon 6 and in Rayman
+// Origins Enhanced Edition.
 // build-engine.sh builds it and runs its check, engine/tests/direct-syscall-suspend/suspend.c,
 // under a runner without 0028 and 0029, with and without it.
 //

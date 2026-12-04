@@ -574,6 +574,18 @@ with `0028` alone in the runner, which is how the exceptions' half was found. Wh
 the two ended each session was not established, and whether the game meets either
 without a tool, through the server's own `SIGUSR1`, was not measured.
 
+Rayman Origins Enhanced Edition meets the exceptions' half with no tool at all
+(2026-12-03, CrossOver Preview 41303 through NotProton): its copy protection raises
+some 640 deliberate exceptions in its main thread at start, and that thread ended with
+`nested exception on signal stack` about 3 s after Ubisoft Connect started the game, in
+every start. With the fix armed for it (`direct-syscall` in `mgf-engine.dylib`, through
+`MGF_ENGINE_FIXES` at first) the line is gone and the game reached its menu in four of
+five starts; the fifth ended with a stack overflow in the same thread, before the first
+emulated execution breakpoint, and is not explained. `tests/direct-syscall-suspend/stepping.c`
+shows the same fault without the game: a thread single-stepping in a loop while another
+suspends it, or suspends it and reads its context, stays in `usr1_handler` for ever or
+hangs the process, and goes on with the fix.
+
 | Patch | Module | Change |
 |---|---|---|
 | `0028-ntdll-direct-syscall-under-suspend.patch` | `ntdll.so` (Intel side) | `sigsys_handler` only notes a `SIGSYS` whose context is on the signal stack, and `usr1_handler`, when it is done, enters the system call from the context it was given if one was noted. With none noted it enters it only if the two bytes before the thread are `0f 05`, `rax` could be a system call number, the thread has not been through the dispatcher (which leaves the return address in `rcx`, as the instruction does) and `r10` equals `rcx`, as after the `mov r10,rcx` a system call stub starts with: those two bytes can end any instruction, so a program that loads `r10` another way keeps the second outcome. A `SIGSYS` whose thread is not just after a `syscall` instruction, or has been through the dispatcher already, is ignored (never seen). Under Rosetta only. `WINE_DIRECT_SYSCALL_DEFERRAL=0` turns it off; through NotProton that is `NOTPROTON_ENV_WINE_DIRECT_SYSCALL_DEFERRAL=0` in the game's launch options |
