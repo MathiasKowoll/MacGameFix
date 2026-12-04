@@ -11,6 +11,13 @@
 #   gfr_restore    all of that out again
 #   GFR_DIR        where the fix goes: the installer of a fix that makes files for the DLL
 #                  (shaders, a settings file) writes them there
+#   gfr_main <this script> <mode> <way, or empty> <the installer's own arguments>...
+#                  the whole of it for an installer with nothing of its own to carry between
+#                  the ways: called once the game, its executables and the fix's DLL are known
+#                  and before the installer acts. It returns only when the installer is to go
+#                  on as it always did (beside the game); otherwise it does the work and exits.
+#                  The folder's side is asked of the installer itself, run again with
+#                  GFR_INNER=1, so nothing of an installer's own checks is written twice.
 #
 # WHAT GOES WHERE. NotProton's plugins folder gets mgf-game-fixes.dll, the one DLL the row
 # loads, and mgf-game-fixes/<Steam app id>/ with the game's fix, the files it reads beside
@@ -104,7 +111,20 @@ gfr_can() {
 # fix.txt as this fix writes it.
 gfr_manifest() {
   printf '# MacGameFix writes this file for app %s and removes it with the fix; edits do not last.\n' "$GFR_APPID"
-  printf '%s|%s\n' "$GFR_EXES" "$(basename "$GFR_DLL")"
+  printf '%s|%s\n' "$GFR_EXES" "$(gfr_name)"
+}
+
+# The fix's name in the plugins folder: never the name of a DLL the game has. Several fixes are
+# shipped under the name of the library they ride on beside the game (libxess.dll,
+# amd_ags_x64.dll), and a module of that name loaded first would be what the game finds when it
+# asks for its own library by name.
+gfr_name() { printf 'mgf-%s' "$(basename "$GFR_DLL")"; }
+
+# "<source>|<name there>" for the fix and each file that goes beside it.
+gfr_payload() {
+  local f
+  printf '%s|%s\n' "$GFR_DLL" "$(gfr_name)"
+  for f in ${GFR_FILES[@]+"${GFR_FILES[@]}"}; do printf '%s|%s\n' "$f" "$(basename "$f")"; done
 }
 
 # Is anything of this way in place: the folder, the note of the row, or its switches.
@@ -116,9 +136,9 @@ gfr_present() {
 gfr_status() {
   local f rows
   if ! gfr_present; then echo absent; return; fi
-  for f in "$GFR_DLL" ${GFR_FILES[@]+"${GFR_FILES[@]}"}; do
-    cmp -s "$f" "$GFR_DIR/$(basename "$f")" || { echo "Why: $(basename "$f") in NotProton's plugins folder is missing or another build" >&2; echo half; return; }
-  done
+  while IFS='|' read -r f rows; do
+    cmp -s "$f" "$GFR_DIR/$rows" || { echo "Why: $rows in NotProton's plugins folder is missing or another build" >&2; echo half; return; }
+  done < <(gfr_payload)
   [ "$(cat "$GFR_DIR/fix.txt" 2>/dev/null)" = "$(gfr_manifest)" ] || { echo "Why: fix.txt in NotProton's plugins folder is not what this fix writes" >&2; echo half; return; }
   if ! np_knows_dll_rows; then echo "Why: the NotProton in Steam does not load a Windows DLL from a row: update NotProton, or put the fix beside the game" >&2; echo half; return; fi
   rows="$(np_plugins_status | tail -1)"
@@ -133,9 +153,18 @@ gfr_install() {
   np_plugins_preflight || return 1
   /bin/mkdir -p "$GFR_DIR" || return 1
   # Renamed into place, so a game still running keeps the DLL it loaded.
-  for f in "$GFR_DLL" ${GFR_FILES[@]+"${GFR_FILES[@]}"}; do
-    cmp -s "$f" "$GFR_DIR/$(basename "$f")" && continue
-    cp -p "$f" "$GFR_DIR/$(basename "$f").mgf-new" && mv -f "$GFR_DIR/$(basename "$f").mgf-new" "$GFR_DIR/$(basename "$f")" || return 1
+  local name old
+  while IFS='|' read -r f name; do
+    cmp -s "$f" "$GFR_DIR/$name" && continue
+    cp -p "$f" "$GFR_DIR/$name.mgf-new" && mv -f "$GFR_DIR/$name.mgf-new" "$GFR_DIR/$name" || return 1
+  done < <(gfr_payload)
+  # A DLL an earlier install left there under another name goes: fix.txt no longer names it.
+  # (Matched in the shell: a pipe into grep -q ends at the first match, and under pipefail the
+  # writer's broken pipe then read as "not named", which deleted the fix when a reader followed it.)
+  local named; named="$(gfr_payload)"
+  for old in "$GFR_DIR"/*.dll; do
+    [ -f "$old" ] || continue
+    case "$named" in *"|$(basename "$old")"*) ;; *) /bin/rm -f "$old" ;; esac
   done
   gfr_manifest > "$GFR_DIR/fix.txt.mgf-new" && mv -f "$GFR_DIR/fix.txt.mgf-new" "$GFR_DIR/fix.txt" || return 1
   echo "  NotProton: the fix is in its plugins folder (mgf-game-fixes/$GFR_APPID), loaded into $(printf '%s' "$GFR_EXES" | /usr/bin/sed 's/,/ and /g')"
@@ -151,4 +180,56 @@ gfr_restore() {
     /bin/rm -rf "$NP_PLUGINS/mgf-game-fixes"
   fi
   return 0
+}
+
+# The installer's own --status word, from a run of itself that skips this file's part.
+gfr_folder_word() {
+  GFR_INNER=1 /bin/bash "$@" --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken|norecipe|blocked)$' | head -1
+}
+
+gfr_main() {
+  local script="$1" mode="$2" way="$3" folder row; shift 3
+  [ "${GFR_INNER:-0}" = 1 ] && return 0
+  case "$way" in --plugin) way=plugin ;; --folder) way=folder ;; "") way="${MGVF_FIX_WAY:-}" ;; *) echo "error: unknown option $way" >&2; exit 1 ;; esac
+  case "$way" in plugin|folder|"") ;; *) echo "error: MGVF_FIX_WAY is plugin or folder" >&2; exit 1 ;; esac
+  case "$mode" in
+  --status|status)
+    # Whether the fix can go in by NotProton's row here, for the app's choice of way.
+    if gfr_can; then echo "plugin: yes"; else echo "plugin: no: $GFR_WHY"; fi
+    folder="$(gfr_folder_word "$script" "$@")"; row="$(gfr_status)"
+    if [ "$row" != absent ] && [ -n "$folder" ] && [ "$folder" != absent ]; then
+      echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
+      echo half
+    elif [ "$row" != absent ]; then echo "way: plugin"; echo "$row"
+    else
+      [ -z "$folder" ] || [ "$folder" = absent ] || echo "way: folder"
+      GFR_INNER=1 /bin/bash "$script" "$@" --status
+      exit $?
+    fi
+    exit 0 ;;
+  --restore|restore|--remove|remove)
+    gfr_restore || exit 1
+    GFR_INNER=1 /bin/bash "$script" "$@" --restore
+    exit $? ;;
+  esac
+  # An install. With no way named it keeps the way in place: the agent installs again after a
+  # new catalog, and must not move a fix from NotProton's plugins folder into the game's.
+  if [ -z "$way" ]; then if gfr_present; then way=plugin; else way=folder; fi; fi
+  if [ "$way" = folder ]; then
+    # Beside the game: the row's way goes first, or the fix would load twice.
+    gfr_restore || exit 1
+    return 0
+  fi
+  gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
+               echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
+  # One way at a time: what is beside the game goes first.
+  folder="$(gfr_folder_word "$script" "$@")"
+  if [ -n "$folder" ] && [ "$folder" != absent ]; then
+    GFR_INNER=1 /bin/bash "$script" "$@" --restore || { echo "error: the fix beside the game could not be taken out; nothing else was changed" >&2; exit 1; }
+  fi
+  gfr_install || exit 1
+  echo
+  echo "installed"
+  echo "  NotProton loads the fix into the game; none of its code is in the game's folder"
+  exit 0
 }

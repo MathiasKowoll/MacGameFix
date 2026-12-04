@@ -5,6 +5,7 @@
 #     install-buckshot-fix.sh <game folder>            install
 #     install-buckshot-fix.sh <game folder> --status   report
 #     install-buckshot-fix.sh <game folder> --restore  undo
+#     install-buckshot-fix.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #
 # The folder is the one Steam installed, holding Buckshot Roulette_windows, or
 # that folder itself, holding Buckshot Roulette.exe.
@@ -42,10 +43,11 @@
 # MGVF-GAME: Buckshot Roulette | Buckshot Roulette.exe | Buckshot Roulette_windows
 # MGVF-INSTRUCTIONS: buckshot-instructions.md
 # MGVF-WHY: Square tiles of the picture flicker black, and the sound crackles. The game is Godot on Vulkan: the fix stops it using GPU operations that Metal gets wrong, as Godot's own Mac build does, and has it keep its whole sound buffer full. Any graphics backend.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
-usage() { sed -n '3,10p' "$0" >&2; exit 1; }
+usage() { sed -n '3,11p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
@@ -82,6 +84,18 @@ is_ours() {
   LC_ALL=C grep -qa "$MARKER" "$1" && return 0
   LC_ALL=C grep -qa 'steam_api64_real\.' "$1"
 }
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "Buckshot Roulette.exe" "$PROXY"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

@@ -50,6 +50,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <wchar.h>
+#include "mgvf-self.h"
 
 #define LOGFILE "C:\\dwo-video-bridge.log"
 
@@ -327,7 +328,7 @@ static BOOL trace_on_(void)
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             (LPCWSTR)(void *)trace_on_, &self) ||
-        !GetModuleFileNameW(self, path, MAX_PATH) ||
+        !mgvf_self_path_w(self, path, MAX_PATH) ||
         !(slash = wcsrchr(path, L'\\')) || (slash - path) + 32 >= MAX_PATH)
         return FALSE;
     lstrcpyW(slash + 1, L"mgvf-video-trace.txt");
@@ -1566,7 +1567,7 @@ static BOOL load_asf_reader_(void)
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             (LPCWSTR)(void *)load_asf_reader_, &self) ||
-        !GetModuleFileNameW(self, path, MAX_PATH))
+        !mgvf_self_path_w(self, path, MAX_PATH))
         return FALSE;
     slash = wcsrchr(path, L'\\');
     if (!slash || (slash - path) + 32 >= MAX_PATH) return FALSE;
@@ -1606,7 +1607,7 @@ static BOOL own_decoder_first_(void)
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             (LPCWSTR)(void *)own_decoder_first_, &self) ||
-        !GetModuleFileNameW(self, path, MAX_PATH))
+        !mgvf_self_path_w(self, path, MAX_PATH))
         return FALSE;
     slash = wcsrchr(path, L'\\');
     if (!slash || (slash - path) + 40 >= MAX_PATH) return FALSE;

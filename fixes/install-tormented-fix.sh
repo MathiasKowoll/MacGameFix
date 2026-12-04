@@ -5,6 +5,7 @@
 #     install-tormented-fix.sh <game folder>            install
 #     install-tormented-fix.sh <game folder> --status   report
 #     install-tormented-fix.sh <game folder> --restore  undo
+#     install-tormented-fix.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #
 # The folder is the one Steam installed, holding TormentedSouls2.exe.
 #
@@ -56,10 +57,11 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: Tormented Souls 2 | TormentedSouls2.exe | TormentedSouls2/Binaries/Win64
 # MGVF-WHY: The same D3D12 guards on the colour-management library the game imports.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
-usage() { sed -n '3,41p' "$0" >&2; exit 1; }
+usage() { sed -n '3,42p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
@@ -97,6 +99,18 @@ looks_like_ours() {
   echo "       Pick the folder Tormented Souls 2 is installed in." >&2
   exit 1
 }
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "TormentedSouls2.exe" "$PROXY"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

@@ -5,6 +5,7 @@
 #     install-kh-bridge.sh <game folder>            install
 #     install-kh-bridge.sh <game folder> --status   report
 #     install-kh-bridge.sh <game folder> --restore  undo
+#     install-kh-bridge.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #
 # Two packages take this fix, and between them eight executables play video:
 #
@@ -53,6 +54,7 @@
 # MGVF-GAME: KINGDOM HEARTS Dream Drop Distance | KINGDOM HEARTS Dream Drop Distance.exe | 
 # MGVF-GAME: KINGDOM HEARTS HD 1.5+2.5 ReMIX | KINGDOM HEARTS HD 1.5+2.5 Launcher.exe | 
 # MGVF-WHY: Cutscenes run with sound and a solid green picture: the luma and chroma planes never reach the game's own textures. The same DLL also swallows the shutdown fault that makes Wine open a crash dialog when a launcher or a title closes, so one install fixes both.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
@@ -68,7 +70,7 @@ set -euo pipefail
 # dictionary rather than inheriting one.
 : "${HOME:?this needs HOME; a caller passing an explicit environment must include it}"
 
-usage() { sed -n '3,36p' "$0" >&2; exit 1; }
+usage() { sed -n '3,37p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
@@ -338,6 +340,18 @@ override_ok() {
   done < <(find_bottles || true)
   [ "$seen" -gt 0 ]
 }
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "KINGDOM HEARTS Dream Drop Distance.exe,KINGDOM HEARTS HD 2.8 Launcher.exe,KINGDOM HEARTS FINAL MIX.exe,KINGDOM HEARTS Re_Chain of Memories.exe,KINGDOM HEARTS II FINAL MIX.exe,KINGDOM HEARTS Birth by Sleep FINAL MIX.exe,KINGDOM HEARTS Theater.exe,KINGDOM HEARTS HD 1.5+2.5 Launcher.exe" "$PROXY"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

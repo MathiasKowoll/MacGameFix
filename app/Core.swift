@@ -211,6 +211,16 @@ struct Game: Decodable, Identifiable, Hashable {
     var hasRowWay: Bool { ways?.contains("plugin") == true }
     var notProtonOnly: Bool { only == "notproton" }
     var hasRows: Bool { rows == true }
+
+    /// Of the places found for the game, those its fix is offered: for a fix that puts rows
+    /// into NotProton, the prefixes NotProton keeps alone where there is one, since that is
+    /// how the game runs there and its fix goes by the plugins; a CrossOver bottle only for
+    /// a game with no such prefix, and never for a fix for NotProton alone.
+    func places(among found: [Prefix]) -> [Prefix] {
+        let kept = found.filter { $0.kind == .steamPlay }
+        if notProtonOnly { return kept }
+        return hasRows && !kept.isEmpty ? kept : found
+    }
     var inPrefix: Bool { scope == "prefix" }
 
     /// Cyberpunk 2077's: a macOS game, whose executable the fix changes and
@@ -577,7 +587,7 @@ extension Libraries {
                     guard seen.insert(key).inserted else { continue }
                     var h = Hit(game: g, folder: folder)
                     if g.needsPrefix {
-                        h.prefixes = prefixes(for: folder)
+                        h.prefixes = g.places(among: prefixes(for: folder))
                         h.chosen = Array(h.prefixes.prefix(1))
                     }
                     hits.append(h)

@@ -1739,8 +1739,8 @@ printf 'split("label description requires inject apps group improves needed_for 
   && say ok "game fix row: refused without NotProton's plugin host" || say FAIL "game fix row: no plugin host ($(tail -2 "$W/gfr2.log"))"
 echo host > "$gnp/plugin-host.dylib"
 gfr --install --plugin > "$W/gfr3.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = plugin ] \
-  && cmp -s "$gplug/mgf-game-fixes/4084710/amd_ags_x64-rayman.dll" "$FIX/amd_ags_x64-rayman.dll" && cmp -s "$gplug/mgf-game-fixes.dll" "$FIX/mgf-game-fixes.dll" \
-  && /usr/bin/grep -qx 'RaymanLegendsRetold_steam.exe|amd_ags_x64-rayman.dll' "$gplug/mgf-game-fixes/4084710/fix.txt" \
+  && cmp -s "$gplug/mgf-game-fixes/4084710/mgf-amd_ags_x64-rayman.dll" "$FIX/amd_ags_x64-rayman.dll" && cmp -s "$gplug/mgf-game-fixes.dll" "$FIX/mgf-game-fixes.dll" \
+  && /usr/bin/grep -qx 'RaymanLegendsRetold_steam.exe|mgf-amd_ags_x64-rayman.dll' "$gplug/mgf-game-fixes/4084710/fix.txt" \
   && /usr/bin/grep -qx '\[NOTPROTON_MGF_GAME_FIX\]' "$gplug/mgf-shared.conf" && /usr/bin/grep -qx 'apps = 4084710' "$gplug/mgf-shared.conf" \
   && /usr/bin/grep -qx 'group = MacGameFix / Game fixes' "$gplug/mgf-shared.conf" \
   && [ "$(/usr/bin/grep -c '^improves\|^needed_for' "$gplug/mgf-shared.conf")" = 1 ] && /usr/bin/grep -q '^improves = 4084710 ' "$gplug/mgf-shared.conf" \
@@ -1749,10 +1749,13 @@ gfr --install --plugin > "$W/gfr3.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "
   && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ "$(ls -A "$gg" | /usr/bin/grep -c .)" = 2 ] \
   && say ok "game fix row: installed, the fix and fix.txt under the app id, the loader, the shared row for this game alone, its switch on, nothing in the game's folder" \
   || say FAIL "game fix row: install ($(gfrst), $(tail -2 "$W/gfr3.log"))"
-printf 'x' >> "$gplug/mgf-game-fixes/4084710/amd_ags_x64-rayman.dll"
+printf 'x' >> "$gplug/mgf-game-fixes/4084710/mgf-amd_ags_x64-rayman.dll"
 [ "$(gfrst)" = half ] && gfr > /dev/null 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = plugin ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" \
-  && cmp -s "$gplug/mgf-game-fixes/4084710/amd_ags_x64-rayman.dll" "$FIX/amd_ags_x64-rayman.dll" \
+  && cmp -s "$gplug/mgf-game-fixes/4084710/mgf-amd_ags_x64-rayman.dll" "$FIX/amd_ags_x64-rayman.dll" \
   && say ok "game fix row: another build of the fix in the plugins folder is half, and installing again with no way named brings this one and keeps the row's way" || say FAIL "game fix row: repair ($(gfrst))"
+cp "$FIX/amd_ags_x64-rayman.dll" "$gplug/mgf-game-fixes/4084710/amd_ags_x64-rayman.dll"
+gfr > /dev/null 2>&1; [ ! -e "$gplug/mgf-game-fixes/4084710/amd_ags_x64-rayman.dll" ] && [ "$(gfrst)" = installed ] \
+  && say ok "game fix row: a DLL an earlier install left under another name goes at the next one" || say FAIL "game fix row: stale DLL left"
 gfr --install --folder > "$W/gfr4.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = folder ] && cmp -s "$gg/amd_ags_x64.dll" "$FIX/amd_ags_x64-rayman.dll" \
   && cmp -s "$gg/amd_ags_x64_real.dll" "$W/gfr/own.dll" && [ ! -e "$gplug/mgf-game-fixes" ] && [ ! -e "$gplug/mgf-shared.conf" ] \
   && [ ! -e "$gplug/mgf-game-fixes.dll" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
@@ -1782,6 +1785,8 @@ rowcycle() { # <label> <installer> <app id> <install dir> <folder of the exe, fr
   printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"installdir"\t\t"%s"\n}\n' "$app" "$dir" > "$gl/appmanifest_$app.acf"
   printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gl/compatdata/$app/notproton-build"
   cp "$FIX/$sh" "$FIX/$proxy" "$gfix/"
+  # What the installer names beside itself, as the app carries it.
+  for n in $(/usr/bin/grep -oE '\$HERE/[A-Za-z0-9._-]+' "$FIX/$sh" | sed 's|\$HERE/||' | sort -u); do [ -e "$gfix/$n" ] || [ ! -f "$FIX/$n" ] || cp "$FIX/$n" "$gfix/$n"; done
   /usr/bin/perl -0pi -e 's/(\t\} \} \} \}\n\}\n)$/\t\t"'"$app"'"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%command%"\n\t\t}\n$1/' "$gvdf"
   before="$(cat "$gvdf")"
   rrun() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/$sh" "$game" "$@"; }
@@ -1790,10 +1795,11 @@ rowcycle() { # <label> <installer> <app id> <install dir> <folder of the exe, fr
   g="$bin"
   [ "$(rst)" = absent ] && say ok "$label by the row: absent before" || say FAIL "$label by the row: absent before ($(rst))"
   rrun --install --plugin > "$W/$label.row1.log" 2>&1 && [ "$(rst)" = installed ] && [ "$(rway)" = plugin ] \
-    && cmp -s "$gplug/mgf-game-fixes/$app/$proxy" "$FIX/$proxy" && /usr/bin/grep -qx "$exes|$proxy" "$gplug/mgf-game-fixes/$app/fix.txt" \
-    && /usr/bin/grep -qx "apps = $app" "$gplug/mgf-shared.conf" && /usr/bin/grep -qE "^(improves|needed_for) = $app " "$gplug/mgf-shared.conf" \
+    && cmp -s "$gplug/mgf-game-fixes/$app/mgf-$proxy" "$FIX/$proxy" && /usr/bin/grep -qx "$exes|mgf-$proxy" "$gplug/mgf-game-fixes/$app/fix.txt" \
+    && /usr/bin/grep -qx "apps = $app" "$gplug/mgf-shared.conf" \
+    && { ! /usr/bin/grep -qE "^(improves|needed_for) = $app " "$FIX/np-plugin-shared.conf" || /usr/bin/grep -qE "^(improves|needed_for) = $app " "$gplug/mgf-shared.conf"; } \
     && /usr/bin/grep -q "\"$app\"" "$gvdf" && [ "$(cat "$gvdf")" != "$before" ] && cmp -s "$bin/$carrier" "$own" && [ ! -e "$bin/${carrier%.dll}_real.dll" ] \
-    && say ok "$label by the row: installed under its app id, offered on its page, switched on, the game's own DLL untouched" \
+    && say ok "$label by the row: installed under its app id, on its page alone, switched on, the game's own DLL untouched" \
     || say FAIL "$label by the row: install ($(rst) $(rway), $(tail -2 "$W/$label.row1.log"))"
   rrun --install --folder > "$W/$label.row2.log" 2>&1 && [ "$(rst)" = installed ] && [ "$(rway)" = folder ] && cmp -s "$bin/$carrier" "$FIX/$proxy" \
     && cmp -s "$bin/${carrier%.dll}_real.dll" "$own" && [ ! -e "$gplug/mgf-game-fixes/$app" ] && [ "$(cat "$gvdf")" = "$before" ] \
@@ -1808,6 +1814,50 @@ rowcycle() { # <label> <installer> <app id> <install dir> <folder of the exe, fr
 rowcycle mk11 install-mk11-fix.sh 976310 "Mortal Kombat 11" Binaries/Retail MK11_DX12.exe amd_ags_x64.dll amd_ags_x64-mk11.dll "MK11_DX12.exe,MK11.exe" mk11-face-fix.log
 rowcycle gow install-gow-fix.sh 1593500 GodOfWar "" GoW.exe libSceJobManager.dll libSceJobManager-gow.dll GoW.exe gow-depth-fix.log
 rowcycle w3 install-w3-fix.sh 292030 "The Witcher 3" bin/x64_dx12 witcher3.exe amd_fidelityfx_loader_dx12.dll amd_fidelityfx_loader_dx12-w3.dll witcher3.exe w3-streamout-fix.log
+# The fixes that hook and keep nothing beside themselves (app ids of the test's own where Steam's is not written here).
+rowcycle tmnt install-tmnt-fix.sh 2996040 "TMNT Splintered Fate" "" TMNTSF.exe fmod.dll fmod-tmnt.dll TMNTSF.exe d3d12-guards.log rootsig-guard.log
+mkdir -p "$gl/common/Tormented Souls 2"; : > "$gl/common/Tormented Souls 2/TormentedSouls2.exe"
+rowcycle tormented install-tormented-fix.sh 990001 "Tormented Souls 2" TormentedSouls2/Binaries/Win64 TormentedSouls2.exe OpenColorIO_2_3.dll OpenColorIO_2_3-tormented.dll TormentedSouls2.exe d3d12-guards.log
+rowcycle ctl install-ctl-fix.sh 3669870 "CONTROL Resonant" "" CONTROLResonant.exe PxFoundation_x64.dll PxFoundation_x64-ctl.dll CONTROLResonant.exe ctl-window-fix.log
+rowcycle resonance install-resonance-fix.sh 990002 "Resonance" "" Resonance.exe NvCloth_x64.dll NvCloth_x64-resonance.dll Resonance.exe
+rowcycle buckshot install-buckshot-fix.sh 990003 "Buckshot Roulette" "" "Buckshot Roulette.exe" steam_api64.dll steam_api64-buckshot.dll "Buckshot Roulette.exe" godot-crossover-fix.log
+rowcycle gowr install-gowr-triggers.sh 990004 "GodOfWarRagnarok" "" GoWR.exe bink2w64.dll bink2w64-gowr.dll GoWR.exe gowr-triggers.log
+rowcycle unreal install-runtime-fix.sh 2584270 "Sparta" Engine/Binaries/ThirdParty/Ogg/Win64/VS2015 MortalShell2-Win64-Shipping.exe libogg_64.dll libogg_64.dll "MortalShell2-Win64-Shipping.exe,BeastOfReincarnation-Win64-Shipping.exe,Iris-Win64-Shipping.exe,Chronos-Win64-Shipping.exe,CotW-Win64-Shipping.exe,TownToCity-Win64-Shipping.exe" ue5-runtime-fix.log ue5-vpx-cpupath.log electra-probe.log electra-h264-fix.log ue5-media-fix.log
+# The video bridges: the reader they load beside themselves goes along.
+rowcycle p5s install-p5s-bridge.sh 1382330 "P5S" "" game.exe amd_ags_x64.dll amd_ags_x64.dll game.exe p5s-video-bridge.log mf-observe.log
+rowcycle nioh install-nioh-bridge.sh 990005 "Nioh" "" nioh.exe GfeSDK.dll GfeSDK.dll "nioh.exe,nioh2.exe" p5s-video-bridge.log
+rowcycle wo3u install-wo3u-bridge.sh 990006 "WO3U" "" WO3U.exe steam_api64.dll steam_api64-wo3u.dll WO3U.exe p5s-video-bridge.log
+rowcycle nioh3 install-nioh3-bridge.sh 990007 "Nioh3" "" Nioh3.exe amd_ags_x64.dll amd_ags_x64-nioh3.dll Nioh3.exe dwo-video-bridge.log
+rowcycle wolong install-dwo-bridge.sh 990008 "WoLong" "" WoLong.exe libxess.dll libxess.dll "DWORIGINS.exe,WoLong.exe" dwo-video-bridge.log
+rowcycle dmc5 install-re-vc1-fix.sh 990009 "Devil May Cry 5" "" DevilMayCry5.exe amd_ags_x64.dll amd_ags_x64-dmc5.dll "DevilMayCry5.exe,re2.exe,re3.exe" mgvf-mf-fallback.log
+p5g="$gl/common/P5S"; g="$p5g"
+HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-p5s-bridge.sh" "$p5g" --install --plugin > /dev/null 2>&1 \
+  && cmp -s "$gplug/mgf-game-fixes/1382330/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll" && [ ! -e "$p5g/mgvf-asf-reader.dll" ] \
+  && [ ! -e "$gplug/mgf-game-fixes/1382330/amd_ags_x64.dll" ] && [ -f "$gplug/mgf-game-fixes/1382330/mgf-amd_ags_x64.dll" ] \
+  && say ok "p5s by the row: the reader is beside the fix in the plugins folder, the fix under a name the game's library does not have, none beside the game" \
+  || say FAIL "p5s by the row: reader"
+HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 /bin/bash "$gfix/install-p5s-bridge.sh" "$p5g" --restore > /dev/null 2>&1
+# Kingdom Hearts and NieR ride on a dinput8.dll the game does not have, with an override in the bottle: by the row they
+# need neither. (Their way beside the game needs a bottle and CrossOver, which this test has not.)
+rowonly() { # <label> <installer> <app id> <install dir> <exe> <proxy> <fix.txt's executables>
+  local label="$1" sh="$2" app="$3" dir="$4" exe="$5" proxy="$6" exes="$7" game="$gl/common/$4" before
+  mkdir -p "$game" "$gl/compatdata/$app/pfx/drive_c"; : > "$game/$exe"
+  printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"installdir"\t\t"%s"\n}\n' "$app" "$dir" > "$gl/appmanifest_$app.acf"
+  printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gl/compatdata/$app/notproton-build"
+  cp "$FIX/$sh" "$FIX/$proxy" "$gfix/"
+  for n in $(/usr/bin/grep -oE '\$HERE/[A-Za-z0-9._-]+' "$FIX/$sh" | sed 's|\$HERE/||' | sort -u); do [ -e "$gfix/$n" ] || [ ! -f "$FIX/$n" ] || cp "$FIX/$n" "$gfix/$n"; done
+  /usr/bin/perl -0pi -e 's/(\t\} \} \} \}\n\}\n)$/\t\t"'"$app"'"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%command%"\n\t\t}\n$1/' "$gvdf"
+  before="$(cat "$gvdf")"; g="$game"
+  o() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/$sh" "$game" "$@"; }
+  o --install --plugin > "$W/$label.only1.log" 2>&1 && o --status 2>/dev/null | /usr/bin/grep -qx 'way: plugin' && o --status 2>/dev/null | /usr/bin/grep -qx installed \
+    && cmp -s "$gplug/mgf-game-fixes/$app/mgf-$proxy" "$FIX/$proxy" && /usr/bin/grep -qx "$exes|mgf-$proxy" "$gplug/mgf-game-fixes/$app/fix.txt" \
+    && [ "$(ls -A "$game" | /usr/bin/grep -c .)" = 1 ] \
+    && say ok "$label by the row: installed, with nothing put in the game's folder and no bottle asked for" || say FAIL "$label by the row: install ($(tail -2 "$W/$label.only1.log"))"
+  o --restore > "$W/$label.only2.log" 2>&1; [ ! -e "$gplug/mgf-game-fixes/$app" ] && [ "$(cat "$gvdf")" = "$before" ] \
+    && say ok "$label by the row: restore takes it out" || say FAIL "$label by the row: restore ($(tail -2 "$W/$label.only2.log"))"
+}
+rowonly kh install-kh-bridge.sh 990010 "KINGDOM HEARTS" "KINGDOM HEARTS HD 1.5+2.5 Launcher.exe" dinput8-kh.dll "KINGDOM HEARTS Dream Drop Distance.exe,KINGDOM HEARTS HD 2.8 Launcher.exe,KINGDOM HEARTS FINAL MIX.exe,KINGDOM HEARTS Re_Chain of Memories.exe,KINGDOM HEARTS II FINAL MIX.exe,KINGDOM HEARTS Birth by Sleep FINAL MIX.exe,KINGDOM HEARTS Theater.exe,KINGDOM HEARTS HD 1.5+2.5 Launcher.exe"
+rowonly nier install-nier-bridge.sh 990011 "NieR Replicant" "NieR Replicant ver.1.22474487139.exe" dinput8-nier.dll "NieR Replicant ver.1.22474487139.exe"
 # God of War's settings go with the fix, either way round, and a value someone chose is kept.
 gowg="$gl/common/GodOfWar"; gowini="$gplug/mgf-game-fixes/1593500/gow-depth-fix.ini"
 gowrun() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-gow-fix.sh" "$gowg" "$@"; }

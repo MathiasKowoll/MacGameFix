@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <wchar.h>
+#include "mgvf-self.h"
 
 #define LOGFILE "C:\\mgvf-mf-fallback.log"
 #define LOG_MAX 200
@@ -80,7 +81,7 @@ static BOOL load_asf_reader_(void)
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             (LPCWSTR)(void *)load_asf_reader_, &self) ||
-        !GetModuleFileNameW(self, path, MAX_PATH))
+        !mgvf_self_path_w(self, path, MAX_PATH))
         return FALSE;
     slash = wcsrchr(path, L'\\');
     if (!slash || (slash - path) + 32 >= MAX_PATH) return FALSE;
@@ -225,7 +226,7 @@ static DWORD WINAPI arm_dshow(void *unused)
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             (LPCWSTR)(void *)arm_dshow, &self) ||
-        !GetModuleFileNameW(self, path, MAX_PATH))
+        !mgvf_self_path_w(self, path, MAX_PATH))
         return 0;
     slash = wcsrchr(path, L'\\');
     if (!slash || (slash - path) + 32 >= MAX_PATH) return 0;

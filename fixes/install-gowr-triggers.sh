@@ -5,6 +5,7 @@
 #     install-gowr-triggers.sh <game folder>            install
 #     install-gowr-triggers.sh <game folder> --status   report
 #     install-gowr-triggers.sh <game folder> --restore  undo
+#     install-gowr-triggers.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #
 # Under Wine, Steam tells the game it runs on a Steam Deck, so it never loads
 # Sony's library: every adaptive-trigger effect it builds goes to its
@@ -24,11 +25,12 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: God of War Ragnarök | GoWR.exe |
 # MGVF-WHY: Adaptive triggers never reach the pad: told it runs on a Steam Deck, the game never loads Sony's library and drops every trigger effect.
+# MGVF-WAYS: folder plugin
 # MGVF-LOG: gowr-triggers.log
 
 set -euo pipefail
 
-usage() { sed -n '3,7p' "$0" >&2; exit 1; }
+usage() { sed -n '3,8p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
@@ -50,6 +52,18 @@ is_ours() { [ -f "$1" ] && LC_ALL=C grep -qa "$MARKER" "$1"; }
   echo "       Pick the folder God of War Ragnarök is installed in (God of War Ragnarok)." >&2
   exit 1
 }
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "GoWR.exe" "$PROXY"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

@@ -5,6 +5,7 @@
 #     install-nier-bridge.sh <game folder>            install
 #     install-nier-bridge.sh <game folder> --status   report
 #     install-nier-bridge.sh <game folder> --restore  undo
+#     install-nier-bridge.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #
 # This one is different from the other nine, in two ways worth knowing before
 # running it.
@@ -40,6 +41,7 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: NieR Replicant ver.1.22474487139 | NieR Replicant ver.1.22474487139.exe | 
 # MGVF-WHY: Crashes when the first video starts. Its video is WMV2 with WMA v2 audio in ASF, which no CrossOver decodes; the fix decodes it itself where the engine cannot.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
@@ -55,7 +57,7 @@ set -euo pipefail
 # dictionary rather than inheriting one.
 : "${HOME:?this needs HOME; a caller passing an explicit environment must include it}"
 
-usage() { sed -n '3,25p' "$0" >&2; exit 1; }
+usage() { sed -n '3,26p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
@@ -378,6 +380,18 @@ if [ -n "${MGVF_BOTTLE:-}" ] && is_plain_prefix "${MGVF_BOTTLE%/}"; then
   echo "installed — the bridge and its reader are in place; dinput8 is overridden for this game"
   exit 0
 fi
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "NieR Replicant ver.1.22474487139.exe" "$PROXY" "$READER"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

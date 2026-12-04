@@ -9,6 +9,7 @@
 #
 #   install-resonance-fix.sh <game folder>            install
 #   install-resonance-fix.sh <game folder> --restore  remove
+#   install-resonance-fix.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #   install-resonance-fix.sh <game folder> --status   report what is in place
 #
 # <game folder> is the one holding Resonance.exe, e.g.
@@ -83,6 +84,7 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: RESONANCE: A PLAGUE TALE LEGACY | Resonance.exe |
 # MGVF-WHY: Refuses to start: "Shader Model 6.7 is not supported by this device". It also turns HDR10 on by itself on a display it reads as HDR and starts to a black screen, so HDR10 0 goes into its ENGINESETTINGS file.
+# MGVF-WAYS: folder plugin
 #
 # Part of MacGameVideoFix — https://github.com/MathiasKowoll/MacGameVideoFix
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -92,7 +94,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PROXY="${PROXY_DLL:-$HERE/NvCloth_x64-resonance.dll}"
 
-usage() { sed -n '3,20p' "$0" >&2; exit 1; }
+usage() { sed -n '3,21p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="${1%/}"
@@ -136,6 +138,19 @@ status() {
   else echo absent; fi
   echo "note: this fix gets the game to start; on an HDR display it also needs HDR10 0 in its ENGINESETTINGS file to show anything" >&2
 }
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "Resonance.exe" "$PROXY"
+gfr_main "$0" "$ACTION" "${3:-}" "$GAME"
+if [ "$ACTION" = --install ]; then ACTION=install; fi
 
 case "$ACTION" in
   --status) status; exit 0 ;;
