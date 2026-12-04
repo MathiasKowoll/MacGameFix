@@ -62,6 +62,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "mgvf-self.h"
 
 #define LOG_PATH "C:\\w3-streamout-fix.log"
 
@@ -776,7 +777,7 @@ static void iat_hook(const char *dll, const char *name, void *repl, void **was)
 static BOOL beside(HINSTANCE inst, const char *name)
 {
     char p[MAX_PATH + 48];
-    DWORD n = GetModuleFileNameA(inst, p, MAX_PATH);
+    DWORD n = mgvf_self_path_a(inst, p, MAX_PATH);
     char *s = n ? strrchr(p, '\\') : NULL;
     if (!s) return FALSE;
     strcpy(s + 1, name);
@@ -1062,7 +1063,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
 #ifdef W3_RTPROBE
     {
         char p[MAX_PATH + 32];
-        DWORD n = GetModuleFileNameA(inst, p, MAX_PATH);
+        DWORD n = mgvf_self_path_a(inst, p, MAX_PATH);
         char *s = n ? strrchr(p, '\\') : NULL;
         if (s)
         {

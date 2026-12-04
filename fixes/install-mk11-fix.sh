@@ -5,6 +5,7 @@
 #     install-mk11-fix.sh <game folder>            install
 #     install-mk11-fix.sh <game folder> --status   report
 #     install-mk11-fix.sh <game folder> --restore  undo
+#     install-mk11-fix.sh <game folder> --install --plugin   install, loaded by NotProton
 #
 # The folder is the one Steam installed, holding Binaries/Retail/MK11_DX12.exe.
 #
@@ -39,6 +40,14 @@
 # to the renamed original. Nothing is redistributed, no registry key is written
 # and no CrossOver file is copied.
 #
+# TWO WAYS IN. Beside the game, as a proxy of its amd_ags_x64.dll: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with nothing of the fix's code put in the
+# game's folder (--plugin, or MGVF_FIX_WAY=plugin; game-fix-row.sh says where that can be done):
+# a file verification or a game update in Steam then leaves the fix alone. One way at a time: an
+# install that names the other way (--folder, MGVF_FIX_WAY=folder) takes this one out first, one
+# that names none keeps the way in place, --status says which that is ("way: ..."), and
+# --restore takes out whichever is.
+#
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # The fourth field of MGVF-GAME names the other executable the game runs as, so
@@ -47,16 +56,20 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: Mortal Kombat 11 | MK11_DX12.exe | Binaries/Retail | MK11.exe
 # MGVF-WHY: Has the face morph read its three-float deltas the way D3DMetal and DXMT can, which removes the dark patches, and gives the movies their colours and their frame order back. DirectX 12 and 11 alike.
+# MGVF-WAYS: folder plugin
 # MGVF-LOG: mk11-face-fix.log
 
 set -euo pipefail
 
-usage() { sed -n '3,42p' "$0" >&2; exit 1; }
+usage() { sed -n '3,43p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
 MODE="${2:---install}"
 if [ "${MGVF_STATUS_ONLY:-0}" = 1 ]; then MODE=--status; fi
+WAY="${MGVF_FIX_WAY:-}"
+case "${3:-}" in --plugin) WAY=plugin ;; --folder) WAY=folder ;; "") ;; *) usage ;; esac
+case "$WAY" in folder|plugin|"") ;; *) usage ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 BIN="$GAME/Binaries/Retail"
@@ -90,8 +103,19 @@ looks_like_ours() {
   exit 1
 }
 
-case "$MODE" in
---status)
+# What the row's way is made of, each named here: the app carries the files its installers name,
+# and an install by the row refuses when one is not beside this script.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "MK11_DX12.exe,MK11.exe" "$PROXY"
+# With no way named, an install keeps the way that is in place: the agent installs again after a
+# new catalog, and must not move a fix from NotProton's plugins folder into the game's. With
+# neither in place, beside the game.
+if [ -z "$WAY" ]; then if gfr_present; then WAY=plugin; else WAY=folder; fi; fi
+
+# The proxy beside the game: installed, outdated, broken, half or absent.
+folder_status() {
   # An older build of ours is "outdated": it works, and installing again
   # replaces it with this one. The agent does that after a new catalog.
   if is_ours "$LIVE" && [ -f "$REAL" ]; then
@@ -100,9 +124,10 @@ case "$MODE" in
   elif is_ours "$LIVE"; then echo broken
   elif [ ! -f "$LIVE" ] && [ -f "$REAL" ]; then echo half
   else echo absent; fi
-  exit 0
-  ;;
---restore)
+}
+
+# The game's own DLL back in its place. 0 when it is, or when nothing of ours was there.
+folder_restore() {
   # mv -f overwrites, so the original goes back in one step. Removing $LIVE
   # first would open a window where neither file is in place, and being
   # interrupted inside it left a state that neither --restore nor --install
@@ -117,15 +142,47 @@ case "$MODE" in
     # file that is plainly ours sends the reader looking in the wrong place.
     echo "our proxy is installed, but the game's own amd_ags_x64.dll is not saved here." >&2
     echo "  Verify the game files in Steam to get it back, then run --install." >&2
-    exit 1
+    return 1
   else
     echo "nothing of ours is installed"
   fi
+}
+
+case "$MODE" in
+--status)
+  # Whether the fix can go in by NotProton's row here, for the app's choice of way.
+  if gfr_can; then echo "plugin: yes"; else echo "plugin: no: $GFR_WHY"; fi
+  folder="$(folder_status | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | head -1)"; row="$(gfr_status)"
+  if [ "$row" != absent ] && [ "$folder" != absent ]; then
+    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
+    echo half
+  elif [ "$row" != absent ]; then echo "way: plugin"; echo "$row"
+  elif [ "$folder" != absent ]; then echo "way: folder"; folder_status
+  else folder_status; fi
+  exit 0
+  ;;
+--restore)
+  gfr_restore || exit 1
+  folder_restore || exit 1
   exit 0
   ;;
 --install) ;;
 *) usage ;;
 esac
+
+if [ "$WAY" = plugin ]; then
+  gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
+               echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
+  # One way at a time: the proxy beside the game goes first, or the fix would load twice.
+  if [ "$(folder_status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | head -1)" != absent ]; then folder_restore || exit 1; fi
+  gfr_install || exit 1
+  echo
+  echo "installed"
+  echo "  NotProton loads the fix into the game; none of its code is in the game's folder"
+  exit 0
+fi
+# Beside the game: the row's way goes first, for the same reason.
+gfr_restore || exit 1
 
 if is_ours "$LIVE" && [ -f "$REAL" ]; then
   if cmp -s "$LIVE" "$PROXY"; then

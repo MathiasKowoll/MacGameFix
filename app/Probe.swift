@@ -782,6 +782,17 @@ enum FixReport {
                 break
             }
         }
+        // A fix NotProton's "Game fix" row loads writes its log beside itself there, in the
+        // plugins folder under the game's app id (game-fix-row.sh), not beside the game.
+        if game.hasRowWay, let app = SteamApp.of(folder: folder)?.appid {
+            let dir = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/notproton/plugins/mgf-game-fixes/" + app)
+            for name in game.logs ?? [] where !found.contains(where: { $0.name == name }) {
+                let url = dir.appendingPathComponent(name)
+                guard FileManager.default.fileExists(atPath: url.path) else { continue }
+                found.append(ownLog(url, name: name, path: "NotProton's plugins/mgf-game-fixes/" + app + "/" + name, lines: lines))
+            }
+        }
         return found
     }
 

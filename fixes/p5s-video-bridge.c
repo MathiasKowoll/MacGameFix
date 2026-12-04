@@ -40,6 +40,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <wchar.h>
+#include "mgvf-self.h"
 
 #define LOGFILE "C:\\p5s-video-bridge.log"
 
@@ -1120,7 +1121,7 @@ static BOOL load_asf_reader_(void)
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             (LPCWSTR)(void *)load_asf_reader_, &self) ||
-        !GetModuleFileNameW(self, path, MAX_PATH))
+        !mgvf_self_path_w(self, path, MAX_PATH))
         return FALSE;
     slash = wcsrchr(path, L'\\');
     if (!slash || (slash - path) + 32 >= MAX_PATH) return FALSE;
@@ -2566,7 +2567,7 @@ static void arm_wmv_fallback_(void)
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                             GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             (LPCWSTR)(void *)arm_wmv_fallback_, &self) ||
-        !GetModuleFileNameW(self, path, MAX_PATH))
+        !mgvf_self_path_w(self, path, MAX_PATH))
         return;
     slash = wcsrchr(path, L'\\');
     if (!slash || (slash - path) + 32 >= MAX_PATH) return;

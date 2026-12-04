@@ -62,6 +62,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include "mgvf-self.h"
 
 #define LOG_NAME "rayman-retold-fix.log"
 #define DEV_IDX(m) (offsetof(ID3D12Device8Vtbl, m) / sizeof(void *))
@@ -282,7 +283,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
     DisableThreadLibraryCalls(inst);
     InitializeCriticalSection(&cs);
     InitializeCriticalSection(&copy_lock);
-    GetModuleFileNameA(inst, path, sizeof(path));
+    mgvf_self_path_a(inst, path, sizeof(path));
     /* lstrcpyA and not strcpy: the compiler turns a strcpy of a literal into stores of its pieces, and a piece of
      * this name that ends in ".log" then sits in the code where fixes/check-builds.sh reads it as the DLL's log. */
     if ((slash = strrchr(path, '\\'))) lstrcpyA(slash + 1, LOG_NAME);

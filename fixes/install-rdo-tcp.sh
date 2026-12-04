@@ -43,6 +43,7 @@
 # A CrossOver bottle is not done here: NotProton's plugins do not load in one.
 #
 # MGVF-SCOPE: prefix
+# MGVF-ONLY: notproton
 # MGVF-GAME: Red Dead Redemption 2 | RDR2.exe |
 # MGVF-WHY: Red Dead Online never connects to its servers on a Mac, and on NotProton's runner the Rockstar Games Launcher times out before its window shows. This switches on NotProton's Red Dead Online fix row for the game and gives it the Launcher's window fix, for this game alone. Quit Steam before installing. NotProton with CrossOver Preview 41303 (Rosetta) only.
 # MGVF-CREDIT: NotProton's creator, who found the cause and wrote the fix | https://github.com/NotProtonNot/NotProton

@@ -401,7 +401,9 @@ for f in sorted((root/"fixes").glob("install-*.sh")):
         if not any(name.encode() in b for b in data.values()):
             bad.append(f"{f.name} names {name}, and none of its DLLs ({', '.join(dlls) or 'none'}) carries it")
     for d, b in data.items():
-        if d.startswith("ng3-") or d == "mgvf-asf-reader.dll":
+        # mgf-game-fixes.dll is no game's fix: it is the loader every installer with the row's
+        # way names, and its log is its own, in NotProton's plugins folder, never beside a game.
+        if d.startswith("ng3-") or d in ("mgvf-asf-reader.dll", "mgf-game-fixes.dll"):
             continue
         for found in sorted(logs(b) - set(names)):
             bad.append(f"{d} writes {found} beside itself, and {f.name} has no MGVF-LOG for it")

@@ -648,15 +648,35 @@ final class Model: ObservableObject {
             hit.state = .unknown
             return hit
         }
-        if hit.game.needsPrefix {
+        if hit.game.needsPrefix, hit.game.hasRowWay, hit.chosen.count == 1 {
+            // A prefix fix with a row's way too: its one place is asked whole, for the way it is
+            // in and whether the row can be used there.
+            let look = await Fixer.look(hit.game, folder: hit.folder, prefix: hit.chosen[0].path.path, catalog: resources)
+            (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
+            (hit.way, hit.rowCan, hit.rowWhy) = (look.way, look.rowCan, look.rowWhy)
+        } else if hit.game.needsPrefix {
             hit.state = await Fixer.status(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
                                            catalog: resources)
         } else {
             let look = await Fixer.look(hit.game, folder: hit.folder, prefix: nil, catalog: resources)
             (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
+            (hit.way, hit.rowCan, hit.rowWhy) = (look.way, look.rowCan, look.rowWhy)
         }
         if !hit.selectable { hit.selected = false }
         return hit
+    }
+
+    /// How a fix with two ways goes in at the next install: what the person chose for this game,
+    /// else the way it is in place, else NotProton's row where it can load the fix, else the
+    /// game's folder. A choice of the row where it cannot be used falls back to the folder.
+    func way(_ hit: Hit) -> String {
+        let chosen = UserDefaults.standard.string(forKey: "fixWay." + hit.key) ?? hit.way ?? (hit.rowCan ? "plugin" : "folder")
+        return chosen == "plugin" && !hit.rowCan ? "folder" : chosen
+    }
+
+    func chooseWay(_ hit: Hit, _ way: String) {
+        UserDefaults.standard.set(way, forKey: "fixWay." + hit.key)
+        objectWillChange.send()
     }
 
     func setFH6Diagnostics(_ on: Bool) {
@@ -729,15 +749,33 @@ final class Model: ObservableObject {
         guard !busy else { return }
         // A row waiting for a recipe is only removed: what MacGameFix kept for
         // the game's earlier builds goes.
-        let targets = (only ?? selected).filter { install ? $0.blocker == nil && $0.state != .installed : $0.state != .absent }
+        // An installed fix is one to install again when the person chose its other way.
+        let targets = (only ?? selected).filter {
+            install ? $0.blocker == nil && ($0.state != .installed || movesWay($0)) : $0.state != .absent
+        }
         guard !targets.isEmpty else {
             status = install ? "Nothing selected needs installing." : "Nothing selected is installed."
             return
         }
         if install, !confirmGameApps(targets.filter(\.game.inApp)) { return }
+        // NotProton's rows are switched on in Steam's launch options, which Steam writes over
+        // while it is open: the person is offered to quit it first.
+        var quitSteam = false
+        if install {
+            switch confirmSteamClosed(targets.filter(usesRows)) {
+            case .cancel: return
+            case .quit: quitSteam = true
+            case .asItIs: break
+            }
+        }
         busy = true
         Task {
             var done = 0, failed = 0
+            if quitSteam {
+                status = "Quitting Steam…"
+                if await Self.quitSteam() { note("Steam quit, so the rows can be switched on.") }
+                else { note("Steam did not quit: the files go in and the rows stay off until an install with Steam closed.") }
+            }
             for hit in targets {
                 done += 1
                 let doing = "\(install ? "Installing" : "Removing") \(hit.game.name) (\(done) of \(targets.count))"
@@ -745,8 +783,12 @@ final class Model: ObservableObject {
                 note(""); note("▸ \(hit.game.name) — \(hit.folder.path)")
                 if hit.game.needsPrefix { for p in hit.chosen { note("  into the \(p.label)") } }
                 let started = Date()
+                if install, hit.game.hasRowWay {
+                    note(way(hit) == "plugin" ? "  loaded by NotProton's Game fix row: nothing goes into the game's folder" : "  beside the game, in its folder")
+                }
                 let code = await Fixer.run(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
                                            catalog: resources, install ? [] : ["--restore"],
+                                           way: install && hit.game.hasRowWay ? way(hit) : nil,
                                            onProgress: { fraction in
                     Task { @MainActor in
                         self.progress = fraction
@@ -787,6 +829,67 @@ final class Model: ObservableObject {
             busy = false
             status = failed == 0 ? "Done: \(done) game(s)." : "Done, \(failed) of \(done) need attention."
         }
+    }
+
+    /// Whether Install would move this installed fix to the other way the person chose.
+    func movesWay(_ hit: Hit) -> Bool {
+        guard hit.game.hasRowWay, let installed = hit.way else { return false }
+        return installed != way(hit)
+    }
+
+    /// Whether installing this fix puts rows into NotProton: one loaded by the "Game fix"
+    /// row, or a prefix fix with rows going into a prefix NotProton keeps.
+    func usesRows(_ hit: Hit) -> Bool {
+        if hit.game.hasRowWay { return way(hit) == "plugin" }
+        return hit.game.hasRows && hit.chosen.contains { $0.kind == .steamPlay }
+    }
+
+    nonisolated private static func processes() -> [String] {
+        NotProtonPlugins.command("/bin/ps", ["-axo", "comm="], [:]).1.split(separator: "\n").map(String.init)
+    }
+    nonisolated private static func steamOpen(_ names: [String]) -> Bool {
+        names.contains { $0.hasSuffix("/steam_osx") || $0.contains("/Steam.app/Contents/MacOS/steam") }
+    }
+
+    private enum SteamAnswer { case quit, asItIs, cancel }
+
+    /// With Steam open and a fix that puts rows into NotProton to install: quit Steam first,
+    /// install with the rows left off, or not at all. Steam is not quit under a running game.
+    private func confirmSteamClosed(_ hits: [Hit]) -> SteamAnswer {
+        guard !hits.isEmpty else { return .asItIs }
+        let names = Self.processes()
+        guard Self.steamOpen(names) else { return .asItIs }
+        let game = names.contains { $0.hasSuffix("/wineserver") || $0.contains("wineserver") }
+        let alert = NSAlert()
+        alert.messageText = "Steam is open"
+        let what = hits.count == 1 ? "\(hits[0].game.name)'s fix" : "These fixes"
+        alert.informativeText = what + " \(hits.count == 1 ? "is" : "are") switched on in the game's launch options, which Steam "
+            + "writes over while it is open. "
+            + (game ? "A game is running, so Steam is left open: the files go in now and the fix stays off until you "
+                    + "install again with Steam closed, or switch its row on in the game's Compatibility page."
+                    : "Quit Steam and the fix is switched on now. With Steam left open the files go in and the fix stays "
+                    + "off until you switch its row on in the game's Compatibility page.")
+        if !game { alert.addButton(withTitle: "Quit Steam and Install") }
+        alert.addButton(withTitle: game ? "Install" : "Install with Steam Open")
+        alert.addButton(withTitle: "Cancel")
+        let answer = alert.runModal()
+        if game { return answer == .alertFirstButtonReturn ? .asItIs : .cancel }
+        switch answer {
+        case .alertFirstButtonReturn: return .quit
+        case .alertSecondButtonReturn: return .asItIs
+        default: return .cancel
+        }
+    }
+
+    /// Asks Steam to quit, as its own Quit does, and waits until its process is gone: true
+    /// when it is, within 45 seconds.
+    private static func quitSteam() async -> Bool {
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: "com.valvesoftware.steam") { app.terminate() }
+        for _ in 0..<90 {
+            if !steamOpen(await Task.detached { processes() }.value) { return true }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        return false
     }
 
     /// A fix that changes a macOS game's own app is asked about first, as a
@@ -1720,24 +1823,83 @@ struct GamePrefixCell: View {
     let hit: Hit
     @ObservedObject var model: Model
 
+    /// The places offered: a fix for NotProton alone offers no CrossOver bottle.
+    private var places: [Prefix] {
+        hit.game.notProtonOnly ? hit.prefixes.filter { $0.kind == .steamPlay } : hit.prefixes
+    }
+
+    /// A prefix NotProton keeps, for a fix that puts rows into NotProton: what the person
+    /// chooses there is NotProton's plugins, not a prefix. With two such prefixes, each by
+    /// its app id.
     private func name(_ p: Prefix) -> String {
+        if p.kind == .steamPlay && hit.game.hasRows {
+            return places.filter({ $0.kind == .steamPlay }).count > 1
+                ? "NotProton's plugins (\(p.path.deletingLastPathComponent().lastPathComponent))" : "NotProton's plugins"
+        }
         guard hit.prefixes.filter({ $0.label == p.label }).count > 1 else { return p.label }
         let root = p.path.deletingLastPathComponent()
         return p.label + " (" + root.deletingLastPathComponent().lastPathComponent + "/" + root.lastPathComponent + ")"
+    }
+
+    /// Where a prefix fix goes, in words: its rows into NotProton's plugins and the rest into
+    /// the prefix NotProton keeps for the game, or all of it into a CrossOver bottle.
+    private func placeHelp(_ p: Prefix?) -> String {
+        guard let p else { return hit.game.prefixWhat + " no prefix found." }
+        if p.kind == .steamPlay && hit.game.hasRows {
+            return "Its rows go into NotProton's plugins and are switched on for this game in Steam's launch options; "
+                + "what it keeps in the prefix goes into the one NotProton keeps for the game ("
+                + p.path.deletingLastPathComponent().lastPathComponent + ")."
+        }
+        return hit.game.prefixWhat + " " + p.label + "."
+    }
+
+    /// What each way means, where the fix is now when that is the other one, and why
+    /// NotProton's row cannot be used here when it cannot.
+    private func wayHelp(_ now: String) -> String {
+        var text: String
+        if hit.game.inPrefix {
+            text = now == "plugin"
+                ? "The fix's DLLs stay in NotProton's plugins: NotProton copies them into the game's prefix at each start, and its row is switched in the game's Compatibility page."
+                : "The fix's DLLs and overrides go into the game's prefix, once, by this install."
+        } else {
+            text = now == "plugin"
+                ? "NotProton loads the fix into the game: nothing goes into the game's folder, so a file verification or a game update in Steam leaves the fix alone."
+                : "The fix goes beside the game, in its folder. A file verification or a game update in Steam can take it out."
+        }
+        if let installed = hit.way, installed != now {
+            text += " It is installed " + (installed == "plugin" ? "in NotProton's plugins" : hit.game.inPrefix ? "in the game's prefix" : "in the game's folder") + " now; Install moves it."
+        }
+        if !hit.rowCan, let why = hit.rowWhy { text += " NotProton's plugins cannot be used here: " + why + "." }
+        return text
     }
 
     var body: some View {
         if hit.game.inApp {
             Text("Its app").font(.caption).foregroundStyle(.secondary)
                 .help("Changes the game's executable and signs it again ad hoc; the original is kept in MacGameFix's app-backup folder.")
+        } else if hit.game.hasRowWay && (!hit.game.needsPrefix || hit.rowCan || hit.way == "plugin") {
+            // Two ways in: the person chooses. What is checked is what the next install does.
+            // (A prefix fix has the row's way only in a prefix NotProton keeps: elsewhere its
+            // places are offered as before, below.)
+            let now = model.way(hit)
+            let other = hit.game.inPrefix ? "Its prefix" : "Its folder"
+            Menu {
+                Toggle("NotProton's plugins", isOn: Binding(get: { now == "plugin" }, set: { if $0 { model.chooseWay(hit, "plugin") } }))
+                    .disabled(!hit.rowCan)
+                Toggle(other, isOn: Binding(get: { now == "folder" }, set: { if $0 { model.chooseWay(hit, "folder") } }))
+            } label: {
+                Text(now == "plugin" ? "NotProton's plugins" : other).font(.caption)
+            }
+            .disabled(model.busy)
+            .help(wayHelp(now))
         } else if !hit.game.needsPrefix {
             Text(hit.game.inPrefix ? "Its prefix" : "Its folder").font(.caption).foregroundStyle(.secondary)
-        } else if hit.prefixes.count <= 1 {
+        } else if places.count <= 1 {
             Text(hit.chosen.first.map(name) ?? "—").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                .help(hit.game.prefixWhat + " " + (hit.chosen.first.map(name) ?? "no prefix found") + ".")
+                .help(placeHelp(hit.chosen.first))
         } else {
             Menu {
-                ForEach(hit.prefixes) { p in
+                ForEach(places) { p in
                     Toggle(name(p), isOn: Binding(get: { hit.chosen.contains(p) },
                                                   set: { on in model.choosePrefix(hit, p, on) }))
                 }
@@ -1747,7 +1909,8 @@ struct GamePrefixCell: View {
                     .font(.caption)
             }
             .disabled(model.busy)
-            .help(hit.game.prefixWhat + ": " + (hit.chosen.isEmpty ? "none chosen" : hit.chosen.map(name).joined(separator: ", ")) + ".")
+            .help(hit.chosen.count == 1 ? placeHelp(hit.chosen[0])
+                  : hit.game.prefixWhat + ": " + (hit.chosen.isEmpty ? "none chosen" : hit.chosen.map(name).joined(separator: ", ")) + ".")
         }
     }
 }

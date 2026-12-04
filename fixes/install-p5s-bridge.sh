@@ -5,6 +5,7 @@
 #     install-p5s-bridge.sh <game folder>            install
 #     install-p5s-bridge.sh <game folder> --status   report
 #     install-p5s-bridge.sh <game folder> --restore  undo
+#     install-p5s-bridge.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #
 # It rides on amd_ags_x64.dll, which the game imports and barely uses under
 # Metal -- the same role libxess plays for DYNASTY WARRIORS.
@@ -32,10 +33,11 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: Persona 5 Strikers | game.exe | 
 # MGVF-WHY: Cutscene runs with sound and no picture. Its video is VC-1 with WMA Pro audio, which the fix decodes itself where the engine cannot. Runs on DXMT only.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
-usage() { sed -n '3,16p' "$0" >&2; exit 1; }
+usage() { sed -n '3,17p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
@@ -70,6 +72,18 @@ is_ours() {
   echo "       Pick the folder Persona 5 Strikers is installed in (usually P5S)." >&2
   exit 1
 }
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "game.exe" "$PROXY" "$READER"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

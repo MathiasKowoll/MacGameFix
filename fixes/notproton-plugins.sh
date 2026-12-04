@@ -175,13 +175,33 @@ np_knows_flag() { if np_knows_field "$1"; then printf 1; else printf 0; fi; }
 # NotProton in Steam reads it.
 NP_ROW_FIELDS="steam_client"
 
-# Those of them the templates given use and some NotProton in Steam does not read.
+# NotProton's plugin-pt3 (1.2.9.3) loads a row's Windows DLL into the game: "inject = 1" with a
+# "requires" that names a PE file. One that does not would hand the DLL to dyld with its
+# dylibs, and the game would not start. The same version brought "processes", which is how a
+# run script is asked.
+np_knows_dll_rows() { np_knows_field processes; }
+NP_DLL_ROW='^requires[[:space:]]*=.*[.][Dd][Ll][Ll][[:space:]]*$'
+
+# What stops a record of the templates given from being written here, as patterns of the lines
+# that carry it: a field of NP_ROW_FIELDS some NotProton in Steam does not read, and a Windows
+# DLL to load where some NotProton does not load one.
 np_unread_fields() {
   local f
   for f in $NP_ROW_FIELDS; do
     /usr/bin/grep -qsE "^$f[[:space:]]*=" "$@" </dev/null || continue
-    np_knows_field "$f" || printf '%s ' "$f"
+    np_knows_field "$f" || printf '^%s[[:space:]]*= ' "$f"
   done
+  if /usr/bin/grep -qsE "$NP_DLL_ROW" "$@" </dev/null && ! np_knows_dll_rows; then printf '%s ' "$NP_DLL_ROW"; fi
+}
+# The same in words, for what an install says.
+np_unread_said() {
+  local f out=""
+  for f in $NP_ROW_FIELDS; do
+    /usr/bin/grep -qsE "^$f[[:space:]]*=" "$@" </dev/null || continue
+    np_knows_field "$f" || out="$out${out:+, }does not read $f"
+  done
+  if /usr/bin/grep -qsE "$NP_DLL_ROW" "$@" </dev/null && ! np_knows_dll_rows; then out="$out${out:+, }does not load a Windows DLL"; fi
+  printf '%s' "$out"
 }
 
 # The templates given, "keep": as they are, without the records that carry such a field;
@@ -202,7 +222,7 @@ np_records() {
       nb = 0; bad = 0; id = ""
     }
     /^\[/ { flush(); id = substr($0, 2, length($0) - 2) }
-    { buf[++nb] = $0; for (i = 1; i <= n; i++) if ($0 ~ ("^" d[i] "[[:space:]]*=")) bad = 1 }
+    { buf[++nb] = $0; for (i = 1; i <= n; i++) if ($0 ~ d[i]) bad = 1 }
     END { flush() }' "$@" </dev/null
 }
 np_readable() { np_records keep "$@"; }
@@ -334,7 +354,8 @@ np_shared_expected() {
           }
         }
         delete taken
-        if (apps && !(id in every)) { m = split(use[id], a, " "); for (k = 1; k <= m; k++) if (a[k] != 0) print "apps = " a[k] }
+        # NotProton takes 16 apps a row: a row that more games use is shown on the page of every game.
+        if (apps && !(id in every)) { m = split(use[id], a, " "); if (m <= 16) for (k = 1; k <= m; k++) if (a[k] != 0) print "apps = " a[k] }
       }
       id = ""; nb = 0
     }
@@ -467,7 +488,7 @@ np_left_out_said() {
     [ -z "$only" ] || case " $only " in *" $id "*) ;; *) continue ;; esac
     name="$(/usr/bin/awk -v id="[$id]" '$0 == id { on = 1; next } /^\[/ { on = 0 }
       on && /^label[[:space:]]*=/ { sub(/^label[[:space:]]*=[[:space:]]*/, ""); print; exit }' "$@")"
-    echo "  NotProton: the row ${name:-$id} is left out: the NotProton in Steam does not read $(np_unread_fields "$@" | /usr/bin/sed 's/ $//; s/ /, /g'). Update NotProton, then install again."
+    echo "  NotProton: the row ${name:-$id} is left out: the NotProton in Steam $(np_unread_said "$@"). Update NotProton, then install again."
   done
 }
 

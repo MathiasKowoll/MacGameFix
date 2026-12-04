@@ -5,6 +5,7 @@
 #     install-tmnt-fix.sh <game folder>            install
 #     install-tmnt-fix.sh <game folder> --status   report
 #     install-tmnt-fix.sh <game folder> --restore  undo
+#     install-tmnt-fix.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #
 # The folder is the one holding TMNTSF.exe.
 #
@@ -41,10 +42,11 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: TMNT: Splintered Fate | TMNTSF.exe | 
 # MGVF-WHY: Not about video: it guards one D3D12 call that ends the process instead of returning an error.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
-usage() { sed -n '3,27p' "$0" >&2; exit 1; }
+usage() { sed -n '3,28p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
@@ -92,6 +94,18 @@ looks_like_ours() {
   echo "       Pick the folder Splintered Fate is installed in." >&2
   exit 1
 }
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "TMNTSF.exe" "$PROXY"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

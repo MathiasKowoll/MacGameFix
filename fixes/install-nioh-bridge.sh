@@ -9,6 +9,7 @@
 #     install-nioh-bridge.sh <game folder>            install
 #     install-nioh-bridge.sh <game folder> --status   report
 #     install-nioh-bridge.sh <game folder> --restore  undo
+#     install-nioh-bridge.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #
 # Same bridge as Persona 5 Strikers, same binary logic, different carrier: it
 # rides on GfeSDK.dll, NVIDIA's GeForce Experience SDK, which the game imports
@@ -39,10 +40,11 @@
 # MGVF-GAME: Nioh | nioh.exe | 
 # MGVF-GAME: Nioh 2 | nioh2.exe | 
 # MGVF-WHY: Cutscene runs with sound and no picture. Its video is WMV3, which the fix decodes itself where the engine cannot. Runs on DXMT only.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
-usage() { sed -n '3,21p' "$0" >&2; exit 1; }
+usage() { sed -n '3,22p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
@@ -79,6 +81,18 @@ done
   echo "       Pick the folder Nioh or Nioh 2 is installed in." >&2
   exit 1
 }
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "nioh.exe,nioh2.exe" "$PROXY" "$READER"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

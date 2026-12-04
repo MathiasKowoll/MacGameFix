@@ -67,6 +67,7 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: NINJA GAIDEN 4 | NINJAGAIDEN4-Steam.exe | 
 # MGVF-WHY: The game asks Media Foundation whether anything decodes VP9 and quits if the answer is zero; on D3DMetal 4 its fences are repaired so it presents at all. Needs the staged Matroska demuxer too, except on CrossOver Preview 27, which ships it.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
@@ -127,6 +128,40 @@ status() {
     echo "warning: dstoragecore.dll is still in place; the game needs it renamed" >&2
   fi
 }
+
+# TWO WAYS IN. Beside the game, as a proxy of its dstorage.dll: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other; game-fix-row.sh says where
+# it can be done): the fix then reaches the game's own dstorage.dll under its own name
+# (ng4-observe.c). Either way DirectStorage has to be off, which is a file of the game's
+# renamed: that part stays in the game's folder, and a file verification in Steam undoes it
+# (--status then says broken, and an install renames it again). An install that names no way
+# keeps the one in place. The files the row's way uses are named here: the app carries what its
+# installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "NINJAGAIDEN4-Steam.exe" "$PROXY"
+gfr_also_install() {
+  if [ -f "$GAME/dstoragecore.dll" ]; then
+    mv -f "$GAME/dstoragecore.dll" "$GAME/dstoragecore.dll.mgvf-off" || return 1
+    echo "  DirectStorage turned off: dstoragecore.dll -> dstoragecore.dll.mgvf-off"
+  fi
+}
+gfr_also_restore() {
+  # Only the rename this script made, and never over a file that is already there.
+  if [ -f "$GAME/dstoragecore.dll.mgvf-off" ] && [ ! -f "$GAME/dstoragecore.dll" ]; then
+    mv "$GAME/dstoragecore.dll.mgvf-off" "$GAME/dstoragecore.dll" || return 1
+  fi
+}
+gfr_also_status() {
+  if [ -f "$GAME/dstoragecore.dll" ]; then
+    echo "Why: dstoragecore.dll is back in the game's folder (a file verification?): install again to turn DirectStorage off" >&2
+    echo broken
+  else echo installed; fi
+}
+gfr_main "$0" "$ACTION" "${3:-}" "$GAME"
+if [ "$ACTION" = --install ]; then ACTION=install; fi
 
 case "$ACTION" in
   --status) status; exit 0 ;;

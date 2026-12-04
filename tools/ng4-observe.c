@@ -23,6 +23,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
+#include "mgvf-self.h"
 
 #define LOGFILE "C:\\ng4-observe.log"
 
@@ -4292,7 +4293,7 @@ static HRESULT WINAPI my_D3D12CreateDevice(void *adapter, UINT level,
         if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
                                | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                                (LPCSTR)arm_fence_watch, &self)
-            && GetModuleFileNameA(self, path, MAX_PATH))
+            && mgvf_self_path_a(self, path, MAX_PATH))
             slash = strrchr(path, '\\');
 #define NG4_MARKER(name) (slash && (strcpy(slash + 1, (name)), GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES))
         if (NG4_MARKER("ng4-watch-fences.txt")) logging = TRUE;
@@ -5030,8 +5031,18 @@ static HRESULT WINAPI my_DStorageCreateCompressionCodec(UINT format, UINT thread
 
 static void watch_directstorage(void)
 {
-    HMODULE real = GetModuleHandleA("dstorage_real.dll");
+    HMODULE real = GetModuleHandleA("dstorage_real.dll"), self = NULL;
     if (!real) real = LoadLibraryA("dstorage_real.dll");
+    if (!real) {
+        /* Loaded by a NotProton row and not in dstorage.dll's place: the game's own library is
+         * under its own name, in the process already since the game imports it. Never this
+         * DLL itself, which is what that name finds when it does stand in its place. */
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)watch_directstorage, &self);
+        real = GetModuleHandleA("dstorage.dll");
+        if (real == self) real = NULL;
+        if (real) logf_("DirectStorage: the game's own dstorage.dll, as this DLL is not in its place");
+    }
     if (!real) { logf_("DirectStorage: cannot reach dstorage_real.dll"); return; }
 #define GRAB(fn) *(FARPROC *)&real_##fn = GetProcAddress(real, #fn)
     GRAB(DStorageGetFactory);

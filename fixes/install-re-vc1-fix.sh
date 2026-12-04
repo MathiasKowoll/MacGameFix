@@ -5,6 +5,7 @@
 #     install-re-vc1-fix.sh <game folder>            install
 #     install-re-vc1-fix.sh <game folder> --status   report
 #     install-re-vc1-fix.sh <game folder> --restore  undo
+#     install-re-vc1-fix.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #
 # Some of these games' videos are VC-1 in ASF -- Devil May Cry 5's skill
 # previews on the Customize screen, RESIDENT EVIL 2's cutscenes -- which no
@@ -27,10 +28,11 @@
 # MGVF-GAME: RESIDENT EVIL 2 | re2.exe |
 # MGVF-GAME: RESIDENT EVIL 3 | re3.exe |
 # MGVF-WHY: Crashes when a VC-1 video plays; the fix decodes it itself where the engine cannot.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
-usage() { sed -n '3,7p' "$0" >&2; exit 1; }
+usage() { sed -n '3,8p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
@@ -59,6 +61,18 @@ else
   echo "       Pick the folder the game is installed in." >&2
   exit 1
 fi
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "DevilMayCry5.exe,re2.exe,re3.exe" "$PROXY" "$READER"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

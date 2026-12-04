@@ -5,6 +5,7 @@
 #     install-nioh3-bridge.sh <game folder>            install
 #     install-nioh3-bridge.sh <game folder> --status   report
 #     install-nioh3-bridge.sh <game folder> --restore  undo
+#     install-nioh3-bridge.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #
 # Separate from install-nioh-bridge.sh despite the family name, because almost
 # nothing is shared. Nioh and Nioh 2 are DXMT titles fixed by the Persona 5
@@ -34,10 +35,11 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: Nioh 3 | Nioh3.exe | 
 # MGVF-WHY: Cutscene runs with sound, picture black. Same bridge as DYNASTY WARRIORS on a different carrier; its VP9 is decoded by the fix's own reader, since Preview's decoder draws magenta blocks into it.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
-usage() { sed -n '3,20p' "$0" >&2; exit 1; }
+usage() { sed -n '3,21p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
@@ -72,6 +74,18 @@ is_ours() { [ -f "$1" ] && LC_ALL=C grep -qa "$MARKER" "$1"; }
   echo "       Pick the folder Nioh 3 is installed in." >&2
   exit 1
 }
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "Nioh3.exe" "$PROXY" "$READER"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

@@ -1710,4 +1710,321 @@ last="$(ori --restore 2>/dev/null | head -1)"
 [ "${last%% *}" = restored ] && [ "$(orist)" = absent ] && [ ! -e "$o/store" ] && [ "$(wc -l < "$om/functions.data" | tr -d ' ')" = 10 ] \
   && say ok "ori shaders: forgotten, the fetched programs gone and the compiled shaders left" || say FAIL "ori shaders: restore ($last, $(orist))"
 
+# Rayman Legends Retold's fix loaded by NotProton's "Game fix" row (--plugin): the DLL and fix.txt in
+# NotProton's plugins folder under the game's app id, the loader and the shared row, the row's switch
+# in the launch options, and nothing in the game's folder. One way at a time, either way round.
+gh="$W/gfrhome"; gl="$W/gfr/steamapps"; gg="$gl/common/Rayman Legends Retold"; gc="$gl/compatdata/4084710"; gfix="$W/gfr/fixes"
+gnp="$gh/Library/Application Support/notproton"; gplug="$gnp/plugins"; gsteam="$gh/Library/Application Support/Steam"
+gvdf="$gsteam/userdata/1/config/localconfig.vdf"; grun="$gsteam/compatibilitytools.d/notproton-fex-rosetta-41303/run"
+mkdir -p "$gg" "$gc/pfx/drive_c" "$gfix" "$gnp" "$(dirname "$gvdf")" "$(dirname "$grun")"
+: > "$gg/RaymanLegendsRetold_steam.exe"; fake "$FIX/amd_ags_x64-rayman.dll" "$gg/amd_ags_x64.dll" rayman-retold-fix.log
+cp "$gg/amd_ags_x64.dll" "$W/gfr/own.dll"
+printf '"AppState"\n{\n\t"appid"\t\t"4084710"\n\t"installdir"\t\t"Rayman Legends Retold"\n}\n' > "$gl/appmanifest_4084710.acf"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gc/notproton-build"
+for n in install-rayman-retold-fix.sh game-fix-row.sh notproton-plugins.sh np-plugin-shared.conf np-plugin-game-fix.conf mgf-game-fixes.dll amd_ags_x64-rayman.dll pe.pl steam-launch-options.pl; do cp "$FIX/$n" "$gfix/$n"; done
+sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$gfix/steam-launch-options.pl"
+printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"4084710"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"MTL_HUD_ENABLED=1 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$gvdf"
+gvdf0="$(cat "$gvdf")"
+# A NotProton from before it loaded a Windows DLL from a row: no "processes" among the fields its run script reads.
+printf 'split("label description requires inject apps group improves needed_for", names, " ")\nif (names[i] == "group") x\n' > "$grun"
+gfr() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-rayman-retold-fix.sh" "$gg" "$@"; }
+gfrst() { gfr --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+gfrway() { gfr --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
+[ "$(gfrst)" = absent ] && say ok "game fix row: absent before" || say FAIL "game fix row: absent before ($(gfrst))"
+! gfr --install --plugin > "$W/gfr1.log" 2>&1 && /usr/bin/grep -q 'does not load a Windows DLL' "$W/gfr1.log" && [ ! -e "$gplug" ] \
+  && [ "$(cat "$gvdf")" = "$gvdf0" ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" \
+  && say ok "game fix row: refused where NotProton loads no Windows DLL, nothing written" || say FAIL "game fix row: old NotProton ($(tail -2 "$W/gfr1.log"))"
+printf 'split("label description requires inject apps group improves needed_for name graphics_backends processes stage overrides", names, " ")\nif (names[i] == "group") x\n' > "$grun"
+! gfr --install --plugin > "$W/gfr2.log" 2>&1 && /usr/bin/grep -q 'plugin host is not there' "$W/gfr2.log" && [ ! -e "$gplug" ] \
+  && say ok "game fix row: refused without NotProton's plugin host" || say FAIL "game fix row: no plugin host ($(tail -2 "$W/gfr2.log"))"
+echo host > "$gnp/plugin-host.dylib"
+gfr --install --plugin > "$W/gfr3.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = plugin ] \
+  && cmp -s "$gplug/mgf-game-fixes/4084710/mgf-amd_ags_x64-rayman.dll" "$FIX/amd_ags_x64-rayman.dll" && cmp -s "$gplug/mgf-game-fixes.dll" "$FIX/mgf-game-fixes.dll" \
+  && /usr/bin/grep -qx 'RaymanLegendsRetold_steam.exe|mgf-amd_ags_x64-rayman.dll' "$gplug/mgf-game-fixes/4084710/fix.txt" \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_GAME_FIX\]' "$gplug/mgf-shared.conf" && /usr/bin/grep -qx 'apps = 4084710' "$gplug/mgf-shared.conf" \
+  && /usr/bin/grep -qx 'group = MacGameFix / Game fixes' "$gplug/mgf-shared.conf" \
+  && [ "$(/usr/bin/grep -c '^improves\|^needed_for' "$gplug/mgf-shared.conf")" = 1 ] && /usr/bin/grep -q '^improves = 4084710 ' "$gplug/mgf-shared.conf" \
+  && /usr/bin/grep -qx 'requires = Library/Application Support/notproton/plugins/mgf-game-fixes.dll' "$gplug/mgf-shared.conf" \
+  && /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 MTL_HUD_ENABLED=1 %command%' "$gvdf" \
+  && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ "$(ls -A "$gg" | /usr/bin/grep -c .)" = 2 ] \
+  && say ok "game fix row: installed, the fix and fix.txt under the app id, the loader, the shared row for this game alone, its switch on, nothing in the game's folder" \
+  || say FAIL "game fix row: install ($(gfrst), $(tail -2 "$W/gfr3.log"))"
+printf 'x' >> "$gplug/mgf-game-fixes/4084710/mgf-amd_ags_x64-rayman.dll"
+[ "$(gfrst)" = half ] && gfr > /dev/null 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = plugin ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" \
+  && cmp -s "$gplug/mgf-game-fixes/4084710/mgf-amd_ags_x64-rayman.dll" "$FIX/amd_ags_x64-rayman.dll" \
+  && say ok "game fix row: another build of the fix in the plugins folder is half, and installing again with no way named brings this one and keeps the row's way" || say FAIL "game fix row: repair ($(gfrst))"
+cp "$FIX/amd_ags_x64-rayman.dll" "$gplug/mgf-game-fixes/4084710/amd_ags_x64-rayman.dll"
+gfr > /dev/null 2>&1; [ ! -e "$gplug/mgf-game-fixes/4084710/amd_ags_x64-rayman.dll" ] && [ "$(gfrst)" = installed ] \
+  && say ok "game fix row: a DLL an earlier install left under another name goes at the next one" || say FAIL "game fix row: stale DLL left"
+gfr --install --folder > "$W/gfr4.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = folder ] && cmp -s "$gg/amd_ags_x64.dll" "$FIX/amd_ags_x64-rayman.dll" \
+  && cmp -s "$gg/amd_ags_x64_real.dll" "$W/gfr/own.dll" && [ ! -e "$gplug/mgf-game-fixes" ] && [ ! -e "$gplug/mgf-shared.conf" ] \
+  && [ ! -e "$gplug/mgf-game-fixes.dll" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
+  && say ok "game fix row: installing beside the game takes the row's way out first: folder, row, loader and switch gone" \
+  || say FAIL "game fix row: plugin to folder ($(gfrst) $(gfrway), $(tail -2 "$W/gfr4.log"))"
+gfr --install --plugin > "$W/gfr5.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = plugin ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" \
+  && [ ! -e "$gg/amd_ags_x64_real.dll" ] && [ -f "$gplug/mgf-game-fixes/4084710/fix.txt" ] && /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 ' "$gvdf" \
+  && say ok "game fix row: installing by the row takes the proxy beside the game out first: the game has its own DLL back" \
+  || say FAIL "game fix row: folder to plugin ($(gfrst) $(gfrway), $(tail -2 "$W/gfr5.log"))"
+cp "$FIX/amd_ags_x64-rayman.dll" "$gg/amd_ags_x64.dll.x" && mv "$gg/amd_ags_x64.dll" "$gg/amd_ags_x64_real.dll" && mv "$gg/amd_ags_x64.dll.x" "$gg/amd_ags_x64.dll"
+[ "$(gfrst)" = half ] && [ "$(gfr --status 2>&1 | /usr/bin/grep -c 'both ways')" = 1 ] \
+  && say ok "game fix row: in place both ways is half, and says so" || say FAIL "game fix row: both ways ($(gfrst))"
+gfr --restore > "$W/gfr6.log" 2>&1 && [ "$(gfrst)" = absent ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ ! -e "$gg/amd_ags_x64_real.dll" ] \
+  && [ ! -e "$gplug/mgf-game-fixes" ] && [ ! -e "$gplug/mgf-shared.conf" ] && [ ! -e "$gplug/mgf-game-fixes.dll" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
+  && say ok "game fix row: restore takes both ways out and gives the launch options back" || say FAIL "game fix row: restore ($(gfrst), $(tail -2 "$W/gfr6.log"))"
+# The shared row is for NotProton's Rosetta tools: on its FEX tool the fix would be in place and never loaded.
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$gc/notproton-build"
+! gfr --install --plugin > "$W/gfr8.log" 2>&1 && [ "$(/usr/bin/grep -c 'FEX tool' "$W/gfr8.log")" = 1 ] && [ ! -e "$gplug/mgf-game-fixes" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
+  && say ok "game fix row: refused for a game on NotProton's FEX tool, nothing written" || say FAIL "game fix row: FEX tool ($(tail -2 "$W/gfr8.log"))"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gc/notproton-build"
+gfr --install --plugin > /dev/null 2>&1
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$gc/notproton-build"
+[ "$(gfrst)" = half ] && [ "$(gfr --status 2>&1 | /usr/bin/grep -c 'FEX tool now')" = 1 ] \
+  && say ok "game fix row: installed, then the game moved to the FEX tool: half, and it says the fix is not loaded there" || say FAIL "game fix row: moved to FEX ($(gfrst))"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gc/notproton-build"
+[ "$(gfrst)" = installed ] && gfr --restore > /dev/null 2>&1 && [ "$(gfrst)" = absent ] && say ok "game fix row: back on a Rosetta tool it is installed again" || say FAIL "game fix row: back on Rosetta ($(gfrst))"
+g="$W/rayman"
+! HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 /bin/bash "$gfix/install-rayman-retold-fix.sh" "$g" --install --plugin > "$W/gfr7.log" 2>&1 \
+  && /usr/bin/grep -q 'not in a Steam library' "$W/gfr7.log" && [ "$(st install-rayman-retold-fix.sh "$g")" = absent ] \
+  && say ok "game fix row: a copy outside a Steam library is refused, and goes beside the game as before" || say FAIL "game fix row: no library ($(tail -2 "$W/gfr7.log"))"
+
+# The same second way for the other fixes that have it, each in the Steam library and NotProton of the test above.
+rowcycle() { # <label> <installer> <app id> <install dir> <folder of the exe, from the game's> <exe> <carrier> <proxy> <fix.txt's executables> <marker>...
+  local label="$1" sh="$2" app="$3" dir="$4" sub="$5" exe="$6" carrier="$7" proxy="$8" exes="$9"; shift 9
+  local game="$gl/common/$dir" bin own="$W/gfr/own-$app.dll" before
+  bin="$game${sub:+/$sub}"
+  mkdir -p "$bin" "$gl/compatdata/$app/pfx/drive_c"; : > "$bin/$exe"; fake "$FIX/$proxy" "$bin/$carrier" "$@"; cp "$bin/$carrier" "$own"
+  printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"installdir"\t\t"%s"\n}\n' "$app" "$dir" > "$gl/appmanifest_$app.acf"
+  printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gl/compatdata/$app/notproton-build"
+  cp "$FIX/$sh" "$FIX/$proxy" "$gfix/"
+  # What the installer names beside itself, as the app carries it.
+  for n in $(/usr/bin/grep -oE '\$HERE/[A-Za-z0-9._-]+' "$FIX/$sh" | sed 's|\$HERE/||' | sort -u); do [ -e "$gfix/$n" ] || [ ! -f "$FIX/$n" ] || cp "$FIX/$n" "$gfix/$n"; done
+  /usr/bin/perl -0pi -e 's/(\t\} \} \} \}\n\}\n)$/\t\t"'"$app"'"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%command%"\n\t\t}\n$1/' "$gvdf"
+  before="$(cat "$gvdf")"
+  rrun() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/$sh" "$game" "$@"; }
+  rst() { rrun --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+  rway() { rrun --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
+  g="$bin"
+  [ "$(rst)" = absent ] && say ok "$label by the row: absent before" || say FAIL "$label by the row: absent before ($(rst))"
+  rrun --install --plugin > "$W/$label.row1.log" 2>&1 && [ "$(rst)" = installed ] && [ "$(rway)" = plugin ] \
+    && cmp -s "$gplug/mgf-game-fixes/$app/mgf-$proxy" "$FIX/$proxy" && /usr/bin/grep -qx "$exes|mgf-$proxy" "$gplug/mgf-game-fixes/$app/fix.txt" \
+    && /usr/bin/grep -qx "apps = $app" "$gplug/mgf-shared.conf" \
+    && { ! /usr/bin/grep -qE "^(improves|needed_for) = $app " "$FIX/np-plugin-shared.conf" || /usr/bin/grep -qE "^(improves|needed_for) = $app " "$gplug/mgf-shared.conf"; } \
+    && /usr/bin/grep -q "\"$app\"" "$gvdf" && [ "$(cat "$gvdf")" != "$before" ] && cmp -s "$bin/$carrier" "$own" && [ ! -e "$bin/${carrier%.dll}_real.dll" ] \
+    && say ok "$label by the row: installed under its app id, on its page alone, switched on, the game's own DLL untouched" \
+    || say FAIL "$label by the row: install ($(rst) $(rway), $(tail -2 "$W/$label.row1.log"))"
+  rrun --install --folder > "$W/$label.row2.log" 2>&1 && [ "$(rst)" = installed ] && [ "$(rway)" = folder ] && cmp -s "$bin/$carrier" "$FIX/$proxy" \
+    && cmp -s "$bin/${carrier%.dll}_real.dll" "$own" && [ ! -e "$gplug/mgf-game-fixes/$app" ] && [ "$(cat "$gvdf")" = "$before" ] \
+    && say ok "$label by the row: installing beside the game takes the row's way out first" || say FAIL "$label by the row: to the folder ($(rst) $(rway), $(tail -2 "$W/$label.row2.log"))"
+  rrun --install --plugin > "$W/$label.row3.log" 2>&1 && [ "$(rst)" = installed ] && [ "$(rway)" = plugin ] && cmp -s "$bin/$carrier" "$own" \
+    && [ ! -e "$bin/${carrier%.dll}_real.dll" ] \
+    && say ok "$label by the row: installing by the row takes the proxy out first" || say FAIL "$label by the row: to the row ($(rst) $(rway), $(tail -2 "$W/$label.row3.log"))"
+  rrun --restore > "$W/$label.row4.log" 2>&1 && [ "$(rst)" = absent ] && cmp -s "$bin/$carrier" "$own" && [ ! -e "$gplug/mgf-game-fixes/$app" ] \
+    && [ "$(cat "$gvdf")" = "$before" ] \
+    && say ok "$label by the row: restore takes it out and gives the launch options back" || say FAIL "$label by the row: restore ($(rst), $(tail -2 "$W/$label.row4.log"))"
+}
+rowcycle mk11 install-mk11-fix.sh 976310 "Mortal Kombat 11" Binaries/Retail MK11_DX12.exe amd_ags_x64.dll amd_ags_x64-mk11.dll "MK11_DX12.exe,MK11.exe" mk11-face-fix.log
+rowcycle gow install-gow-fix.sh 1593500 GodOfWar "" GoW.exe libSceJobManager.dll libSceJobManager-gow.dll GoW.exe gow-depth-fix.log
+rowcycle w3 install-w3-fix.sh 292030 "The Witcher 3" bin/x64_dx12 witcher3.exe amd_fidelityfx_loader_dx12.dll amd_fidelityfx_loader_dx12-w3.dll witcher3.exe w3-streamout-fix.log
+# The fixes that hook and keep nothing beside themselves (app ids of the test's own where Steam's is not written here).
+rowcycle tmnt install-tmnt-fix.sh 2996040 "TMNT Splintered Fate" "" TMNTSF.exe fmod.dll fmod-tmnt.dll TMNTSF.exe d3d12-guards.log rootsig-guard.log
+mkdir -p "$gl/common/Tormented Souls 2"; : > "$gl/common/Tormented Souls 2/TormentedSouls2.exe"
+rowcycle tormented install-tormented-fix.sh 990001 "Tormented Souls 2" TormentedSouls2/Binaries/Win64 TormentedSouls2.exe OpenColorIO_2_3.dll OpenColorIO_2_3-tormented.dll TormentedSouls2.exe d3d12-guards.log
+rowcycle ctl install-ctl-fix.sh 3669870 "CONTROL Resonant" "" CONTROLResonant.exe PxFoundation_x64.dll PxFoundation_x64-ctl.dll CONTROLResonant.exe ctl-window-fix.log
+rowcycle resonance install-resonance-fix.sh 990002 "Resonance" "" Resonance.exe NvCloth_x64.dll NvCloth_x64-resonance.dll Resonance.exe
+rowcycle buckshot install-buckshot-fix.sh 990003 "Buckshot Roulette" "" "Buckshot Roulette.exe" steam_api64.dll steam_api64-buckshot.dll "Buckshot Roulette.exe" godot-crossover-fix.log
+rowcycle gowr install-gowr-triggers.sh 990004 "GodOfWarRagnarok" "" GoWR.exe bink2w64.dll bink2w64-gowr.dll GoWR.exe gowr-triggers.log
+rowcycle unreal install-runtime-fix.sh 2584270 "Sparta" Engine/Binaries/ThirdParty/Ogg/Win64/VS2015 MortalShell2-Win64-Shipping.exe libogg_64.dll libogg_64.dll "MortalShell2-Win64-Shipping.exe,BeastOfReincarnation-Win64-Shipping.exe,Iris-Win64-Shipping.exe,Chronos-Win64-Shipping.exe,CotW-Win64-Shipping.exe,TownToCity-Win64-Shipping.exe" ue5-runtime-fix.log ue5-vpx-cpupath.log electra-probe.log electra-h264-fix.log ue5-media-fix.log
+# The video bridges: the reader they load beside themselves goes along.
+rowcycle p5s install-p5s-bridge.sh 1382330 "P5S" "" game.exe amd_ags_x64.dll amd_ags_x64.dll game.exe p5s-video-bridge.log mf-observe.log
+rowcycle nioh install-nioh-bridge.sh 990005 "Nioh" "" nioh.exe GfeSDK.dll GfeSDK.dll "nioh.exe,nioh2.exe" p5s-video-bridge.log
+rowcycle wo3u install-wo3u-bridge.sh 990006 "WO3U" "" WO3U.exe steam_api64.dll steam_api64-wo3u.dll WO3U.exe p5s-video-bridge.log
+rowcycle nioh3 install-nioh3-bridge.sh 990007 "Nioh3" "" Nioh3.exe amd_ags_x64.dll amd_ags_x64-nioh3.dll Nioh3.exe dwo-video-bridge.log
+rowcycle wolong install-dwo-bridge.sh 990008 "WoLong" "" WoLong.exe libxess.dll libxess.dll "DWORIGINS.exe,WoLong.exe" dwo-video-bridge.log
+rowcycle dmc5 install-re-vc1-fix.sh 990009 "Devil May Cry 5" "" DevilMayCry5.exe amd_ags_x64.dll amd_ags_x64-dmc5.dll "DevilMayCry5.exe,re2.exe,re3.exe" mgvf-mf-fallback.log
+p5g="$gl/common/P5S"; g="$p5g"
+HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-p5s-bridge.sh" "$p5g" --install --plugin > /dev/null 2>&1 \
+  && cmp -s "$gplug/mgf-game-fixes/1382330/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll" && [ ! -e "$p5g/mgvf-asf-reader.dll" ] \
+  && [ ! -e "$gplug/mgf-game-fixes/1382330/amd_ags_x64.dll" ] && [ -f "$gplug/mgf-game-fixes/1382330/mgf-amd_ags_x64.dll" ] \
+  && say ok "p5s by the row: the reader is beside the fix in the plugins folder, the fix under a name the game's library does not have, none beside the game" \
+  || say FAIL "p5s by the row: reader"
+HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 /bin/bash "$gfix/install-p5s-bridge.sh" "$p5g" --restore > /dev/null 2>&1
+# Kingdom Hearts and NieR ride on a dinput8.dll the game does not have, with an override in the bottle: by the row they
+# need neither. (Their way beside the game needs a bottle and CrossOver, which this test has not.)
+rowonly() { # <label> <installer> <app id> <install dir> <exe> <proxy> <fix.txt's executables>
+  local label="$1" sh="$2" app="$3" dir="$4" exe="$5" proxy="$6" exes="$7" game="$gl/common/$4" before
+  mkdir -p "$game" "$gl/compatdata/$app/pfx/drive_c"; : > "$game/$exe"
+  printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"installdir"\t\t"%s"\n}\n' "$app" "$dir" > "$gl/appmanifest_$app.acf"
+  printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gl/compatdata/$app/notproton-build"
+  cp "$FIX/$sh" "$FIX/$proxy" "$gfix/"
+  for n in $(/usr/bin/grep -oE '\$HERE/[A-Za-z0-9._-]+' "$FIX/$sh" | sed 's|\$HERE/||' | sort -u); do [ -e "$gfix/$n" ] || [ ! -f "$FIX/$n" ] || cp "$FIX/$n" "$gfix/$n"; done
+  /usr/bin/perl -0pi -e 's/(\t\} \} \} \}\n\}\n)$/\t\t"'"$app"'"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%command%"\n\t\t}\n$1/' "$gvdf"
+  before="$(cat "$gvdf")"; g="$game"
+  o() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/$sh" "$game" "$@"; }
+  o --install --plugin > "$W/$label.only1.log" 2>&1 && [ "$(o --status 2>/dev/null | /usr/bin/grep -cx 'way: plugin')" = 1 ] && [ "$(o --status 2>/dev/null | /usr/bin/grep -cx installed)" = 1 ] \
+    && cmp -s "$gplug/mgf-game-fixes/$app/mgf-$proxy" "$FIX/$proxy" && /usr/bin/grep -qx "$exes|mgf-$proxy" "$gplug/mgf-game-fixes/$app/fix.txt" \
+    && [ "$(ls -A "$game" | /usr/bin/grep -c .)" = 1 ] \
+    && say ok "$label by the row: installed, with nothing put in the game's folder and no bottle asked for" || say FAIL "$label by the row: install ($(tail -2 "$W/$label.only1.log"))"
+  o --restore > "$W/$label.only2.log" 2>&1; [ ! -e "$gplug/mgf-game-fixes/$app" ] && [ "$(cat "$gvdf")" = "$before" ] \
+    && say ok "$label by the row: restore takes it out" || say FAIL "$label by the row: restore ($(tail -2 "$W/$label.only2.log"))"
+}
+rowonly kh install-kh-bridge.sh 990010 "KINGDOM HEARTS" "KINGDOM HEARTS HD 1.5+2.5 Launcher.exe" dinput8-kh.dll "KINGDOM HEARTS Dream Drop Distance.exe,KINGDOM HEARTS HD 2.8 Launcher.exe,KINGDOM HEARTS FINAL MIX.exe,KINGDOM HEARTS Re_Chain of Memories.exe,KINGDOM HEARTS II FINAL MIX.exe,KINGDOM HEARTS Birth by Sleep FINAL MIX.exe,KINGDOM HEARTS Theater.exe,KINGDOM HEARTS HD 1.5+2.5 Launcher.exe"
+rowonly nier install-nier-bridge.sh 990011 "NieR Replicant" "NieR Replicant ver.1.22474487139.exe" dinput8-nier.dll "NieR Replicant ver.1.22474487139.exe"
+# God of War's settings go with the fix, either way round, and a value someone chose is kept.
+gowg="$gl/common/GodOfWar"; gowini="$gplug/mgf-game-fixes/1593500/gow-depth-fix.ini"
+gowrun() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-gow-fix.sh" "$gowg" "$@"; }
+g="$gowg"
+gowrun --install --plugin > /dev/null 2>&1 && /usr/bin/grep -qx 'equal_depth = greater_equal' "$gowini" && [ ! -e "$gowg/gow-depth-fix.ini" ] \
+  && say ok "gow by the row: its settings file is written beside the fix, not beside the game" || say FAIL "gow by the row: settings file"
+sed -i '' 's/^equal_depth = .*/equal_depth = less_equal/' "$gowini"
+gowrun --install --folder > /dev/null 2>&1 && /usr/bin/grep -qx 'equal_depth = less_equal' "$gowg/gow-depth-fix.ini" \
+  && gowrun --install --plugin > /dev/null 2>&1 && /usr/bin/grep -qx 'equal_depth = less_equal' "$gowini" && [ ! -e "$gowg/gow-depth-fix.ini" ] \
+  && say ok "gow by the row: a value someone chose goes along to the game's folder and back" || say FAIL "gow by the row: chosen value ($(cat "$gowini" 2>/dev/null | head -3 | tr '\n' ' '))"
+gowrun --restore > /dev/null 2>&1
+# The Witcher 3's bin/x64 link is made either way: the launch needs it, and it is none of the fix's code.
+w3g="$gl/common/The Witcher 3"; g="$w3g/bin"
+HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-w3-fix.sh" "$w3g" --install --plugin > /dev/null 2>&1 \
+  && [ "$(readlink "$w3g/bin/x64")" = x64_dx12 ] && say ok "w3 by the row: bin/x64 is linked all the same" || say FAIL "w3 by the row: bin/x64"
+HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 /bin/bash "$gfix/install-w3-fix.sh" "$w3g" --restore > /dev/null 2>&1; [ ! -e "$w3g/bin/x64" ] && [ ! -L "$w3g/bin/x64" ] \
+  && say ok "w3 by the row: restore takes the link out" || say FAIL "w3 by the row: link left"
+
+# NINJA GAIDEN 3's fix by a NotProton row of the game's own: its four DLLs in NotProton's plugins folder, which NotProton
+# copies into the prefix at each start ("stage"), with their overrides; nothing written into the prefix or its registry.
+n3app=990020; n3c="$gl/compatdata/$n3app"; n3p="$n3c/pfx"; n3s="$n3p/drive_c/windows/system32"; n3g="$gl/common/NINJA GAIDEN 3"; n3d="$gplug/mgf-game-fixes/$n3app"
+mkdir -p "$n3s" "$n3g"; : > "$n3g/NINJA GAIDEN 3 Razor's Edge.exe"; : > "$n3p/system.reg"
+printf 'WINE REGISTRY Version 2\n;; All keys relative to \\\\User\\\\S-1-5-21-0-0-0-1000\n\n#arch=win64\n' > "$n3p/user.reg"
+echo "the prefix's own d3d9" > "$n3s/d3d9.dll"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$n3c/notproton-build"
+for n in install-ng3-fix.sh bottles.sh ng3-d3d9.dll ng3-qasf.dll ng3-quartz.dll ng3-winegstreamer.dll ng3-THIRD-PARTY-LICENCES.md; do [ ! -f "$FIX/$n" ] || cp "$FIX/$n" "$gfix/$n"; done
+for n in $(/usr/bin/grep -oE '\$HERE/[A-Za-z0-9._-]+' "$FIX/install-ng3-fix.sh" | sed 's|\$HERE/||' | sort -u); do [ -e "$gfix/$n" ] || [ ! -e "$FIX/$n" ] || cp -R "$FIX/$n" "$gfix/$n"; done
+/usr/bin/perl -0pi -e 's/(\t\} \} \} \}\n\}\n)$/\t\t"'"$n3app"'"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%command%"\n\t\t}\n$1/' "$gvdf"
+n3before="$(cat "$gvdf")"; g="$n3s"
+n3() { HOME="$gh" MGVF_BOTTLE="$n3p" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-ng3-fix.sh" "$n3g" "$@"; }
+n3st() { n3 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+n3way() { n3 --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
+n3said="$(n3 --status 2>/dev/null)"
+[ "$(n3st)" = absent ] && printf '%s\n' "$n3said" | /usr/bin/grep -cx 'plugin: yes' > /dev/null && [ "$(printf '%s\n' "$n3said" | /usr/bin/grep -cx 'plugin: yes')" = 1 ] && say ok "ng3 by a row: absent before, and the row can be used" || say FAIL "ng3 by a row: before ($(n3st))"
+n3 install --plugin > "$W/n3.1.log" 2>&1 && [ "$(n3st)" = installed ] && [ "$(n3way)" = plugin ] \
+  && cmp -s "$n3d/system32/d3d9.dll" "$FIX/ng3-d3d9.dll" && cmp -s "$n3d/system32/winegstreamer.dll" "$FIX/ng3-winegstreamer.dll" \
+  && [ "$(ls "$n3d/system32" | /usr/bin/grep -c .)" = 4 ] && [ "$(cat "$n3d/stock/d3d9.dll")" = "the prefix's own d3d9" ] \
+  && /usr/bin/grep -qx "\[NOTPROTON_MGF_NG3_DLLS_$n3app\]" "$gplug/mgf-$n3app.conf" \
+  && /usr/bin/grep -qx "stage = Library/Application Support/notproton/plugins/mgf-game-fixes/$n3app/system32" "$gplug/mgf-$n3app.conf" \
+  && /usr/bin/grep -qx 'overrides = d3d9,qasf,quartz,winegstreamer=n,b' "$gplug/mgf-$n3app.conf" && /usr/bin/grep -qx "apps = $n3app" "$gplug/mgf-$n3app.conf" \
+  && /usr/bin/grep -q "NOTPROTON_MGF_NG3_DLLS_$n3app=1 %command%" "$gvdf" \
+  && [ "$(cat "$n3s/d3d9.dll")" = "the prefix's own d3d9" ] && ! /usr/bin/grep -q "native,builtin" "$n3p/user.reg" \
+  && say ok "ng3 by a row: installed, four DLLs staged in NotProton's plugins folder, the game's own row with its overrides switched on, the prefix and its registry untouched" \
+  || say FAIL "ng3 by a row: install ($(n3st) $(n3way), $(tail -2 "$W/n3.1.log"))"
+# What NotProton does at a start: the staged DLLs over the prefix's own.
+cp "$n3d/system32/"*.dll "$n3s/"
+[ "$(n3st)" = installed ] && [ "$(n3way)" = plugin ] && say ok "ng3 by a row: still installed once NotProton has copied the DLLs into the prefix" || say FAIL "ng3 by a row: after a start ($(n3st) $(n3way))"
+n3 install --folder > "$W/n3.2.log" 2>&1 && [ "$(n3st)" = installed ] && [ "$(n3way)" = folder ] && [ ! -e "$n3d" ] && [ ! -e "$gplug/mgf-$n3app.conf" ] \
+  && [ "$(cat "$gvdf")" = "$n3before" ] && cmp -s "$n3s/d3d9.dll" "$FIX/ng3-d3d9.dll" && [ "$(/usr/bin/grep -c 'native,builtin' "$n3p/user.reg")" = 4 ] \
+  && [ "$(cat "$n3s/d3d9.dll.mgvf-stock")" = "the prefix's own d3d9" ] \
+  && say ok "ng3 by a row: installing the first way takes the row out, gives the prefix its own DLLs back and then installs as before" \
+  || say FAIL "ng3 by a row: to the prefix ($(n3st) $(n3way), $(tail -2 "$W/n3.2.log"))"
+n3 install --plugin > "$W/n3.3.log" 2>&1 && [ "$(n3st)" = installed ] && [ "$(n3way)" = plugin ] && [ "$(cat "$n3s/d3d9.dll")" = "the prefix's own d3d9" ] \
+  && ! /usr/bin/grep -q "native,builtin" "$n3p/user.reg" \
+  && say ok "ng3 by a row: installing by the row takes the DLLs and overrides out of the prefix first" || say FAIL "ng3 by a row: to the row ($(n3st) $(n3way), $(tail -2 "$W/n3.3.log"))"
+cp "$n3d/system32/"*.dll "$n3s/"
+n3 --restore > "$W/n3.4.log" 2>&1 && [ "$(n3st)" = absent ] && [ ! -e "$n3d" ] && [ ! -e "$gplug/mgf-$n3app.conf" ] && [ "$(cat "$gvdf")" = "$n3before" ] \
+  && [ "$(cat "$n3s/d3d9.dll")" = "the prefix's own d3d9" ] && [ ! -e "$n3s/qasf.dll" ] \
+  && say ok "ng3 by a row: restore takes the row out, puts the prefix's own d3d9 back and takes out the DLLs it had none of" \
+  || say FAIL "ng3 by a row: restore ($(n3st), $(tail -2 "$W/n3.4.log"), $(ls "$n3s" | tr '\n' ' '))"
+
+# Marvel's Spider-Man 2: its installer rebuilds four shaders from the game's executable with Microsoft's tools and
+# writes a settings file for the game's build. By the row, all of that goes beside the DLL in NotProton's plugins
+# folder. The shader tools are stood in for here: what is tested is where the installer puts things, not the shaders.
+s2app=2651280; s2g="$gl/common/Marvel's Spider-Man 2"; s2d="$gplug/mgf-game-fixes/$s2app"; s2tools="$W/gfr/sm2tools"
+mkdir -p "$s2g" "$gl/compatdata/$s2app/pfx/drive_c" "$s2tools/Helpers" "$s2tools/Frameworks"
+/usr/bin/python3 -I -c 'import sys,struct
+b=bytearray(4096); b[0:2]=b"MZ"; b[0x3c:0x40]=struct.pack("<I",0x80); b[0x80:0x84]=b"PE\0\0"
+b[0x88:0x8c]=struct.pack("<I",0x6a79a155); b[0xd0:0xd4]=struct.pack("<I",0x0d069000); open(sys.argv[1],"wb").write(b)' "$s2g/Spider-Man2.exe"
+fake "$FIX/amd_ags_x64-sm2.dll" "$s2g/amd_ags_x64.dll" sm2-tpose-fix.log; cp "$s2g/amd_ags_x64.dll" "$W/gfr/own-sm2.dll"
+printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"installdir"\t\t"%s"\n}\n' "$s2app" "Marvel's Spider-Man 2" > "$gl/appmanifest_$s2app.acf"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gl/compatdata/$s2app/notproton-build"
+cp "$FIX/install-sm2-fix.sh" "$FIX/amd_ags_x64-sm2.dll" "$gfix/"
+for n in $(/usr/bin/grep -oE '\$HERE/[A-Za-z0-9._-]+' "$FIX/install-sm2-fix.sh" | sed 's|\$HERE/||' | sort -u); do [ -e "$gfix/$n" ] || [ ! -f "$FIX/$n" ] || cp "$FIX/$n" "$gfix/$n"; done
+# Stand-ins: the shader tool hands each shader's id through and answers the hash the installer expects for it.
+cat > "$gfix/sm2-shadertool" <<'TOOL'
+#!/bin/bash
+case "$1" in
+  extract) printf '%s\n' "$3" > "$4" ;;
+  rewrite|rewrite-uav) cp "$2" "$5" ;;
+  hash) case "$(cat "$2")" in 3d50acdb571dce22) echo 589ed5a9fddc545f ;; 14902794dd7134e4) echo ee434fbf42f24d08 ;; 9538ca33c087a84c) echo ce7b280115b2aa10 ;; 125a4957ab64d24d) echo b84c589e5ae4b5c5 ;; esac ;;
+esac
+TOOL
+chmod +x "$gfix/sm2-shadertool"
+printf '#!/bin/bash\nif [ "$1" = --version ]; then echo "dxc 6e0fab36"; else cp "$2" "$4"; fi\n' > "$s2tools/Helpers/dxc"
+printf '#!/bin/bash\ncp "$3" "$2"\n' > "$s2tools/Helpers/dxa"; printf '#!/bin/bash\ncp "$1" "$3"\n' > "$s2tools/Helpers/dxv"
+chmod +x "$s2tools/Helpers/"*; : > "$s2tools/Frameworks/libdxcompiler.dylib"
+/usr/bin/perl -0pi -e 's/(\t\} \} \} \}\n\}\n)$/\t\t"'"$s2app"'"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%command%"\n\t\t}\n$1/' "$gvdf"
+s2before="$(cat "$gvdf")"; g="$s2g"
+s2() { HOME="$gh" MGVF_SM2_TOOLS="$s2tools" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-sm2-fix.sh" "$s2g" "$@"; }
+s2st() { s2 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+s2way() { s2 --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
+if [ "$(uname -m)" = arm64 ]; then
+[ "$(s2st)" = absent ] && say ok "sm2 by the row: absent before" || say FAIL "sm2 by the row: before ($(s2st))"
+s2 --install --plugin > "$W/s2.1.log" 2>&1 && [ "$(s2st)" = installed ] && [ "$(s2way)" = plugin ] \
+  && cmp -s "$s2d/mgf-amd_ags_x64-sm2.dll" "$FIX/amd_ags_x64-sm2.dll" && [ "$(ls "$s2d" | /usr/bin/grep -c '^sm2fix-pool-.*\.dxil$')" = 4 ] \
+  && /usr/bin/grep -qx 'game_build = 6a79a155-0d069000' "$s2d/sm2fix.ini" && /usr/bin/grep -qx 'mgvf_fog_barrier = 1' "$s2d/sm2fix.ini" \
+  && cmp -s "$s2g/amd_ags_x64.dll" "$W/gfr/own-sm2.dll" && [ "$(ls -A "$s2g" | /usr/bin/grep -c .)" = 2 ] \
+  && say ok "sm2 by the row: installed, the DLL, four shaders and the settings for the game's build in NotProton's plugins folder, nothing in the game's" \
+  || say FAIL "sm2 by the row: install ($(s2st) $(s2way), $(tail -2 "$W/s2.1.log"))"
+rm "$s2d/sm2fix-pool-9538ca33c087a84c.dxil"
+[ "$(s2st)" = broken ] && s2 > /dev/null 2>&1 && [ "$(s2st)" = installed ] && [ "$(s2way)" = plugin ] && [ ! -e "$s2g/sm2fix.ini" ] \
+  && say ok "sm2 by the row: a shader gone is broken, and installing again with no way named rebuilds it there" || say FAIL "sm2 by the row: repair ($(s2st) $(s2way))"
+sed -i '' 's/^mgvf_fog_barrier = .*/mgvf_fog_barrier = 0/' "$s2d/sm2fix.ini"
+s2 --install --folder > "$W/s2.2.log" 2>&1 && [ "$(s2st)" = installed ] && [ "$(s2way)" = folder ] && [ ! -e "$s2d" ] && [ "$(cat "$gvdf")" = "$s2before" ] \
+  && cmp -s "$s2g/amd_ags_x64.dll" "$FIX/amd_ags_x64-sm2.dll" && cmp -s "$s2g/amd_ags_x64_real.dll" "$W/gfr/own-sm2.dll" \
+  && /usr/bin/grep -qx 'mgvf_fog_barrier = 0' "$s2g/sm2fix.ini" && [ "$(ls "$s2g" | /usr/bin/grep -c '^sm2fix-pool-')" = 4 ] \
+  && say ok "sm2 by the row: installing beside the game takes the row's way out, and the fog barrier someone turned off stays off" \
+  || say FAIL "sm2 by the row: to the folder ($(s2st) $(s2way), $(tail -2 "$W/s2.2.log"))"
+s2 --install --plugin > "$W/s2.3.log" 2>&1 && [ "$(s2st)" = installed ] && [ "$(s2way)" = plugin ] && cmp -s "$s2g/amd_ags_x64.dll" "$W/gfr/own-sm2.dll" \
+  && [ "$(ls -A "$s2g" | /usr/bin/grep -c .)" = 2 ] && /usr/bin/grep -qx 'mgvf_fog_barrier = 0' "$s2d/sm2fix.ini" \
+  && say ok "sm2 by the row: and back by the row: the game's folder holds the game's own files alone, the setting kept" \
+  || say FAIL "sm2 by the row: to the row ($(s2st) $(s2way), $(tail -2 "$W/s2.3.log"), $(ls -A "$s2g" | tr '\n' ' '))"
+s2 --restore > "$W/s2.4.log" 2>&1; [ "$(s2st)" = absent ] && [ ! -e "$s2d" ] && [ "$(cat "$gvdf")" = "$s2before" ] && cmp -s "$s2g/amd_ags_x64.dll" "$W/gfr/own-sm2.dll" \
+  && say ok "sm2 by the row: restore takes it out" || say FAIL "sm2 by the row: restore ($(s2st), $(tail -2 "$W/s2.4.log"))"
+fi
+
+# NINJA GAIDEN 4 by the row. DirectStorage has to be off either way, which is a file of the game's renamed.
+rowcycle ng4 install-ng4-fix.sh 2627260 "NINJAGAIDEN4" "" NINJAGAIDEN4-Steam.exe dstorage.dll dstorage-ng4.dll NINJAGAIDEN4-Steam.exe
+n4g="$gl/common/NINJAGAIDEN4"; g="$n4g"; echo "the game's DirectStorage core" > "$n4g/dstoragecore.dll"
+n4() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-ng4-fix.sh" "$n4g" "$@"; }
+n4st() { n4 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+n4 --install --plugin > "$W/n4.1.log" 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4g/dstoragecore.dll" ] \
+  && [ "$(cat "$n4g/dstoragecore.dll.mgvf-off")" = "the game's DirectStorage core" ] && cmp -s "$n4g/dstorage.dll" "$W/gfr/own-2627260.dll" \
+  && say ok "ng4 by the row: installed, DirectStorage turned off by renaming the game's file, its dstorage.dll the game's own" \
+  || say FAIL "ng4 by the row: DirectStorage ($(n4st), $(tail -2 "$W/n4.1.log"))"
+echo "the game's DirectStorage core" > "$n4g/dstoragecore.dll"
+[ "$(n4st)" = broken ] && n4 > /dev/null 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4g/dstoragecore.dll" ] \
+  && say ok "ng4 by the row: the file back after a verification is broken, and installing again turns it off" || say FAIL "ng4 by the row: verification ($(n4st))"
+n4 --restore > "$W/n4.2.log" 2>&1; [ "$(n4st)" = absent ] && [ "$(cat "$n4g/dstoragecore.dll")" = "the game's DirectStorage core" ] && [ ! -e "$n4g/dstoragecore.dll.mgvf-off" ] \
+  && say ok "ng4 by the row: restore gives the game its DirectStorage file back" || say FAIL "ng4 by the row: restore ($(n4st), $(tail -2 "$W/n4.2.log"))"
+# The Wolf Among Us: macprotips' d3d11.dll, built to stand in d3d11.dll's place beside the game. By the row it is loaded
+# as it is and the loader is told which of the game's imports to point at it.
+wfapp=990030; wfg="$gl/common/TheWolfAmongUs"; wfp="$gl/compatdata/$wfapp/pfx"; wfd="$gplug/mgf-game-fixes/$wfapp"
+mkdir -p "$wfg" "$wfp/drive_c/windows/system32"; : > "$wfg/TheWolfAmongUsRemastered.exe"; : > "$wfp/system.reg"
+printf 'WINE REGISTRY Version 2\n;; All keys relative to \\\\User\\\\S-1-5-21-0-0-0-1000\n\n#arch=win64\n' > "$wfp/user.reg"
+printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"installdir"\t\t"TheWolfAmongUs"\n}\n' "$wfapp" > "$gl/appmanifest_$wfapp.acf"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gl/compatdata/$wfapp/notproton-build"
+cp "$FIX/install-wolf-fix.sh" "$gfix/"
+for n in $(/usr/bin/grep -oE '\$HERE/[A-Za-z0-9._-]+' "$FIX/install-wolf-fix.sh" | sed 's|\$HERE/||' | sort -u); do [ -e "$gfix/$n" ] || [ ! -f "$FIX/$n" ] || cp "$FIX/$n" "$gfix/$n"; done
+/usr/bin/perl -0pi -e 's/(\t\} \} \} \}\n\}\n)$/\t\t"'"$wfapp"'"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%command%"\n\t\t}\n$1/' "$gvdf"
+wfbefore="$(cat "$gvdf")"; g="$wfg"
+wf() { HOME="$gh" MGVF_BOTTLE="$wfp" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-wolf-fix.sh" "$wfg" "$@"; }
+wfst() { wf --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+wfway() { wf --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
+wf --install --plugin > "$W/wf.1.log" 2>&1 && [ "$(wfst)" = installed ] && [ "$(wfway)" = plugin ] && cmp -s "$wfd/mgf-d3d11-wolf.dll" "$FIX/d3d11-wolf.dll" \
+  && /usr/bin/grep -qx 'TheWolfAmongUsRemastered.exe|mgf-d3d11-wolf.dll|d3d11.dll:D3D11CreateDevice,D3D11CreateDeviceAndSwapChain' "$wfd/fix.txt" \
+  && [ "$(ls -A "$wfg" | /usr/bin/grep -c .)" = 1 ] && ! /usr/bin/grep -q 'native,builtin' "$wfp/user.reg" \
+  && say ok "wolf by the row: installed as it was built, the loader told which imports to point at it, no d3d11.dll beside the game and no override" \
+  || say FAIL "wolf by the row: install ($(wfst) $(wfway), $(tail -2 "$W/wf.1.log"))"
+wf --install --folder > "$W/wf.2.log" 2>&1 && [ "$(wfst)" = installed ] && [ "$(wfway)" = folder ] && [ ! -e "$wfd" ] && cmp -s "$wfg/d3d11.dll" "$FIX/d3d11-wolf.dll" \
+  && /usr/bin/grep -qF '"d3d11"="native,builtin"' "$wfp/user.reg" && [ "$(cat "$gvdf")" = "$wfbefore" ] \
+  && say ok "wolf by the row: installing beside the game takes the row's way out and writes the override" || say FAIL "wolf by the row: to the folder ($(wfst) $(wfway), $(tail -2 "$W/wf.2.log"))"
+wf --install --plugin > "$W/wf.3.log" 2>&1 && [ "$(wfst)" = installed ] && [ "$(wfway)" = plugin ] && [ ! -e "$wfg/d3d11.dll" ] && ! /usr/bin/grep -q 'native,builtin' "$wfp/user.reg" \
+  && say ok "wolf by the row: and back by the row: the d3d11.dll and its override are gone" || say FAIL "wolf by the row: to the row ($(wfst) $(wfway), $(tail -2 "$W/wf.3.log"))"
+wf --restore > "$W/wf.4.log" 2>&1; [ "$(wfst)" = absent ] && [ ! -e "$wfd" ] && [ "$(cat "$gvdf")" = "$wfbefore" ] \
+  && say ok "wolf by the row: restore takes it out" || say FAIL "wolf by the row: restore ($(wfst), $(tail -2 "$W/wf.4.log"))"
+
 if [ "$fails" = 0 ]; then echo "==> every installer: installed, outdated, updated, restored; Cyberpunk 2077's app patched, signed and put back"; else echo "==> $fails failed"; exit 1; fi

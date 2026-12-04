@@ -13,6 +13,7 @@
 #
 #   install-runtime-fix.sh <Content dir>            install
 #   install-runtime-fix.sh <Content dir> --restore  remove
+#   install-runtime-fix.sh <...> --install --plugin   install, loaded by NotProton (game-fix-row.sh)
 #   install-runtime-fix.sh <Content dir> --status   report what is in place
 #
 # <Content dir> is the folder containing Movies/, e.g.
@@ -41,6 +42,7 @@
 # MGVF-GAME: FATAL FURY: City of the Wolves | CotW-Win64-Shipping.exe | Engine/Binaries/ThirdParty/Ogg/Win64
 # MGVF-GAME: Town to City | TownToCity-Win64-Shipping.exe | Engine/Binaries/ThirdParty/Ogg/Win64
 # MGVF-WHY: Unreal Engine 5 titles that crash on the first cutscene. The carrier sits under a compiler-named subfolder, which the script discovers rather than assumes.
+# MGVF-WAYS: folder plugin
 
 set -euo pipefail
 
@@ -65,7 +67,7 @@ ELECTRA_MARKER='electra-h264-fix.log'
 # The merged fix: all three halves in one file, since they share a carrier.
 MERGED_MARKER='ue5-media-fix.log'
 
-usage() { sed -n '3,25p' "$0" >&2; exit 1; }
+usage() { sed -n '3,26p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 CONTENT="$1"
@@ -141,6 +143,18 @@ status() {
   else echo absent
   fi
 }
+
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "${1%/}" "MortalShell2-Win64-Shipping.exe,BeastOfReincarnation-Win64-Shipping.exe,Iris-Win64-Shipping.exe,Chronos-Win64-Shipping.exe,CotW-Win64-Shipping.exe,TownToCity-Win64-Shipping.exe" "$PROXY"
+gfr_main "$0" "$MODE" "${3:-}" "$1"
 
 case "$MODE" in
 --status)
