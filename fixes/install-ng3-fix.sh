@@ -65,6 +65,7 @@
 # MGVF-SCOPE: prefix
 # MGVF-GAME: NINJA GAIDEN 3: Razor's Edge | NINJA GAIDEN 3 Razor's Edge.exe |
 # MGVF-WHY: Will not start at all: "Insufficient VRAM. Please close all running applications." It is a Direct3D 9 title and CrossOver's DXVK cannot create a Vulkan device for it. Needs d9vk plus winevideo's DirectShow filters, applied to this executable only.
+# MGVF-WAYS: folder plugin
 #
 # Part of MacGameVideoFix — https://github.com/MathiasKowoll/MacGameVideoFix
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -411,6 +412,24 @@ status() {
 }
 
 export MGVF_EXE="$EXE"
+
+# TWO WAYS IN, in a prefix NotProton keeps. As this script has always done it: the four DLLs
+# into the prefix's system32 and the overrides into its registry. Or by a NotProton row of the
+# game's own (--plugin or MGVF_FIX_WAY=plugin; --folder names the other): the DLLs stay in
+# NotProton's plugins folder, NotProton copies them into the prefix at each start and sets the
+# overrides for it, and the row is switched in the game's Compatibility page. game-fix-row.sh
+# does that part; an install that names no way keeps the one in place. In a CrossOver bottle
+# there is the first way alone. The files it uses are named here: the app carries what its
+# installers name.
+if [ -n "$PFX" ]; then
+  GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/steam-launch-options.pl")
+  . "$HERE/game-fix-row.sh"
+  gfs_setup "$PFX" NOTPROTON_MGF_NG3_DLLS "Direct3D 9 and video DLLs" \
+    "Starts the game on d9vk and plays its videos. Leave it on" "d3d9,qasf,quartz,winegstreamer=n,b" \
+    "$NG3_D3D9|d3d9.dll" "$NG3_QASF|qasf.dll" "$NG3_QUARTZ|quartz.dll" "$NG3_WINEGST|winegstreamer.dll"
+  gfr_main "$0" "$ACTION" "${3:-}" "${1:-}"
+  if [ "$ACTION" = --install ]; then ACTION=install; fi
+fi
 
 case "$ACTION" in
   --status) status; exit 0 ;;

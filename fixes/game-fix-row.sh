@@ -197,6 +197,10 @@ gfr_main() {
     # Whether the fix can go in by NotProton's row here, for the app's choice of way.
     if gfr_can; then echo "plugin: yes"; else echo "plugin: no: $GFR_WHY"; fi
     folder="$(gfr_folder_word "$script" "$@")"; row="$(gfr_status)"
+    # A row that copies DLLs into the prefix leaves them there, without the installer's own
+    # override: to the installer that reads as its way half in place. It is not: only its way
+    # whole (installed or an older build) beside the row is both ways.
+    if [ "${GFR_KIND:-load}" = stage ] && [ "$row" != absent ] && [ "$folder" != installed ] && [ "$folder" != outdated ]; then folder=absent; fi
     if [ "$row" != absent ] && [ -n "$folder" ] && [ "$folder" != absent ]; then
       echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
       echo half
@@ -208,7 +212,15 @@ gfr_main() {
     fi
     exit 0 ;;
   --restore|restore|--remove|remove)
-    gfr_restore || exit 1
+    # The installer's own way is taken out only where it is in place: asked to restore a prefix
+    # it never installed into, one of them removes the prefix's own files of its DLLs' names.
+    # (Asked once the row is out: what NotProton copied into a prefix looks, to the installer,
+    # like its own files without their override.)
+    if gfr_present; then
+      gfr_restore || exit 1
+      folder="$(gfr_folder_word "$script" "$@")"
+      if [ "$folder" = absent ]; then echo "restored -- the fix is out of NotProton's plugins folder"; exit 0; fi
+    fi
     GFR_INNER=1 /bin/bash "$script" "$@" --restore
     exit $? ;;
   esac
@@ -230,6 +242,129 @@ gfr_main() {
   gfr_install || exit 1
   echo
   echo "installed"
-  echo "  NotProton loads the fix into the game; none of its code is in the game's folder"
+  echo "  NotProton puts the fix into the game at each start; switch it in the game's Compatibility page"
   exit 0
+}
+
+# ---- A FIX THAT IS DLLs OF THE PREFIX'S system32 --------------------------------------------
+#
+# Some fixes are a Direct3D or another Wine DLL replaced for one game: nothing a loaded DLL can
+# do, since the library is in the process before any row's DLL. NotProton has a row for that
+# too: "stage = <folder>" copies the folder's files into the prefix's system32 at every start,
+# and "overrides = ..." sets WINEDLLOVERRIDES for it. So such a fix can be a row of the game's
+# own, with its DLLs in NotProton's plugins folder, instead of files the installer puts into
+# the prefix once and a registry override: switched in the game's Compatibility page, and put
+# back by NotProton if the prefix is made again.
+#
+#   gfs_setup <prefix> <row id> <label> <description> <overrides> <source>|<name in system32>...
+#   then gfr_can, gfr_status, gfr_install, gfr_restore and gfr_main as above: the same names,
+#   so an installer's block reads the same for either kind.
+#
+# The row is the game's own record (plugins/mgf-<appid>.conf), written from a template this
+# keeps in plugins/mgf-game-fixes/<appid>/row.template, with the DLLs in system32/ beside it and,
+# in stock/, the prefix's own files of those names as they were before NotProton first wrote
+# over them, which a restore puts back.
+
+GFS_PFX=""; GFS_ROW=""; GFS_LABEL=""; GFS_WHAT=""; GFS_OVERRIDES=""; GFS_FILES=()
+
+gfs_setup() {
+  GFS_PFX="${1%/}"; GFS_ROW="$2"; GFS_LABEL="$3"; GFS_WHAT="$4"; GFS_OVERRIDES="$5"; shift 5
+  GFS_FILES=("$@")
+  GFR_PFX="$GFS_PFX"
+  GFR_APPID="${MGVF_GAME_APPID:-}"
+  # A prefix NotProton keeps is .../steamapps/compatdata/<app id>/pfx.
+  if [ -z "$GFR_APPID" ] && [ "$(basename "$GFS_PFX")" = pfx ] && [ "$(basename "$(dirname "$(dirname "$GFS_PFX")")")" = compatdata ]; then
+    GFR_APPID="$(basename "$(dirname "$GFS_PFX")")"
+  fi
+  case "$GFR_APPID" in ""|*[!0-9]*) GFR_APPID="" ;; esac
+  GFR_DIR=""
+  if [ -n "$GFR_APPID" ]; then
+    GFR_DIR="$NP_PLUGINS/mgf-game-fixes/$GFR_APPID"
+    NP_SHARED_TEMPLATE=""; NP_SHARED_LIBRARY=""; NP_SHARED_USES=""; NP_SHARED_GROUP=""
+    if gfr_knows_groups; then NP_SHARED_GROUP="MacGameFix"; fi
+    np_plugins_setup "$GFR_APPID" "$GFS_PFX" "$GFR_DIR/row.template"
+  fi
+  GFR_KIND=stage
+  gfr_can() { gfs_can; }
+  gfr_present() { gfs_present; }
+  gfr_status() { gfs_status; }
+  gfr_install() { gfs_install; }
+  gfr_restore() { gfs_restore; }
+}
+
+gfs_template() {
+  printf '# MacGameFix writes this file for app %s and removes it with the fix; edits do not last.\n' "$GFR_APPID"
+  printf '[%s]\nlabel = %s\nsubgroup = Game fixes\ndescription = %s\non = 1\n' "$GFS_ROW" "$GFS_LABEL" "$GFS_WHAT"
+  printf 'stage = %s/mgf-game-fixes/%s/system32\noverrides = %s\n' "$NP_REQUIRES_BASE" "$GFR_APPID" "$GFS_OVERRIDES"
+}
+
+gfs_can() {
+  GFR_WHY=""
+  if [ -z "$GFR_APPID" ]; then GFR_WHY="the prefix is not one a Steam Play tool keeps, so NotProton has no page for the game"
+  elif [ ! -f "$(dirname "$GFS_PFX")/notproton-build" ]; then GFR_WHY="NotProton does not keep this game's prefix: run the game once with a NotProton tool"
+  elif [ ! -d "$NP_SUPPORT" ]; then GFR_WHY="NotProton's support folder is not there: open NotProton once"
+  elif ! np_knows_field stage || ! np_knows_field overrides; then GFR_WHY="the NotProton in Steam does not copy a row's DLLs into a prefix: update NotProton"
+  else
+    local part
+    for part in ${GFR_PARTS[@]+"${GFR_PARTS[@]}"}; do
+      [ -f "$part" ] || { GFR_WHY="$(basename "$part") is not beside the installer: update MacGameFix"; break; }
+    done
+  fi
+  [ -z "$GFR_WHY" ]
+}
+
+gfs_present() {
+  [ -n "$GFR_DIR" ] || return 1
+  [ -e "$GFR_DIR" ] || [ -f "$NP_CONF" ] || [ -f "$NP_CONF_OTHER" ] || [ -f "$NP_SWITCHED" ]
+}
+
+gfs_status() {
+  local pair rows
+  if ! gfs_present; then echo absent; return; fi
+  for pair in ${GFS_FILES[@]+"${GFS_FILES[@]}"}; do
+    cmp -s "${pair%%|*}" "$GFR_DIR/system32/${pair##*|}" || { echo "Why: ${pair##*|} in NotProton's plugins folder is missing or another build" >&2; echo half; return; }
+  done
+  [ "$(cat "$GFR_DIR/row.template" 2>/dev/null)" = "$(gfs_template)" ] || { echo "Why: the row's template in NotProton's plugins folder is not what this fix writes" >&2; echo half; return; }
+  rows="$(np_plugins_status | tail -1)"
+  [ "$rows" = installed ] || { echo half; return; }
+  echo installed
+}
+
+gfs_install() {
+  local pair src name sys="$GFS_PFX/drive_c/windows/system32"
+  gfs_can || { echo "error: the fix cannot go in by a NotProton row here: $GFR_WHY." >&2; echo "       Nothing was changed." >&2; return 1; }
+  /bin/mkdir -p "$GFR_DIR/system32" "$GFR_DIR/stock" || return 1
+  gfs_template > "$GFR_DIR/row.template.mgf-new" && mv -f "$GFR_DIR/row.template.mgf-new" "$GFR_DIR/row.template" || return 1
+  # Again, now that the template is there: it is what says the game has a record of its own.
+  np_plugins_setup "$GFR_APPID" "$GFS_PFX" "$GFR_DIR/row.template"
+  np_plugins_preflight || return 1
+  for pair in ${GFS_FILES[@]+"${GFS_FILES[@]}"}; do
+    src="${pair%%|*}"; name="${pair##*|}"
+    [ -f "$src" ] || { echo "error: $(basename "$src") is not beside the installer" >&2; return 1; }
+    # The prefix's own file of that name, once, before NotProton writes over it at a start.
+    if [ -f "$sys/$name" ] && [ ! -e "$GFR_DIR/stock/$name" ] && ! cmp -s "$src" "$sys/$name"; then cp -p "$sys/$name" "$GFR_DIR/stock/$name" || return 1; fi
+    cmp -s "$src" "$GFR_DIR/system32/$name" && continue
+    cp -p "$src" "$GFR_DIR/system32/$name.mgf-new" && mv -f "$GFR_DIR/system32/$name.mgf-new" "$GFR_DIR/system32/$name" || return 1
+  done
+  echo "  NotProton: the fix's DLLs are in its plugins folder (mgf-game-fixes/$GFR_APPID/system32); it copies them into the prefix at each start"
+  np_plugins_install
+}
+
+gfs_restore() {
+  local pair name sys="$GFS_PFX/drive_c/windows/system32"
+  gfs_present || return 0
+  np_plugins_restore || return 1
+  # What NotProton copied into the prefix goes with the row: the prefix's own file back where
+  # one was kept, else ours out, and Wine loads its builtin again.
+  for pair in ${GFS_FILES[@]+"${GFS_FILES[@]}"}; do
+    name="${pair##*|}"
+    [ -f "$GFR_DIR/system32/$name" ] && cmp -s "$GFR_DIR/system32/$name" "$sys/$name" || continue
+    if [ -f "$GFR_DIR/stock/$name" ]; then cp -p "$GFR_DIR/stock/$name" "$sys/$name.mgf-new" && mv -f "$sys/$name.mgf-new" "$sys/$name"
+    else /bin/rm -f "$sys/$name"; fi
+  done
+  /bin/rm -rf "$GFR_DIR"
+  if [ -d "$NP_PLUGINS/mgf-game-fixes" ] && [ -z "$(/bin/ls "$NP_PLUGINS/mgf-game-fixes" | /usr/bin/grep -v '^mgf-game-fixes\.log$')" ]; then
+    /bin/rm -rf "$NP_PLUGINS/mgf-game-fixes"
+  fi
+  return 0
 }

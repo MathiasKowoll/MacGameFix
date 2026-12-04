@@ -648,7 +648,13 @@ final class Model: ObservableObject {
             hit.state = .unknown
             return hit
         }
-        if hit.game.needsPrefix {
+        if hit.game.needsPrefix, hit.game.hasRowWay, hit.chosen.count == 1 {
+            // A prefix fix with a row's way too: its one place is asked whole, for the way it is
+            // in and whether the row can be used there.
+            let look = await Fixer.look(hit.game, folder: hit.folder, prefix: hit.chosen[0].path.path, catalog: resources)
+            (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
+            (hit.way, hit.rowCan, hit.rowWhy) = (look.way, look.rowCan, look.rowWhy)
+        } else if hit.game.needsPrefix {
             hit.state = await Fixer.status(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
                                            catalog: resources)
         } else {
@@ -1850,11 +1856,18 @@ struct GamePrefixCell: View {
     /// What each way means, where the fix is now when that is the other one, and why
     /// NotProton's row cannot be used here when it cannot.
     private func wayHelp(_ now: String) -> String {
-        var text = now == "plugin"
-            ? "NotProton loads the fix into the game: nothing goes into the game's folder, so a file verification or a game update in Steam leaves the fix alone."
-            : "The fix goes beside the game, in its folder. A file verification or a game update in Steam can take it out."
+        var text: String
+        if hit.game.inPrefix {
+            text = now == "plugin"
+                ? "The fix's DLLs stay in NotProton's plugins: NotProton copies them into the game's prefix at each start, and its row is switched in the game's Compatibility page."
+                : "The fix's DLLs and overrides go into the game's prefix, once, by this install."
+        } else {
+            text = now == "plugin"
+                ? "NotProton loads the fix into the game: nothing goes into the game's folder, so a file verification or a game update in Steam leaves the fix alone."
+                : "The fix goes beside the game, in its folder. A file verification or a game update in Steam can take it out."
+        }
         if let installed = hit.way, installed != now {
-            text += " It is installed " + (installed == "plugin" ? "in NotProton's plugins" : "in the game's folder") + " now; Install moves it."
+            text += " It is installed " + (installed == "plugin" ? "in NotProton's plugins" : hit.game.inPrefix ? "in the game's prefix" : "in the game's folder") + " now; Install moves it."
         }
         if !hit.rowCan, let why = hit.rowWhy { text += " NotProton's plugins cannot be used here: " + why + "." }
         return text
@@ -1864,15 +1877,18 @@ struct GamePrefixCell: View {
         if hit.game.inApp {
             Text("Its app").font(.caption).foregroundStyle(.secondary)
                 .help("Changes the game's executable and signs it again ad hoc; the original is kept in MacGameFix's app-backup folder.")
-        } else if hit.game.hasRowWay {
+        } else if hit.game.hasRowWay && (!hit.game.needsPrefix || hit.rowCan || hit.way == "plugin") {
             // Two ways in: the person chooses. What is checked is what the next install does.
+            // (A prefix fix has the row's way only in a prefix NotProton keeps: elsewhere its
+            // places are offered as before, below.)
             let now = model.way(hit)
+            let other = hit.game.inPrefix ? "Its prefix" : "Its folder"
             Menu {
                 Toggle("NotProton's plugins", isOn: Binding(get: { now == "plugin" }, set: { if $0 { model.chooseWay(hit, "plugin") } }))
                     .disabled(!hit.rowCan)
-                Toggle("Its folder", isOn: Binding(get: { now == "folder" }, set: { if $0 { model.chooseWay(hit, "folder") } }))
+                Toggle(other, isOn: Binding(get: { now == "folder" }, set: { if $0 { model.chooseWay(hit, "folder") } }))
             } label: {
-                Text(now == "plugin" ? "NotProton's plugins" : "Its folder").font(.caption)
+                Text(now == "plugin" ? "NotProton's plugins" : other).font(.caption)
             }
             .disabled(model.busy)
             .help(wayHelp(now))

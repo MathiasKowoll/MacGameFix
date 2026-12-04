@@ -1734,7 +1734,7 @@ gfrway() { gfr --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
 ! gfr --install --plugin > "$W/gfr1.log" 2>&1 && /usr/bin/grep -q 'does not load a Windows DLL' "$W/gfr1.log" && [ ! -e "$gplug" ] \
   && [ "$(cat "$gvdf")" = "$gvdf0" ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" \
   && say ok "game fix row: refused where NotProton loads no Windows DLL, nothing written" || say FAIL "game fix row: old NotProton ($(tail -2 "$W/gfr1.log"))"
-printf 'split("label description requires inject apps group improves needed_for name graphics_backends processes", names, " ")\nif (names[i] == "group") x\n' > "$grun"
+printf 'split("label description requires inject apps group improves needed_for name graphics_backends processes stage overrides", names, " ")\nif (names[i] == "group") x\n' > "$grun"
 ! gfr --install --plugin > "$W/gfr2.log" 2>&1 && /usr/bin/grep -q 'plugin host is not there' "$W/gfr2.log" && [ ! -e "$gplug" ] \
   && say ok "game fix row: refused without NotProton's plugin host" || say FAIL "game fix row: no plugin host ($(tail -2 "$W/gfr2.log"))"
 echo host > "$gnp/plugin-host.dylib"
@@ -1766,7 +1766,7 @@ gfr --install --plugin > "$W/gfr5.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "
   && say ok "game fix row: installing by the row takes the proxy beside the game out first: the game has its own DLL back" \
   || say FAIL "game fix row: folder to plugin ($(gfrst) $(gfrway), $(tail -2 "$W/gfr5.log"))"
 cp "$FIX/amd_ags_x64-rayman.dll" "$gg/amd_ags_x64.dll.x" && mv "$gg/amd_ags_x64.dll" "$gg/amd_ags_x64_real.dll" && mv "$gg/amd_ags_x64.dll.x" "$gg/amd_ags_x64.dll"
-[ "$(gfrst)" = half ] && gfr --status 2>&1 | /usr/bin/grep -q 'both ways' \
+[ "$(gfrst)" = half ] && [ "$(gfr --status 2>&1 | /usr/bin/grep -c 'both ways')" = 1 ] \
   && say ok "game fix row: in place both ways is half, and says so" || say FAIL "game fix row: both ways ($(gfrst))"
 gfr --restore > "$W/gfr6.log" 2>&1 && [ "$(gfrst)" = absent ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ ! -e "$gg/amd_ags_x64_real.dll" ] \
   && [ ! -e "$gplug/mgf-game-fixes" ] && [ ! -e "$gplug/mgf-shared.conf" ] && [ ! -e "$gplug/mgf-game-fixes.dll" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
@@ -1849,7 +1849,7 @@ rowonly() { # <label> <installer> <app id> <install dir> <exe> <proxy> <fix.txt'
   /usr/bin/perl -0pi -e 's/(\t\} \} \} \}\n\}\n)$/\t\t"'"$app"'"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%command%"\n\t\t}\n$1/' "$gvdf"
   before="$(cat "$gvdf")"; g="$game"
   o() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/$sh" "$game" "$@"; }
-  o --install --plugin > "$W/$label.only1.log" 2>&1 && o --status 2>/dev/null | /usr/bin/grep -qx 'way: plugin' && o --status 2>/dev/null | /usr/bin/grep -qx installed \
+  o --install --plugin > "$W/$label.only1.log" 2>&1 && [ "$(o --status 2>/dev/null | /usr/bin/grep -cx 'way: plugin')" = 1 ] && [ "$(o --status 2>/dev/null | /usr/bin/grep -cx installed)" = 1 ] \
     && cmp -s "$gplug/mgf-game-fixes/$app/mgf-$proxy" "$FIX/$proxy" && /usr/bin/grep -qx "$exes|mgf-$proxy" "$gplug/mgf-game-fixes/$app/fix.txt" \
     && [ "$(ls -A "$game" | /usr/bin/grep -c .)" = 1 ] \
     && say ok "$label by the row: installed, with nothing put in the game's folder and no bottle asked for" || say FAIL "$label by the row: install ($(tail -2 "$W/$label.only1.log"))"
@@ -1875,5 +1875,48 @@ HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=
   && [ "$(readlink "$w3g/bin/x64")" = x64_dx12 ] && say ok "w3 by the row: bin/x64 is linked all the same" || say FAIL "w3 by the row: bin/x64"
 HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 /bin/bash "$gfix/install-w3-fix.sh" "$w3g" --restore > /dev/null 2>&1; [ ! -e "$w3g/bin/x64" ] && [ ! -L "$w3g/bin/x64" ] \
   && say ok "w3 by the row: restore takes the link out" || say FAIL "w3 by the row: link left"
+
+# NINJA GAIDEN 3's fix by a NotProton row of the game's own: its four DLLs in NotProton's plugins folder, which NotProton
+# copies into the prefix at each start ("stage"), with their overrides; nothing written into the prefix or its registry.
+n3app=990020; n3c="$gl/compatdata/$n3app"; n3p="$n3c/pfx"; n3s="$n3p/drive_c/windows/system32"; n3g="$gl/common/NINJA GAIDEN 3"; n3d="$gplug/mgf-game-fixes/$n3app"
+mkdir -p "$n3s" "$n3g"; : > "$n3g/NINJA GAIDEN 3 Razor's Edge.exe"; : > "$n3p/system.reg"
+printf 'WINE REGISTRY Version 2\n;; All keys relative to \\\\User\\\\S-1-5-21-0-0-0-1000\n\n#arch=win64\n' > "$n3p/user.reg"
+echo "the prefix's own d3d9" > "$n3s/d3d9.dll"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$n3c/notproton-build"
+for n in install-ng3-fix.sh bottles.sh ng3-d3d9.dll ng3-qasf.dll ng3-quartz.dll ng3-winegstreamer.dll ng3-THIRD-PARTY-LICENCES.md; do [ ! -f "$FIX/$n" ] || cp "$FIX/$n" "$gfix/$n"; done
+for n in $(/usr/bin/grep -oE '\$HERE/[A-Za-z0-9._-]+' "$FIX/install-ng3-fix.sh" | sed 's|\$HERE/||' | sort -u); do [ -e "$gfix/$n" ] || [ ! -e "$FIX/$n" ] || cp -R "$FIX/$n" "$gfix/$n"; done
+/usr/bin/perl -0pi -e 's/(\t\} \} \} \}\n\}\n)$/\t\t"'"$n3app"'"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%command%"\n\t\t}\n$1/' "$gvdf"
+n3before="$(cat "$gvdf")"; g="$n3s"
+n3() { HOME="$gh" MGVF_BOTTLE="$n3p" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-ng3-fix.sh" "$n3g" "$@"; }
+n3st() { n3 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+n3way() { n3 --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
+n3said="$(n3 --status 2>/dev/null)"
+[ "$(n3st)" = absent ] && printf '%s\n' "$n3said" | /usr/bin/grep -cx 'plugin: yes' > /dev/null && [ "$(printf '%s\n' "$n3said" | /usr/bin/grep -cx 'plugin: yes')" = 1 ] && say ok "ng3 by a row: absent before, and the row can be used" || say FAIL "ng3 by a row: before ($(n3st))"
+n3 install --plugin > "$W/n3.1.log" 2>&1 && [ "$(n3st)" = installed ] && [ "$(n3way)" = plugin ] \
+  && cmp -s "$n3d/system32/d3d9.dll" "$FIX/ng3-d3d9.dll" && cmp -s "$n3d/system32/winegstreamer.dll" "$FIX/ng3-winegstreamer.dll" \
+  && [ "$(ls "$n3d/system32" | /usr/bin/grep -c .)" = 4 ] && [ "$(cat "$n3d/stock/d3d9.dll")" = "the prefix's own d3d9" ] \
+  && /usr/bin/grep -qx "\[NOTPROTON_MGF_NG3_DLLS_$n3app\]" "$gplug/mgf-$n3app.conf" \
+  && /usr/bin/grep -qx "stage = Library/Application Support/notproton/plugins/mgf-game-fixes/$n3app/system32" "$gplug/mgf-$n3app.conf" \
+  && /usr/bin/grep -qx 'overrides = d3d9,qasf,quartz,winegstreamer=n,b' "$gplug/mgf-$n3app.conf" && /usr/bin/grep -qx "apps = $n3app" "$gplug/mgf-$n3app.conf" \
+  && /usr/bin/grep -q "NOTPROTON_MGF_NG3_DLLS_$n3app=1 %command%" "$gvdf" \
+  && [ "$(cat "$n3s/d3d9.dll")" = "the prefix's own d3d9" ] && ! /usr/bin/grep -q "native,builtin" "$n3p/user.reg" \
+  && say ok "ng3 by a row: installed, four DLLs staged in NotProton's plugins folder, the game's own row with its overrides switched on, the prefix and its registry untouched" \
+  || say FAIL "ng3 by a row: install ($(n3st) $(n3way), $(tail -2 "$W/n3.1.log"))"
+# What NotProton does at a start: the staged DLLs over the prefix's own.
+cp "$n3d/system32/"*.dll "$n3s/"
+[ "$(n3st)" = installed ] && [ "$(n3way)" = plugin ] && say ok "ng3 by a row: still installed once NotProton has copied the DLLs into the prefix" || say FAIL "ng3 by a row: after a start ($(n3st) $(n3way))"
+n3 install --folder > "$W/n3.2.log" 2>&1 && [ "$(n3st)" = installed ] && [ "$(n3way)" = folder ] && [ ! -e "$n3d" ] && [ ! -e "$gplug/mgf-$n3app.conf" ] \
+  && [ "$(cat "$gvdf")" = "$n3before" ] && cmp -s "$n3s/d3d9.dll" "$FIX/ng3-d3d9.dll" && [ "$(/usr/bin/grep -c 'native,builtin' "$n3p/user.reg")" = 4 ] \
+  && [ "$(cat "$n3s/d3d9.dll.mgvf-stock")" = "the prefix's own d3d9" ] \
+  && say ok "ng3 by a row: installing the first way takes the row out, gives the prefix its own DLLs back and then installs as before" \
+  || say FAIL "ng3 by a row: to the prefix ($(n3st) $(n3way), $(tail -2 "$W/n3.2.log"))"
+n3 install --plugin > "$W/n3.3.log" 2>&1 && [ "$(n3st)" = installed ] && [ "$(n3way)" = plugin ] && [ "$(cat "$n3s/d3d9.dll")" = "the prefix's own d3d9" ] \
+  && ! /usr/bin/grep -q "native,builtin" "$n3p/user.reg" \
+  && say ok "ng3 by a row: installing by the row takes the DLLs and overrides out of the prefix first" || say FAIL "ng3 by a row: to the row ($(n3st) $(n3way), $(tail -2 "$W/n3.3.log"))"
+cp "$n3d/system32/"*.dll "$n3s/"
+n3 --restore > "$W/n3.4.log" 2>&1 && [ "$(n3st)" = absent ] && [ ! -e "$n3d" ] && [ ! -e "$gplug/mgf-$n3app.conf" ] && [ "$(cat "$gvdf")" = "$n3before" ] \
+  && [ "$(cat "$n3s/d3d9.dll")" = "the prefix's own d3d9" ] && [ ! -e "$n3s/qasf.dll" ] \
+  && say ok "ng3 by a row: restore takes the row out, puts the prefix's own d3d9 back and takes out the DLLs it had none of" \
+  || say FAIL "ng3 by a row: restore ($(n3st), $(tail -2 "$W/n3.4.log"), $(ls "$n3s" | tr '\n' ' '))"
 
 if [ "$fails" = 0 ]; then echo "==> every installer: installed, outdated, updated, restored; Cyberpunk 2077's app patched, signed and put back"; else echo "==> $fails failed"; exit 1; fi
