@@ -673,7 +673,9 @@ ports of Ori and the Will of the Wisps and Ori and the Blind Forest:
 Definitive Edition (WotW-Recomp, OriDE-Recomp) come the same way; their
 installers take longer, 20 minutes to an hour, and can also register the port
 as a Steam Play tool for NotProton, so the game's own Steam entry starts it
-and its saves sync with Windows through Steam Cloud. **Install** downloads
+and its saves sync with Windows through Steam Cloud. Their installers let you
+choose the folder; MacGameFix finds the app there too, by its bundle
+identifier. **Install** downloads
 the file the signed catalog names (`fixes/native-installers.json`: its address,
 size and SHA-256), refuses and deletes any other, takes the installer out of
 its disk image and opens it; the installer's own window does the rest. The

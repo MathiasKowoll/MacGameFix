@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Native ports that come with an installer of their own, which MacGameFix downloads, checks and opens (app/NativeInstallers.swift). Each entry names one published file by its SHA-256 and size: the installer is not notarized, so MacGameFix opens that file and no other. A new release of a port reaches players when its entry here is changed. steamApp is the Windows game's Steam app id; app is what the installer leaves in Applications, and bundle a part of that app's bundle identifier, which tells it from another application of the same name (Steam leaves a shortcut called after the game in the same folder); installer is the application inside the disk image. buildTime, when there, is how long the installer takes to build the game, as the player reads it (\"in <buildTime>\"); without it, about 15 minutes.",
+  "note": "Native ports that come with an installer of their own, which MacGameFix downloads, checks and opens (app/NativeInstallers.swift). Each entry names one published file by its SHA-256 and size: the installer is not notarized, so MacGameFix opens that file and no other. A new release of a port reaches players when its entry here is changed. steamApp is the Windows game's Steam app id; app is what the installer leaves in Applications, and bundle a part of that app's bundle identifier, which tells it from another application of the same name (Steam leaves a shortcut called after the game in the same folder); bundleID, when there, is that app's whole bundle identifier, by which MacGameFix also finds it outside Applications (installers that let the player choose the folder); installer is the application inside the disk image. buildTime, when there, is how long the installer takes to build the game, as the player reads it (\"in <buildTime>\"); without it, about 15 minutes.",
   "ports": [
     {
       "id": "doom-2016",
@@ -91,6 +91,7 @@
       "gameExecutable": "oriwotw.exe",
       "app": "OriWotW.app",
       "bundle": "oriwotw-recomp",
+      "bundleID": "io.github.mathiaskowoll.oriwotw-recomp",
       "installer": "Install WotW Recomp.app",
       "version": "0.1.0",
       "buildTime": "30 minutes to an hour",
@@ -108,6 +109,7 @@
       "gameExecutable": "oriDE.exe",
       "app": "OriDE.app",
       "bundle": "oride-recomp",
+      "bundleID": "io.github.mathiaskowoll.oride-recomp",
       "installer": "Install OriDE Recomp.app",
       "version": "0.1.0",
       "buildTime": "20 minutes to an hour",

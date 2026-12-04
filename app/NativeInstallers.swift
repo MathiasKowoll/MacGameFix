@@ -19,7 +19,8 @@
 // The disk image is mounted where the Finder does not show it, the installer is copied out, and
 // the image is let go again, so nothing stays mounted while the installer runs.
 //
-// What MacGameFix knows of a port afterwards: whether its app is in Applications, and which
+// What MacGameFix knows of a port afterwards: whether its app is there (in Applications, or for a
+// port whose catalog entry has its bundle identifier wherever Launch Services knows it), and which
 // version's installer it last opened for it (native-installers.installed, in its own folder).
 // The app the installer builds is not asked for its version.
 //
@@ -54,6 +55,10 @@ enum NativeInstallers {
         /// installer inside the disk image.
         let app: String
         let bundle: String
+        /// The app's whole bundle identifier, when the catalog gives it: with it the app is found
+        /// wherever the player had the installer put it (an external disk, say), through Launch
+        /// Services, which knows every app that was opened or copied on the Mac.
+        let bundleID: String?
         let installer: String
         let version: String
         /// How long the installer takes to build the game, as the player reads it ("in ..."); about
@@ -133,15 +138,25 @@ enum NativeInstallers {
     /// The port's app, where its installer puts it: Applications, or the user's own. An application
     /// of that name is the port's only where its bundle identifier has the part the catalog names:
     /// Steam leaves a shortcut called after the game ("DOOM.app") in the user's Applications, which
-    /// has no identifier at all, and read as the port installed (found on 2026-11-28).
+    /// has no identifier at all, and read as the port installed (found on 2026-11-28). Elsewhere, by
+    /// the catalog's whole identifier (bundleID): an app of the port's name, not in the Trash.
     static func installedApp(_ port: Port) -> URL? {
+        let fm = FileManager.default
         var places = [Paths.home.appendingPathComponent("Applications")]
-        // The tests' home stands for the whole Mac: its /Applications is not theirs to look in.
-        if ProcessInfo.processInfo.environment["MACGAMEFIX_HOME"] == nil { places.insert(URL(fileURLWithPath: "/Applications"), at: 0) }
-        return places.map { $0.appendingPathComponent(port.app) }.first { app in
+        // The tests' home stands for the whole Mac: its /Applications, and the Mac's other apps, are
+        // not theirs to look in.
+        let tests = ProcessInfo.processInfo.environment["MACGAMEFIX_HOME"] != nil
+        if !tests { places.insert(URL(fileURLWithPath: "/Applications"), at: 0) }
+        let ofPort: (URL) -> Bool = { app in
             guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")),
                   let id = info["CFBundleIdentifier"] as? String else { return false }
             return id.localizedCaseInsensitiveContains(port.bundle)
+        }
+        if let app = places.map({ $0.appendingPathComponent(port.app) }).first(where: ofPort) { return app }
+        guard !tests, let id = port.bundleID else { return nil }
+        return NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).first { app in
+            app.lastPathComponent == port.app && !app.path.contains("/.Trash/")
+                && fm.fileExists(atPath: app.path) && ofPort(app)
         }
     }
 
