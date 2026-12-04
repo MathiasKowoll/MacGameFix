@@ -5,7 +5,9 @@
 // each one is released as a disk image with an installer, "Install <name>.app", that finds the
 // player's Windows copy of the game, builds the port on the Mac in about a quarter of an hour, and
 // leaves the game's app in Applications. Their author agreed (2026-11-28) to MacGameFix getting
-// that installer and running it for the player, and keeping it up to date.
+// that installer and running it for the player, and keeping it up to date. MacGameFix's author's
+// ports of the two Ori games, on a fork of the same framework, come the same way; they take longer
+// to build, which the catalog says (buildTime).
 //
 // So for each port MacGameFix downloads the installer, checks it, and opens it; the installer
 // does the rest, with its own window. Which file: the one the signed fixes catalog names
@@ -54,6 +56,9 @@ enum NativeInstallers {
         let bundle: String
         let installer: String
         let version: String
+        /// How long the installer takes to build the game, as the player reads it ("in ..."); about
+        /// 15 minutes when the catalog does not say.
+        let buildTime: String?
         let url: String
         let sha256: String
         let size: Int
@@ -321,7 +326,7 @@ final class NativeInstallersModel: ObservableObject {
                 if NSWorkspace.shared.open(installer) {
                     NativeInstallers.note(port)
                     lines[port.id] = "Its installer is open, in its own window: it finds your copy and builds the game, "
-                        + "in about 15 minutes. This says Installed when it is done."
+                        + "in \(port.buildTime ?? "about 15 minutes"). This says Installed when it is done."
                     // The installer's process takes a moment to show.
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
                 } else {
