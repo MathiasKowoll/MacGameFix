@@ -358,7 +358,8 @@ nrun() { printf '      split("label description section on off depends requires 
 nrun notproton-a " group improves needed_for"
 [ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] \
   && /usr/bin/grep -qx 'needed_for = 4115450 The game never opens a window.' "$nshared" && /usr/bin/grep -qx 'needed_for = 3059520 The game crashes about a minute after it starts.' "$nshared" \
-  && [ "$(/usr/bin/grep -c '^needed_for = ' "$nshared")" = 5 ] && [ "$(/usr/bin/grep -c '^improves = ' "$nshared")" = 1 ] \
+  && /usr/bin/grep -qx 'needed_for = 4315530 The game closes a few seconds after it starts.' "$nshared" \
+  && [ "$(/usr/bin/grep -c '^needed_for = ' "$nshared")" = 6 ] && [ "$(/usr/bin/grep -c '^improves = ' "$nshared")" = 1 ] \
   && /usr/bin/grep -qx 'improves = 2483190 Online sessions connect, and an idle timer thread stops using the processor.' "$nshared" \
   && [ "$(/usr/bin/grep -vE '^(needed_for|improves) = ' "$nshared")" = "$nshared0" ] \
   && /usr/bin/grep -qx 'improves = 4115450 The game compiles far fewer shaders at each start.' "$ncache" && [ "$(/usr/bin/grep -v '^improves = ' "$ncache")" = "$ncache0" ] \
