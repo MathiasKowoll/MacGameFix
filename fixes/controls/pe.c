@@ -408,6 +408,8 @@ void pe_arm(const struct np_plugin_api *api, const struct mach_header_64 *mh, in
     real_map = (map_fn)map;
     if (!api->swap_pointer(slot, map, (uintptr_t)map_hook))
         pad_log("controls: the syscall table could not be written, the Windows modules are left as they are\n");
+    else if (mgf_slot_hooked(api, mh, slide, "_NtMapViewOfSection", map))
+        pad_log("controls: NtMapViewOfSection's entry already held a hook (NotProton's or the engine fixes'): chained to it\n");
 #if defined(__aarch64__)
     // The same for NtMapViewOfSectionEx, which Wine's loader maps a hybrid image with (the FEX
     // side's system DLLs: arm64 code and x64-compatible code in one file). Rosetta's side has no
@@ -419,5 +421,7 @@ void pe_arm(const struct np_plugin_api *api, const struct mach_header_64 *mh, in
     real_map_ex = (map_ex_fn)map;
     if (!api->swap_pointer(slot, map, (uintptr_t)map_ex_hook))
         pad_log("controls: the syscall table could not be written for NtMapViewOfSectionEx\n");
+    else if (mgf_slot_hooked(api, mh, slide, "_NtMapViewOfSectionEx", map))
+        pad_log("controls: NtMapViewOfSectionEx's entry already held a hook: chained to it\n");
 #endif
 }

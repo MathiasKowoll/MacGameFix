@@ -247,6 +247,8 @@ static void arm(const struct mach_header_64 *mh, intptr_t slide, const char *ima
         api->log(TAG, "the syscall table could not be written, not armed");
         return;
     }
+    if (mgf_slot_hooked(api, mh, slide, "_NtMapViewOfSection", map))
+        api->log(TAG, "NtMapViewOfSection's entry already held a hook, chained to it");
     api->log(TAG, "kernel32.dll gets %s when it is mapped", NAME);
 }
 
