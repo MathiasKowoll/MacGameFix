@@ -88,7 +88,15 @@ fh6_unix_out() {  # <live file> <the runner's own file>
   elif [ -f "$own" ] && ! fh6_unix_ok "$own"; then cp -p "$own" "$live.mgf-new" && mv -f "$live.mgf-new" "$live"
   else echo "error: no ntdll.so of the runner's own to put back in place of $live" >&2; return 1; fi
 }
-fh6_options() { MGF_FH6_CHAIN_IN_NTDLL="$(fh6_chain_in_ntdll)" /usr/bin/perl "$HERE/fh6-launch-options.pl" "$1" "$PFX"; }
+# Apple M5 and later get the GPU identity in the launch options (fh6-launch-options.pl says why).
+# MGVF_FH6_GPU_IDENTITY=0 or 1 answers for a test, or to try it on another Mac.
+fh6_gpu_identity() {
+  case "${MGVF_FH6_GPU_IDENTITY:-}" in 0|1) echo "$MGVF_FH6_GPU_IDENTITY"; return ;; esac
+  case "$(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null)" in
+    "Apple M"[5-9]*|"Apple M"[1-9][0-9]*) echo 1 ;; *) echo 0 ;;
+  esac
+}
+fh6_options() { MGF_FH6_CHAIN_IN_NTDLL="$(fh6_chain_in_ntdll)" MGF_FH6_GPU_IDENTITY="$(fh6_gpu_identity)" /usr/bin/perl "$HERE/fh6-launch-options.pl" "$1" "$PFX"; }
 fh6_preflight() {
   [ -n "$FH6_BUILD" ] || {
     echo 'error: FH6 requires the standard NotProton runner for CrossOver Preview 27.0.0.41073 or 27.0.0.41303, using Rosetta.' >&2; return 1; }

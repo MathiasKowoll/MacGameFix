@@ -15,6 +15,13 @@ my %required=(NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_CHAIN=>'1',NOTPROTON_ENV_WIN
 my $in_ntdll=($ENV{MGF_FH6_CHAIN_IN_NTDLL}//'') eq '1';
 my %ours=(NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_CHAIN=>'1',NOTPROTON_ENV_WINE_SOFTWARE_BRIDGE_RESUME=>'0',NOTPROTON_ENV_WINE_SOFTWARE_ALU_BRIDGE=>'1',NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_STATS=>'0');
 %required=(NOTPROTON_ROSETTA_TRAP_BOOST=>'1') if $in_ntdll;
+# MGF_FH6_GPU_IDENTITY=1: D3DMetal shows the game an NVIDIA GeForce RTX 4070 (the identity the
+# Forza Horizon 5 fix gives its game). On Apple M5 Macs FH6 498592 closed at startup with FHE21,
+# a read of 0x10 inside the game (#231, #245), and started with this identity (#245, 2026-12-03);
+# an M4 Max starts without it. D3DMetal reads it with the native getenv, so it has to come from
+# the launch environment. A value the player set for a key is kept: only a missing key is added.
+my $gpu=($ENV{MGF_FH6_GPU_IDENTITY}//'') eq '1';
+my %gpu_identity=(NOTPROTON_ENV_D3DM_VENDOR_ID=>'4318',NOTPROTON_ENV_D3DM_DEVICE_ID=>'10118',NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION=>'"NVIDIA GeForce RTX 4070"');
 sub readfile { my($f)=@_;open my $h,'<',$f or die "$f: $!\n";local $/;return <$h>; }
 sub decode_vdf { my($s)=@_;$s =~ s/\\([\\"])/$1/g;return $s; }
 sub encode_vdf { my($s)=@_;$s =~ s/([\\"])/\\$1/g;return '"'.$s.'"'; }
@@ -65,6 +72,7 @@ for my $f(sort @files){my $text=readfile($f);my $loc=locate($text);next unless $
   my %set=%required;my %default;
   if($mode =~ /^diagnostics-(on|off)$/){my $v=$1 eq 'on'?'1':'0';$set{NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_STATS}=$v;$set{MTL_HUD_ENABLED}=$v;$set{MTL_HUD_LOG_ENABLED}=$v;}
   elsif($mode ne 'status' && !$in_ntdll){$default{NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_STATS}='0';}
+  %default=(%default,%gpu_identity) if $gpu && $mode !~ /^diagnostics-/;
   my %remove;%remove=%ours if $in_ntdll && $mode ne 'status';
   $new=options($old,\%set,\%default,\%remove);
  }
