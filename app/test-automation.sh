@@ -1597,7 +1597,7 @@ check '/usr/bin/python3 -c "
 import json, re, sys
 t = json.load(open(sys.argv[1]))
 ns = [p for p in t[\"ports\"] if p[\"by\"] == \"NightSightProductions\"]; own = [p for p in t[\"ports\"] if p[\"by\"] == \"MathiasKowoll\"]
-ok = t[\"schema\"] == 1 and len(ns) == 5 and len(own) == 2 and len(t[\"ports\"]) == 7 and all(p[\"bundle\"] == \"recomp\" and p[\"url\"].startswith(\"https://github.com/NightSightProductions/\") for p in ns) and all(p[\"bundle\"].endswith(\"-recomp\") and p[\"url\"].startswith(\"https://github.com/MathiasKowoll/\") and p[\"buildTime\"] for p in own) and all(re.fullmatch(\"[0-9a-f]{64}\", p[\"sha256\"]) and p[\"size\"] > 0 and p[\"url\"].endswith(\".dmg\") and \"/v\" + p[\"version\"] + \"/\" in p[\"url\"] for p in t[\"ports\"])
+ok = t[\"schema\"] == 1 and len(ns) == 5 and len(own) == 2 and len(t[\"ports\"]) == 7 and all(p[\"bundle\"] == \"recomp\" and p[\"url\"].startswith(\"https://github.com/NightSightProductions/\") for p in ns) and all(p[\"bundle\"].endswith(\"-recomp\") and p[\"bundleID\"].endswith(\".\" + p[\"bundle\"]) and p[\"url\"].startswith(\"https://github.com/MathiasKowoll/\") and p[\"buildTime\"] for p in own) and all(re.fullmatch(\"[0-9a-f]{64}\", p[\"sha256\"]) and p[\"size\"] > 0 and p[\"url\"].endswith(\".dmg\") and \"/v\" + p[\"version\"] + \"/\" in p[\"url\"] for p in t[\"ports\"])
 sys.exit(0 if ok else 1)" "$NIRES/native-installers.json"' "the app carries the table of seven ports (five of NightSightProductions', two Ori ports), each with one release's file by its address, size and SHA-256"
 NI="$T/ni"; mkdir -p "$NI/dmg/Install Fake Recomp.app/Contents/MacOS"
 # A program of its own, so that it shows as a process by its path when it runs (a copy of the
