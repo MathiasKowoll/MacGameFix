@@ -1820,13 +1820,30 @@ gfr --install --plugin > "$W/gfr10.log" 2>&1 && [ "$(gfrst)" = installed ] && [ 
 gmap "$(gown notproton-26.3)"
 [ "$(gfrst)" = installed ] && [ "$(/usr/bin/grep -c '^tools = notproton-26\*$' "$gplug/mgf-shared.conf")" = 1 ] && [ "$(/usr/bin/grep -c '^tools = ' "$gplug/mgf-shared.conf")" = 2 ] \
   && say ok "game fix row: installed under NotProton's CrossOver 26 tool, which the row is for too" || say FAIL "game fix row: CrossOver 26 tool ($(gfrst))"
-gfr --restore > /dev/null 2>&1; rm -f "$gcfg"; printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gc/notproton-build"
+gfr --restore > /dev/null 2>&1
+# A game never started: nothing of NotProton beside where its prefix will be. Steam's mapping to a
+# NotProton tool is enough; with no mapping and no record there is nothing to go by.
+rm -f "$gc/notproton-build"; gmap ""
+gfr --install --plugin > "$W/gfr11.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = plugin ] && [ -f "$gplug/mgf-game-fixes/4084710/fix.txt" ] \
+  && say ok "game fix row: installed before the game's first start, for a game Steam maps to a NotProton tool" || say FAIL "game fix row: before the first start ($(gfrst), $(tail -2 "$W/gfr11.log"))"
+gfr --restore > /dev/null 2>&1; rm -f "$gcfg"
+! gfr --install --plugin > "$W/gfr12.log" 2>&1 && /usr/bin/grep -q 'choose a NotProton tool for the game in Steam, or run the game once with one' "$W/gfr12.log" && [ ! -e "$gplug/mgf-game-fixes" ] \
+  && say ok "game fix row: refused for a game never started that Steam maps to no tool, and says what to do" || say FAIL "game fix row: no tool, no prefix ($(tail -2 "$W/gfr12.log"))"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gc/notproton-build"
 g="$W/rayman"
 ! HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 /bin/bash "$gfix/install-rayman-retold-fix.sh" "$g" --install --plugin > "$W/gfr7.log" 2>&1 \
   && /usr/bin/grep -q 'not in a Steam library' "$W/gfr7.log" && [ "$(st install-rayman-retold-fix.sh "$g")" = absent ] \
   && say ok "game fix row: a copy outside a Steam library is refused, and goes beside the game as before" || say FAIL "game fix row: no library ($(tail -2 "$W/gfr7.log"))"
 
 # The same second way for the other fixes that have it, each in the Steam library and NotProton of the test above.
+# The row a game is written into, and the one its executables call for: a game opened by a
+# launcher has its executables named in the second row's "processes", where NotProton loads into
+# them and not into what Steam starts; any other uses the first.
+rowof() { /usr/bin/awk -v a="apps = $1" '/^\[/ { id = substr($0, 2, length($0) - 2) } $0 == a { print id }' "$gplug/mgf-shared.conf"; }
+rowfor() {
+  local e="${1%%,*}"
+  if /usr/bin/grep -qx "processes = $e" "$FIX/np-plugin-shared.conf"; then echo NOTPROTON_MGF_GAME_FIX_LAUNCHED; else echo NOTPROTON_MGF_GAME_FIX; fi
+}
 rowcycle() { # <label> <installer> <app id> <install dir> <folder of the exe, from the game's> <exe> <carrier> <proxy> <fix.txt's executables> <marker>...
   local label="$1" sh="$2" app="$3" dir="$4" sub="$5" exe="$6" carrier="$7" proxy="$8" exes="$9"; shift 9
   local game="$gl/common/$dir" bin own="$W/gfr/own-$app.dll" before
@@ -1847,6 +1864,7 @@ rowcycle() { # <label> <installer> <app id> <install dir> <folder of the exe, fr
   rrun --install --plugin > "$W/$label.row1.log" 2>&1 && [ "$(rst)" = installed ] && [ "$(rway)" = plugin ] \
     && cmp -s "$gplug/mgf-game-fixes/$app/mgf-$proxy" "$FIX/$proxy" && /usr/bin/grep -qx "$exes|mgf-$proxy" "$gplug/mgf-game-fixes/$app/fix.txt" \
     && /usr/bin/grep -qx "apps = $app" "$gplug/mgf-shared.conf" \
+    && [ "$(rowof "$app")" = "$(rowfor "$exes")" ] && /usr/bin/grep -q "$(rowfor "$exes")=1 " "$gvdf" \
     && { ! /usr/bin/grep -qE "^(improves|needed_for) = $app " "$FIX/np-plugin-shared.conf" || /usr/bin/grep -qE "^(improves|needed_for) = $app " "$gplug/mgf-shared.conf"; } \
     && /usr/bin/grep -q "\"$app\"" "$gvdf" && [ "$(cat "$gvdf")" != "$before" ] && cmp -s "$bin/$carrier" "$own" && [ ! -e "$bin/${carrier%.dll}_real.dll" ] \
     && say ok "$label by the row: installed under its app id, on its page alone, switched on, the game's own DLL untouched" \
@@ -1867,7 +1885,7 @@ rowcycle w3 install-w3-fix.sh 292030 "The Witcher 3" bin/x64_dx12 witcher3.exe a
 # The fixes that hook and keep nothing beside themselves (app ids of the test's own where Steam's is not written here).
 rowcycle tmnt install-tmnt-fix.sh 2996040 "TMNT Splintered Fate" "" TMNTSF.exe fmod.dll fmod-tmnt.dll TMNTSF.exe d3d12-guards.log rootsig-guard.log
 mkdir -p "$gl/common/Tormented Souls 2"; : > "$gl/common/Tormented Souls 2/TormentedSouls2.exe"
-rowcycle tormented install-tormented-fix.sh 990001 "Tormented Souls 2" TormentedSouls2/Binaries/Win64 TormentedSouls2.exe OpenColorIO_2_3.dll OpenColorIO_2_3-tormented.dll TormentedSouls2.exe d3d12-guards.log
+rowcycle tormented install-tormented-fix.sh 990001 "Tormented Souls 2" TormentedSouls2/Binaries/Win64 TormentedSouls2.exe OpenColorIO_2_3.dll OpenColorIO_2_3-tormented.dll TormentedSouls2-Win64-Shipping.exe d3d12-guards.log
 rowcycle ctl install-ctl-fix.sh 3669870 "CONTROL Resonant" "" CONTROLResonant.exe PxFoundation_x64.dll PxFoundation_x64-ctl.dll CONTROLResonant.exe ctl-window-fix.log
 rowcycle resonance install-resonance-fix.sh 990002 "Resonance" "" Resonance.exe NvCloth_x64.dll NvCloth_x64-resonance.dll Resonance.exe
 rowcycle buckshot install-buckshot-fix.sh 990003 "Buckshot Roulette" "" "Buckshot Roulette.exe" steam_api64.dll steam_api64-buckshot.dll "Buckshot Roulette.exe" godot-crossover-fix.log
@@ -1880,6 +1898,20 @@ rowcycle wo3u install-wo3u-bridge.sh 990006 "WO3U" "" WO3U.exe steam_api64.dll s
 rowcycle nioh3 install-nioh3-bridge.sh 990007 "Nioh3" "" Nioh3.exe amd_ags_x64.dll amd_ags_x64-nioh3.dll Nioh3.exe dwo-video-bridge.log
 rowcycle wolong install-dwo-bridge.sh 990008 "WoLong" "" WoLong.exe libxess.dll libxess.dll "DWORIGINS.exe,WoLong.exe" dwo-video-bridge.log
 rowcycle dmc5 install-re-vc1-fix.sh 990009 "Devil May Cry 5" "" DevilMayCry5.exe amd_ags_x64.dll amd_ags_x64-dmc5.dll "DevilMayCry5.exe,re2.exe,re3.exe" mgvf-mf-fallback.log
+# The second row's names: an installer has all of its executables there or none, since a game
+# uses one row, and NotProton reads 8 processes from a row.
+lrow() { /usr/bin/awk '/^\[/ { on = ($0 == "[NOTPROTON_MGF_GAME_FIX_LAUNCHED]") } on && /^processes = / { sub(/^processes = /, ""); print }' "$FIX/np-plugin-shared.conf"; }
+lbad=""
+for f in "$FIX"/install-*.sh; do
+  e="$(/usr/bin/sed -n 's/^[[:space:]]*gfr_setup "[^"]*" "\([^"$]*\)".*/\1/p' "$f" | head -1)"; [ -n "$e" ] || continue
+  in=0; out=0
+  while IFS= read -r x; do if lrow | /usr/bin/grep -qix "$x"; then in=$((in + 1)); else out=$((out + 1)); fi; done < <(printf '%s\n' "$e" | tr ',' '\n')
+  [ "$in" = 0 ] || [ "$out" = 0 ] || lbad="$lbad $(basename "$f")"
+done
+[ -z "$lbad" ] && [ "$(lrow | /usr/bin/grep -c .)" -ge 1 ] && [ "$(lrow | /usr/bin/grep -c .)" -le 8 ] \
+  && lrow | /usr/bin/grep -qx 'CotW-Win64-Shipping.exe' && lrow | /usr/bin/grep -qx 'TormentedSouls2-Win64-Shipping.exe' \
+  && say ok "game fix row: the row for games opened by a launcher names at most 8 processes, and each installer is wholly in it or not at all" \
+  || say FAIL "game fix row: the launcher row's names ($(lrow | /usr/bin/grep -c .) names; split:$lbad)"
 p5g="$gl/common/P5S"; g="$p5g"
 HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-p5s-bridge.sh" "$p5g" --install --plugin > /dev/null 2>&1 \
   && cmp -s "$gplug/mgf-game-fixes/1382330/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll" && [ ! -e "$p5g/mgvf-asf-reader.dll" ] \

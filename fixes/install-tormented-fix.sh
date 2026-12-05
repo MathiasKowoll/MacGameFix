@@ -109,7 +109,10 @@ looks_like_ours() {
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
-gfr_setup "$GAME" "TormentedSouls2.exe" "$PROXY"
+# The executable named is the game's, not the launcher Steam starts: TormentedSouls2.exe at the
+# top of the folder is 170 KB and opens this one. Named as the launcher, the fix was loaded into
+# the launcher (2026-12-04).
+gfr_setup "$GAME" "TormentedSouls2-Win64-Shipping.exe" "$PROXY"
 gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
