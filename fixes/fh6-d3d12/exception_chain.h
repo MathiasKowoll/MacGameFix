@@ -101,7 +101,15 @@ static LONG chain_entry(EXCEPTION_POINTERS *ptrs, void *handler)
             guarded_interp_try(ptrs, handler, (uintptr_t)rec->ExceptionAddress);
         return ret;
     }
-    return chain_thunk(ptrs, handler);
+    {
+        // Any other exception a handler leaves alone may go on to be unwound (a C++ throw always
+        // does): the interpreter's return stubs must be off the guest stack before that. A marker
+        // trap is left out, since another handler in the list is the one that takes it.
+        LONG ret = chain_thunk(ptrs, handler);
+        if (ret != EXCEPTION_CONTINUE_EXECUTION && rec->ExceptionCode != EXCEPTION_ILLEGAL_INSTRUCTION)
+            guarded_interp_abandon();
+        return ret;
+    }
 }
 
 // 1 when the chain is in place, 0 when the game, the switch or ntdll.dll is not the one it is for. *why

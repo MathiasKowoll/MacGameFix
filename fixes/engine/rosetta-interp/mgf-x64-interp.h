@@ -182,8 +182,13 @@ int mgf_x64_check_entry_trampoline(const CONTEXT *ctx, uintptr_t entry_fault_rip
 int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5,
                         uintptr_t *out_target, uint32_t *out_reason);
 
-/* Invoke an unguarded native x86-64 callee on ctx->Rsp with full GPR/XMM/RFLAGS preservation. */
+/* Invoke an unguarded native x86-64 callee on ctx->Rsp with full GPR/XMM/RFLAGS preservation.
+ * ctx->Rip is the guest address the callee returns to. */
 void mgf_x64_native_callout(CONTEXT *ctx, uintptr_t target);
+
+/* Before an exception unwinds past this thread's native call-outs: restore the guest return
+ * addresses their return stubs replaced and drop the runs waiting on them. 1 if there were any. */
+int mgf_x64_abandon_callouts(void);
 
 /* Restore all GPRs/XMM/EFlags/Rsp from ctx, optionally decrement *depth_ptr, and jump to ctx->Rip. */
 void __attribute__((ms_abi, noreturn)) mgf_x64_resume_ctx_asm(const CONTEXT *ctx, volatile int32_t *depth_ptr);

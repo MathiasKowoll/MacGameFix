@@ -72,6 +72,12 @@ A later session at `40` had races in it. Which stretches were races was not note
 
 Only on Rosetta, only one run a value so far, and only one Mac.
 
+# Engine sound
+
+After a car switch the engine sound of your car came in late or not at all. The game's copy protection keeps the code that loads engine sounds encrypted and decrypts it at every call, and Rosetta translates it anew each time, far slower than a PC runs it. The row **Rosetta guarded-call interpreter** on the game's Compatibility page in NotProton, which the improvement switches on, runs that code without Rosetta's translation. In one player's sessions the sound then came within 10 seconds; it is sooner, not as on Windows. Being tested: one Mac, and the build in this improvement was changed after those sessions.
+
+Switch the row off if a game update brings crashes or trouble with the sound. To switch it while the game runs, write a file `interp.txt` in the `mgf` folder of the game's prefix (`drive_c/mgf`), holding just `0` or `1`; the game reads it every second. `MGF_FH6_GUARDED_INTERP_LOG=1` in the launch options makes it write its counts to `fh6-interp-<pid>.log` in that folder; without it nothing is written.
+
 # Heat
 
 Entering the world heats the Mac faster than macOS raises its fans. Near 75 °C macOS cuts the processor to less than half its speed for minutes, and the game stutters. `MGF_FANS=max`, `NOTPROTON_ENV_WINENCPU=8` and the frame-rate cap, all in the line above, keep FH6 under that.

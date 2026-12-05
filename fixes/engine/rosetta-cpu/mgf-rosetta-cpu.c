@@ -487,6 +487,19 @@ static void cache_exe_range(void) {
     __atomic_store_n(&exe_checked, 2, __ATOMIC_RELEASE);
 }
 
+/* A byte an instruction Wine emulates (xgetbv, a multi-byte nop) or this library does (rdpid,
+ * clwb) can begin with: the 0f escape, a legacy prefix or a REX prefix. Any of these may stand
+ * before the 0f, so only an opcode byte that is none of them rules the emulations out. */
+static int prefix_or_escape(unsigned char byte) {
+    switch (byte) {
+    case 0x0f: case 0x26: case 0x2e: case 0x36: case 0x3e: case 0x64: case 0x65: case 0x66: case 0x67:
+    case 0xf0: case 0xf2: case 0xf3:
+        return 1;
+    default:
+        return (byte & 0xf0) == 0x40;
+    }
+}
+
 /* Bypass Wine's xgetbv/nop emulation (and its global virtual_mutex lock) when the faulting byte cannot match. */
 static int on_ill(int sig, siginfo_t *info, ucontext_t *uc) {
     uintptr_t rip;
@@ -507,8 +520,7 @@ static int on_ill(int sig, siginfo_t *info, ucontext_t *uc) {
             uintptr_t image_hi = __atomic_load_n(&exe_hi, __ATOMIC_RELAXED);
             if (image_lo && rip >= image_lo && rip < image_hi) {
                 unsigned char opcode = *(const unsigned char *)rip;
-                /* Skip bytes that can start rdpid (f3), clwb (66), xgetbv (0f), or multi-byte nop (0f/41). */
-                if (opcode != 0xf3 && opcode != 0x66 && opcode != 0x0f && opcode != 0x41) {
+                if (!prefix_or_escape(opcode)) {
                     uc->uc_mcontext->__es.__trapno = TRAP_DNA;
                     return 0;
                 }
@@ -517,8 +529,12 @@ static int on_ill(int sig, siginfo_t *info, ucontext_t *uc) {
     }
     len = read_code(rip, insn, sizeof(insn));
     if (rdpid(uc, insn, len) || clwb(uc, insn, len)) return 1;
-    if (fast_sigill && len >= 1 && insn[0] != 0x0f && insn[0] != 0x41)
-        uc->uc_mcontext->__es.__trapno = TRAP_DNA;
+    if (fast_sigill) {
+        unsigned at = 0;
+        while (at < len && insn[at] != 0x0f && prefix_or_escape(insn[at])) at++;
+        /* Past the prefixes: only an opcode that is not the 0f escape leaves Wine nothing to emulate. */
+        if (at < len && insn[at] != 0x0f) uc->uc_mcontext->__es.__trapno = TRAP_DNA;
+    }
     return 0;
 }
 

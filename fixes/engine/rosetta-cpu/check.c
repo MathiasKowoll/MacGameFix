@@ -50,6 +50,12 @@ static LONG CALLBACK on_breakpoint(EXCEPTION_POINTERS *e)
         }
         return EXCEPTION_CONTINUE_EXECUTION;
     }
+    if (code == EXCEPTION_ILLEGAL_INSTRUCTION) {
+        const unsigned char *at = (const unsigned char *)c->Rip;
+        printf("FAIL: an illegal-instruction exception at %p (%02x %02x %02x %02x), an instruction that runs or is emulated\n",
+               (void *)at, at[0], at[1], at[2], at[3]);
+        ExitProcess(1);
+    }
     if (code == EXCEPTION_SINGLE_STEP) {
         InterlockedIncrement(&steps);
         step_at = (ULONG_PTR)e->ExceptionRecord->ExceptionAddress;
@@ -107,6 +113,21 @@ int main(void)
     if (ud16s != 1) {
         printf("FAIL: invalid opcode 0x16 at %p gave %ld illegal-instruction exceptions, not 1\n", ud16_at, ud16s);
         return 1;
+    }
+    /* Instructions that begin with a prefix, not with 0f: the fast SIGILL path must leave them to
+     * whoever emulates them, and none may reach the game as an illegal instruction (on_breakpoint
+     * fails the check for one). */
+    {
+        unsigned xcr_lo = 0, xcr_hi = 0;
+        __asm__ volatile(".byte 0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00");               /* nopw 0(%rax,%rax,1) */
+        __asm__ volatile(".byte 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0, 0, 0, 0");   /* nopw %cs:0(%rax,%rax,1) */
+        __asm__ volatile(".byte 0xf3, 0x0f, 0x1e, 0xfa");                           /* endbr64 */
+        __asm__ volatile(".byte 0x48, 0x0f, 0x1f, 0x00");                           /* nopq (%rax) */
+        __cpuid_count(1, 0, eax, ebx, ecx, edx);
+        if (ecx & 0x08000000)                                                       /* OSXSAVE */
+            __asm__ volatile(".byte 0x0f, 0x01, 0xd0" : "=a"(xcr_lo), "=d"(xcr_hi) : "c"(0));   /* xgetbv */
+        printf("ok: prefixed nops ran%s\n", (ecx & 0x08000000) ? ", xgetbv ran" : "");
+        (void)xcr_lo; (void)xcr_hi;
     }
     __asm__ volatile("leaq 1f(%%rip), %%rax\n\tmovq %%rax, ud2_at(%%rip)\n1:\tud2" ::: "rax", "memory");
     if (ud2s != 1 || steps != 1 || step_at != (ULONG_PTR)ud2_at || !(step_dr6 & 1)) {

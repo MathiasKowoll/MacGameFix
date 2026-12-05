@@ -8,15 +8,19 @@
  * (Mach pri 36) still sat below 15+ game/Metal/FMOD threads at pri 40-97, decayed to pri 20 under
  * burst load, and ran at 2.24 GHz on Performance cores (issue-261).
  *
- * This now sets com.apple.rosetta.exceptionserver to fixed priority 63 (timeshare=0, importance=+32,
- * tier 0 QoS): above all pri 31-47 game/render threads and matching FMOD mixer, while remaining
- * strictly below macOS real-time audio (CoreAudio IOThread at pri 97). It changes no game code.
+ * The default raises that thread to the QoS wineserver gives THREAD_PRIORITY_HIGHEST (timeshare,
+ * importance +5 -> pri 36) and keeps it there, as it has since 2026-11-11. A fixed priority 63
+ * (timeshare=0, importance=+32, tier 0 QoS) is above all pri 31-47 game/render threads and
+ * strictly below macOS real-time audio (CoreAudio IOThread at pri 97), but it serves every trap
+ * of the game's low-priority loader threads ahead of the render thread and never decays: it
+ * loads engine sound sooner at the cost of frame pacing, so it is there to ask for, not the
+ * default. It changes no game code.
  *
  * Modes (MGF_RBOOST env var, or live via ~/Library/Logs/MacGameFix/rosetta-trap-boost.mode, read
  * every second):
- *   on      fixed priority 63 on the exception server (default)
+ *   on      timeshare, importance +5 -> pri 36 on the exception server (default; also "legacy")
  *   off/log default policy (timeshare, pri 31)
- *   legacy  previous policy (timeshare, importance +5 -> pri 36) for A/B comparison
+ *   fixed   opt-in fixed priority 63 on the exception server
  *   rt      opt-in THREAD_TIME_CONSTRAINT_POLICY (pri 97, preemptible 2ms/1ms/2ms) for A/B only
  *   trap    fixed priority 63 on server + fixed priority 47 on hot trapping threads (>200 SIGILL/s)
  *   rt+trap rt on server + fixed priority 47 on hot trapping threads
@@ -57,7 +61,7 @@ static int mode_min_pri(int mode) {
     switch (mode) {
     case BOOST_FIXED: return 63;
     case BOOST_RT: return 97;
-    case BOOST_LEGACY: return 36;
+    case BOOST_LEGACY: return 40;   /* above its own pri 36: applied again every second, as before */
     default: return 0;
     }
 }
@@ -73,14 +77,14 @@ static void parse_mode(const char *str, int *server_mode, int *trap_mode) {
     } else if (!strncmp(str, "rt", 2)) {
         *server_mode = BOOST_RT;
         *trap_mode = 0;
-    } else if (!strncmp(str, "legacy", 6)) {
-        *server_mode = BOOST_LEGACY;
+    } else if (!strncmp(str, "fixed", 5)) {
+        *server_mode = BOOST_FIXED;
         *trap_mode = 0;
     } else if (!strncmp(str, "trap", 4)) {
         *server_mode = BOOST_FIXED;
         *trap_mode = 1;
-    } else {
-        *server_mode = BOOST_FIXED;
+    } else {   /* "on", "legacy" and anything else */
+        *server_mode = BOOST_LEGACY;
         *trap_mode = 0;
     }
 }
@@ -149,7 +153,7 @@ static void *worker(void *arg) {
     (void)arg;
     pthread_setname_np("mgf.rosetta-trap-boost");
     const char *mode_env = getenv("MGF_RBOOST");
-    int server_mode = BOOST_FIXED, trap_mode = 0;
+    int server_mode = BOOST_LEGACY, trap_mode = 0;
     parse_mode(mode_env, &server_mode, &trap_mode);
     char path[1024]; FILE *log = NULL;
     const char *home = getenv("HOME");

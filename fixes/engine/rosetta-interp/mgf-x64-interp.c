@@ -29,8 +29,10 @@
 #define CALLOUT_STACK_PAD 1024u
 
 struct mgf_callout_frame {
-    CONTEXT  *ctx;
-    uintptr_t host_rsp;
+    CONTEXT  *ctx;       /* offset 0, read by mgf_x64_callout_asm */
+    uintptr_t host_rsp;  /* offset 8, written by mgf_x64_callout_asm */
+    uintptr_t slot;      /* guest stack slot that holds the return stub's address */
+    uintptr_t real_ret;  /* the guest return address the stub stands in for */
 };
 
 struct mgf_interp_tls {
@@ -40,40 +42,61 @@ struct mgf_interp_tls {
 };
 
 #if defined(_WIN32)
-/* Use dynamic TlsAlloc() on Windows so DLL builds emit no PE .tls directory and work on
- * threads created before the DLL was loaded. Preserve LastError across TlsGetValue(). */
-static volatile DWORD mgf_tls_index = TLS_OUT_OF_INDEXES;
+/* Use dynamic FlsAlloc() on Windows so DLL builds emit no PE .tls directory and work on
+ * threads created before the DLL was loaded; its callback frees the block when the thread (or
+ * fiber) ends. Preserve LastError across FlsGetValue(). */
+static volatile DWORD mgf_tls_index = FLS_OUT_OF_INDEXES;
+
+static void WINAPI mgf_tls_free(void *block) {
+    if (block) VirtualFree(block, 0, MEM_RELEASE);
+}
+
+/* This thread's state if it has any, without allocating. */
+static struct mgf_interp_tls *mgf_peek_tls(void) {
+    DWORD idx = mgf_tls_index;
+    if (idx == FLS_OUT_OF_INDEXES) return NULL;
+    DWORD saved_err = GetLastError();
+    struct mgf_interp_tls *tls = (struct mgf_interp_tls *)FlsGetValue(idx);
+    SetLastError(saved_err);
+    return tls;
+}
 
 static struct mgf_interp_tls *mgf_get_tls(void) {
     DWORD saved_err = GetLastError();
     DWORD idx = mgf_tls_index;
-    if (idx == TLS_OUT_OF_INDEXES) {
-        DWORD fresh = TlsAlloc();
-        if (fresh == TLS_OUT_OF_INDEXES) {
+    if (idx == FLS_OUT_OF_INDEXES) {
+        DWORD fresh = FlsAlloc(mgf_tls_free);
+        if (fresh == FLS_OUT_OF_INDEXES) {
             SetLastError(saved_err);
             return NULL;
         }
         DWORD prev = (DWORD)InterlockedCompareExchange((volatile LONG *)&mgf_tls_index,
-                                                       (LONG)fresh, (LONG)TLS_OUT_OF_INDEXES);
-        if (prev != TLS_OUT_OF_INDEXES) {
-            TlsFree(fresh);
+                                                       (LONG)fresh, (LONG)FLS_OUT_OF_INDEXES);
+        if (prev != FLS_OUT_OF_INDEXES) {
+            FlsFree(fresh);
             idx = prev;
         } else {
             idx = fresh;
         }
     }
-    struct mgf_interp_tls *tls = (struct mgf_interp_tls *)TlsGetValue(idx);
+    struct mgf_interp_tls *tls = (struct mgf_interp_tls *)FlsGetValue(idx);
     if (!tls) {
         tls = (struct mgf_interp_tls *)VirtualAlloc(NULL, sizeof(*tls),
                                                     MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-        if (tls)
-            TlsSetValue(idx, tls);
+        if (tls && !FlsSetValue(idx, tls)) {
+            VirtualFree(tls, 0, MEM_RELEASE);
+            tls = NULL;
+        }
     }
     SetLastError(saved_err);
     return tls;
 }
 #else
 static _Thread_local struct mgf_interp_tls mgf_posix_tls;
+
+static struct mgf_interp_tls *mgf_peek_tls(void) {
+    return &mgf_posix_tls;
+}
 
 static struct mgf_interp_tls *mgf_get_tls(void) {
     return &mgf_posix_tls;
@@ -116,13 +139,16 @@ int mgf_x64_context_eligible(const CONTEXT *ctx) {
 
 /* --- Safe memory validation (TEB stack fast path + per-call region cache) --- */
 
-static __attribute__((noinline)) void mem_guard_invalidate_non_image(struct mgf_mem_guard *guard) {
+/* Forget validated regions after code outside the interpreter ran. A VEH dispatch can change the
+ * protection of image pages (VirtualProtect leaves them mapped), so it drops the image entries;
+ * a native call can also free or reprotect anything else, so it drops them all. */
+static __attribute__((noinline)) void mem_guard_invalidate(struct mgf_mem_guard *guard, int image_only) {
     guard->exec_lo = 0;
     guard->exec_hi = 0;
     guard->rw_lo = 0;
     guard->rw_hi = 0;
     for (unsigned i = 0; i < MGF_PAGE_CACHE_SIZE; i++) {
-        if (!guard->cache[i].is_image)
+        if (!image_only || guard->cache[i].is_image)
             guard->cache[i].lo = guard->cache[i].hi = 0;
     }
 }
@@ -1946,6 +1972,7 @@ static __attribute__((ms_abi, used, noinline)) struct mgf_callout_frame *mgf_cal
  *      restores host_rsp and interpreter callee-saved regs, and returns cleanly.
  */
 extern void __attribute__((ms_abi)) mgf_x64_callout_asm(struct mgf_callout_frame *frame, uintptr_t target);
+extern const uint8_t mgf_x64_callout_ret_stub[];
 
 #if defined(__APPLE__)
 #define ASM_SYM(name) "_" #name
@@ -2033,7 +2060,9 @@ __asm__(
     "jmpq *-8(%rsp)\n\t"
 
     /* Return stub: callee has executed ret; rsp is exact post-call guest rsp. */
-    ".p2align 4\n"
+    ".p2align 4\n\t"
+    ".globl " ASM_SYM(mgf_x64_callout_ret_stub) "\n"
+    ASM_SYM(mgf_x64_callout_ret_stub) ":\n"
     "1:\n\t"
     "pushfq\n\t"                     /* [rsp+0] = post-call rflags; original post-call rsp = rsp+8 */
     "subq $384, %rsp\n\t"            /* scratch area: [0..119]=15 GPRs, [128..383]=XMM0..15 */
@@ -2162,9 +2191,12 @@ __asm__(
     "movdqu 0x280(%rcx), %xmm14\n\t"
     "movdqu 0x290(%rcx), %xmm15\n\t"
     "movq %rcx, %rax\n\t"
-    /* Release the caller's TLS run slot before seeding EFlags so decl cannot alter guest flags. */
+    /* Release the caller's TLS run slot before seeding EFlags so decl cannot alter guest flags.
+     * Guard against underflow if guarded_interp_abandon() already zeroed the depth counter. */
     "testq %rdx, %rdx\n\t"
     "jz 2f\n\t"
+    "cmpl $0, (%rdx)\n\t"
+    "jle 2f\n\t"
     "decl (%rdx)\n\t"
     "2:\n\t"
     /* Seed guest arithmetic EFlags (0x8d5) while still on host stack so guest stack is untouched. */
@@ -2205,7 +2237,28 @@ void mgf_x64_native_callout(CONTEXT *ctx, uintptr_t target) {
     struct mgf_callout_frame *frame = &tls->callout_frames[tls->callout_depth++];
     frame->ctx = ctx;
     frame->host_rsp = 0;
+    frame->slot = (uintptr_t)ctx->Rsp - 8;
+    frame->real_ret = (uintptr_t)ctx->Rip;
     mgf_x64_callout_asm(frame, target);
+}
+
+/* An exception raised under this thread's native call-outs was not handled by the vectored
+ * handlers, so the unwinder is about to walk the guest stack. The return stub has no unwind
+ * information and no caller of its own there; put each real return address back in its place.
+ * The guest's own frames are then what the unwinder sees, and a callee that does return goes
+ * straight back into guest code, which continues under Rosetta as after a bailout at the call.
+ * The interpreter runs waiting on those call-outs are dropped. Returns 1 if there were any. */
+int mgf_x64_abandon_callouts(void) {
+    struct mgf_interp_tls *tls = mgf_peek_tls();
+    if (!tls || tls->callout_depth <= 0) return 0;
+    for (int i = 0; i < tls->callout_depth; i++) {
+        struct mgf_callout_frame *frame = &tls->callout_frames[i];
+        uintptr_t *slot = (uintptr_t *)frame->slot;
+        if (*slot == (uintptr_t)mgf_x64_callout_ret_stub) *slot = frame->real_ret;
+    }
+    tls->callout_depth = 0;
+    tls->interp_nesting = 0;
+    return 1;
 }
 
 /* --- Entry trampoline detection & main execution loop --- */
@@ -2328,8 +2381,9 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
                 record_bailout(stats, MGF_REASON_VEH_DECLINED, ud_rip, &guard);
                 break;
             }
-            /* Guarded decrypt/re-encrypt VEH modifies RWX code in place without unmapping pages;
-             * keep validated region entries so nested #UD transitions avoid redundant VM queries. */
+            /* Guarded decrypt/re-encrypt VEH modifies code in place without unmapping pages, but
+             * it may change their protection: ask again for image regions, keep the others. */
+            mem_guard_invalidate(&guard, 1);
             if (!mgf_x64_context_eligible(ctx)) {
                 record_bailout(stats, MGF_REASON_CTX_INVALID, ctx->Rip, &guard);
                 break;
@@ -2401,9 +2455,9 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
                 uintptr_t tail_target = (uintptr_t)ctx->Rip;
                 ctx->Rsp += 8; /* pop return-#UD; callout pushes its return stub instead */
                 native_calls++;
+                ctx->Rip = stack_ret; /* the callee returns to the adjacent re-encrypt #UD */
                 mgf_x64_native_callout(ctx, tail_target);
-                mem_guard_invalidate_non_image(&guard);
-                ctx->Rip = stack_ret; /* resume directly on the adjacent re-encrypt #UD */
+                mem_guard_invalidate(&guard, 0);
                 pending_reencrypt_rip = stack_ret;
                 continue;
             }
@@ -2425,7 +2479,7 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
             }
             native_calls++;
             mgf_x64_native_callout(ctx, target);
-            mem_guard_invalidate_non_image(&guard);
+            mem_guard_invalidate(&guard, 0);
             continue;
         }
 
@@ -2460,7 +2514,7 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
         if (completed) stats->reason = MGF_REASON_COMPLETE;
     }
 
-    tls->interp_nesting--;
+    if (tls->interp_nesting > 0) tls->interp_nesting--;
     return completed;
 }
 

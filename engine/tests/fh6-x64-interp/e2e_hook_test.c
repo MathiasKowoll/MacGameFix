@@ -7,6 +7,10 @@
  *   1. Identical 64-bit output checksum across 200 nested guarded calls.
  *   2. Exact VEH invocation counts (every entry, exit, and guarded tail-call runs the real VEH).
  *   3. All guarded function bodies are left re-encrypted at rest under rotated keys.
+ *   4. An exception raised in a native callee of a guarded function can be unwound to main
+ *      (the interpreter's return stub is off the stack by then), and the interpreter still
+ *      runs on the thread afterwards.
+ * The simulated handler uses 40 KiB of stack, which the interpreter's host stack must hold.
  *
  * Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -60,7 +64,8 @@ struct guarded_func {
     int      encrypted;
 };
 
-static struct guarded_func guarded_funcs[6];
+#define GUARDED_FUNC_COUNT 7
+static struct guarded_func guarded_funcs[GUARDED_FUNC_COUNT];
 static uint8_t *trampoline_ring;
 static uint32_t trampoline_cursor;
 static uint8_t *iat_thunk_stub;
@@ -88,7 +93,12 @@ static LONG CALLBACK simulated_game_veh(EXCEPTION_POINTERS *exc) {
         return EXCEPTION_CONTINUE_SEARCH;
 
     uint8_t *fault_ip = (uint8_t *)(uintptr_t)exc->ContextRecord->Rip;
-    for (int i = 0; i < 6; i++) {
+    /* A real handler's stack use; on the interpreter's host stack too little room faults here. */
+    volatile uint8_t stack_use[40 * 1024];
+    for (size_t i = 0; i < sizeof(stack_use); i += 4096)
+        stack_use[i] = (uint8_t)i;
+
+    for (int i = 0; i < GUARDED_FUNC_COUNT; i++) {
         struct guarded_func *func = &guarded_funcs[i];
         if (!func->entry_addr)
             continue;
@@ -292,6 +302,84 @@ static void build_guarded_partial_bail(struct guarded_func *func, uint8_t *addr,
     func->encrypted = 1;
 }
 
+/* Unguarded native helper that raises a continuable exception no vectored handler but the
+ * last takes, as a C++ throw passes them all before it is unwound. */
+#define TEST_THROW_CODE 0xe0000261u
+static __attribute__((noinline)) uint64_t native_raise_fn(uint64_t value) {
+    RaiseException(TEST_THROW_CODE, 0, 0, NULL);
+    return value * 3u + 7u;
+}
+
+int main(int argc, char **argv);
+static volatile LONG unwind_reached_main, unwind_lost;
+
+/* Registered last: walks the stack from the raise as the unwinder would, and must reach main.
+ * A frame with no function entry is a leaf, which is how the unwinder takes a return stub. */
+static LONG CALLBACK unwind_check_veh(EXCEPTION_POINTERS *exc) {
+    if (exc->ExceptionRecord->ExceptionCode != TEST_THROW_CODE)
+        return EXCEPTION_CONTINUE_SEARCH;
+    CONTEXT walk = *exc->ContextRecord;
+    NT_TIB *tib = (NT_TIB *)NtCurrentTeb();
+    int reached = 0;
+    for (int frame = 0; frame < 48 && walk.Rip; frame++) {
+        DWORD64 image_base = 0;
+        RUNTIME_FUNCTION *entry = RtlLookupFunctionEntry(walk.Rip, &image_base, NULL);
+        if (entry) {
+            void *handler_data = NULL;
+            DWORD64 establisher = 0;
+            if (image_base + entry->BeginAddress == (DWORD64)(uintptr_t)main) { reached = 1; break; }
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, image_base, walk.Rip, entry, &walk,
+                             &handler_data, &establisher, NULL);
+        } else {
+            if (walk.Rsp < (DWORD64)(uintptr_t)tib->StackLimit ||
+                walk.Rsp + 8 > (DWORD64)(uintptr_t)tib->StackBase)
+                break;
+            walk.Rip = *(DWORD64 *)(uintptr_t)walk.Rsp;
+            walk.Rsp += 8;
+        }
+    }
+    InterlockedIncrement(reached ? &unwind_reached_main : &unwind_lost);
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+/* Emit a guarded function, with unwind information as a compiler gives one, that calls
+ * native_raise_fn. unwind_info is 8 bytes inside the arena; table is the function's entry. */
+static void build_guarded_thrower(struct guarded_func *func, uint8_t *arena, uint8_t *addr,
+                                  uint8_t *unwind_info, RUNTIME_FUNCTION *table, uint32_t key_seed) {
+    uint8_t *cursor = addr;
+    static const uint8_t displaced_prologue[5] = { 0x48, 0x89, 0x5c, 0x24, 0x08 }; /* mov [rsp+8], rbx */
+
+    memcpy(func->displaced_insn, displaced_prologue, sizeof(displaced_prologue));
+    func->displaced_len = sizeof(displaced_prologue);
+    *cursor++ = 0x0e; *cursor++ = 0x42; *cursor++ = 0x90; *cursor++ = 0x17; *cursor++ = 0x2c;
+    uint8_t *body_start = cursor;
+
+    *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xec; *cursor++ = 0x28; /* sub rsp, 0x28 */
+    uint64_t raise_addr = (uint64_t)(uintptr_t)native_raise_fn;
+    *cursor++ = 0x48; *cursor++ = 0xb8; memcpy(cursor, &raise_addr, sizeof(raise_addr)); cursor += 8;
+    *cursor++ = 0xff; *cursor++ = 0xd0;                        /* call rax (native call-out that raises) */
+    *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xc0; *cursor++ = 0x01; /* add rax, 1 */
+    *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xc4; *cursor++ = 0x28; /* add rsp, 0x28 */
+    *cursor++ = 0x48; *cursor++ = 0x8b; *cursor++ = 0x5c; *cursor++ = 0x24; *cursor++ = 0x08; /* mov rbx, [rsp+8] */
+
+    func->entry_addr = addr;
+    func->body_len = (size_t)(cursor - body_start);
+    func->exit_ud_addr = cursor;
+    func->tail_ret_ud_addr = NULL;
+    *cursor++ = 0x16;
+
+    /* UNWIND_INFO: version 1, a 4-byte prologue, one code: UWOP_ALLOC_SMALL of 0x28 at offset 4. */
+    static const uint8_t info[8] = { 0x01, 0x04, 0x01, 0x00, 0x04, 0x42, 0x00, 0x00 };
+    memcpy(unwind_info, info, sizeof(info));
+    table->BeginAddress = (DWORD)(body_start - arena);
+    table->EndAddress = (DWORD)(cursor - arena);
+    table->UnwindData = (DWORD)(unwind_info - arena);
+
+    func->cipher_key = key_seed;
+    toggle_body_encryption(func, func->cipher_key);
+    func->encrypted = 1;
+}
+
 int main(int argc, char **argv) {
     int expect_interp = argc > 1 ? atoi(argv[1]) : 0;
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -328,13 +416,22 @@ int main(int argc, char **argv) {
     build_guarded_simple(&guarded_funcs[3], code_arena + 0x10c00, 1, 0x44444444u);
     build_guarded_simple(&guarded_funcs[5], code_arena + 0x11400, 0, 0x66666666u);
     build_guarded_partial_bail(&guarded_funcs[4], code_arena + 0x11000, code_arena + 0x11400, 0x55555555u);
+    static RUNTIME_FUNCTION thrower_table;
+    build_guarded_thrower(&guarded_funcs[6], code_arena, code_arena + 0x11800, code_arena + 0x38000,
+                          &thrower_table, 0x77777777u);
+    if (!RtlAddFunctionTable(&thrower_table, 1, (DWORD64)(uintptr_t)code_arena)) {
+        printf("FAIL: RtlAddFunctionTable failed\n");
+        return 1;
+    }
     FlushInstructionCache(GetCurrentProcess(), code_arena, 1 << 18);
 
     PVOID veh_handle = AddVectoredExceptionHandler(1, simulated_game_veh);
+    PVOID unwind_handle = AddVectoredExceptionHandler(0, unwind_check_veh);
     uint64_t (*outer_entry_fn)(uint64_t)   = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10000);
     uint64_t (*cold_entry_fn)(uint64_t)    = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10800);
     uint64_t (*bail_entry_fn)(uint64_t)    = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10c00);
     uint64_t (*partial_entry_fn)(uint64_t) = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x11000);
+    uint64_t (*thrower_entry_fn)(uint64_t) = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x11800);
 
     const int warmup_hits = 16;
     const int backoff_limit = 64;
@@ -342,6 +439,8 @@ int main(int argc, char **argv) {
     const int call_count = 200;
     const int bail_calls = 120;
     const int partial_calls = 100;
+    const int thrower_calls = 40;
+    const int post_calls = 20;
 
     /* Phase 1: cold guarded site (< warmup threshold) must remain natively on Rosetta. */
     uint64_t checksum = 0;
@@ -371,6 +470,17 @@ int main(int argc, char **argv) {
     for (int i = 0; i < partial_calls; i++)
         checksum += partial_entry_fn((uint64_t)(i + 1));
 
+    /* Phase 5: a native callee that raises. Past warmup each call abandons an interpreter run
+     * (more of them than a thread has run slots); the hot chain must still be interpreted after. */
+    LONG64 partial_gi_bail = interp_stats[2];
+    for (int i = 0; i < thrower_calls; i++)
+        checksum += thrower_entry_fn((uint64_t)(i + 1));
+    LONG64 pre_post_ok = interp_stats[1];
+    for (int i = 0; i < post_calls; i++)
+        checksum += outer_entry_fn((uint64_t)(i + 1000));
+    LONG64 post_ok = interp_stats[1] - pre_post_ok;
+
+    RemoveVectoredExceptionHandler(unwind_handle);
     RemoveVectoredExceptionHandler(veh_handle);
 
     LONG64 gi_calls = interp_stats[0];
@@ -384,15 +494,21 @@ int main(int argc, char **argv) {
            (long long)gi_calls, (long long)gi_ok, (long long)gi_bail,
            (long long)gi_veh, (long long)gi_native);
 
-    LONG64 expect_veh_entries = cold_calls + call_count * 2 + bail_calls + partial_calls * 2;
+    LONG64 expect_veh_entries = cold_calls + call_count * 2 + bail_calls + partial_calls * 2 +
+                                thrower_calls + post_calls * 2;
     if (veh_entry_count != expect_veh_entries || veh_exit_count != expect_veh_entries ||
-        veh_tail_count != call_count) {
+        veh_tail_count != call_count + post_calls) {
         printf("FAIL: VEH count mismatch (got %lld/%lld/%lld expect %lld/%lld/%d)\n",
                (long long)veh_entry_count, (long long)veh_exit_count, (long long)veh_tail_count,
-               (long long)expect_veh_entries, (long long)expect_veh_entries, call_count);
+               (long long)expect_veh_entries, (long long)expect_veh_entries, call_count + post_calls);
         return 1;
     }
-    for (int i = 0; i < 6; i++) {
+    if (unwind_reached_main != thrower_calls || unwind_lost != 0) {
+        printf("FAIL: of %d raises in a native callee, %ld unwound to main and %ld did not\n",
+               thrower_calls, (long)unwind_reached_main, (long)unwind_lost);
+        return 1;
+    }
+    for (int i = 0; i < GUARDED_FUNC_COUNT; i++) {
         if (!guarded_funcs[i].encrypted) {
             printf("FAIL: guarded body %d left plaintext\n", i);
             return 1;
@@ -420,9 +536,15 @@ int main(int argc, char **argv) {
             return 1;
         }
         /* Trap-saving partial site must stay active past backoff_limit (85 partial bailouts). */
-        if (gi_ok != expect_hot_ok || gi_bail != backoff_limit + expect_partial_active) {
-            printf("FAIL: partial-bail phase expected ok=%d bail=%d, got ok=%lld bail=%lld\n",
-                   expect_hot_ok, backoff_limit + expect_partial_active,
+        if (partial_gi_bail != backoff_limit + expect_partial_active) {
+            printf("FAIL: partial-bail phase expected bail=%d, got bail=%lld\n",
+                   backoff_limit + expect_partial_active, (long long)partial_gi_bail);
+            return 1;
+        }
+        /* Abandoned runs are not counted, and must leave the thread's run slots free. */
+        if (post_ok != post_calls || gi_ok != expect_hot_ok + post_calls || gi_bail != partial_gi_bail) {
+            printf("FAIL: after %d abandoned runs expected ok=+%d bail=+0, got ok=+%lld (%lld) bail=%lld\n",
+                   thrower_calls - (warmup_hits - 1), post_calls, (long long)post_ok,
                    (long long)gi_ok, (long long)gi_bail);
             return 1;
         }
