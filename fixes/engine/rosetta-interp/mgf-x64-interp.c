@@ -1055,6 +1055,35 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
             return MGF_STEP_OK;
         }
 
+        /* Scalar XMM data moves: movss (f3 0f 10/11) and movsd (f2 0f 10/11).
+         * Memory loads zero the upper bits of the destination XMM; reg-to-reg preserves them. */
+        if ((op2 == 0x10 || op2 == 0x11) && ((has_f3 && !has_f2) || (has_f2 && !has_f3))) {
+            if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
+            uint64_t next_rip = ctx->Rip + modrm.len;
+            unsigned elem_sz = has_f3 ? 4u : 8u;
+            if (op2 == 0x10) {
+                if (modrm.is_mem) {
+                    uint8_t vec[16] = { 0 };
+                    if (!safe_read(guard, finalize_ea(&modrm, next_rip), vec, elem_sz)) FAIL_MEM();
+                    memcpy(&ctx->FltSave.XmmRegisters[modrm.reg], vec, 16);
+                } else {
+                    uint8_t tmp[8];
+                    memcpy(tmp, &ctx->FltSave.XmmRegisters[modrm.rm], elem_sz);
+                    memcpy(&ctx->FltSave.XmmRegisters[modrm.reg], tmp, elem_sz);
+                }
+            } else {
+                uint8_t tmp[8];
+                memcpy(tmp, &ctx->FltSave.XmmRegisters[modrm.reg], elem_sz);
+                if (modrm.is_mem) {
+                    if (!safe_write(guard, finalize_ea(&modrm, next_rip), tmp, elem_sz)) FAIL_MEM();
+                } else {
+                    memcpy(&ctx->FltSave.XmmRegisters[modrm.rm], tmp, elem_sz);
+                }
+            }
+            ctx->Rip = next_rip;
+            return MGF_STEP_OK;
+        }
+
         /* 128-bit XMM loads/stores: movups/movupd (10/11), movaps/movapd (28/29), movdqa/movdqu (6f/7f). */
         if ((op2 == 0x10 || op2 == 0x11) && !has_f2 && !has_f3) {
             if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();

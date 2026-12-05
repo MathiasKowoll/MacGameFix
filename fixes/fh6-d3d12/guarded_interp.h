@@ -67,12 +67,13 @@ static volatile LONG64 guarded_last_bailout_bytes64;
 
 /* Per-site hotness and bailout tracking (standard tiered-execution warmup + deopt backoff).
  * Cold one-shot startup/init guarded functions stay on Rosetta (avoiding startup caller-stack
- * checks and fragility), while hot audio/VFS loops activate after GUARDED_WARMUP_HITS calls;
- * sites that bail out GUARDED_BAIL_BACKOFF times with zero completions back off automatically. */
+ * checks and fragility), while hot audio/VFS loops activate after GUARDED_WARMUP_HITS calls.
+ * Sites that bail out GUARDED_BAIL_BACKOFF times without completing OR saving any in-process
+ * VEH traps back off automatically; partial sites that save >= 1 nested VEH trap stay active. */
 struct guarded_site_entry {
     volatile LONG64 rip;
     volatile LONG   hits;
-    volatile LONG   ok;
+    volatile LONG   useful;
     volatile LONG   bail;
 };
 
@@ -294,12 +295,16 @@ void guarded_interp_run_trampoline(struct guarded_run_slot *slot) {
             InterlockedIncrement64(&__mgf_guarded_interp_stats[8 + stats.reason]);
         if (completed) {
             InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_COMPLETED]);
-            if (slot->site) InterlockedIncrement(&slot->site->ok);
+            if (slot->site) InterlockedIncrement(&slot->site->useful);
         } else {
             LONG64 packed_bytes = 0;
             memcpy(&packed_bytes, stats.bailout_bytes, sizeof(packed_bytes));
             InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_BAILOUTS]);
-            if (slot->site) InterlockedIncrement(&slot->site->bail);
+            if (slot->site) {
+                if (stats.veh_calls > 0)
+                    InterlockedIncrement(&slot->site->useful);
+                InterlockedIncrement(&slot->site->bail);
+            }
             InterlockedExchange64(&__mgf_guarded_interp_stats[GI_STAT_LAST_RIP], (LONG64)stats.bailout_rip);
             InterlockedExchange64(&guarded_last_bailout_bytes64, packed_bytes);
         }
@@ -330,7 +335,7 @@ static void guarded_interp_try(EXCEPTION_POINTERS *ptrs, void *handler, uintptr_
 
     /* Fast-reject already backed-off sites with zero syscalls before validating the trampoline. */
     struct guarded_site_entry *known = guarded_lookup_site(fault_rip);
-    if (known && known->ok == 0 && known->bail >= GUARDED_BAIL_BACKOFF)
+    if (known && known->useful == 0 && known->bail >= GUARDED_BAIL_BACKOFF)
         return;
 
     NT_TIB *tib = (NT_TIB *)NtCurrentTeb();
@@ -351,7 +356,7 @@ static void guarded_interp_try(EXCEPTION_POINTERS *ptrs, void *handler, uintptr_
     LONG hits = InterlockedIncrement(&site->hits);
     if (hits < GUARDED_WARMUP_HITS)
         return;
-    if (site->ok == 0 && site->bail >= GUARDED_BAIL_BACKOFF)
+    if (site->useful == 0 && site->bail >= GUARDED_BAIL_BACKOFF)
         return;
 
     struct guarded_tls_state *tls = guarded_get_tls();

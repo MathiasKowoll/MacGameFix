@@ -60,7 +60,7 @@ struct guarded_func {
     int      encrypted;
 };
 
-static struct guarded_func guarded_funcs[4];
+static struct guarded_func guarded_funcs[6];
 static uint8_t *trampoline_ring;
 static uint32_t trampoline_cursor;
 static uint8_t *iat_thunk_stub;
@@ -88,7 +88,7 @@ static LONG CALLBACK simulated_game_veh(EXCEPTION_POINTERS *exc) {
         return EXCEPTION_CONTINUE_SEARCH;
 
     uint8_t *fault_ip = (uint8_t *)(uintptr_t)exc->ContextRecord->Rip;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 6; i++) {
         struct guarded_func *func = &guarded_funcs[i];
         if (!func->entry_addr)
             continue;
@@ -260,6 +260,38 @@ static void build_guarded_simple(struct guarded_func *func, uint8_t *addr,
     func->encrypted = 1;
 }
 
+/* Emit a guarded outer body that calls a nested guarded leaf (saving in-process VEH traps) and
+ * then hits deterministic unsupported shld; must NOT back off because it saves nested traps. */
+static void build_guarded_partial_bail(struct guarded_func *func, uint8_t *addr,
+                                       uint8_t *callee_addr, uint32_t key_seed) {
+    uint8_t *cursor = addr;
+    static const uint8_t displaced_prologue[5] = { 0x48, 0x89, 0x5c, 0x24, 0x08 }; /* mov [rsp+8], rbx */
+
+    memcpy(func->displaced_insn, displaced_prologue, sizeof(displaced_prologue));
+    func->displaced_len = sizeof(displaced_prologue);
+    *cursor++ = 0x0e; *cursor++ = 0x42; *cursor++ = 0x90; *cursor++ = 0x17; *cursor++ = 0x2c;
+    uint8_t *body_start = cursor;
+
+    *cursor++ = 0x53;                                          /* push rbx */
+    *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xec; *cursor++ = 0x20; /* sub rsp, 0x20 */
+    *cursor++ = 0x48; *cursor++ = 0x89; *cursor++ = 0xcb;      /* mov rbx, rcx */
+    int32_t callee_rel = (int32_t)((intptr_t)callee_addr - (intptr_t)(cursor + 5));
+    *cursor++ = 0xe8; memcpy(cursor, &callee_rel, sizeof(callee_rel)); cursor += 4; /* call guarded_leaf */
+    /* shld rax, rbx, 4: deterministic on Rosetta, intentionally unsupported after nested VEH saved. */
+    *cursor++ = 0x48; *cursor++ = 0x0f; *cursor++ = 0xa4; *cursor++ = 0xd8; *cursor++ = 0x04;
+    *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xc4; *cursor++ = 0x20; /* add rsp, 0x20 */
+    *cursor++ = 0x5b;                                          /* pop rbx */
+
+    func->entry_addr = addr;
+    func->body_len = (size_t)(cursor - body_start);
+    func->exit_ud_addr = cursor;
+    func->tail_ret_ud_addr = NULL;
+    *cursor++ = 0x16;
+    func->cipher_key = key_seed;
+    toggle_body_encryption(func, func->cipher_key);
+    func->encrypted = 1;
+}
+
 int main(int argc, char **argv) {
     int expect_interp = argc > 1 ? atoi(argv[1]) : 0;
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -294,18 +326,22 @@ int main(int argc, char **argv) {
     build_guarded_outer(&guarded_funcs[0], code_arena + 0x10000, code_arena + 0x10400, 0x11111111u);
     build_guarded_simple(&guarded_funcs[2], code_arena + 0x10800, 0, 0x33333333u);
     build_guarded_simple(&guarded_funcs[3], code_arena + 0x10c00, 1, 0x44444444u);
+    build_guarded_simple(&guarded_funcs[5], code_arena + 0x11400, 0, 0x66666666u);
+    build_guarded_partial_bail(&guarded_funcs[4], code_arena + 0x11000, code_arena + 0x11400, 0x55555555u);
     FlushInstructionCache(GetCurrentProcess(), code_arena, 1 << 18);
 
     PVOID veh_handle = AddVectoredExceptionHandler(1, simulated_game_veh);
-    uint64_t (*outer_entry_fn)(uint64_t) = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10000);
-    uint64_t (*cold_entry_fn)(uint64_t)  = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10800);
-    uint64_t (*bail_entry_fn)(uint64_t)  = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10c00);
+    uint64_t (*outer_entry_fn)(uint64_t)   = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10000);
+    uint64_t (*cold_entry_fn)(uint64_t)    = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10800);
+    uint64_t (*bail_entry_fn)(uint64_t)    = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10c00);
+    uint64_t (*partial_entry_fn)(uint64_t) = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x11000);
 
     const int warmup_hits = 16;
     const int backoff_limit = 64;
     const int cold_calls = 5;
     const int call_count = 200;
     const int bail_calls = 120;
+    const int partial_calls = 100;
 
     /* Phase 1: cold guarded site (< warmup threshold) must remain natively on Rosetta. */
     uint64_t checksum = 0;
@@ -326,9 +362,14 @@ int main(int argc, char **argv) {
     LONG64 hot_gi_bail = interp_stats[2];
     LONG64 hot_gi_native = interp_stats[5];
 
-    /* Phase 3: always-bailing site warms up (15), bails exactly backoff_limit (64), then backs off. */
+    /* Phase 3: zero-VEH always-bailing site warms up (15), bails exactly backoff_limit (64), then backs off. */
     for (int i = 0; i < bail_calls; i++)
         checksum += bail_entry_fn((uint64_t)(i + 1));
+    LONG64 useless_bail = interp_stats[2];
+
+    /* Phase 4: partial-bailing site that saves nested VEH traps must NOT back off (15 warmup + 85 active). */
+    for (int i = 0; i < partial_calls; i++)
+        checksum += partial_entry_fn((uint64_t)(i + 1));
 
     RemoveVectoredExceptionHandler(veh_handle);
 
@@ -343,7 +384,7 @@ int main(int argc, char **argv) {
            (long long)gi_calls, (long long)gi_ok, (long long)gi_bail,
            (long long)gi_veh, (long long)gi_native);
 
-    LONG64 expect_veh_entries = cold_calls + call_count * 2 + bail_calls;
+    LONG64 expect_veh_entries = cold_calls + call_count * 2 + bail_calls + partial_calls * 2;
     if (veh_entry_count != expect_veh_entries || veh_exit_count != expect_veh_entries ||
         veh_tail_count != call_count) {
         printf("FAIL: VEH count mismatch (got %lld/%lld/%lld expect %lld/%lld/%d)\n",
@@ -351,7 +392,7 @@ int main(int argc, char **argv) {
                (long long)expect_veh_entries, (long long)expect_veh_entries, call_count);
         return 1;
     }
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 6; i++) {
         if (!guarded_funcs[i].encrypted) {
             printf("FAIL: guarded body %d left plaintext\n", i);
             return 1;
@@ -359,6 +400,7 @@ int main(int argc, char **argv) {
     }
     if (expect_interp) {
         int expect_hot_ok = call_count - (warmup_hits - 1);
+        int expect_partial_active = partial_calls - (warmup_hits - 1);
         /* Cold site (< warmup) must never enter interpreter. */
         if (cold_gi_calls != 0) {
             printf("FAIL: cold site entered interpreter (%lld calls)\n", (long long)cold_gi_calls);
@@ -371,10 +413,17 @@ int main(int argc, char **argv) {
                    (long long)hot_gi_ok, (long long)hot_gi_bail, (long long)hot_gi_native);
             return 1;
         }
-        /* Always-bailing site must stop at exactly backoff_limit (64) bailouts. */
-        if (gi_ok != expect_hot_ok || gi_bail != backoff_limit) {
-            printf("FAIL: backoff phase expected ok=%d bail=%d, got ok=%lld bail=%lld\n",
-                   expect_hot_ok, backoff_limit, (long long)gi_ok, (long long)gi_bail);
+        /* Zero-VEH always-bailing site must stop at exactly backoff_limit (64) bailouts. */
+        if (useless_bail != backoff_limit) {
+            printf("FAIL: useless backoff phase expected bail=%d, got bail=%lld\n",
+                   backoff_limit, (long long)useless_bail);
+            return 1;
+        }
+        /* Trap-saving partial site must stay active past backoff_limit (85 partial bailouts). */
+        if (gi_ok != expect_hot_ok || gi_bail != backoff_limit + expect_partial_active) {
+            printf("FAIL: partial-bail phase expected ok=%d bail=%d, got ok=%lld bail=%lld\n",
+                   expect_hot_ok, backoff_limit + expect_partial_active,
+                   (long long)gi_ok, (long long)gi_bail);
             return 1;
         }
     } else if (gi_calls != 0) {
