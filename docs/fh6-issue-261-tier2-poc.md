@@ -220,10 +220,24 @@ To keep this change prudent, reviewable, and easy to verify at every step:
   - **Real FH6 static coverage check:** Audited against all `1,517` static instructions from the Phase 2A
     live hot-function dump — **0 unsupported real instructions** (only the 5 cold `int3` bytes bail out
     to Rosetta as intended).
-- **Phase 2C — `mgf-engine.dylib` PE-side integration behind an opt-in flag:**
-  Wire the interpreter into `KiUserExceptionDispatcher` via `pWow64PrepareForException` behind an explicit
-  opt-in environment variable (`MGF_ROSETTA_INTERP=1`, off by default until validated), with per-thread
-  counters (interpreted calls, native call-outs, bailout opcodes, max depth) and zero impact when disabled.
+- **Phase 2C — `fh6-d3d12` `exception_chain.h` integration + NotProton toggle (complete):**
+  Wired [`mgf-x64-interp.{h,c}`](../fixes/engine/rosetta-interp/mgf-x64-interp.c) into
+  [`fixes/fh6-d3d12/exception_chain.h`](../fixes/fh6-d3d12/exception_chain.h) via
+  [`fixes/fh6-d3d12/guarded_interp.h`](../fixes/fh6-d3d12/guarded_interp.h) (reusing the existing
+  in-memory CrossOver 41303 `ntdll.dll` VEH call-site hook with zero hook collision and zero replaced DLLs
+  on disk) and added an explicit per-game NotProton `plugin-pt3` toggle row in
+  [`fixes/np-plugin-fh6.conf`](../fixes/np-plugin-fh6.conf) (`[NOTPROTON_MGF_FH6_GUARDED_INTERP]`,
+  `env = MGF_FH6_GUARDED_INTERP=1`, `apps = 2483190`, `tools = notproton-fex-rosetta*`) plus live toggle
+  file `C:\mgf\interp.txt` and 10 s telemetry log `C:\mgf\fh6-interp-<pid>.log`. Off by default unless
+  toggled on; Rosetta-only (`IsWow64Process2` guard).
+  - `fixes/build-fh6-d3d12.sh`: **PASS** (0 warnings in added/modified files, all 12 D3D12 exports intact).
+  - `engine/tests/fh6-exception-chain/run.sh`: **PASS** (existing 128,000-link / 249,608-total-link
+    exception-chain probe unchanged, `failures=0`).
+  - `fixes/test-fh6-options.py`: **PASS**.
+  - **Suite 4 (`engine/tests/fh6-x64-interp/run.sh` — real stock 41303 `ntdll.dll` hook E2E):**
+    `HOOK installed=1 in place`; OFF `226.6 µs` (`gi_calls=0`) vs `MGF_FH6_GUARDED_INTERP=1` **`41.5 µs`
+    (`5.5×`)** vs `NOTPROTON_MGF_FH6_GUARDED_INTERP_2483190=1` **`42.2 µs` (`5.4×`)** — bit-identical
+    checksum (`78ebb21656e59fe4`), `200/200` completed, `0` bailouts, exact VEH counts (`400/400/200`).
 - **Phase 2D — Live FH6 A/B verification:**
   Compare live `EngineSynth` zip load times, car-switch audio latency, audio integrity (zero glitches or
   corrupted synth playback), and 100 ms Rosetta store-full frame hitches with `pacer=auto` vs `pacer=0`.
