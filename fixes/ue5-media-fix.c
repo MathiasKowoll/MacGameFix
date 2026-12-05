@@ -1281,6 +1281,60 @@ static void **find_cvar_slot(BYTE *base)
 }
 
 
+/* THE VARIABLE MAY NOT EXIST YET. As a proxy of libogg this file is loaded by the
+ * engine itself, well after the executable's static initialisers have registered
+ * its console variables, and the slot always held the object. Loaded by
+ * NotProton's "Game fix" row it arrives before the executable's entry point: the
+ * slot is found from its name and is still empty. Measured 2026-12-04, FATAL FURY:
+ * City of the Wolves by the row: "console variable not registered yet" at 252 ms,
+ * nothing set, a decoder activated at 31 s all the same, and the game crashed on
+ * the first frame of its first video (access violation writing in a memcpy, 30 s
+ * after start, by its own crash record) -- the crash the comment above cvar_seen
+ * describes. So an empty slot is kept and looked at again: by the worker every
+ * few milliseconds until the engine fills it, and by the Media Foundation hooks
+ * before they act, whichever comes first. Each look claims the slot, so the
+ * variable is set once. */
+static void **cvar_pending;
+
+static void set_cvar(void *obj)
+{
+    int *values = (int *)((BYTE *)obj + CVAR_VALUES_OFFSET);
+    logf_("  console variable at %p, values at +0x%X currently [%d, %d]",
+          obj, (unsigned)CVAR_VALUES_OFFSET, values[0], values[1]);
+    if (!opt_cvar)
+        logf_("    left at [%d, %d], by switch -- Electra keeps whichever "
+              "output path it chooses for itself", values[0], values[1]);
+    else if (values[0] == 0 && values[1] == 0)
+    {
+        values[0] = 1;
+        values[1] = 1;
+        cvar_ready = TRUE;
+        logf_("    set to 1 -- Electra takes the old CPU buffer path, "
+              "which stores the sample instead of querying for a D3D "
+              "resource that is not there");
+    }
+    else
+        logf_("    left alone: the default for this variable is 0, so "
+              "this is not the field it is thought to be");
+}
+
+/* Looks at a slot that was empty. TRUE once there is nothing left to wait for. */
+static BOOL settle_cvar(void)
+{
+    void **slot = InterlockedExchangePointer((void *volatile *)&cvar_pending, NULL);
+    void *obj;
+    if (!slot) return TRUE;
+    obj = *slot;
+    if (!obj)
+    {
+        InterlockedCompareExchangePointer((void *volatile *)&cvar_pending, slot, NULL);
+        return FALSE;
+    }
+    logf_("the engine has registered the console variable now");
+    set_cvar(obj);
+    return TRUE;
+}
+
 static void force_electra_software(void)
 {
     BYTE *base = (BYTE *)GetModuleHandleA(NULL);
@@ -1347,32 +1401,14 @@ static void force_electra_software(void)
         obj = *slot;
         if (!obj)
         {
-            logf_("  console variable not registered yet");
+            logf_("  console variable not registered yet -- looked at again until it is");
+            InterlockedExchangePointer((void *volatile *)&cvar_pending, slot);
         }
         else
-        {
-            int *values = (int *)((BYTE *)obj + CVAR_VALUES_OFFSET);
-            logf_("  console variable at %p, values at +0x%X currently [%d, %d]",
-                  obj, (unsigned)CVAR_VALUES_OFFSET, values[0], values[1]);
-            if (!opt_cvar)
-                logf_("    left at [%d, %d], by switch -- Electra keeps whichever "
-                      "output path it chooses for itself", values[0], values[1]);
-            else if (values[0] == 0 && values[1] == 0)
-            {
-                values[0] = 1;
-                values[1] = 1;
-                cvar_ready = TRUE;
-                logf_("    set to 1 -- Electra takes the old CPU buffer path, "
-                      "which stores the sample instead of querying for a D3D "
-                      "resource that is not there");
-            }
-            else
-                logf_("    left alone: the default for this variable is 0, so "
-                      "this is not the field it is thought to be");
-        }
+            set_cvar(obj);
     }
 
-    if (!done) logf_("nothing was patched");
+    if (!done && !cvar_pending) logf_("nothing was patched");
 }
 
 static HRESULT WINAPI my_ProcessOutput(void *self, DWORD flags, DWORD count,
@@ -1731,7 +1767,7 @@ static HRESULT WINAPI my_ActivateObject(void *self, REFIID iid, void **out)
             }
             else logf_("  no attribute store on the transform");
         }
-        if (h264_wanted) force_electra_software();
+        if (h264_wanted) { force_electra_software(); settle_cvar(); }
     }
     return hr;
 }
@@ -1789,6 +1825,7 @@ static HRESULT WINAPI my_MFCreateDXGIDeviceManager(UINT *token, void **manager)
 static HRESULT WINAPI my_MFStartup(ULONG version, DWORD flags)
 {
     HRESULT hr = real_MFStartup ? real_MFStartup(version, flags) : S_OK;
+    settle_cvar();
     logf_("MFStartup(version=0x%lx, flags=0x%lx) -> 0x%08lx  "
           "<< Media Foundation IS in play", version, flags, hr);
     return hr;
@@ -2032,7 +2069,7 @@ static HRESULT WINAPI my_MFTEnumEx(GUID category, UINT32 flags,
                 : ".");
         if (*count == 0 && in)
         {
-            const GUID *want_clsid = cvar_ready ? decoder_for(&in->guidSubtype) : NULL;
+            const GUID *want_clsid = (settle_cvar(), cvar_ready) ? decoder_for(&in->guidSubtype) : NULL;
             if (!cvar_ready)
                 logf_("  a decoder could be handed back here, and is not: without "
                       "the console variable Electra takes a path that dereferences "
@@ -2501,6 +2538,11 @@ static DWORD WINAPI worker(LPVOID unused)
      * even looked for. It answers a question Electra asks of ITSELF, so it
      * belongs here. */
     if (want.electra_h264) force_electra_software();
+
+    /* An empty slot (see cvar_pending): the engine fills it during its start,
+     * within the first second where it was measured. Two minutes, then no more. */
+    for (i = 0; i < 12000 && !settle_cvar(); i++) Sleep(10);
+    if (cvar_pending) logf_("the console variable was never registered -- nothing was set");
     return 0;
 }
 
