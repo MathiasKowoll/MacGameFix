@@ -1842,7 +1842,7 @@ g="$W/rayman"
 rowof() { /usr/bin/awk -v a="apps = $1" '/^\[/ { id = substr($0, 2, length($0) - 2) } $0 == a { print id }' "$gplug/mgf-shared.conf"; }
 rowfor() {
   local e="${1%%,*}"
-  if /usr/bin/grep -qx "processes = $e" "$FIX/np-plugin-shared.conf"; then echo NOTPROTON_MGF_GAME_FIX_LAUNCHED; else echo NOTPROTON_MGF_GAME_FIX; fi
+  /usr/bin/awk -v p="processes = $e" '/^\[/ { id = substr($0, 2, length($0) - 2) } $0 == p { print id; f = 1; exit } END { if (!f) print "NOTPROTON_MGF_GAME_FIX" }' "$FIX/np-plugin-shared.conf"
 }
 rowcycle() { # <label> <installer> <app id> <install dir> <folder of the exe, from the game's> <exe> <carrier> <proxy> <fix.txt's executables> <marker>...
   local label="$1" sh="$2" app="$3" dir="$4" sub="$5" exe="$6" carrier="$7" proxy="$8" exes="$9"; shift 9
@@ -1900,18 +1900,19 @@ rowcycle wolong install-dwo-bridge.sh 990008 "WoLong" "" WoLong.exe libxess.dll 
 rowcycle dmc5 install-re-vc1-fix.sh 990009 "Devil May Cry 5" "" DevilMayCry5.exe amd_ags_x64.dll amd_ags_x64-dmc5.dll "DevilMayCry5.exe,re2.exe,re3.exe" mgvf-mf-fallback.log
 # The second row's names: an installer has all of its executables there or none, since a game
 # uses one row, and NotProton reads 8 processes from a row.
-lrow() { /usr/bin/awk '/^\[/ { on = ($0 == "[NOTPROTON_MGF_GAME_FIX_LAUNCHED]") } on && /^processes = / { sub(/^processes = /, ""); print }' "$FIX/np-plugin-shared.conf"; }
+lrow() { /usr/bin/awk '/^\[/ { id = $0 } /^processes = / { sub(/^processes = /, ""); print id " " $0 }' "$FIX/np-plugin-shared.conf"; }
+lmost="$(lrow | /usr/bin/cut -d' ' -f1 | sort | uniq -c | sort -rn | /usr/bin/awk 'NR == 1 { print $1 }')"
 lbad=""
 for f in "$FIX"/install-*.sh; do
   e="$(/usr/bin/sed -n 's/^[[:space:]]*gfr_setup "[^"]*" "\([^"$]*\)".*/\1/p' "$f" | head -1)"; [ -n "$e" ] || continue
-  in=0; out=0
-  while IFS= read -r x; do if lrow | /usr/bin/grep -qix "$x"; then in=$((in + 1)); else out=$((out + 1)); fi; done < <(printf '%s\n' "$e" | tr ',' '\n')
-  [ "$in" = 0 ] || [ "$out" = 0 ] || lbad="$lbad $(basename "$f")"
+  # The rows its executables are named in: one row for all of them, or none for any.
+  rows="$(printf '%s\n' "$e" | tr ',' '\n' | while IFS= read -r x; do r="$(lrow | /usr/bin/awk -v x="$x" '{ id = $1; sub(/^[^ ]+ /, "") } tolower($0) == tolower(x) { print id }')"; echo "${r:-none}"; done | sort -u | /usr/bin/grep -c .)"
+  [ "$rows" = 1 ] || lbad="$lbad $(basename "$f")"
 done
-[ -z "$lbad" ] && [ "$(lrow | /usr/bin/grep -c .)" -ge 1 ] && [ "$(lrow | /usr/bin/grep -c .)" -le 8 ] \
-  && lrow | /usr/bin/grep -qx 'CotW-Win64-Shipping.exe' && lrow | /usr/bin/grep -qx 'TormentedSouls2-Win64-Shipping.exe' \
-  && say ok "game fix row: the row for games opened by a launcher names at most 8 processes, and each installer is wholly in it or not at all" \
-  || say FAIL "game fix row: the launcher row's names ($(lrow | /usr/bin/grep -c .) names; split:$lbad)"
+[ -z "$lbad" ] && [ "${lmost:-0}" -ge 1 ] && [ "${lmost:-0}" -le 8 ] && [ "$(lrow | /usr/bin/cut -d' ' -f2- | sort | uniq -d | /usr/bin/grep -c .)" = 0 ] \
+  && lrow | /usr/bin/grep -q ' CotW-Win64-Shipping.exe$' && lrow | /usr/bin/grep -q ' TormentedSouls2-Win64-Shipping.exe$' && lrow | /usr/bin/grep -q ' nioh.exe$' && lrow | /usr/bin/grep -q ' witcher3.exe$' \
+  && say ok "game fix row: a row for games opened by a launcher names at most 8 processes, none twice, and each installer's executables are all in one such row or in none" \
+  || say FAIL "game fix row: the launcher rows' names (most in a row: ${lmost:-0}; split:$lbad)"
 p5g="$gl/common/P5S"; g="$p5g"
 HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-p5s-bridge.sh" "$p5g" --install --plugin > /dev/null 2>&1 \
   && cmp -s "$gplug/mgf-game-fixes/1382330/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll" && [ ! -e "$p5g/mgvf-asf-reader.dll" ] \
