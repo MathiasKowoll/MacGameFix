@@ -50,6 +50,11 @@ GFR_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GFR_APPID=""; GFR_PFX=""; GFR_EXES=""; GFR_DLL=""; GFR_FILES=(); GFR_DIR=""; GFR_WHY=""
 [ -n "${GFR_REDIRECT+x}" ] || GFR_REDIRECT=""
 [ -n "${GFR_PARTS+x}" ] || GFR_PARTS=()
+# "<name>|<its one line>" for each setting the fix reads from a file beside itself. Written
+# here, not copied: the app carries no file for it. Nioh 3 plays its videos either way, but
+# without mgvf-own-decoder-first.txt in this folder the bridge never asked the fix's reader
+# first, and the engine's decoder drew the picture (seen 2026-12-05).
+[ -n "${GFR_NOTES+x}" ] || GFR_NOTES=()
 GFR_ROW=NOTPROTON_MGF_GAME_FIX
 
 # The row a game uses. NotProton loads a row's DLL into the executable Steam starts, unless the
@@ -218,6 +223,11 @@ gfr_payload() {
   for f in ${GFR_FILES[@]+"${GFR_FILES[@]}"}; do printf '%s|%s\n' "$f" "$(basename "$f")"; done
 }
 
+gfr_notes() {
+  local n
+  for n in ${GFR_NOTES[@]+"${GFR_NOTES[@]}"}; do printf '%s\n' "$n"; done
+}
+
 # Is anything of this way in place: the folder, the note of the row, or its switches.
 gfr_present() {
   [ -n "$GFR_DIR" ] || return 1
@@ -230,6 +240,9 @@ gfr_status() {
   while IFS='|' read -r f rows; do
     cmp -s "$f" "$GFR_DIR/$rows" || { echo "Why: $rows in NotProton's plugins folder is missing or another build" >&2; echo half; return; }
   done < <(gfr_payload)
+  while IFS='|' read -r rows f; do
+    [ "$(cat "$GFR_DIR/$rows" 2>/dev/null)" = "$f" ] || { echo "Why: $rows in NotProton's plugins folder is missing; install again" >&2; echo half; return; }
+  done < <(gfr_notes)
   [ "$(cat "$GFR_DIR/fix.txt" 2>/dev/null)" = "$(gfr_manifest)" ] || { echo "Why: fix.txt in NotProton's plugins folder is not what this fix writes" >&2; echo half; return; }
   if ! np_knows_dll_rows; then echo "Why: the NotProton in Steam does not load a Windows DLL from a row: update NotProton, or put the fix beside the game" >&2; echo half; return; fi
   if ! gfr_rosetta; then echo "Why: the game runs $(gfr_tool_said) now, where the Game fix row is not offered and the fix is not loaded: choose one of NotProton's Rosetta tools or its CrossOver 26 tool for the game in Steam, or install the fix beside the game" >&2; echo half; return; fi
@@ -253,6 +266,9 @@ gfr_install() {
     cmp -s "$f" "$GFR_DIR/$name" && continue
     cp -p "$f" "$GFR_DIR/$name.mgf-new" && mv -f "$GFR_DIR/$name.mgf-new" "$GFR_DIR/$name" || return 1
   done < <(gfr_payload)
+  while IFS='|' read -r name f; do
+    printf '%s\n' "$f" > "$GFR_DIR/$name.mgf-new" && mv -f "$GFR_DIR/$name.mgf-new" "$GFR_DIR/$name" || return 1
+  done < <(gfr_notes)
   # A DLL an earlier install left there under another name goes: fix.txt no longer names it.
   # (Matched in the shell: a pipe into grep -q ends at the first match, and under pipefail the
   # writer's broken pipe then read as "not named", which deleted the fix when a reader followed it.)

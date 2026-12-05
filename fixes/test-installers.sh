@@ -1898,6 +1898,21 @@ rowcycle wo3u install-wo3u-bridge.sh 990006 "WO3U" "" WO3U.exe steam_api64.dll s
 rowcycle nioh3 install-nioh3-bridge.sh 990007 "Nioh3" "" Nioh3.exe amd_ags_x64.dll amd_ags_x64-nioh3.dll Nioh3.exe dwo-video-bridge.log
 rowcycle wolong install-dwo-bridge.sh 990008 "WoLong" "" WoLong.exe libxess.dll libxess.dll "DWORIGINS.exe,WoLong.exe" dwo-video-bridge.log
 rowcycle dmc5 install-re-vc1-fix.sh 990009 "Devil May Cry 5" "" DevilMayCry5.exe amd_ags_x64.dll amd_ags_x64-dmc5.dll "DevilMayCry5.exe,re2.exe,re3.exe" mgvf-mf-fallback.log
+# Nioh 3's marker: the bridge asks the fix's own reader first only with this file beside it, and
+# by the row "beside it" is NotProton's plugins folder. It was written beside the game alone.
+n3() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.9.3 /bin/bash "$gfix/install-nioh3-bridge.sh" "$gl/common/Nioh3" "$@"; }
+n3st() { n3 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+n3m="$gplug/mgf-game-fixes/990007/mgvf-own-decoder-first.txt"
+n3 --install --plugin > "$W/nioh3.mark1.log" 2>&1 && [ "$(n3st)" = installed ] && /usr/bin/grep -q "own reader" "$n3m" \
+  && [ ! -e "$gl/common/Nioh3/mgvf-own-decoder-first.txt" ] \
+  && say ok "nioh3 by the row: the own-reader marker goes beside the fix, none beside the game" \
+  || say FAIL "nioh3 by the row: the own-reader marker ($(n3st), $(tail -2 "$W/nioh3.mark1.log"))"
+rm -f "$n3m"
+[ "$(n3st)" = half ] && n3 --install --plugin > "$W/nioh3.mark2.log" 2>&1 && [ "$(n3st)" = installed ] && [ -f "$n3m" ] \
+  && say ok "nioh3 by the row: without its marker it asks for the install again, which brings it" \
+  || say FAIL "nioh3 by the row: a missing marker ($(n3st), $(tail -2 "$W/nioh3.mark2.log" 2>/dev/null))"
+n3 --restore > "$W/nioh3.mark3.log" 2>&1 && [ "$(n3st)" = absent ] && [ ! -e "$gplug/mgf-game-fixes/990007" ] \
+  || say FAIL "nioh3 by the row: restore after the marker test ($(n3st))"
 # The second row's names: an installer has all of its executables there or none, since a game
 # uses one row, and NotProton reads 8 processes from a row.
 lrow() { /usr/bin/awk '/^\[/ { id = $0 } /^processes = / { sub(/^processes = /, ""); print id " " $0 }' "$FIX/np-plugin-shared.conf"; }

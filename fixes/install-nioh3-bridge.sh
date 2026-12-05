@@ -64,6 +64,7 @@ READER_LICENCES="$HERE/mgvf-asf-reader-LICENCES.md"
 LIVE_READER="$GAME/mgvf-asf-reader.dll"
 LIVE_LICENCES="$GAME/mgvf-asf-reader-LICENCES.md"
 FIRST="$GAME/mgvf-own-decoder-first.txt"
+FIRST_TEXT="Ask the fix's own reader before the engine's decoder (MacGameVideoFix)."
 EXPORTS="$HERE/pe.pl"
 MARKER='dwo-video-bridge.log'
 
@@ -83,6 +84,8 @@ is_ours() { [ -f "$1" ] && LC_ALL=C grep -qa "$MARKER" "$1"; }
 # named here: the app carries what its installers name.
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+# The marker goes with the fix in NotProton's plugins too: the bridge looks for it beside itself.
+GFR_NOTES=("$(basename "$FIRST")|$FIRST_TEXT")
 . "$HERE/game-fix-row.sh"
 gfr_setup "$GAME" "Nioh3.exe" "$PROXY" "$READER"
 gfr_main "$0" "$MODE" "${3:-}" "$GAME"
@@ -124,7 +127,7 @@ if is_ours "$LIVE" && [ -f "$REAL" ]; then
       rm -f "$LIVE.new"; echo "error: could not replace the older bridge" >&2; exit 1; }
   fi
   cp "$READER" "$LIVE_READER" && cp "$READER_LICENCES" "$LIVE_LICENCES" \
-    && printf 'Ask the fix'"'"'s own reader before the engine'"'"'s decoder (MacGameVideoFix).\n' > "$FIRST" || {
+    && printf '%s\n' "$FIRST_TEXT" > "$FIRST" || {
     echo "error: could not copy the reader beside the game" >&2; exit 1; }
   echo "installed — the bridge and its reader are up to date"
   exit 0
@@ -179,7 +182,7 @@ mv -f "$LIVE" "$REAL" || {
   exit 1
 }
 cp "$PROXY" "$LIVE" && cp "$READER" "$LIVE_READER" && cp "$READER_LICENCES" "$LIVE_LICENCES" \
-  && printf 'Ask the fix'"'"'s own reader before the engine'"'"'s decoder (MacGameVideoFix).\n' > "$FIRST" || {
+  && printf '%s\n' "$FIRST_TEXT" > "$FIRST" || {
   echo "error: could not install the bridge; putting the original back" >&2
   rm -f "$LIVE" "$LIVE_READER" "$LIVE_LICENCES" "$FIRST"
   mv -f "$REAL" "$LIVE" || echo "       and that failed too -- it is at $REAL" >&2
