@@ -1804,6 +1804,12 @@ struct GameStatusCell: View {
                 // Waiting for a recipe is not a fault: a catalog update ends it.
                 Text(b).font(.caption).foregroundStyle(hit.state == .noRecipe ? Color.secondary : Color.red).lineLimit(2).help(b)
             }
+            // What the installer says of a fix it finds half in place (its "Why:" line): a fix in
+            // NotProton's plugins for a game moved to the FEX tool, where it is not loaded.
+            if hit.blocker == nil, hit.state == .half, let n = hit.note, !n.isEmpty {
+                let said = n.prefix(1).uppercased() + n.dropFirst()
+                Text(said).font(.caption).foregroundStyle(.orange).lineLimit(3).help(said)
+            }
             if let line = model.keptLine(hit), line.word == "Failed" {
                 let detail = "In the background: \(line.detail ?? "the fix did not take.")"
                 Text(detail).font(.caption).foregroundStyle(.orange).lineLimit(2).help(detail)
@@ -1883,15 +1889,26 @@ struct GamePrefixCell: View {
             // places are offered as before, below.)
             let now = model.way(hit)
             let other = hit.game.inPrefix ? "Its prefix" : "Its folder"
-            Menu {
-                Toggle("NotProton's plugins", isOn: Binding(get: { now == "plugin" }, set: { if $0 { model.chooseWay(hit, "plugin") } }))
-                    .disabled(!hit.rowCan)
-                Toggle(other, isOn: Binding(get: { now == "folder" }, set: { if $0 { model.chooseWay(hit, "folder") } }))
-            } label: {
-                Text(now == "plugin" ? "NotProton's plugins" : other).font(.caption)
+            VStack(alignment: .leading, spacing: 2) {
+                Menu {
+                    Toggle("NotProton's plugins", isOn: Binding(get: { now == "plugin" }, set: { if $0 { model.chooseWay(hit, "plugin") } }))
+                        .disabled(!hit.rowCan)
+                    Toggle(other, isOn: Binding(get: { now == "folder" }, set: { if $0 { model.chooseWay(hit, "folder") } }))
+                } label: {
+                    Text(now == "plugin" ? "NotProton's plugins" : other).font(.caption)
+                }
+                .disabled(model.busy)
+                .help(wayHelp(now))
+                // Why the plugins are not offered, in sight: an item that is off in a menu says
+                // nothing, and its reason was only in the help (a game on NotProton's FEX tool
+                // looked as if the choice were missing, 2026-12-04). The cause here, the whole
+                // sentence with what to do in the help.
+                if !hit.rowCan, let why = hit.rowWhy {
+                    Text("No plugins: " + (why.components(separatedBy: ": ").first ?? why))
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                        .help("NotProton's plugins cannot be used here: " + why + ".")
+                }
             }
-            .disabled(model.busy)
-            .help(wayHelp(now))
         } else if !hit.game.needsPrefix {
             Text(hit.game.inPrefix ? "Its prefix" : "Its folder").font(.caption).foregroundStyle(.secondary)
         } else if places.count <= 1 {
