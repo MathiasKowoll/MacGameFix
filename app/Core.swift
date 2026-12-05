@@ -848,7 +848,10 @@ enum Fixer {
             return await run(game, folder: folder, prefix: nil, catalog: catalog, extra, way: way, onProgress: onProgress, onLine: onLine)
         }
         for p in prefixes {
-            let code = await run(game, folder: folder, prefix: p, catalog: catalog, extra, onProgress: onProgress, onLine: onLine)
+            // The way goes with each prefix too. Without it the installer keeps the way in place,
+            // and with nothing in place that is the game's folder: NieR, chosen for NotProton's
+            // plugins in the window, went in beside the game (2026-12-05).
+            let code = await run(game, folder: folder, prefix: p, catalog: catalog, extra, way: way, onProgress: onProgress, onLine: onLine)
             if code != 0 { return code }
         }
         return 0

@@ -1940,11 +1940,11 @@ rowonly() { # <label> <installer> <app id> <install dir> <exe> <proxy> <fix.txt'
     && say ok "$label by the row: restore takes it out" || say FAIL "$label by the row: restore ($(tail -2 "$W/$label.only2.log"))"
   # The app names the game's Steam Play prefix (MGVF_BOTTLE) at every call. NieR's installer answered
   # for that prefix and left before it reached the row's part: no "plugin:" line, so no choice of way
-  # in the app (2026-12-04).
+  # in the app (2026-12-04). The way is named as the app names it too, by MGVF_FIX_WAY.
   touch "$gl/compatdata/$app/pfx/user.reg" "$gl/compatdata/$app/pfx/system.reg"
   ob() { MGVF_BOTTLE="$gl/compatdata/$app/pfx" o "$@"; }
   [ "$(ob --status 2>/dev/null | /usr/bin/grep -cx 'plugin: yes')" = 1 ] && [ "$(ob --status 2>/dev/null | /usr/bin/grep -cx absent)" = 1 ] \
-    && ob --install --plugin > "$W/$label.only3.log" 2>&1 && [ "$(ob --status 2>/dev/null | /usr/bin/grep -cx 'way: plugin')" = 1 ] \
+    && MGVF_FIX_WAY=plugin ob --install > "$W/$label.only3.log" 2>&1 && [ "$(ob --status 2>/dev/null | /usr/bin/grep -cx 'way: plugin')" = 1 ] \
     && [ "$(ob --status 2>/dev/null | /usr/bin/grep -cx installed)" = 1 ] && [ "$(ls -A "$game" | /usr/bin/grep -c .)" = 1 ] \
     && say ok "$label with its Steam Play prefix named: the row's way is offered and taken" || say FAIL "$label with its prefix named ($(ob --status 2>&1 | tr '\n' ' '))"
   ob --restore > "$W/$label.only4.log" 2>&1; [ ! -e "$gplug/mgf-game-fixes/$app" ] && [ "$(cat "$gvdf")" = "$before" ] \
