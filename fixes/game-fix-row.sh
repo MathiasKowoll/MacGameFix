@@ -31,7 +31,8 @@
 # loads, and mgf-game-fixes/<Steam app id>/ with the game's fix, the files it reads beside
 # itself and fix.txt, which tells the loader which executable gets which DLL
 # (mgf-game-fixes.c). The row is one of the shared rows (np-plugin-shared.conf,
-# NOTPROTON_MGF_GAME_FIX), written and switched on by notproton-plugins.sh like the others.
+# NOTPROTON_MGF_GAME_FIX, or NOTPROTON_MGF_GAME_FIX_LAUNCHED for a game opened by a launcher),
+# written and switched on by notproton-plugins.sh like the others.
 #
 # WHERE IT CAN. The game is one Steam installed (the app id comes from the appmanifest beside
 # its library), its prefix is one NotProton keeps, NotProton's plugin host is there, and every
@@ -50,6 +51,19 @@ GFR_APPID=""; GFR_PFX=""; GFR_EXES=""; GFR_DLL=""; GFR_FILES=(); GFR_DIR=""; GFR
 [ -n "${GFR_REDIRECT+x}" ] || GFR_REDIRECT=""
 [ -n "${GFR_PARTS+x}" ] || GFR_PARTS=()
 GFR_ROW=NOTPROTON_MGF_GAME_FIX
+
+# The row a game uses. NotProton loads a row's DLL into the executable Steam starts, unless the
+# row names processes; a game whose executable is opened by a launcher needs it named, and a row
+# takes 8 names (np-plugin-shared.conf, NOTPROTON_MGF_GAME_FIX_LAUNCHED, says what was found).
+# So the template decides: the row whose "processes" lines name one of this installer's
+# executables, else the row above, which loads into what Steam starts.
+gfr_row_for() {
+  /usr/bin/awk -v exes="$GFR_EXES" '
+    BEGIN { n = split(exes, e, ","); for (i = 1; i <= n; i++) want[tolower(e[i])] = 1 }
+    /^\[/ { id = substr($0, 2, length($0) - 2) }
+    /^processes[[:space:]]*=/ { v = $0; sub(/^processes[[:space:]]*=[[:space:]]*/, "", v); sub(/[[:space:]]+$/, "", v)
+                                if (tolower(v) in want) { print id; exit } }' "$NP_SHARED_TEMPLATE" 2>/dev/null
+}
 
 # The Steam library folder a game folder is in, and the app that owns it.
 gfr_find() {
@@ -85,6 +99,7 @@ gfr_setup() {
   GFR_DIR="$NP_PLUGINS/mgf-game-fixes/$GFR_APPID"
   NP_SHARED_TEMPLATE="$GFR_HERE/np-plugin-shared.conf"
   NP_SHARED_LIBRARY="$GFR_HERE/mgf-game-fixes.dll"
+  GFR_ROW="$(gfr_row_for)"; [ -n "$GFR_ROW" ] || GFR_ROW=NOTPROTON_MGF_GAME_FIX
   NP_SHARED_USES="$GFR_ROW"
   NP_SHARED_GROUP=""
   if gfr_knows_groups; then NP_SHARED_GROUP="MacGameFix"; fi
@@ -158,10 +173,20 @@ gfr_tool_said() {
   if [ -n "$tool" ]; then printf 'under the tool %s' "$tool"; else printf 'on a NotProton FEX tool'; fi
 }
 
+# A game that was never started has no prefix, and NotProton has written nothing beside where
+# it will be. Steam's own mapping still says which tool will run it, and the row's files go into
+# NotProton's plugins folder and Steam's launch options, not into the prefix: so a game Steam
+# maps to a NotProton tool can take the row before its first start. (Found on 2026-12-04: NieR
+# Replicant, just installed and mapped to the Rosetta tool, was refused until run once.)
+gfr_tool_notproton() {
+  case "$(GFR_APP="$GFR_APPID" gfr_tool)" in [Nn]ot[Pp]roton*) return 0 ;; esac
+  return 1
+}
+
 gfr_can() {
   GFR_WHY=""
   if [ -z "$GFR_APPID" ]; then GFR_WHY="the game is not in a Steam library, so NotProton has no page for it"
-  elif [ -z "$GFR_PFX" ] || [ ! -f "$(dirname "$GFR_PFX")/notproton-build" ]; then GFR_WHY="NotProton does not keep this game's prefix: run the game once with a NotProton tool"
+  elif [ -z "$GFR_PFX" ] || { [ ! -f "$(dirname "$GFR_PFX")/notproton-build" ] && ! gfr_tool_notproton; }; then GFR_WHY="NotProton does not keep this game's prefix: choose a NotProton tool for the game in Steam, or run the game once with one"
   elif ! gfr_rosetta; then GFR_WHY="the game runs $(gfr_tool_said), where the Game fix row is not offered: choose one of NotProton's Rosetta tools or its CrossOver 26 tool for the game in Steam, or put the fix beside the game"
   elif ! np_knows_dll_rows; then GFR_WHY="the NotProton in Steam does not load a Windows DLL from a row: update NotProton"
   elif [ ! -f "$NP_SUPPORT/plugin-host.dylib" ]; then GFR_WHY="NotProton's plugin host is not there: update NotProton"
@@ -217,6 +242,9 @@ gfr_install() {
   local f
   gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2; echo "       Nothing was changed." >&2; return 1; }
   [ -f "$GFR_DLL" ] || { echo "error: $(basename "$GFR_DLL") is not beside the installer" >&2; return 1; }
+  # The record of what was switched on is kept beside the prefix: for a game never started,
+  # the folder Steam will make for it.
+  /bin/mkdir -p "$(dirname "$GFR_PFX")" || return 1
   np_plugins_preflight || return 1
   /bin/mkdir -p "$GFR_DIR" || return 1
   # Renamed into place, so a game still running keeps the DLL it loaded.
