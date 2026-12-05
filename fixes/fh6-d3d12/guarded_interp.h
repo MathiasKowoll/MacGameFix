@@ -24,6 +24,18 @@ static LONG guarded_interp_allow_all_addrs;
 static LONG guarded_interp_initialized;
 static uintptr_t guarded_exe_lo, guarded_exe_hi;
 
+static void guarded_parse_ctrl_file(LONG default_active) {
+    LONG desired = default_active;
+    FILE *ctrl = fopen("C:\\mgf\\interp.txt", "r");
+    if (ctrl) {
+        int val = 0;
+        if (fscanf(ctrl, "%d", &val) == 1)
+            desired = val != 0 ? 1 : 0;
+        fclose(ctrl);
+    }
+    InterlockedExchange(&guarded_interp_active, desired);
+}
+
 /* Aggregate diagnostics exported for telemetry logging and automated end-to-end checks. */
 LONG64 __mgf_guarded_interp_stats[16];
 #define GI_STAT_CALLS        0
@@ -37,6 +49,63 @@ LONG64 __mgf_guarded_interp_stats[16];
 /* Indices 8..15 count outcomes by enum mgf_interp_reason (0..7). */
 
 static uint8_t guarded_last_bailout_bytes[8];
+
+/* Per-thread interpreter stack and CONTEXT staging slots.
+ *
+ * Wine's KiUserExceptionDispatcher builds EXCEPTION_RECORD and CONTEXT directly below
+ * the faulting guest RSP (only 128 bytes of red zone). Executing a guarded function body
+ * or its native call-outs while still inside KiUserExceptionDispatcher would overwrite the
+ * live exception frame and corrupt stack cookies. Instead, guarded_interp_try() copies the
+ * post-VEH CONTEXT here and lets Wine's NtContinue evacuate KiUserExceptionDispatcher onto
+ * a dedicated per-thread host stack, leaving the guest stack completely free. */
+#define GUARDED_MAX_NESTED_SLOTS 4
+#define GUARDED_HOST_STACK_SIZE  24576u
+
+struct guarded_run_slot {
+    CONTEXT           ctx;
+    uintptr_t         fault_rip;
+    void             *handler;
+    volatile int32_t *depth_ptr;
+    DWORD             saved_last_error;
+};
+
+struct guarded_tls_state {
+    volatile int32_t        depth;
+    uint32_t                pad[3];
+    struct guarded_run_slot slots[GUARDED_MAX_NESTED_SLOTS];
+    __attribute__((aligned(16))) uint8_t host_stacks[GUARDED_MAX_NESTED_SLOTS][GUARDED_HOST_STACK_SIZE];
+};
+
+static volatile DWORD guarded_tls_index = TLS_OUT_OF_INDEXES;
+
+static struct guarded_tls_state *guarded_get_tls(void) {
+    DWORD saved_err = GetLastError();
+    DWORD idx = guarded_tls_index;
+    if (idx == TLS_OUT_OF_INDEXES) {
+        DWORD fresh = TlsAlloc();
+        if (fresh == TLS_OUT_OF_INDEXES) {
+            SetLastError(saved_err);
+            return NULL;
+        }
+        DWORD prev = (DWORD)InterlockedCompareExchange((volatile LONG *)&guarded_tls_index,
+                                                       (LONG)fresh, (LONG)TLS_OUT_OF_INDEXES);
+        if (prev != TLS_OUT_OF_INDEXES) {
+            TlsFree(fresh);
+            idx = prev;
+        } else {
+            idx = fresh;
+        }
+    }
+    struct guarded_tls_state *tls = (struct guarded_tls_state *)TlsGetValue(idx);
+    if (!tls) {
+        tls = (struct guarded_tls_state *)VirtualAlloc(NULL, sizeof(*tls),
+                                                       MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (tls)
+            TlsSetValue(idx, tls);
+    }
+    SetLastError(saved_err);
+    return tls;
+}
 
 struct guarded_dispatch_ctx {
     void *handler;
@@ -68,6 +137,55 @@ static int guarded_query_page_cb(uintptr_t page_addr, uint8_t *can_read, uint8_t
     return *can_read;
 }
 
+static __attribute__((used, noreturn, noinline))
+void guarded_interp_run_trampoline(struct guarded_run_slot *slot) {
+    /* Running on the dedicated per-thread host stack; KiUserExceptionDispatcher has unwound. */
+    SetLastError(slot->saved_last_error);
+
+    NT_TIB *tib = (NT_TIB *)NtCurrentTeb();
+    struct guarded_dispatch_ctx dctx = { slot->handler };
+    struct mgf_interp_callbacks cb;
+    cb.dispatch_veh = guarded_dispatch_veh_cb;
+    cb.query_page = guarded_query_page_cb;
+    cb.stack_limit = (uintptr_t)tib->StackLimit;
+    cb.stack_base = (uintptr_t)tib->StackBase;
+
+    struct mgf_interp_stats stats;
+    int completed = mgf_x64_interp_run(&slot->ctx, slot->fault_rip,
+                                       guarded_exe_lo, guarded_exe_hi,
+                                       &cb, &dctx, &stats);
+
+    if (completed || stats.reason != MGF_REASON_NOT_GUARDED) {
+        InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_CALLS]);
+        InterlockedAdd64(&__mgf_guarded_interp_stats[GI_STAT_STEPS], stats.steps);
+        InterlockedAdd64(&__mgf_guarded_interp_stats[GI_STAT_VEH_CALLS], stats.veh_calls);
+        InterlockedAdd64(&__mgf_guarded_interp_stats[GI_STAT_NATIVE_CALLS], stats.native_calls);
+        if (stats.reason < 8)
+            InterlockedIncrement64(&__mgf_guarded_interp_stats[8 + stats.reason]);
+        if (completed) {
+            InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_COMPLETED]);
+        } else {
+            InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_BAILOUTS]);
+            InterlockedExchange64(&__mgf_guarded_interp_stats[GI_STAT_LAST_RIP], (LONG64)stats.bailout_rip);
+            memcpy(guarded_last_bailout_bytes, stats.bailout_bytes, sizeof(guarded_last_bailout_bytes));
+        }
+        if ((LONG64)stats.max_depth > __mgf_guarded_interp_stats[GI_STAT_MAX_DEPTH])
+            InterlockedExchange64(&__mgf_guarded_interp_stats[GI_STAT_MAX_DEPTH], (LONG64)stats.max_depth);
+    }
+
+    mgf_x64_resume_ctx_asm(&slot->ctx, slot->depth_ptr);
+}
+
+extern void guarded_interp_trampoline_asm(void);
+__asm__(
+    ".text\n\t"
+    ".p2align 4\n"
+    "guarded_interp_trampoline_asm:\n\t"
+    "cld\n\t"
+    "subq $32, %rsp\n\t"
+    "call guarded_interp_run_trampoline\n\t"
+);
+
 static void guarded_interp_try(EXCEPTION_POINTERS *ptrs, void *handler, uintptr_t fault_rip) {
     if (!InterlockedCompareExchange(&guarded_interp_active, 0, 0))
         return;
@@ -76,7 +194,6 @@ static void guarded_interp_try(EXCEPTION_POINTERS *ptrs, void *handler, uintptr_
             return;
     }
 
-    /* Read committed stack bounds from NT_TIB (%gs:0x08 StackBase, %gs:0x10 StackLimit). */
     NT_TIB *tib = (NT_TIB *)NtCurrentTeb();
     struct guarded_dispatch_ctx dctx = { handler };
     struct mgf_interp_callbacks cb;
@@ -85,30 +202,25 @@ static void guarded_interp_try(EXCEPTION_POINTERS *ptrs, void *handler, uintptr_
     cb.stack_limit = (uintptr_t)tib->StackLimit;
     cb.stack_base = (uintptr_t)tib->StackBase;
 
-    struct mgf_interp_stats stats;
-    int completed = mgf_x64_interp_run(ptrs->ContextRecord, fault_rip,
-                                       guarded_exe_lo, guarded_exe_hi,
-                                       &cb, &dctx, &stats);
-
-    /* Ignore non-guarded resumes (reason == MGF_REASON_NOT_GUARDED) so counters track guarded entries only. */
-    if (!completed && stats.reason == MGF_REASON_NOT_GUARDED)
+    if (!mgf_x64_check_entry_trampoline(ptrs->ContextRecord, fault_rip, &cb, &dctx))
         return;
 
-    InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_CALLS]);
-    InterlockedAdd64(&__mgf_guarded_interp_stats[GI_STAT_STEPS], stats.steps);
-    InterlockedAdd64(&__mgf_guarded_interp_stats[GI_STAT_VEH_CALLS], stats.veh_calls);
-    InterlockedAdd64(&__mgf_guarded_interp_stats[GI_STAT_NATIVE_CALLS], stats.native_calls);
-    if (stats.reason < 8)
-        InterlockedIncrement64(&__mgf_guarded_interp_stats[8 + stats.reason]);
-    if (completed) {
-        InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_COMPLETED]);
-    } else {
-        InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_BAILOUTS]);
-        InterlockedExchange64(&__mgf_guarded_interp_stats[GI_STAT_LAST_RIP], (LONG64)stats.bailout_rip);
-        memcpy(guarded_last_bailout_bytes, stats.bailout_bytes, sizeof(guarded_last_bailout_bytes));
-    }
-    if ((LONG64)stats.max_depth > __mgf_guarded_interp_stats[GI_STAT_MAX_DEPTH])
-        InterlockedExchange64(&__mgf_guarded_interp_stats[GI_STAT_MAX_DEPTH], (LONG64)stats.max_depth);
+    struct guarded_tls_state *tls = guarded_get_tls();
+    if (!tls || tls->depth < 0 || tls->depth >= GUARDED_MAX_NESTED_SLOTS)
+        return;
+
+    int32_t idx = tls->depth++;
+    struct guarded_run_slot *slot = &tls->slots[idx];
+    slot->ctx = *ptrs->ContextRecord;
+    slot->fault_rip = fault_rip;
+    slot->handler = handler;
+    slot->depth_ptr = &tls->depth;
+    slot->saved_last_error = GetLastError();
+
+    uintptr_t stack_top = (uintptr_t)(tls->host_stacks[idx] + GUARDED_HOST_STACK_SIZE) & ~(uintptr_t)15u;
+    ptrs->ContextRecord->Rip = (uint64_t)(uintptr_t)guarded_interp_trampoline_asm;
+    ptrs->ContextRecord->Rsp = (uint64_t)stack_top;
+    ptrs->ContextRecord->Rcx = (uint64_t)(uintptr_t)slot;
 }
 
 static DWORD WINAPI guarded_interp_monitor(LPVOID unused) {
@@ -123,17 +235,11 @@ static DWORD WINAPI guarded_interp_monitor(LPVOID unused) {
         ticks++;
 
         /* Live toggle via C:\mgf\interp.txt ("0" or "1"); absent file falls back to env default. */
-        LONG desired = guarded_interp_env_default;
-        FILE *ctrl = fopen("C:\\mgf\\interp.txt", "r");
-        if (ctrl) {
-            int val = 0;
-            if (fscanf(ctrl, "%d", &val) == 1)
-                desired = val != 0 ? 1 : 0;
-            fclose(ctrl);
-        }
-        InterlockedExchange(&guarded_interp_active, desired);
+        guarded_parse_ctrl_file(guarded_interp_env_default);
+        LONG desired = InterlockedCompareExchange(&guarded_interp_active, 0, 0);
 
-        if (ticks % 10 != 0) continue;
+        /* Flush at 1..5 s during startup so early crashes still leave telemetry, then every 10 s. */
+        if (ticks > 5 && ticks % 10 != 0) continue;
         LONG64 calls = __mgf_guarded_interp_stats[GI_STAT_CALLS];
         if (calls == 0 && !log) continue;
 
@@ -222,15 +328,7 @@ static void guarded_interp_init(void) {
         guarded_interp_allow_all_addrs = allow_all;
 
     /* Honor C:\mgf\interp.txt immediately at startup before any guarded calls run. */
-    LONG initial = guarded_interp_env_default;
-    FILE *ctrl = fopen("C:\\mgf\\interp.txt", "r");
-    if (ctrl) {
-        int val = 0;
-        if (fscanf(ctrl, "%d", &val) == 1)
-            initial = val != 0 ? 1 : 0;
-        fclose(ctrl);
-    }
-    InterlockedExchange(&guarded_interp_active, initial);
+    guarded_parse_ctrl_file(guarded_interp_env_default);
 
     /* Start the 1 s live-toggle / 10 s telemetry monitor thread unless running a quick probe without it. */
     LONG no_mon = 0;

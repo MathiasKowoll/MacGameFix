@@ -17,9 +17,29 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Unguarded native helper called indirectly from inside the guarded leaf function. */
+static const uint64_t test_security_cookie = 0x2b992ddfa2329876ull;
+
+/* Verifies the MSVC /GS-style stack cookie saved by build_guarded_outer across deep call-outs. */
+static __attribute__((noinline)) void verify_stack_cookie_fn(uint64_t cookie) {
+    if (cookie != test_security_cookie) {
+        printf("FAIL: /GS stack cookie corrupted (got=0x%llx expect=0x%llx)\n",
+               (unsigned long long)cookie, (unsigned long long)test_security_cookie);
+        ExitProcess(9);
+    }
+}
+
+/* Unguarded native helper called indirectly from inside the guarded leaf function.
+ * Exercises >1 KB of real guest stack and a Win32 heap call to verify KiUserExceptionDispatcher
+ * has evacuated the guest stack before the interpreter runs. */
 static __attribute__((noinline)) uint64_t native_helper_fn(uint64_t left, uint64_t right) {
-    return (left * 6364136223846793005ull + 1442695040888963407ull) ^ (right << 5);
+    volatile uint8_t stack_probe[1024];
+    for (size_t i = 0; i < sizeof(stack_probe); i += 64)
+        stack_probe[i] = (uint8_t)(left ^ i);
+    void *blk = HeapAlloc(GetProcessHeap(), 0, 64);
+    uint64_t extra = blk ? ((uint64_t)(uintptr_t)blk & 0u) : 1u;
+    if (blk) HeapFree(GetProcessHeap(), 0, blk);
+    return ((left * 6364136223846793005ull + 1442695040888963407ull) ^ (right << 5)) + extra +
+           (stack_probe[0] ^ (uint8_t)left);
 }
 
 /* Unguarded native function reached through the 2-trap guarded IAT tail-call stub. */
@@ -170,13 +190,31 @@ static void build_guarded_outer(struct guarded_func *func, uint8_t *addr, uint8_
     uint8_t *body_start = cursor;
 
     *cursor++ = 0x53;                                          /* push rbx */
-    *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xec; *cursor++ = 0x20; /* sub rsp, 0x20 */
+    *cursor++ = 0x55;                                          /* push rbp */
+    *cursor++ = 0x48; *cursor++ = 0x81; *cursor++ = 0xec;      /* sub rsp, 0x208 (520B frame, 16B aligned) */
+    { uint32_t frame_sz = 0x208; memcpy(cursor, &frame_sz, 4); cursor += 4; }
     *cursor++ = 0x48; *cursor++ = 0x89; *cursor++ = 0xcb;      /* mov rbx, rcx */
+    /* Save MSVC /GS-style stack cookie (test_security_cookie ^ rsp) at [rsp+0x1e0]. */
+    *cursor++ = 0x48; *cursor++ = 0xb8;
+    memcpy(cursor, &test_security_cookie, sizeof(test_security_cookie)); cursor += 8;
+    *cursor++ = 0x48; *cursor++ = 0x33; *cursor++ = 0xc4;      /* xor rax, rsp */
+    *cursor++ = 0x48; *cursor++ = 0x89; *cursor++ = 0x84; *cursor++ = 0x24;
+    { uint32_t cookie_off = 0x1e0; memcpy(cursor, &cookie_off, 4); cursor += 4; }
     int32_t callee_rel = (int32_t)((intptr_t)callee_addr - (intptr_t)(cursor + 5));
     *cursor++ = 0xe8; memcpy(cursor, &callee_rel, sizeof(callee_rel)); cursor += 4; /* call guarded_leaf */
     *cursor++ = 0x48; *cursor++ = 0x31; *cursor++ = 0xd8;      /* xor rax, rbx */
-    *cursor++ = 0x48; *cursor++ = 0x89; *cursor++ = 0xc1;      /* mov rcx, rax (arg1 for IAT tail-call) */
-    *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xc4; *cursor++ = 0x20; /* add rsp, 0x20 */
+    *cursor++ = 0x48; *cursor++ = 0x89; *cursor++ = 0xc5;      /* mov rbp, rax (preserve result) */
+    /* Verify stack cookie via native call-out, mirroring FH6's call __security_check_cookie. */
+    *cursor++ = 0x48; *cursor++ = 0x8b; *cursor++ = 0x8c; *cursor++ = 0x24;
+    { uint32_t cookie_off = 0x1e0; memcpy(cursor, &cookie_off, 4); cursor += 4; }
+    *cursor++ = 0x48; *cursor++ = 0x33; *cursor++ = 0xcc;      /* xor rcx, rsp */
+    uint64_t check_addr = (uint64_t)(uintptr_t)verify_stack_cookie_fn;
+    *cursor++ = 0x48; *cursor++ = 0xb8; memcpy(cursor, &check_addr, sizeof(check_addr)); cursor += 8;
+    *cursor++ = 0xff; *cursor++ = 0xd0;                        /* call rax (verify_stack_cookie_fn) */
+    *cursor++ = 0x48; *cursor++ = 0x89; *cursor++ = 0xe9;      /* mov rcx, rbp (arg1 for IAT tail-call) */
+    *cursor++ = 0x48; *cursor++ = 0x81; *cursor++ = 0xc4;      /* add rsp, 0x208 */
+    { uint32_t frame_sz = 0x208; memcpy(cursor, &frame_sz, 4); cursor += 4; }
+    *cursor++ = 0x5d;                                          /* pop rbp */
     *cursor++ = 0x5b;                                          /* pop rbx */
 
     func->entry_addr = addr;
@@ -261,8 +299,9 @@ int main(int argc, char **argv) {
         return 1;
     }
     if (expect_interp) {
-        if (gi_ok != call_count || gi_bail != 0 || gi_native != call_count * 2) {
-            printf("FAIL: expected gi_ok=%d gi_bail=0 gi_native=%d\n", call_count, call_count * 2);
+        /* Per outer call: native_helper_fn + verify_stack_cookie_fn + guarded IAT tail-call = 3. */
+        if (gi_ok != call_count || gi_bail != 0 || gi_native != call_count * 3) {
+            printf("FAIL: expected gi_ok=%d gi_bail=0 gi_native=%d\n", call_count, call_count * 3);
             return 1;
         }
     } else if (gi_calls != 0) {

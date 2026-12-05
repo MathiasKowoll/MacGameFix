@@ -161,12 +161,19 @@ int mgf_x64_context_eligible(const CONTEXT *ctx);
 int mgf_x64_is_entry_trampoline(uintptr_t entry_fault_rip, uintptr_t resume_rip,
                                 struct mgf_mem_guard *guard, uintptr_t *out_body_rip);
 
+/* Check eligibility and rotating entry trampoline without starting execution (used before stack switch). */
+int mgf_x64_check_entry_trampoline(const CONTEXT *ctx, uintptr_t entry_fault_rip,
+                                   const struct mgf_interp_callbacks *cb, void *cb_user);
+
 /* Execute one x86-64 instruction at ctx->Rip; on MGF_STEP_BAILOUT, ctx is left unmodified. */
 int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5,
                         uintptr_t *out_target, uint32_t *out_reason);
 
 /* Invoke an unguarded native x86-64 callee on ctx->Rsp with full GPR/XMM/RFLAGS preservation. */
 void mgf_x64_native_callout(CONTEXT *ctx, uintptr_t target);
+
+/* Restore all GPRs/XMM/EFlags/Rsp from ctx, optionally decrement *depth_ptr, and jump to ctx->Rip. */
+void __attribute__((ms_abi, noreturn)) mgf_x64_resume_ctx_asm(const CONTEXT *ctx, volatile int32_t *depth_ptr);
 
 /* Run the interpreter after an initial guarded-entry VEH dispatch until outer exit or bailout. */
 int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,

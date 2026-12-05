@@ -720,6 +720,23 @@ static LONG CALLBACK s3_fault_veh(EXCEPTION_POINTERS *exc) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+struct s3_mock_veh_cfg {
+    uint64_t next_rip;
+    int64_t  rsp_delta;
+    uint64_t push_val;
+};
+
+static int s3_mock_dispatch_veh(EXCEPTION_RECORD *rec, CONTEXT *ctx, void *user) {
+    struct s3_mock_veh_cfg *cfg = (struct s3_mock_veh_cfg *)user;
+    (void)rec;
+    if (cfg->rsp_delta < 0) {
+        ctx->Rsp = (uint64_t)((int64_t)ctx->Rsp + cfg->rsp_delta);
+        *(uint64_t *)(uintptr_t)ctx->Rsp = cfg->push_val;
+    }
+    ctx->Rip = cfg->next_rip;
+    return 1;
+}
+
 static int run_suite_3(void) {
     struct mgf_mem_guard guard;
     memset(&guard, 0, sizeof(guard));
@@ -833,9 +850,72 @@ static int run_suite_3(void) {
         return 0;
     }
 
+    /* 3G. Inline obfuscated #UD resume (resume_rip == fault_rip + 4) must NOT be treated as a guarded entry. */
+    code[0] = 0x1f; code[1] = 0x36; code[2] = 0x27; code[3] = 0x4d;
+    code[4] = 0x90; code[5] = 0xc3;
+    FlushInstructionCache(GetCurrentProcess(), code, 16);
+    if (mgf_x64_is_entry_trampoline((uintptr_t)code, (uintptr_t)(code + 4), &guard, NULL)) {
+        printf("FAIL [Suite 3G]: inline resume_rip == fault_rip + 4 falsely matched entry trampoline\n");
+        return 0;
+    }
+
+    /* 3H. Non-IAT obfuscated #UD inside a guarded body when [rsp] happens to point to a #UD byte
+     * must bail out cleanly without popping ctx->Rsp (regression check for /GS cookie crash). */
+    uint8_t *tramp = code + 0x100;
+    uint8_t *body = code + 0x200;
+    uint8_t *fake_ret_ud = code + 0x300;
+    uint8_t *jump_target = code + 0x400;
+    body[0] = 0x0e; /* entry marker */
+    body[1] = 0x90; body[2] = 0x90; body[3] = 0x90; body[4] = 0x90;
+    body[5] = 0x37; /* internal obfuscated #UD inside guarded body */
+    fake_ret_ud[0] = 0x16; /* unrelated #UD byte sitting at address stored on [rsp] */
+    jump_target[0] = 0x48; jump_target[1] = 0x89; jump_target[2] = 0xc8; jump_target[3] = 0xc3;
+    tramp[0] = 0x90; /* displaced nop */
+    tramp[1] = 0xe9;
+    {
+        int32_t rel = (int32_t)((intptr_t)(body + 5) - (intptr_t)(tramp + 6));
+        memcpy(tramp + 2, &rel, 4);
+    }
+    FlushInstructionCache(GetCurrentProcess(), code, 0x500);
+
+    struct s3_mock_veh_cfg mock_cfg = { (uint64_t)(uintptr_t)jump_target, 0, 0 };
+    struct mgf_interp_callbacks cb3;
+    cb3.dispatch_veh = s3_mock_dispatch_veh;
+    cb3.query_page = win_query_page;
+    cb3.stack_limit = guard.stack_limit;
+    cb3.stack_base = guard.stack_base;
+    struct mgf_interp_stats st3;
+
+    ctx.Rsp = (uint64_t)(uintptr_t)(stk + 1536);
+    *(uint64_t *)(uintptr_t)ctx.Rsp = (uint64_t)(uintptr_t)fake_ret_ud;
+    ctx.Rip = (uint64_t)(uintptr_t)tramp;
+    if (mgf_x64_interp_run(&ctx, (uintptr_t)body, 0, 0, &cb3, &mock_cfg, &st3) != 0 ||
+        st3.reason != MGF_REASON_UNSUPPORTED ||
+        ctx.Rsp != (uint64_t)(uintptr_t)(stk + 1536) ||
+        ctx.Rip != (uint64_t)(uintptr_t)jump_target) {
+        printf("FAIL [Suite 3H]: non-IAT #UD with #UD at [rsp] corrupted rsp/rip (reason=%u rsp_diff=%lld)\n",
+               st3.reason, (long long)(ctx.Rsp - (uint64_t)(uintptr_t)(stk + 1536)));
+        return 0;
+    }
+
+    /* 3I. Protected call (rsp_delta = -8) inside a guarded body must bail out cleanly with pushed ret intact. */
+    mock_cfg.next_rip = (uint64_t)(uintptr_t)jump_target;
+    mock_cfg.rsp_delta = -8;
+    mock_cfg.push_val = (uint64_t)(uintptr_t)(body + 10);
+    ctx.Rsp = (uint64_t)(uintptr_t)(stk + 1536);
+    ctx.Rip = (uint64_t)(uintptr_t)tramp;
+    if (mgf_x64_interp_run(&ctx, (uintptr_t)body, 0, 0, &cb3, &mock_cfg, &st3) != 0 ||
+        st3.reason != MGF_REASON_UNSUPPORTED ||
+        ctx.Rsp != (uint64_t)(uintptr_t)(stk + 1528) ||
+        *(uint64_t *)(uintptr_t)ctx.Rsp != (uint64_t)(uintptr_t)(body + 10) ||
+        ctx.Rip != (uint64_t)(uintptr_t)jump_target) {
+        printf("FAIL [Suite 3I]: protected call (rsp-8) did not bail out cleanly (reason=%u)\n", st3.reason);
+        return 0;
+    }
+
     VirtualFree(noaccess, 0, MEM_RELEASE);
     VirtualFree(code, 0, MEM_RELEASE);
-    printf("PASS [Suite 3]: all 6 risk-mitigation & fault-safety checks verified\n");
+    printf("PASS [Suite 3]: all 9 risk-mitigation & fault-safety checks verified\n");
     return 1;
 }
 

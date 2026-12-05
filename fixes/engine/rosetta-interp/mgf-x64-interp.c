@@ -28,7 +28,57 @@
 #define MAX_NESTED_RUNS   4
 #define CALLOUT_STACK_PAD 1024u
 
-static _Thread_local int tls_interp_nesting;
+struct mgf_callout_frame {
+    CONTEXT  *ctx;
+    uintptr_t host_rsp;
+};
+
+struct mgf_interp_tls {
+    int interp_nesting;
+    int callout_depth;
+    struct mgf_callout_frame callout_frames[MAX_NESTED_RUNS + 4];
+};
+
+#if defined(_WIN32)
+/* Use dynamic TlsAlloc() on Windows so DLL builds emit no PE .tls directory and work on
+ * threads created before the DLL was loaded. Preserve LastError across TlsGetValue(). */
+static volatile DWORD mgf_tls_index = TLS_OUT_OF_INDEXES;
+
+static struct mgf_interp_tls *mgf_get_tls(void) {
+    DWORD saved_err = GetLastError();
+    DWORD idx = mgf_tls_index;
+    if (idx == TLS_OUT_OF_INDEXES) {
+        DWORD fresh = TlsAlloc();
+        if (fresh == TLS_OUT_OF_INDEXES) {
+            SetLastError(saved_err);
+            return NULL;
+        }
+        DWORD prev = (DWORD)InterlockedCompareExchange((volatile LONG *)&mgf_tls_index,
+                                                       (LONG)fresh, (LONG)TLS_OUT_OF_INDEXES);
+        if (prev != TLS_OUT_OF_INDEXES) {
+            TlsFree(fresh);
+            idx = prev;
+        } else {
+            idx = fresh;
+        }
+    }
+    struct mgf_interp_tls *tls = (struct mgf_interp_tls *)TlsGetValue(idx);
+    if (!tls) {
+        tls = (struct mgf_interp_tls *)VirtualAlloc(NULL, sizeof(*tls),
+                                                    MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (tls)
+            TlsSetValue(idx, tls);
+    }
+    SetLastError(saved_err);
+    return tls;
+}
+#else
+static _Thread_local struct mgf_interp_tls mgf_posix_tls;
+
+static struct mgf_interp_tls *mgf_get_tls(void) {
+    return &mgf_posix_tls;
+}
+#endif
 
 int mgf_x64_is_guaranteed_ud(uint8_t opcode, int legacy_d5) {
     switch (opcode) {
@@ -1438,17 +1488,10 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
 
 /* --- Native Win64 call-out trampoline (thread-safe & re-entrant via TLS frame stack) --- */
 
-struct mgf_callout_frame {
-    CONTEXT  *ctx;
-    uintptr_t host_rsp;
-};
-
-static _Thread_local struct mgf_callout_frame tls_callout_frames[MAX_NESTED_RUNS + 4];
-static _Thread_local int tls_callout_depth;
-
-/* Called from the assembly return stub with Win64 or SysV ABI? Use explicit ms_abi everywhere. */
+/* Called from the assembly return stub with explicit ms_abi so Win64/SysV both work. */
 static __attribute__((ms_abi, used, noinline)) struct mgf_callout_frame *mgf_callout_pop(void) {
-    return &tls_callout_frames[--tls_callout_depth];
+    struct mgf_interp_tls *tls = mgf_get_tls();
+    return &tls->callout_frames[--tls->callout_depth];
 }
 
 /* Assembly helper (ms_abi: rcx = frame_slot, rdx = target):
@@ -1652,10 +1695,70 @@ __asm__(
     "popq %rbp\n\t"
     "popq %rbx\n\t"
     "ret\n\t"
+
+    /* Resume guest directly at ctx->Rip on ctx->Rsp without an extra NtContinue syscall.
+     * ms_abi: %rcx = const CONTEXT *ctx, %rdx = optional volatile int32_t *depth_ptr. */
+    ".p2align 4\n\t"
+    ".globl " ASM_SYM(mgf_x64_resume_ctx_asm) "\n"
+    ASM_SYM(mgf_x64_resume_ctx_asm) ":\n\t"
+    "movdqu 0x1a0(%rcx), %xmm0\n\t"
+    "movdqu 0x1b0(%rcx), %xmm1\n\t"
+    "movdqu 0x1c0(%rcx), %xmm2\n\t"
+    "movdqu 0x1d0(%rcx), %xmm3\n\t"
+    "movdqu 0x1e0(%rcx), %xmm4\n\t"
+    "movdqu 0x1f0(%rcx), %xmm5\n\t"
+    "movdqu 0x200(%rcx), %xmm6\n\t"
+    "movdqu 0x210(%rcx), %xmm7\n\t"
+    "movdqu 0x220(%rcx), %xmm8\n\t"
+    "movdqu 0x230(%rcx), %xmm9\n\t"
+    "movdqu 0x240(%rcx), %xmm10\n\t"
+    "movdqu 0x250(%rcx), %xmm11\n\t"
+    "movdqu 0x260(%rcx), %xmm12\n\t"
+    "movdqu 0x270(%rcx), %xmm13\n\t"
+    "movdqu 0x280(%rcx), %xmm14\n\t"
+    "movdqu 0x290(%rcx), %xmm15\n\t"
+    "movq %rcx, %rax\n\t"
+    /* Release the caller's TLS run slot before seeding EFlags so decl cannot alter guest flags. */
+    "testq %rdx, %rdx\n\t"
+    "jz 2f\n\t"
+    "decl (%rdx)\n\t"
+    "2:\n\t"
+    /* Seed guest arithmetic EFlags (0x8d5) while still on host stack so guest stack is untouched. */
+    "pushfq\n\t"
+    "popq %rcx\n\t"
+    "andq $-2262, %rcx\n\t"
+    "movl 0x44(%rax), %r11d\n\t"
+    "andl $0x8d5, %r11d\n\t"
+    "orq %r11, %rcx\n\t"
+    "pushq %rcx\n\t"
+    "popfq\n\t"
+    /* Switch to guest stack; only mov/jmp follow so restored EFlags stay exact. */
+    "movq 0x98(%rax), %rsp\n\t"
+    "movq 0xf8(%rax), %r11\n\t"
+    "movq %r11, -8(%rsp)\n\t"
+    "movq 0x78(%rax), %r11\n\t"
+    "movq %r11, -16(%rsp)\n\t"
+    "movq 0x80(%rax), %rcx\n\t"
+    "movq 0x88(%rax), %rdx\n\t"
+    "movq 0x90(%rax), %rbx\n\t"
+    "movq 0xa0(%rax), %rbp\n\t"
+    "movq 0xa8(%rax), %rsi\n\t"
+    "movq 0xb0(%rax), %rdi\n\t"
+    "movq 0xb8(%rax), %r8\n\t"
+    "movq 0xc0(%rax), %r9\n\t"
+    "movq 0xc8(%rax), %r10\n\t"
+    "movq 0xd0(%rax), %r11\n\t"
+    "movq 0xd8(%rax), %r12\n\t"
+    "movq 0xe0(%rax), %r13\n\t"
+    "movq 0xe8(%rax), %r14\n\t"
+    "movq 0xf0(%rax), %r15\n\t"
+    "movq -16(%rsp), %rax\n\t"
+    "jmpq *-8(%rsp)\n\t"
 );
 
 void mgf_x64_native_callout(CONTEXT *ctx, uintptr_t target) {
-    struct mgf_callout_frame *frame = &tls_callout_frames[tls_callout_depth++];
+    struct mgf_interp_tls *tls = mgf_get_tls();
+    struct mgf_callout_frame *frame = &tls->callout_frames[tls->callout_depth++];
     frame->ctx = ctx;
     frame->host_rsp = 0;
     mgf_x64_callout_asm(frame, target);
@@ -1665,10 +1768,11 @@ void mgf_x64_native_callout(CONTEXT *ctx, uintptr_t target) {
 
 int mgf_x64_is_entry_trampoline(uintptr_t entry_fault_rip, uintptr_t resume_rip,
                                 struct mgf_mem_guard *guard, uintptr_t *out_body_rip) {
-    if (resume_rip > entry_fault_rip && resume_rip - entry_fault_rip <= 16u) {
-        if (out_body_rip) *out_body_rip = resume_rip;
-        return 1;
-    }
+    /* Only match rotating entry trampolines (displaced prologue + rel32 jmp to entry+1..16).
+     * Never match inline resumes (resume_rip == entry_fault_rip + 1..16), which occur on
+     * single obfuscated instructions inside unguarded functions. */
+    if (resume_rip >= entry_fault_rip && resume_rip - entry_fault_rip <= 16u)
+        return 0;
     uint8_t stub[16];
     if (!safe_read_exec(guard, resume_rip, stub, sizeof(stub))) return 0;
     if (stub[0] == 0xc3) return 0; /* exit trampoline: ret */
@@ -1684,6 +1788,19 @@ int mgf_x64_is_entry_trampoline(uintptr_t entry_fault_rip, uintptr_t resume_rip,
         }
     }
     return 0;
+}
+
+int mgf_x64_check_entry_trampoline(const CONTEXT *ctx, uintptr_t entry_fault_rip,
+                                   const struct mgf_interp_callbacks *cb, void *cb_user) {
+    if (!cb || !cb->dispatch_veh || !mgf_x64_context_eligible(ctx))
+        return 0;
+    struct mgf_mem_guard guard;
+    memset(&guard, 0, sizeof(guard));
+    guard.stack_limit = cb->stack_limit;
+    guard.stack_base = cb->stack_base;
+    guard.query_page = cb->query_page;
+    guard.query_user = cb_user;
+    return mgf_x64_is_entry_trampoline(entry_fault_rip, (uintptr_t)ctx->Rip, &guard, NULL);
 }
 
 static void record_bailout(struct mgf_interp_stats *stats, uint32_t reason,
@@ -1707,7 +1824,8 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
         if (stats) stats->reason = MGF_REASON_CTX_INVALID;
         return 0;
     }
-    if (tls_interp_nesting >= MAX_NESTED_RUNS) {
+    struct mgf_interp_tls *tls = mgf_get_tls();
+    if (!tls || tls->interp_nesting >= MAX_NESTED_RUNS) {
         if (stats) stats->reason = MGF_REASON_BUDGET;
         return 0;
     }
@@ -1725,10 +1843,11 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
         return 0;
     }
 
-    tls_interp_nesting++;
+    tls->interp_nesting++;
     uint32_t depth = 1;
     uint32_t steps = 0, veh_calls = 0, native_calls = 0, max_depth = 1;
     int pending_exit_ret = 0;
+    uint64_t pending_reencrypt_rip = 0;
     int completed = 0;
 
     for (steps = 0; steps < MAX_INTERP_STEPS; steps++) {
@@ -1770,12 +1889,25 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
                 break;
             }
 
+            /* Second trap of a verified 2-trap IAT tail-call: VEH restored caller return Rip. */
+            if (pending_reencrypt_rip && ud_rip == pending_reencrypt_rip) {
+                pending_reencrypt_rip = 0;
+                if (depth > 0) depth--;
+                if (depth == 0) {
+                    completed = 1;
+                    break;
+                }
+                continue;
+            }
+            pending_reencrypt_rip = 0;
+
             uintptr_t nested_body = 0;
-            uint8_t resume_first = 0;
-            if (!safe_read_exec(&guard, (uintptr_t)ctx->Rip, &resume_first, 1)) {
+            uint8_t resume_stub[2] = { 0, 0 };
+            if (!safe_read_exec(&guard, (uintptr_t)ctx->Rip, &resume_stub[0], 1)) {
                 record_bailout(stats, MGF_REASON_MEM_UNSAFE, ctx->Rip, &guard);
                 break;
             }
+            (void)safe_read_exec(&guard, (uintptr_t)ctx->Rip, resume_stub, 2);
 
             if (ctx->Rsp == pre_rsp &&
                 mgf_x64_is_entry_trampoline((uintptr_t)ud_rip, (uintptr_t)ctx->Rip, &guard, &nested_body)) {
@@ -1789,14 +1921,14 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
                 continue;
             }
 
-            if (resume_first == 0xc3 && ctx->Rsp == pre_rsp) {
+            if (resume_stub[0] == 0xc3 && ctx->Rsp == pre_rsp) {
                 /* FH6 exit trampoline (0xc3 = ret): next step executes ret and pops depth. */
                 pending_exit_ret = 1;
                 continue;
             }
 
             if (ctx->Rsp > pre_rsp) {
-                /* Direct-pop exit VEH (e.g. PoC / non-trampoline exit). */
+                /* Direct-pop exit VEH (e.g. non-trampoline exit). */
                 if (depth > 0) depth--;
                 if (depth == 0) {
                     completed = 1;
@@ -1805,11 +1937,13 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
                 continue;
             }
 
-            /* Check for guarded IAT tail-call (e.g. 0x1415d38cd -> jmp [IAT] with #UD at [rsp]). */
+            /* Strict 2-trap guarded IAT tail-call (e.g. 0x1415d38cd -> ff 25 [IAT], [rsp] == ud_rip + 1). */
             uint64_t stack_ret = 0;
             uint8_t ret_first = 0;
             if (ctx->Rsp == pre_rsp &&
+                resume_stub[0] == 0xff && resume_stub[1] == 0x25 &&
                 safe_read(&guard, (uintptr_t)ctx->Rsp, &stack_ret, 8) &&
+                stack_ret == ud_rip + 1u &&
                 safe_read_exec(&guard, (uintptr_t)stack_ret, &ret_first, 1) &&
                 mgf_x64_is_guaranteed_ud(ret_first, cached_legacy_d5)) {
                 if (native_calls >= MAX_NATIVE_CALLS ||
@@ -1823,16 +1957,14 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
                 mgf_x64_native_callout(ctx, tail_target);
                 mem_guard_invalidate(&guard);
                 ctx->Rip = stack_ret; /* resume directly on the adjacent re-encrypt #UD */
+                pending_reencrypt_rip = stack_ret;
                 continue;
             }
 
-            /* Guarded exit that redirected Rip directly back to caller (e.g. 0x1415d38ce -> caller). */
-            if (depth > 0) depth--;
-            if (depth == 0) {
-                completed = 1;
-                break;
-            }
-            continue;
+            /* Unrecognized VEH transition (e.g. protected call rsp-8 or obfuscated jmp):
+             * ctx is already at a valid post-VEH instruction boundary, so bail out cleanly. */
+            record_bailout(stats, MGF_REASON_UNSUPPORTED, ctx->Rip, &guard);
+            break;
         }
 
         if (outcome == MGF_STEP_CALL_NATIVE) {
@@ -1880,7 +2012,7 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
         if (completed) stats->reason = MGF_REASON_COMPLETE;
     }
 
-    tls_interp_nesting--;
+    tls->interp_nesting--;
     return completed;
 }
 
