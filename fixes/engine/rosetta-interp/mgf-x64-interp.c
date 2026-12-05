@@ -114,14 +114,20 @@ int mgf_x64_context_eligible(const CONTEXT *ctx) {
     return 1;
 }
 
-/* --- Safe memory validation (TEB stack fast path + per-call 4 KB page cache) --- */
+/* --- Safe memory validation (TEB stack fast path + per-call region cache) --- */
 
-static void mem_guard_invalidate(struct mgf_mem_guard *guard) {
-    memset(guard->cache, 0, sizeof(guard->cache));
-    guard->next_slot = 0;
+static __attribute__((noinline)) void mem_guard_invalidate_non_image(struct mgf_mem_guard *guard) {
+    guard->exec_lo = 0;
+    guard->exec_hi = 0;
+    guard->rw_lo = 0;
+    guard->rw_hi = 0;
+    for (unsigned i = 0; i < MGF_PAGE_CACHE_SIZE; i++) {
+        if (!guard->cache[i].is_image)
+            guard->cache[i].lo = guard->cache[i].hi = 0;
+    }
 }
 
-static int mem_guard_check_page(struct mgf_mem_guard *guard, uintptr_t page_addr,
+static __attribute__((noinline)) int mem_guard_check_page(struct mgf_mem_guard *guard, uintptr_t page_addr,
                                 int need_write, int need_exec) {
     if (!guard || page_addr < 0x10000u) return 0;
     /* Fast path: addresses inside committed [StackLimit, StackBase) are always RW. */
@@ -134,55 +140,94 @@ static int mem_guard_check_page(struct mgf_mem_guard *guard, uintptr_t page_addr
         return 0;
 
     for (unsigned i = 0; i < MGF_PAGE_CACHE_SIZE; i++) {
-        if (guard->cache[i].page_addr == page_addr) {
-            if (need_write && !guard->cache[i].can_write) return 0;
-            if (need_exec && !guard->cache[i].can_exec) return 0;
-            return guard->cache[i].can_read != 0;
+        const struct mgf_page_entry *e = &guard->cache[i];
+        if (page_addr >= e->lo && page_addr < e->hi) {
+            if (need_write && !e->can_write) return 0;
+            if (need_exec && !e->can_exec) return 0;
+            if (!e->can_read) return 0;
+            if (e->can_exec && !need_write) {
+                guard->exec_lo = e->lo;
+                guard->exec_hi = e->hi;
+            } else if (!need_exec && e->can_write) {
+                guard->rw_lo = e->lo;
+                guard->rw_hi = e->hi;
+            }
+            return 1;
         }
     }
 
-    if (!guard->query_page) return 0;
-    uint8_t can_read = 0, can_write = 0, can_exec = 0;
-    if (!guard->query_page(page_addr, &can_read, &can_write, &can_exec, guard->query_user))
+    uintptr_t lo = page_addr, hi = page_addr + 0x1000u;
+    uint8_t can_read = 0, can_write = 0, can_exec = 0, is_image = 0;
+    if (guard->query_region) {
+        if (!guard->query_region(page_addr, &lo, &hi, &can_read, &can_write,
+                                 &can_exec, &is_image, guard->query_user))
+            return 0;
+        if (page_addr < lo || page_addr >= hi)
+            return 0;
+    } else if (guard->query_page) {
+        if (!guard->query_page(page_addr, &can_read, &can_write, &can_exec, guard->query_user))
+            return 0;
+    } else {
         return 0;
+    }
 
     struct mgf_page_entry *slot = &guard->cache[guard->next_slot & (MGF_PAGE_CACHE_SIZE - 1)];
     guard->next_slot++;
-    slot->page_addr = page_addr;
+    slot->lo = lo;
+    slot->hi = hi;
     slot->can_read = can_read;
     slot->can_write = can_write;
     slot->can_exec = can_exec;
+    slot->is_image = is_image;
+
+    if (can_read && can_exec) {
+        guard->exec_lo = lo;
+        guard->exec_hi = hi;
+    }
+    if (can_read && can_write) {
+        guard->rw_lo = lo;
+        guard->rw_hi = hi;
+    }
 
     if (need_write && !can_write) return 0;
     if (need_exec && !can_exec) return 0;
     return can_read != 0;
 }
 
-static int mem_guard_check_range(struct mgf_mem_guard *guard, uintptr_t addr, size_t size,
-                                 int need_write, int need_exec) {
+static inline int mem_guard_check_range(struct mgf_mem_guard *guard, uintptr_t addr, size_t size,
+                                        int need_write, int need_exec) {
     if (size == 0) return 1;
-    if (addr < 0x10000u || addr + size < addr) return 0;
+    uintptr_t end = addr + size;
+    if (addr < 0x10000u || end < addr) return 0;
+    if (!need_exec) {
+        if (guard->stack_limit && addr >= guard->stack_limit && end <= guard->stack_base)
+            return 1;
+        if (addr >= guard->rw_lo && end <= guard->rw_hi)
+            return 1;
+    } else if (!need_write && addr >= guard->exec_lo && end <= guard->exec_hi) {
+        return 1;
+    }
     uintptr_t first_page = addr & ~(uintptr_t)0xfffu;
-    uintptr_t last_page = (addr + size - 1) & ~(uintptr_t)0xfffu;
+    uintptr_t last_page = (end - 1) & ~(uintptr_t)0xfffu;
     if (!mem_guard_check_page(guard, first_page, need_write, need_exec)) return 0;
     if (last_page != first_page && !mem_guard_check_page(guard, last_page, need_write, need_exec))
         return 0;
     return 1;
 }
 
-static int safe_read(struct mgf_mem_guard *guard, uintptr_t addr, void *dst, size_t size) {
+static inline int safe_read(struct mgf_mem_guard *guard, uintptr_t addr, void *dst, size_t size) {
     if (!mem_guard_check_range(guard, addr, size, 0, 0)) return 0;
     memcpy(dst, (const void *)addr, size);
     return 1;
 }
 
-static int safe_read_exec(struct mgf_mem_guard *guard, uintptr_t addr, void *dst, size_t size) {
+static inline int safe_read_exec(struct mgf_mem_guard *guard, uintptr_t addr, void *dst, size_t size) {
     if (!mem_guard_check_range(guard, addr, size, 0, 1)) return 0;
     memcpy(dst, (const void *)addr, size);
     return 1;
 }
 
-static int safe_write(struct mgf_mem_guard *guard, uintptr_t addr, const void *src, size_t size) {
+static inline int safe_write(struct mgf_mem_guard *guard, uintptr_t addr, const void *src, size_t size) {
     if (!mem_guard_check_range(guard, addr, size, 1, 0)) return 0;
     memcpy((void *)addr, src, size);
     return 1;
@@ -190,12 +235,12 @@ static int safe_write(struct mgf_mem_guard *guard, uintptr_t addr, const void *s
 
 /* --- Register accessors --- */
 
-static uint64_t *gpr_slot(CONTEXT *ctx, unsigned reg) {
+static inline uint64_t *gpr_slot(CONTEXT *ctx, unsigned reg) {
     /* CONTEXT stores Rax..R15 contiguously in hardware encoding order (0..15). */
     return (&ctx->Rax) + (reg & 15u);
 }
 
-static uint64_t read_gpr(CONTEXT *ctx, unsigned reg, unsigned width, int has_rex) {
+static inline uint64_t read_gpr(CONTEXT *ctx, unsigned reg, unsigned width, int has_rex) {
     if (width == 1) {
         if (!has_rex && reg >= 4 && reg <= 7)
             return (*gpr_slot(ctx, reg - 4) >> 8) & 0xffu;
@@ -207,7 +252,7 @@ static uint64_t read_gpr(CONTEXT *ctx, unsigned reg, unsigned width, int has_rex
     return val;
 }
 
-static void write_gpr(CONTEXT *ctx, unsigned reg, unsigned width, int has_rex, uint64_t val) {
+static inline void write_gpr(CONTEXT *ctx, unsigned reg, unsigned width, int has_rex, uint64_t val) {
     if (width == 1) {
         if (!has_rex && reg >= 4 && reg <= 7) {
             uint64_t *slot = gpr_slot(ctx, reg - 4);
@@ -235,10 +280,18 @@ enum alu_op {
     ALU_TEST = 8
 };
 
+/* Cache constant non-arithmetic host RFLAGS once so seed_host_flags avoids a pushfq per ALU op. */
+static uint64_t cached_host_flags_base;
+
 static uint64_t seed_host_flags(uint32_t initial_flags) {
-    uint64_t host_flags;
-    __asm__ volatile("pushfq; popq %0" : "=r"(host_flags) :: "memory");
-    return (host_flags & ~(uint64_t)ARITH_FLAGS_MASK) | (initial_flags & ARITH_FLAGS_MASK);
+    uint64_t base = cached_host_flags_base;
+    if (!base) {
+        uint64_t host_flags;
+        __asm__ volatile("pushfq; popq %0" : "=r"(host_flags) :: "memory");
+        base = host_flags & ~(uint64_t)ARITH_FLAGS_MASK;
+        cached_host_flags_base = base;
+    }
+    return base | (initial_flags & ARITH_FLAGS_MASK);
 }
 
 static uint32_t merge_arith_flags(uint32_t initial_flags, uint64_t observed_flags) {
@@ -247,41 +300,58 @@ static uint32_t merge_arith_flags(uint32_t initial_flags, uint64_t observed_flag
 
 static void exec_alu_binary(unsigned op, unsigned width, uint64_t lhs, uint64_t rhs,
                             uint32_t initial_flags, uint64_t *out_res, uint32_t *out_flags) {
-    uint64_t seed = seed_host_flags(initial_flags);
-    uint64_t obs = seed;
+    uint64_t obs = 0;
 
-#define RUN_BIN(mnem) do { \
+/* Flag-independent ALU ops overwrite CF/PF/AF/ZF/SF/OF unconditionally, skipping popfq on Rosetta. */
+#define RUN_BIN_NOSEED(mnem) do { \
+    if (width == 8) \
+        __asm__ volatile(mnem "q %[rhs], %[lhs]; pushfq; popq %[obs]" \
+                         : [lhs] "+&r"(lhs), [obs] "=&r"(obs) : [rhs] "r"(rhs) : "cc"); \
+    else if (width == 4) \
+        __asm__ volatile(mnem "l %k[rhs], %k[lhs]; pushfq; popq %[obs]" \
+                         : [lhs] "+&r"(lhs), [obs] "=&r"(obs) : [rhs] "r"(rhs) : "cc"); \
+    else if (width == 2) \
+        __asm__ volatile(mnem "w %w[rhs], %w[lhs]; pushfq; popq %[obs]" \
+                         : [lhs] "+&r"(lhs), [obs] "=&r"(obs) : [rhs] "r"(rhs) : "cc"); \
+    else \
+        __asm__ volatile(mnem "b %b[rhs], %b[lhs]; pushfq; popq %[obs]" \
+                         : [lhs] "+&q"(lhs), [obs] "=&r"(obs) : [rhs] "q"(rhs) : "cc"); \
+} while (0)
+
+#define RUN_BIN_SEEDED(mnem) do { \
+    uint64_t seed = seed_host_flags(initial_flags); \
     if (width == 8) \
         __asm__ volatile("pushq %[seed]; popfq; " mnem "q %[rhs], %[lhs]; pushfq; popq %[obs]" \
                          : [lhs] "+&r"(lhs), [obs] "=&r"(obs) \
-                         : [rhs] "r"(rhs), [seed] "r"(seed) : "cc", "memory"); \
+                         : [rhs] "r"(rhs), [seed] "r"(seed) : "cc"); \
     else if (width == 4) \
         __asm__ volatile("pushq %[seed]; popfq; " mnem "l %k[rhs], %k[lhs]; pushfq; popq %[obs]" \
                          : [lhs] "+&r"(lhs), [obs] "=&r"(obs) \
-                         : [rhs] "r"(rhs), [seed] "r"(seed) : "cc", "memory"); \
+                         : [rhs] "r"(rhs), [seed] "r"(seed) : "cc"); \
     else if (width == 2) \
         __asm__ volatile("pushq %[seed]; popfq; " mnem "w %w[rhs], %w[lhs]; pushfq; popq %[obs]" \
                          : [lhs] "+&r"(lhs), [obs] "=&r"(obs) \
-                         : [rhs] "r"(rhs), [seed] "r"(seed) : "cc", "memory"); \
+                         : [rhs] "r"(rhs), [seed] "r"(seed) : "cc"); \
     else \
         __asm__ volatile("pushq %[seed]; popfq; " mnem "b %b[rhs], %b[lhs]; pushfq; popq %[obs]" \
                          : [lhs] "+&q"(lhs), [obs] "=&r"(obs) \
-                         : [rhs] "q"(rhs), [seed] "r"(seed) : "cc", "memory"); \
+                         : [rhs] "q"(rhs), [seed] "r"(seed) : "cc"); \
 } while (0)
 
     switch (op) {
-    case ALU_ADD:  RUN_BIN("add");  break;
-    case ALU_OR:   RUN_BIN("or");   break;
-    case ALU_ADC:  RUN_BIN("adc");  break;
-    case ALU_SBB:  RUN_BIN("sbb");  break;
-    case ALU_AND:  RUN_BIN("and");  break;
-    case ALU_SUB:  RUN_BIN("sub");  break;
-    case ALU_XOR:  RUN_BIN("xor");  break;
-    case ALU_CMP:  RUN_BIN("cmp");  break;
-    case ALU_TEST: RUN_BIN("test"); break;
+    case ALU_ADD:  RUN_BIN_NOSEED("add");  break;
+    case ALU_OR:   RUN_BIN_NOSEED("or");   break;
+    case ALU_ADC:  RUN_BIN_SEEDED("adc");  break;
+    case ALU_SBB:  RUN_BIN_SEEDED("sbb");  break;
+    case ALU_AND:  RUN_BIN_NOSEED("and");  break;
+    case ALU_SUB:  RUN_BIN_NOSEED("sub");  break;
+    case ALU_XOR:  RUN_BIN_NOSEED("xor");  break;
+    case ALU_CMP:  RUN_BIN_NOSEED("cmp");  break;
+    case ALU_TEST: RUN_BIN_NOSEED("test"); break;
     default: break;
     }
-#undef RUN_BIN
+#undef RUN_BIN_SEEDED
+#undef RUN_BIN_NOSEED
 
     *out_res = lhs;
     *out_flags = merge_arith_flags(initial_flags, obs);
@@ -317,28 +387,28 @@ static void exec_inc_dec(int is_dec, unsigned width, uint64_t val, uint32_t init
 
 static void exec_neg(unsigned width, uint64_t val, uint32_t initial_flags,
                      uint64_t *out_res, uint32_t *out_flags) {
-    uint64_t seed = seed_host_flags(initial_flags);
-    uint64_t obs = seed;
+    uint64_t obs = 0;
     if (width == 8)
-        __asm__ volatile("pushq %[seed]; popfq; negq %[val]; pushfq; popq %[obs]"
-                         : [val] "+&r"(val), [obs] "=&r"(obs) : [seed] "r"(seed) : "cc", "memory");
+        __asm__ volatile("negq %[val]; pushfq; popq %[obs]"
+                         : [val] "+&r"(val), [obs] "=&r"(obs) :: "cc");
     else if (width == 4)
-        __asm__ volatile("pushq %[seed]; popfq; negl %k[val]; pushfq; popq %[obs]"
-                         : [val] "+&r"(val), [obs] "=&r"(obs) : [seed] "r"(seed) : "cc", "memory");
+        __asm__ volatile("negl %k[val]; pushfq; popq %[obs]"
+                         : [val] "+&r"(val), [obs] "=&r"(obs) :: "cc");
     else if (width == 2)
-        __asm__ volatile("pushq %[seed]; popfq; negw %w[val]; pushfq; popq %[obs]"
-                         : [val] "+&r"(val), [obs] "=&r"(obs) : [seed] "r"(seed) : "cc", "memory");
+        __asm__ volatile("negw %w[val]; pushfq; popq %[obs]"
+                         : [val] "+&r"(val), [obs] "=&r"(obs) :: "cc");
     else
-        __asm__ volatile("pushq %[seed]; popfq; negb %b[val]; pushfq; popq %[obs]"
-                         : [val] "+&q"(val), [obs] "=&r"(obs) : [seed] "r"(seed) : "cc", "memory");
+        __asm__ volatile("negb %b[val]; pushfq; popq %[obs]"
+                         : [val] "+&q"(val), [obs] "=&r"(obs) :: "cc");
     *out_res = val;
     *out_flags = merge_arith_flags(initial_flags, obs);
 }
 
 /* Shift/rotate kind: 0 = rol, 1 = ror, 4 = shl, 5 = shr, 7 = sar.
  * Uses real CL or immediate form for Rosetta OF parity. */
-static void exec_shift(unsigned kind, unsigned width, uint64_t val, uint8_t count, int is_cl,
-                       uint32_t initial_flags, uint64_t *out_res, uint32_t *out_flags) {
+static __attribute__((noinline)) void exec_shift(unsigned kind, unsigned width, uint64_t val,
+                       uint8_t count, int is_cl, uint32_t initial_flags,
+                       uint64_t *out_res, uint32_t *out_flags) {
     uint64_t seed = seed_host_flags(initial_flags);
     uint64_t obs = seed;
 
@@ -462,7 +532,7 @@ static uint64_t exec_xchg_mem(unsigned width, uintptr_t ea, uint64_t val) {
     return val;
 }
 
-static void exec_xadd_mem(unsigned width, int has_lock, uintptr_t ea, uint64_t val,
+static __attribute__((noinline)) void exec_xadd_mem(unsigned width, int has_lock, uintptr_t ea, uint64_t val,
                           uint32_t initial_flags, uint64_t *out_old, uint32_t *out_flags) {
     uint64_t seed = seed_host_flags(initial_flags);
     uint64_t obs = seed;
@@ -487,7 +557,7 @@ static void exec_xadd_mem(unsigned width, int has_lock, uintptr_t ea, uint64_t v
     *out_flags = merge_arith_flags(initial_flags, obs);
 }
 
-static void exec_cmpxchg_mem(unsigned width, int has_lock, uintptr_t ea, uint64_t rax_in,
+static __attribute__((noinline)) void exec_cmpxchg_mem(unsigned width, int has_lock, uintptr_t ea, uint64_t rax_in,
                              uint64_t src, uint32_t initial_flags, uint64_t *out_rax, uint32_t *out_flags) {
     uint64_t seed = seed_host_flags(initial_flags);
     uint64_t obs = seed;
@@ -513,7 +583,7 @@ static void exec_cmpxchg_mem(unsigned width, int has_lock, uintptr_t ea, uint64_
     *out_flags = merge_arith_flags(initial_flags, obs);
 }
 
-static void exec_lock_alu_mem(unsigned alu, unsigned width, uintptr_t ea, uint64_t rhs,
+static __attribute__((noinline)) void exec_lock_alu_mem(unsigned alu, unsigned width, uintptr_t ea, uint64_t rhs,
                               uint32_t initial_flags, uint32_t *out_flags) {
     uint64_t seed = seed_host_flags(initial_flags);
     uint64_t obs = seed;
@@ -543,7 +613,7 @@ static void exec_lock_alu_mem(unsigned alu, unsigned width, uintptr_t ea, uint64
     *out_flags = merge_arith_flags(initial_flags, obs);
 }
 
-static void exec_lock_inc_dec_mem(int is_dec, unsigned width, uintptr_t ea,
+static __attribute__((noinline)) void exec_lock_inc_dec_mem(int is_dec, unsigned width, uintptr_t ea,
                                   uint32_t initial_flags, uint32_t *out_flags) {
     uint64_t seed = seed_host_flags(initial_flags);
     uint64_t obs = seed;
@@ -583,7 +653,7 @@ static uint64_t exec_gs_read(unsigned width, uintptr_t off) {
 }
 #endif
 
-static int eval_cc(uint8_t cc, uint32_t eflags) {
+static inline int eval_cc(uint8_t cc, uint32_t eflags) {
     int cf = (eflags >> 0) & 1;
     int pf = (eflags >> 2) & 1;
     int zf = (eflags >> 6) & 1;
@@ -628,9 +698,11 @@ static int decode_modrm(const uint8_t *code, unsigned pos, unsigned max_len,
     uint8_t rex_x = (rex & 2u) ? 8u : 0u;
     uint8_t rex_b = (rex & 1u) ? 8u : 0u;
 
-    memset(out, 0, sizeof(*out));
     out->reg = reg_low | rex_r;
     out->rm = rm_low | rex_b;
+    out->is_rip_rel = 0;
+    out->rip_disp = 0;
+    out->ea = 0;
 
     if (mod == 3) {
         out->is_mem = 0;
@@ -695,14 +767,14 @@ static int decode_modrm(const uint8_t *code, unsigned pos, unsigned max_len,
     return 1;
 }
 
-static uintptr_t finalize_ea(const struct modrm_info *modrm, uint64_t next_rip) {
+static inline uintptr_t finalize_ea(const struct modrm_info *modrm, uint64_t next_rip) {
     if (modrm->is_rip_rel)
         return (uintptr_t)((int64_t)next_rip + (int64_t)modrm->rip_disp);
     return modrm->ea;
 }
 
-static int read_rm(CONTEXT *ctx, struct mgf_mem_guard *guard, const struct modrm_info *modrm,
-                   uint64_t next_rip, unsigned width, int has_rex, uint64_t *out_val) {
+static inline int read_rm(CONTEXT *ctx, struct mgf_mem_guard *guard, const struct modrm_info *modrm,
+                          uint64_t next_rip, unsigned width, int has_rex, uint64_t *out_val) {
     if (!modrm->is_mem) {
         *out_val = read_gpr(ctx, modrm->rm, width, has_rex);
         return 1;
@@ -714,8 +786,8 @@ static int read_rm(CONTEXT *ctx, struct mgf_mem_guard *guard, const struct modrm
     return 1;
 }
 
-static int write_rm(CONTEXT *ctx, struct mgf_mem_guard *guard, const struct modrm_info *modrm,
-                    uint64_t next_rip, unsigned width, int has_rex, uint64_t val) {
+static inline int write_rm(CONTEXT *ctx, struct mgf_mem_guard *guard, const struct modrm_info *modrm,
+                           uint64_t next_rip, unsigned width, int has_rex, uint64_t val) {
     if (!modrm->is_mem) {
         write_gpr(ctx, modrm->rm, width, has_rex, val);
         return 1;
@@ -727,6 +799,11 @@ static int write_rm(CONTEXT *ctx, struct mgf_mem_guard *guard, const struct modr
 /* --- One-instruction step --- */
 
 static unsigned fetch_insn(struct mgf_mem_guard *guard, uintptr_t rip, uint8_t buf[16]) {
+    /* Fast path: 99.9% of instruction fetches stay inside the MRU verified executable region. */
+    if (rip >= guard->exec_lo && rip + 16u <= guard->exec_hi) {
+        memcpy(buf, (const void *)rip, 16);
+        return 16;
+    }
     unsigned max_len = 16;
     uintptr_t page_rem = 0x1000u - (rip & 0xfffu);
     if (page_rem < max_len) {
@@ -738,6 +815,16 @@ static unsigned fetch_insn(struct mgf_mem_guard *guard, uintptr_t rip, uint8_t b
     return max_len;
 }
 
+/* 256-entry lookup table for O(1) prefix & guaranteed-#UD classification in fetch/decode.
+ * Bit 0 = guaranteed 1-byte #UD (excluding 0xd5), Bit 1 = legacy prefix, Bit 2 = unsupported prefix. */
+static const uint8_t opcode_class_tbl[256] = {
+    [0x06] = 1, [0x07] = 1, [0x0e] = 1, [0x16] = 1, [0x17] = 1, [0x1e] = 1, [0x1f] = 1,
+    [0x27] = 1, [0x2f] = 1, [0x37] = 1, [0x3f] = 1, [0x60] = 1, [0x61] = 1, [0x9a] = 1,
+    [0xce] = 1, [0xd4] = 1, [0xea] = 1,
+    [0x65] = 2, [0x66] = 2, [0xf0] = 2, [0xf2] = 2, [0xf3] = 2,
+    [0x26] = 4, [0x2e] = 4, [0x36] = 4, [0x3e] = 4, [0x64] = 4, [0x67] = 4,
+};
+
 int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5,
                         uintptr_t *out_target, uint32_t *out_reason) {
     uint8_t code[16];
@@ -747,9 +834,11 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
         return MGF_STEP_BAILOUT;
     }
 
-    /* Check unprefixed 1-byte #UD first before consuming prefixes. */
-    if (mgf_x64_is_guaranteed_ud(code[0], legacy_d5)) {
-        if (code[0] == 0xd4 || code[0] == 0xd5 || code[0] == 0x9a) {
+    /* Check unprefixed 1-byte #UD first via O(1) table lookup before consuming prefixes. */
+    uint8_t c0 = code[0];
+    uint8_t cls0 = opcode_class_tbl[c0];
+    if ((cls0 & 1u) || (c0 == 0xd5 && legacy_d5)) {
+        if (c0 == 0xd4 || c0 == 0xd5 || c0 == 0x9a) {
             if (max_len < 16) {
                 if (out_reason) *out_reason = MGF_REASON_MEM_UNSAFE;
                 return MGF_STEP_BAILOUT;
@@ -758,24 +847,26 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
         return MGF_STEP_UD;
     }
 
-    /* Parse legacy prefixes + optional REX prefix. */
+    /* Parse legacy prefixes + optional REX prefix (single table check on common unprefixed path). */
     unsigned pos = 0;
     int has_66 = 0, has_f2 = 0, has_f3 = 0, has_lock = 0, has_gs = 0, has_rex = 0;
     uint8_t rex = 0;
 
-    while (pos < max_len) {
-        uint8_t b = code[pos];
-        if (b == 0x66) { has_66 = 1; pos++; }
-        else if (b == 0xf2) { has_f2 = 1; pos++; }
-        else if (b == 0xf3) { has_f3 = 1; pos++; }
-        else if (b == 0xf0) { has_lock = 1; pos++; }
-        else if (b == 0x65) { has_gs = 1; pos++; }
-        else if (b == 0x26 || b == 0x2e || b == 0x36 || b == 0x3e ||
-                 b == 0x64 || b == 0x67) {
-            if (out_reason) *out_reason = MGF_REASON_UNSUPPORTED;
-            return MGF_STEP_BAILOUT;
-        } else {
-            break;
+    if (cls0 & 6u) {
+        while (pos < max_len) {
+            uint8_t b = code[pos];
+            uint8_t cls = opcode_class_tbl[b];
+            if (!(cls & 6u)) break;
+            if (cls & 4u) {
+                if (out_reason) *out_reason = MGF_REASON_UNSUPPORTED;
+                return MGF_STEP_BAILOUT;
+            }
+            if (b == 0x66) has_66 = 1;
+            else if (b == 0xf2) has_f2 = 1;
+            else if (b == 0xf3) has_f3 = 1;
+            else if (b == 0xf0) has_lock = 1;
+            else has_gs = 1;
+            pos++;
         }
     }
     if (pos < max_len && (code[pos] & 0xf0u) == 0x40u) {
@@ -1074,6 +1165,29 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
             return MGF_STEP_OK;
         }
 
+        /* pshufd xmm, xmm/m128, imm8 (66 0f 70 /r ib) */
+        if (op2 == 0x70 && has_66 && !has_f2 && !has_f3) {
+            if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
+            if (modrm.len + 1 > max_len) FAIL_MEM();
+            uint64_t next_rip = ctx->Rip + modrm.len + 1;
+            uint8_t imm = code[modrm.len];
+            uint32_t src[4], dst[4];
+            if (modrm.is_mem) {
+                uintptr_t ea = finalize_ea(&modrm, next_rip);
+                if ((ea & 15u) != 0) FAIL_MEM(); /* 16-byte alignment required for pshufd mem */
+                if (!safe_read(guard, ea, src, 16)) FAIL_MEM();
+            } else {
+                memcpy(src, &ctx->FltSave.XmmRegisters[modrm.rm], 16);
+            }
+            dst[0] = src[(imm >> 0) & 3u];
+            dst[1] = src[(imm >> 2) & 3u];
+            dst[2] = src[(imm >> 4) & 3u];
+            dst[3] = src[(imm >> 6) & 3u];
+            memcpy(&ctx->FltSave.XmmRegisters[modrm.reg], dst, 16);
+            ctx->Rip = next_rip;
+            return MGF_STEP_OK;
+        }
+
         FAIL_UNSUP();
     }
 
@@ -1092,14 +1206,16 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
         op != 0x83 && op != 0x86 && op != 0x87 && op != 0xfe && op != 0xff)
         FAIL_UNSUP();
 
-    /* --- Single-byte opcodes --- */
-
+    /* --- Single-byte opcodes (dense switch enables O(1) jump-table dispatch) --- */
+    switch (op) {
     /* nop (90, 66 90, f3 90) and xchg rAX, r (91..97, 41 90) */
-    if (op == 0x90 && !(rex & 1u)) {
-        ctx->Rip += pos;
-        return MGF_STEP_OK;
-    }
-    if ((op & 0xf8u) == 0x90u && !has_f3) {
+    case 0x90: case 0x91: case 0x92: case 0x93:
+    case 0x94: case 0x95: case 0x96: case 0x97: {
+        if (op == 0x90 && !(rex & 1u)) {
+            ctx->Rip += pos;
+            return MGF_STEP_OK;
+        }
+        if (has_f3) FAIL_UNSUP();
         unsigned reg = (op & 7u) | ((rex & 1u) ? 8u : 0u);
         uint64_t a = read_gpr(ctx, 0, width, has_rex);
         uint64_t b = read_gpr(ctx, reg, width, has_rex);
@@ -1110,7 +1226,14 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* Standard ALU family: add(00) or(08) adc(10) sbb(18) and(20) sub(28) xor(30) cmp(38) */
-    if (op < 0x40u && (op & 7u) <= 5u) {
+    case 0x00: case 0x01: case 0x02: case 0x03: case 0x04: case 0x05:
+    case 0x08: case 0x09: case 0x0a: case 0x0b: case 0x0c: case 0x0d:
+    case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15:
+    case 0x18: case 0x19: case 0x1a: case 0x1b: case 0x1c: case 0x1d:
+    case 0x20: case 0x21: case 0x22: case 0x23: case 0x24: case 0x25:
+    case 0x28: case 0x29: case 0x2a: case 0x2b: case 0x2c: case 0x2d:
+    case 0x30: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35:
+    case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: {
         unsigned alu = (op >> 3) & 7u;
         unsigned form = op & 7u;
         uint32_t new_flags = ctx->EFlags;
@@ -1174,7 +1297,9 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* push r64 (50..57) and pop r64 (58..5f) */
-    if ((op & 0xf8u) == 0x50u && !has_66) {
+    case 0x50: case 0x51: case 0x52: case 0x53:
+    case 0x54: case 0x55: case 0x56: case 0x57: {
+        if (has_66) FAIL_UNSUP();
         unsigned reg = (op & 7u) | ((rex & 1u) ? 8u : 0u);
         uint64_t val = *gpr_slot(ctx, reg);
         uint64_t new_rsp = ctx->Rsp - 8;
@@ -1183,7 +1308,9 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
         ctx->Rip += pos;
         return MGF_STEP_OK;
     }
-    if ((op & 0xf8u) == 0x58u && !has_66) {
+    case 0x58: case 0x59: case 0x5a: case 0x5b:
+    case 0x5c: case 0x5d: case 0x5e: case 0x5f: {
+        if (has_66) FAIL_UNSUP();
         unsigned reg = (op & 7u) | ((rex & 1u) ? 8u : 0u);
         uint64_t val = 0;
         if (!safe_read(guard, (uintptr_t)ctx->Rsp, &val, 8)) FAIL_MEM();
@@ -1194,7 +1321,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* movsxd r, r/m32 (63) */
-    if (op == 0x63) {
+    case 0x63: {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         uint64_t next_rip = ctx->Rip + modrm.len;
         uint64_t raw = 0;
@@ -1207,7 +1334,8 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* push imm32 (68) and push imm8 (6a) */
-    if ((op == 0x68 || op == 0x6a) && !has_66) {
+    case 0x68: case 0x6a: {
+        if (has_66) FAIL_UNSUP();
         unsigned imm_w = (op == 0x6a) ? 1u : 4u;
         if (pos + imm_w > max_len) FAIL_MEM();
         uint64_t val;
@@ -1221,7 +1349,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* imul r, r/m, imm32 (69) and imul r, r/m, imm8 (6b) */
-    if (op == 0x69 || op == 0x6b) {
+    case 0x69: case 0x6b: {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         unsigned imm_w = (op == 0x6b) ? 1u : (width == 2 ? 2u : 4u);
         if (modrm.len + imm_w > max_len) FAIL_MEM();
@@ -1240,7 +1368,11 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* jcc rel8 (70..7f) */
-    if ((op & 0xf0u) == 0x70u && !has_66) {
+    case 0x70: case 0x71: case 0x72: case 0x73:
+    case 0x74: case 0x75: case 0x76: case 0x77:
+    case 0x78: case 0x79: case 0x7a: case 0x7b:
+    case 0x7c: case 0x7d: case 0x7e: case 0x7f: {
+        if (has_66) FAIL_UNSUP();
         if (pos + 1 > max_len) FAIL_MEM();
         int8_t rel8 = (int8_t)code[pos];
         uint64_t next_rip = ctx->Rip + pos + 1;
@@ -1249,7 +1381,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* Group 1 ALU r/m, imm (80, 81, 83) */
-    if (op == 0x80 || op == 0x81 || op == 0x83) {
+    case 0x80: case 0x81: case 0x83: {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         unsigned op_w = (op == 0x80) ? 1u : width;
         unsigned imm_w = (op == 0x80 || op == 0x83) ? 1u : (width == 2 ? 2u : 4u);
@@ -1279,7 +1411,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* xchg r/m, r (86, 87; memory form is implicitly atomic even without LOCK) */
-    if (op == 0x86 || op == 0x87) {
+    case 0x86: case 0x87: {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         if (has_lock && !modrm.is_mem) FAIL_UNSUP();
         uint64_t next_rip = ctx->Rip + modrm.len;
@@ -1300,7 +1432,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* test r/m, r (84, 85) */
-    if (op == 0x84 || op == 0x85) {
+    case 0x84: case 0x85: {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         uint64_t next_rip = ctx->Rip + modrm.len;
         unsigned op_w = (op == 0x84) ? 1u : width;
@@ -1315,7 +1447,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* mov r/m, r (88, 89) and mov r, r/m (8a, 8b; also supports read-only gs:[m] TEB/TLS loads) */
-    if (op >= 0x88 && op <= 0x8b) {
+    case 0x88: case 0x89: case 0x8a: case 0x8b: {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         uint64_t next_rip = ctx->Rip + modrm.len;
         unsigned op_w = (op == 0x88 || op == 0x8a) ? 1u : width;
@@ -1344,7 +1476,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* lea r, m (8d) */
-    if (op == 0x8d) {
+    case 0x8d: {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         if (!modrm.is_mem) FAIL_UNSUP();
         uint64_t next_rip = ctx->Rip + modrm.len;
@@ -1355,7 +1487,8 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* pop r/m64 (8f /0) */
-    if (op == 0x8f && !has_66) {
+    case 0x8f: {
+        if (has_66) FAIL_UNSUP();
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         if ((modrm.reg & 7u) != 0) FAIL_UNSUP();
         uint64_t next_rip = ctx->Rip + modrm.len;
@@ -1377,14 +1510,14 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* cbw/cwde/cdqe (98) and cwd/cdq/cqo (99) */
-    if (op == 0x98) {
+    case 0x98: {
         if (width == 8) ctx->Rax = (uint64_t)(int64_t)(int32_t)ctx->Rax;
         else if (width == 4) ctx->Rax = (uint32_t)(int32_t)(int16_t)ctx->Rax;
         else write_gpr(ctx, 0, 2, has_rex, (uint16_t)(int16_t)(int8_t)ctx->Rax);
         ctx->Rip += pos;
         return MGF_STEP_OK;
     }
-    if (op == 0x99) {
+    case 0x99: {
         if (width == 8) ctx->Rdx = ((int64_t)ctx->Rax < 0) ? ~(uint64_t)0 : 0;
         else if (width == 4) ctx->Rdx = ((int32_t)ctx->Rax < 0) ? 0xffffffffu : 0;
         else write_gpr(ctx, 2, 2, has_rex, ((int16_t)ctx->Rax < 0) ? 0xffffu : 0);
@@ -1393,7 +1526,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* test AL, imm8 (a8) and test rAX, imm16/32 (a9) */
-    if (op == 0xa8 || op == 0xa9) {
+    case 0xa8: case 0xa9: {
         unsigned op_w = (op == 0xa8) ? 1u : width;
         unsigned imm_w = (op == 0xa8) ? 1u : (width == 2 ? 2u : 4u);
         if (pos + imm_w > max_len) FAIL_MEM();
@@ -1409,7 +1542,8 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* mov r8, imm8 (b0..b7) */
-    if ((op & 0xf8u) == 0xb0u) {
+    case 0xb0: case 0xb1: case 0xb2: case 0xb3:
+    case 0xb4: case 0xb5: case 0xb6: case 0xb7: {
         if (pos + 1 > max_len) FAIL_MEM();
         unsigned reg = (op & 7u) | ((rex & 1u) ? 8u : 0u);
         write_gpr(ctx, reg, 1, has_rex, code[pos]);
@@ -1418,7 +1552,8 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* mov r16/32/64, imm16/32/64 (b8..bf) */
-    if ((op & 0xf8u) == 0xb8u) {
+    case 0xb8: case 0xb9: case 0xba: case 0xbb:
+    case 0xbc: case 0xbd: case 0xbe: case 0xbf: {
         if (pos + width > max_len) FAIL_MEM();
         unsigned reg = (op & 7u) | ((rex & 1u) ? 8u : 0u);
         uint64_t val = 0;
@@ -1429,7 +1564,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* Shifts/rotates: c0/c1 (imm8), d0/d1 (by 1), d2/d3 (by CL); /0=rol, /1=ror, /4=shl, /5=shr, /7=sar */
-    if (op == 0xc0 || op == 0xc1 || op == 0xd0 || op == 0xd1 || op == 0xd2 || op == 0xd3) {
+    case 0xc0: case 0xc1: case 0xd0: case 0xd1: case 0xd2: case 0xd3: {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         unsigned kind = modrm.reg & 7u;
         if (kind != 0 && kind != 1 && kind != 4 && kind != 5 && kind != 7) FAIL_UNSUP();
@@ -1451,7 +1586,8 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* ret (c3) and ret imm16 (c2) */
-    if ((op == 0xc3 || op == 0xc2) && !has_66) {
+    case 0xc2: case 0xc3: {
+        if (has_66) FAIL_UNSUP();
         uint16_t pop_extra = 0;
         if (op == 0xc2) {
             if (pos + 2 > max_len) FAIL_MEM();
@@ -1465,7 +1601,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* mov r/m, imm (c6 /0, c7 /0) */
-    if (op == 0xc6 || op == 0xc7) {
+    case 0xc6: case 0xc7: {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         if ((modrm.reg & 7u) != 0) FAIL_UNSUP();
         unsigned op_w = (op == 0xc6) ? 1u : width;
@@ -1482,7 +1618,8 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* call rel32 (e8) */
-    if (op == 0xe8 && !has_66) {
+    case 0xe8: {
+        if (has_66) FAIL_UNSUP();
         if (pos + 4 > max_len) FAIL_MEM();
         int32_t rel32;
         memcpy(&rel32, code + pos, 4);
@@ -1503,7 +1640,8 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* jmp rel32 (e9) and jmp rel8 (eb) */
-    if ((op == 0xe9 || op == 0xeb) && !has_66) {
+    case 0xe9: case 0xeb: {
+        if (has_66) FAIL_UNSUP();
         unsigned imm_w = (op == 0xeb) ? 1u : 4u;
         if (pos + imm_w > max_len) FAIL_MEM();
         int64_t rel;
@@ -1514,7 +1652,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* Group 3: f6 (8-bit) and f7 (16/32/64-bit): test, not, neg, mul, imul, div, idiv */
-    if (op == 0xf6 || op == 0xf7) {
+    case 0xf6: case 0xf7: {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         unsigned subop = modrm.reg & 7u;
         unsigned op_w = (op == 0xf6) ? 1u : width;
@@ -1695,7 +1833,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* Group 4/5: fe (/0 inc8, /1 dec8) and ff (/0 inc, /1 dec, /2 call r/m64, /4 jmp r/m64, /6 push r/m64) */
-    if (op == 0xfe || op == 0xff) {
+    case 0xfe: case 0xff: {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         unsigned subop = modrm.reg & 7u;
         uint64_t next_rip = ctx->Rip + modrm.len;
@@ -1754,7 +1892,9 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
         FAIL_UNSUP();
     }
 
-    FAIL_UNSUP();
+    default:
+        FAIL_UNSUP();
+    }
 
 #undef FAIL_DIV
 #undef FAIL_MEM
@@ -2074,6 +2214,7 @@ int mgf_x64_check_entry_trampoline(const CONTEXT *ctx, uintptr_t entry_fault_rip
     guard.stack_limit = cb->stack_limit;
     guard.stack_base = cb->stack_base;
     guard.query_page = cb->query_page;
+    guard.query_region = cb->query_region;
     guard.query_user = cb_user;
     return mgf_x64_is_entry_trampoline(entry_fault_rip, (uintptr_t)ctx->Rip, &guard, NULL);
 }
@@ -2110,6 +2251,7 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
     guard.stack_limit = cb->stack_limit;
     guard.stack_base = cb->stack_base;
     guard.query_page = cb->query_page;
+    guard.query_region = cb->query_region;
     guard.query_user = cb_user;
 
     uintptr_t body_rip = 0;
@@ -2157,8 +2299,8 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
                 record_bailout(stats, MGF_REASON_VEH_DECLINED, ud_rip, &guard);
                 break;
             }
-            /* VEH may have decrypted or re-encrypted code pages; drop cached page state. */
-            mem_guard_invalidate(&guard);
+            /* Guarded decrypt/re-encrypt VEH modifies RWX code in place without unmapping pages;
+             * keep validated region entries so nested #UD transitions avoid redundant VM queries. */
             if (!mgf_x64_context_eligible(ctx)) {
                 record_bailout(stats, MGF_REASON_CTX_INVALID, ctx->Rip, &guard);
                 break;
@@ -2222,6 +2364,7 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
                 safe_read_exec(&guard, (uintptr_t)stack_ret, &ret_first, 1) &&
                 mgf_x64_is_guaranteed_ud(ret_first, cached_legacy_d5)) {
                 if (native_calls >= MAX_NATIVE_CALLS ||
+                    tls->callout_depth >= (MAX_NESTED_RUNS + 4) ||
                     (guard.stack_limit && ctx->Rsp < guard.stack_limit + CALLOUT_STACK_PAD)) {
                     record_bailout(stats, MGF_REASON_BUDGET, ctx->Rip, &guard);
                     break;
@@ -2230,7 +2373,7 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
                 ctx->Rsp += 8; /* pop return-#UD; callout pushes its return stub instead */
                 native_calls++;
                 mgf_x64_native_callout(ctx, tail_target);
-                mem_guard_invalidate(&guard);
+                mem_guard_invalidate_non_image(&guard);
                 ctx->Rip = stack_ret; /* resume directly on the adjacent re-encrypt #UD */
                 pending_reencrypt_rip = stack_ret;
                 continue;
@@ -2244,6 +2387,7 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
 
         if (outcome == MGF_STEP_CALL_NATIVE) {
             if (native_calls >= MAX_NATIVE_CALLS ||
+                tls->callout_depth >= (MAX_NESTED_RUNS + 4) ||
                 (guard.stack_limit && ctx->Rsp < guard.stack_limit + CALLOUT_STACK_PAD)) {
                 /* Restore Rip to the call instruction itself so Rosetta runs the call cleanly. */
                 ctx->Rip = insn_rip;
@@ -2252,7 +2396,7 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
             }
             native_calls++;
             mgf_x64_native_callout(ctx, target);
-            mem_guard_invalidate(&guard);
+            mem_guard_invalidate_non_image(&guard);
             continue;
         }
 

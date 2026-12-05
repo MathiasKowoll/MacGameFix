@@ -108,21 +108,30 @@ enum mgf_interp_reason {
     MGF_REASON_NOT_GUARDED  = 7   /* resume_rip is not a guarded entry or trampoline */
 };
 
-/* Small thread-local cache of validated 4 KB guest pages (invalidated on every native call-out). */
-#define MGF_PAGE_CACHE_SIZE 8
+/* Small thread-local cache of validated guest virtual memory regions. */
+#define MGF_PAGE_CACHE_SIZE 16
 
 struct mgf_page_entry {
-    uintptr_t page_addr;
+    uintptr_t lo;
+    uintptr_t hi;
     uint8_t   can_read;
     uint8_t   can_write;
     uint8_t   can_exec;
+    uint8_t   is_image;
 };
 
 struct mgf_mem_guard {
     uintptr_t stack_limit; /* TEB->StackLimit: committed stack floor */
     uintptr_t stack_base;  /* TEB->StackBase: committed stack ceiling */
+    uintptr_t exec_lo;     /* MRU executable region floor for fast instruction fetch */
+    uintptr_t exec_hi;     /* MRU executable region ceiling */
+    uintptr_t rw_lo;       /* MRU readable+writable data region floor */
+    uintptr_t rw_hi;       /* MRU readable+writable data region ceiling */
     int (*query_page)(uintptr_t page_addr, uint8_t *can_read, uint8_t *can_write,
                       uint8_t *can_exec, void *user);
+    int (*query_region)(uintptr_t addr, uintptr_t *out_lo, uintptr_t *out_hi,
+                        uint8_t *can_read, uint8_t *can_write, uint8_t *can_exec,
+                        uint8_t *is_image, void *user);
     void *query_user;
     unsigned next_slot;
     struct mgf_page_entry cache[MGF_PAGE_CACHE_SIZE];
@@ -131,9 +140,13 @@ struct mgf_mem_guard {
 struct mgf_interp_callbacks {
     /* Invoke the host's real VEH chain; return 1 for EXCEPTION_CONTINUE_EXECUTION, 0 otherwise. */
     int (*dispatch_veh)(EXCEPTION_RECORD *rec, CONTEXT *ctx, void *user);
-    /* Query page permissions without faulting; return 1 if committed and non-guard, 0 otherwise. */
+    /* Query 4 KB page permissions without faulting; return 1 if committed and non-guard. */
     int (*query_page)(uintptr_t page_addr, uint8_t *can_read, uint8_t *can_write,
                       uint8_t *can_exec, void *user);
+    /* Optional: query full uniform-protection [out_lo, out_hi) region (avoids per-page queries). */
+    int (*query_region)(uintptr_t addr, uintptr_t *out_lo, uintptr_t *out_hi,
+                        uint8_t *can_read, uint8_t *can_write, uint8_t *can_exec,
+                        uint8_t *is_image, void *user);
     uintptr_t stack_limit;
     uintptr_t stack_base;
 };

@@ -52,6 +52,29 @@ static int win_query_page(uintptr_t page_addr, uint8_t *can_read, uint8_t *can_w
     return *can_read;
 }
 
+static int win_query_region(uintptr_t addr, uintptr_t *out_lo, uintptr_t *out_hi,
+                            uint8_t *can_read, uint8_t *can_write, uint8_t *can_exec,
+                            uint8_t *is_image, void *user) {
+    MEMORY_BASIC_INFORMATION mbi;
+    (void)user;
+    if (VirtualQuery((const void *)addr, &mbi, sizeof(mbi)) != sizeof(mbi))
+        return 0;
+    if (mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)))
+        return 0;
+    DWORD prot = mbi.Protect & 0xffu;
+    *out_lo = (uintptr_t)mbi.BaseAddress;
+    *out_hi = *out_lo + mbi.RegionSize;
+    *can_read = (prot == PAGE_READONLY || prot == PAGE_READWRITE || prot == PAGE_WRITECOPY ||
+                 prot == PAGE_EXECUTE_READ || prot == PAGE_EXECUTE_READWRITE ||
+                 prot == PAGE_EXECUTE_WRITECOPY) ? 1 : 0;
+    *can_write = (prot == PAGE_READWRITE || prot == PAGE_WRITECOPY ||
+                  prot == PAGE_EXECUTE_READWRITE || prot == PAGE_EXECUTE_WRITECOPY) ? 1 : 0;
+    *can_exec = (prot == PAGE_EXECUTE || prot == PAGE_EXECUTE_READ ||
+                 prot == PAGE_EXECUTE_READWRITE || prot == PAGE_EXECUTE_WRITECOPY) ? 1 : 0;
+    *is_image = (mbi.Type == MEM_IMAGE) ? 1 : 0;
+    return *can_read;
+}
+
 static void get_teb_stack_bounds(uintptr_t *limit, uintptr_t *base) {
     NT_TIB *tib = (NT_TIB *)NtCurrentTeb();
     *limit = (uintptr_t)tib->StackLimit;
@@ -205,6 +228,7 @@ static int run_suite_1(void) {
     memset(&guard, 0, sizeof(guard));
     get_teb_stack_bounds(&guard.stack_limit, &guard.stack_base);
     guard.query_page = win_query_page;
+    guard.query_region = win_query_region;
     int legacy_d5 = mgf_x64_legacy_d5_available();
 
     /* Fixed table placed at exec_slot + 0x100 for RIP-relative load tests. */
@@ -325,6 +349,10 @@ static int run_suite_1(void) {
         { "rorq rdx, cl",         { 0x48, 0xd3, 0xca }, 3, 0 },
         { "roll eax, 1",          { 0xd1, 0xc0 }, 2, 0 },
         { "rorb dl, 3",           { 0xc0, 0xca, 0x03 }, 3, 0 },
+        /* pshufd (66 0f 70 /r ib) */
+        { "pshufd xmm0, xmm1, 0x1b", { 0x66, 0x0f, 0x70, 0xc1, 0x1b }, 5, 0 },
+        { "pshufd xmm1, xmm0, 0xe4", { 0x66, 0x0f, 0x70, 0xc8, 0xe4 }, 5, 0 },
+        { "pshufd xmm9, [rbx], 0x4e",{ 0x66, 0x44, 0x0f, 0x70, 0x0b, 0x4e }, 6, 0 },
     };
 
     int total_checks = 0;
@@ -548,8 +576,10 @@ static LONG CALLBACK s2_outer_veh(EXCEPTION_POINTERS *exc) {
         return rc;
 
     struct mgf_interp_callbacks cb;
+    memset(&cb, 0, sizeof(cb));
     cb.dispatch_veh = s2_dispatch_cb;
     cb.query_page = win_query_page;
+    cb.query_region = win_query_region;
     get_teb_stack_bounds(&cb.stack_limit, &cb.stack_base);
 
     mgf_x64_interp_run(exc->ContextRecord, (uintptr_t)fault_rip, 0, 0, &cb, NULL, &s2_last_stats);
@@ -723,6 +753,91 @@ static int run_suite_2(void) {
                (unsigned long long)sum_interp, native_us, interp_us, native_us / interp_us,
                (long long)s2_veh_entries, (long long)s2_veh_exits, (long long)s2_veh_tails);
     }
+
+    /* Suite 2B: pure interpreter throughput benchmark (~600 instructions/call: ALU, mov, stack, branch). */
+    if (ok) {
+        uint8_t *loop_fn = arena + 0x18000;
+        uint8_t *lp = loop_fn;
+        /* Body: rcx = count (100), rdx = scratch_ptr; runs 6 insns * 100 iters = ~605 insns/call.
+         *   xor eax, eax                 (31 c0)
+         *   mov r8, rcx                  (49 89 c8)
+         * loop:
+         *   add rax, r8                  (4c 01 c0)
+         *   xor rax, [rdx]               (48 33 02)
+         *   add [rdx], r8                (4c 01 02)
+         *   ror rax, 3                   (48 c1 c8 03)
+         *   dec r8                       (49 ff c8)
+         *   jnz loop (-18 = 0xee)        (75 ee)
+         *   ret                          (c3) */
+        *lp++ = 0x31; *lp++ = 0xc0;
+        *lp++ = 0x49; *lp++ = 0x89; *lp++ = 0xc8;
+        uint8_t *loop_head = lp;
+        *lp++ = 0x4c; *lp++ = 0x01; *lp++ = 0xc0;
+        *lp++ = 0x48; *lp++ = 0x33; *lp++ = 0x02;
+        *lp++ = 0x4c; *lp++ = 0x01; *lp++ = 0x02;
+        *lp++ = 0x48; *lp++ = 0xc1; *lp++ = 0xc8; *lp++ = 0x03;
+        *lp++ = 0x49; *lp++ = 0xff; *lp++ = 0xc8;
+        *lp++ = 0x75;
+        { int8_t rel_loop = (int8_t)(loop_head - (lp + 1)); *lp++ = (uint8_t)rel_loop; }
+        *lp++ = 0xc3;
+        FlushInstructionCache(GetCurrentProcess(), loop_fn, 64);
+
+        uint64_t (*native_loop)(uint64_t, uint64_t *) = (uint64_t (*)(uint64_t, uint64_t *))(uintptr_t)loop_fn;
+        uint64_t native_mem = 0x123456789abcdef0ull;
+        uint64_t expect_res = native_loop(100, &native_mem);
+
+        struct mgf_mem_guard bguard;
+        memset(&bguard, 0, sizeof(bguard));
+        get_teb_stack_bounds(&bguard.stack_limit, &bguard.stack_base);
+        bguard.query_page = win_query_page;
+        bguard.query_region = win_query_region;
+        int legacy_d5 = mgf_x64_legacy_d5_available();
+
+        __attribute__((aligned(16))) uint8_t bstk[1024];
+        const int bench_runs = 200;
+        uint64_t total_steps = 0;
+        uint64_t got_res = 0, got_mem = 0;
+        QueryPerformanceCounter(&t0);
+        for (int r = 0; r < bench_runs; r++) {
+            uint64_t bmem = 0x123456789abcdef0ull;
+            CONTEXT bctx;
+            memset(&bctx, 0, sizeof(bctx));
+            bctx.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER | CONTEXT_SEGMENTS |
+                                CONTEXT_FLOATING_POINT | CONTEXT_DEBUG_REGISTERS;
+            bctx.EFlags = 0x202;
+            bctx.Rip = (uint64_t)(uintptr_t)loop_fn;
+            bctx.Rsp = (uint64_t)(uintptr_t)(bstk + 512);
+            *(uint64_t *)(uintptr_t)bctx.Rsp = 0xdeadbeef00000000ull;
+            bctx.Rcx = 100;
+            bctx.Rdx = (uint64_t)(uintptr_t)&bmem;
+            while (bctx.Rip != 0xdeadbeef00000000ull) {
+                if (mgf_x64_interp_step(&bctx, &bguard, legacy_d5, NULL, NULL) != MGF_STEP_OK) {
+                    printf("FAIL [Suite 2B]: unexpected bailout at rip=0x%llx\n",
+                           (unsigned long long)bctx.Rip);
+                    ok = 0;
+                    break;
+                }
+                total_steps++;
+            }
+            if (!ok) break;
+            got_res = bctx.Rax;
+            got_mem = bmem;
+        }
+        QueryPerformanceCounter(&t1);
+        if (ok && (got_res != expect_res || got_mem != native_mem)) {
+            printf("FAIL [Suite 2B]: result mismatch got=%016llx/%016llx expect=%016llx/%016llx\n",
+                   (unsigned long long)got_res, (unsigned long long)got_mem,
+                   (unsigned long long)expect_res, (unsigned long long)native_mem);
+            ok = 0;
+        }
+        if (ok) {
+            double ns_per_step = (double)(t1.QuadPart - t0.QuadPart) * 1e9 /
+                                 (double)freq.QuadPart / (double)total_steps;
+            printf("PASS [Suite 2B]: throughput %llu steps bit-identical (%016llx), %.1f ns/insn\n",
+                   (unsigned long long)total_steps, (unsigned long long)got_res, ns_per_step);
+        }
+    }
+
     VirtualFree(arena, 0, MEM_RELEASE);
     return ok;
 }
@@ -774,6 +889,7 @@ static int run_suite_3(void) {
     memset(&guard, 0, sizeof(guard));
     get_teb_stack_bounds(&guard.stack_limit, &guard.stack_base);
     guard.query_page = win_query_page;
+    guard.query_region = win_query_region;
     int legacy_d5 = mgf_x64_legacy_d5_available();
 
     uint8_t *code = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
@@ -912,8 +1028,10 @@ static int run_suite_3(void) {
 
     struct s3_mock_veh_cfg mock_cfg = { (uint64_t)(uintptr_t)jump_target, 0, 0 };
     struct mgf_interp_callbacks cb3;
+    memset(&cb3, 0, sizeof(cb3));
     cb3.dispatch_veh = s3_mock_dispatch_veh;
     cb3.query_page = win_query_page;
+    cb3.query_region = win_query_region;
     cb3.stack_limit = guard.stack_limit;
     cb3.stack_base = guard.stack_base;
     struct mgf_interp_stats st3;
@@ -996,9 +1114,57 @@ static int run_suite_3(void) {
         }
     }
 
+    /* 3K. Adjacent valid RW page + PAGE_NOACCESS page: region cache must never cross protection boundary. */
+    {
+        uint8_t *two_pages = VirtualAlloc(NULL, 8192, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!two_pages) return 0;
+        DWORD old_prot = 0;
+        if (!VirtualProtect(two_pages + 4096, 4096, PAGE_NOACCESS, &old_prot)) {
+            VirtualFree(two_pages, 0, MEM_RELEASE);
+            return 0;
+        }
+        *(uint64_t *)(two_pages + 4088) = 0x1122334455667788ull;
+
+        /* mov rax, [rcx] (48 8b 01) */
+        code[0] = 0x48; code[1] = 0x8b; code[2] = 0x01;
+        FlushInstructionCache(GetCurrentProcess(), code, 16);
+
+        /* Valid read at last 8 bytes of page 0 populates the region cache. */
+        ctx.Rip = (uint64_t)(uintptr_t)code;
+        ctx.Rcx = (uint64_t)(uintptr_t)(two_pages + 4088);
+        ctx.Rax = 0;
+        if (mgf_x64_interp_step(&ctx, &guard, legacy_d5, NULL, &reason) != MGF_STEP_OK ||
+            ctx.Rax != 0x1122334455667788ull) {
+            printf("FAIL [Suite 3K]: valid boundary read failed\n");
+            VirtualFree(two_pages, 0, MEM_RELEASE);
+            return 0;
+        }
+        /* Straddling read across page 0 -> PAGE_NOACCESS page 1 must bail out cleanly. */
+        ctx.Rip = (uint64_t)(uintptr_t)code;
+        ctx.Rcx = (uint64_t)(uintptr_t)(two_pages + 4092);
+        reason = 0;
+        if (mgf_x64_interp_step(&ctx, &guard, legacy_d5, NULL, &reason) != MGF_STEP_BAILOUT ||
+            reason != MGF_REASON_MEM_UNSAFE) {
+            printf("FAIL [Suite 3K]: straddling PAGE_NOACCESS read did not bail out (reason=%u)\n", reason);
+            VirtualFree(two_pages, 0, MEM_RELEASE);
+            return 0;
+        }
+        /* Direct read on PAGE_NOACCESS page 1 must bail out cleanly. */
+        ctx.Rip = (uint64_t)(uintptr_t)code;
+        ctx.Rcx = (uint64_t)(uintptr_t)(two_pages + 4096);
+        reason = 0;
+        if (mgf_x64_interp_step(&ctx, &guard, legacy_d5, NULL, &reason) != MGF_STEP_BAILOUT ||
+            reason != MGF_REASON_MEM_UNSAFE) {
+            printf("FAIL [Suite 3K]: adjacent PAGE_NOACCESS read did not bail out (reason=%u)\n", reason);
+            VirtualFree(two_pages, 0, MEM_RELEASE);
+            return 0;
+        }
+        VirtualFree(two_pages, 0, MEM_RELEASE);
+    }
+
     VirtualFree(noaccess, 0, MEM_RELEASE);
     VirtualFree(code, 0, MEM_RELEASE);
-    printf("PASS [Suite 3]: all 10 risk-mitigation & fault-safety checks verified\n");
+    printf("PASS [Suite 3]: all 11 risk-mitigation & fault-safety checks verified\n");
     return 1;
 }
 

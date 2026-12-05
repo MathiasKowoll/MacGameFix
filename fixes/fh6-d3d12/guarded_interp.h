@@ -48,7 +48,7 @@ LONG64 __mgf_guarded_interp_stats[16];
 #define GI_STAT_LAST_RIP     7
 /* Indices 8..15 count outcomes by enum mgf_interp_reason (0..7). */
 
-static uint8_t guarded_last_bailout_bytes[8];
+static volatile LONG64 guarded_last_bailout_bytes64;
 
 /* Per-thread interpreter stack and CONTEXT staging slots.
  *
@@ -77,19 +77,56 @@ struct guarded_site_entry {
 };
 
 static struct guarded_site_entry guarded_site_table[GUARDED_SITE_TABLE_SIZE];
+static volatile LONG guarded_site_count;
+
+/* Read-only lookup used as a zero-syscall fast-reject for already backed-off sites. */
+static struct guarded_site_entry *guarded_lookup_site(uintptr_t fault_rip) {
+    uint32_t h = (uint32_t)(((uint64_t)fault_rip >> 4) ^ ((uint64_t)fault_rip >> 16));
+    for (uint32_t i = 0; i < GUARDED_SITE_TABLE_SIZE; i++) {
+        struct guarded_site_entry *e = &guarded_site_table[(h + i) & (GUARDED_SITE_TABLE_SIZE - 1u)];
+        LONG64 cur = e->rip;
+        if (cur == 0)
+            return NULL;
+        if (cur == (LONG64)fault_rip)
+            return e;
+    }
+    return NULL;
+}
 
 static struct guarded_site_entry *guarded_find_site(uintptr_t fault_rip) {
     uint32_t h = (uint32_t)(((uint64_t)fault_rip >> 4) ^ ((uint64_t)fault_rip >> 16));
     for (uint32_t i = 0; i < GUARDED_SITE_TABLE_SIZE; i++) {
         struct guarded_site_entry *e = &guarded_site_table[(h + i) & (GUARDED_SITE_TABLE_SIZE - 1u)];
         LONG64 cur = e->rip;
-        if (cur == 0)
+        if (cur == 0) {
             cur = InterlockedCompareExchange64(&e->rip, (LONG64)fault_rip, 0);
-        if (cur == 0 || cur == (LONG64)fault_rip)
+            if (cur == 0) {
+                InterlockedIncrement(&guarded_site_count);
+                return e;
+            }
+        }
+        if (cur == (LONG64)fault_rip)
             return e;
     }
     return NULL;
 }
+
+/* Lock-free read-mostly cache of immutable MEM_IMAGE sections inside the main executable.
+ * Main PE sections never unmap during process lifetime; caching them avoids repeated
+ * NtQueryVirtualMemory (and Wine virtual_mutex) acquisitions on every guarded call. */
+#define GUARDED_IMAGE_CACHE_SIZE 16u
+
+struct guarded_image_region {
+    volatile LONG64 ready;
+    uintptr_t lo;
+    uintptr_t hi;
+    uint8_t   can_read;
+    uint8_t   can_write;
+    uint8_t   can_exec;
+};
+
+static struct guarded_image_region guarded_image_cache[GUARDED_IMAGE_CACHE_SIZE];
+static volatile LONG guarded_image_cache_next;
 
 struct guarded_run_slot {
     CONTEXT                   ctx;
@@ -168,6 +205,67 @@ static int guarded_query_page_cb(uintptr_t page_addr, uint8_t *can_read, uint8_t
     return *can_read;
 }
 
+static int guarded_query_region_cb(uintptr_t addr, uintptr_t *out_lo, uintptr_t *out_hi,
+                                   uint8_t *can_read, uint8_t *can_write, uint8_t *can_exec,
+                                   uint8_t *is_image, void *user) {
+    (void)user;
+    if (guarded_exe_lo && addr >= guarded_exe_lo && addr < guarded_exe_hi) {
+        for (unsigned i = 0; i < GUARDED_IMAGE_CACHE_SIZE; i++) {
+            const struct guarded_image_region *r = &guarded_image_cache[i];
+            if (r->ready == 1 && addr >= r->lo && addr < r->hi) {
+                *out_lo = r->lo;
+                *out_hi = r->hi;
+                *can_read = r->can_read;
+                *can_write = r->can_write;
+                *can_exec = r->can_exec;
+                *is_image = 1;
+                return r->can_read;
+            }
+        }
+    }
+
+    MEMORY_BASIC_INFORMATION mbi;
+    if (NtQueryVirtualMemory(GetCurrentProcess(), (PVOID)addr, MemoryBasicInformation,
+                             &mbi, sizeof(mbi), NULL) != 0)
+        return 0;
+    if (mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)))
+        return 0;
+    DWORD prot = mbi.Protect & 0xffu;
+    uint8_t r = (prot == PAGE_READONLY || prot == PAGE_READWRITE || prot == PAGE_WRITECOPY ||
+                 prot == PAGE_EXECUTE_READ || prot == PAGE_EXECUTE_READWRITE ||
+                 prot == PAGE_EXECUTE_WRITECOPY) ? 1 : 0;
+    uint8_t w = (prot == PAGE_READWRITE || prot == PAGE_WRITECOPY ||
+                 prot == PAGE_EXECUTE_READWRITE || prot == PAGE_EXECUTE_WRITECOPY) ? 1 : 0;
+    uint8_t x = (prot == PAGE_EXECUTE || prot == PAGE_EXECUTE_READ ||
+                 prot == PAGE_EXECUTE_READWRITE || prot == PAGE_EXECUTE_WRITECOPY) ? 1 : 0;
+    uint8_t img = (mbi.Type == MEM_IMAGE) ? 1 : 0;
+    uintptr_t lo = (uintptr_t)mbi.BaseAddress;
+    uintptr_t hi = lo + mbi.RegionSize;
+    if (hi <= lo)
+        return 0;
+
+    if (r && img && guarded_exe_lo && lo >= guarded_exe_lo && hi <= guarded_exe_hi) {
+        LONG slot = InterlockedIncrement(&guarded_image_cache_next) - 1;
+        if (slot >= 0 && (uint32_t)slot < GUARDED_IMAGE_CACHE_SIZE) {
+            struct guarded_image_region *dst = &guarded_image_cache[slot];
+            dst->lo = lo;
+            dst->hi = hi;
+            dst->can_read = r;
+            dst->can_write = w;
+            dst->can_exec = x;
+            InterlockedExchange64(&dst->ready, 1);
+        }
+    }
+
+    *out_lo = lo;
+    *out_hi = hi;
+    *can_read = r;
+    *can_write = w;
+    *can_exec = x;
+    *is_image = img;
+    return r;
+}
+
 static __attribute__((used, noreturn, noinline))
 void guarded_interp_run_trampoline(struct guarded_run_slot *slot) {
     /* Running on the dedicated per-thread host stack; KiUserExceptionDispatcher has unwound. */
@@ -178,6 +276,7 @@ void guarded_interp_run_trampoline(struct guarded_run_slot *slot) {
     struct mgf_interp_callbacks cb;
     cb.dispatch_veh = guarded_dispatch_veh_cb;
     cb.query_page = guarded_query_page_cb;
+    cb.query_region = guarded_query_region_cb;
     cb.stack_limit = (uintptr_t)tib->StackLimit;
     cb.stack_base = (uintptr_t)tib->StackBase;
 
@@ -197,10 +296,12 @@ void guarded_interp_run_trampoline(struct guarded_run_slot *slot) {
             InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_COMPLETED]);
             if (slot->site) InterlockedIncrement(&slot->site->ok);
         } else {
+            LONG64 packed_bytes = 0;
+            memcpy(&packed_bytes, stats.bailout_bytes, sizeof(packed_bytes));
             InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_BAILOUTS]);
             if (slot->site) InterlockedIncrement(&slot->site->bail);
             InterlockedExchange64(&__mgf_guarded_interp_stats[GI_STAT_LAST_RIP], (LONG64)stats.bailout_rip);
-            memcpy(guarded_last_bailout_bytes, stats.bailout_bytes, sizeof(guarded_last_bailout_bytes));
+            InterlockedExchange64(&guarded_last_bailout_bytes64, packed_bytes);
         }
         if ((LONG64)stats.max_depth > __mgf_guarded_interp_stats[GI_STAT_MAX_DEPTH])
             InterlockedExchange64(&__mgf_guarded_interp_stats[GI_STAT_MAX_DEPTH], (LONG64)stats.max_depth);
@@ -227,27 +328,31 @@ static void guarded_interp_try(EXCEPTION_POINTERS *ptrs, void *handler, uintptr_
             return;
     }
 
+    /* Fast-reject already backed-off sites with zero syscalls before validating the trampoline. */
+    struct guarded_site_entry *known = guarded_lookup_site(fault_rip);
+    if (known && known->ok == 0 && known->bail >= GUARDED_BAIL_BACKOFF)
+        return;
+
     NT_TIB *tib = (NT_TIB *)NtCurrentTeb();
     struct guarded_dispatch_ctx dctx = { handler };
     struct mgf_interp_callbacks cb;
     cb.dispatch_veh = guarded_dispatch_veh_cb;
     cb.query_page = guarded_query_page_cb;
+    cb.query_region = guarded_query_region_cb;
     cb.stack_limit = (uintptr_t)tib->StackLimit;
     cb.stack_base = (uintptr_t)tib->StackBase;
 
     if (!mgf_x64_check_entry_trampoline(ptrs->ContextRecord, fault_rip, &cb, &dctx))
         return;
 
-    struct guarded_site_entry *site = guarded_find_site(fault_rip);
-    if (!guarded_interp_allow_all_addrs) {
-        if (!site)
-            return;
-        LONG hits = InterlockedIncrement(&site->hits);
-        if (hits < GUARDED_WARMUP_HITS)
-            return;
-        if (site->ok == 0 && site->bail >= GUARDED_BAIL_BACKOFF)
-            return;
-    }
+    struct guarded_site_entry *site = known ? known : guarded_find_site(fault_rip);
+    if (!site)
+        return;
+    LONG hits = InterlockedIncrement(&site->hits);
+    if (hits < GUARDED_WARMUP_HITS)
+        return;
+    if (site->ok == 0 && site->bail >= GUARDED_BAIL_BACKOFF)
+        return;
 
     struct guarded_tls_state *tls = guarded_get_tls();
     if (!tls || tls->depth < 0 || tls->depth >= GUARDED_MAX_NESTED_SLOTS)
@@ -305,9 +410,13 @@ static DWORD WINAPI guarded_interp_monitor(LPVOID unused) {
             LONG64 native = __mgf_guarded_interp_stats[GI_STAT_NATIVE_CALLS];
             LONG64 bail = __mgf_guarded_interp_stats[GI_STAT_BAILOUTS];
             LONG64 last_rip = __mgf_guarded_interp_stats[GI_STAT_LAST_RIP];
-            fprintf(log, "10s active=%ld calls=%lld (+%lld) ok=%lld bail=%lld (+%lld) steps=+%lld veh=+%lld native=+%lld max_d=%lld "
+            LONG64 packed_bytes = InterlockedCompareExchange64(&guarded_last_bailout_bytes64, 0, 0);
+            uint8_t bbytes[8];
+            memcpy(bbytes, &packed_bytes, sizeof(bbytes));
+            fprintf(log, "10s active=%ld sites=%ld/%u calls=%lld (+%lld) ok=%lld bail=%lld (+%lld) steps=+%lld veh=+%lld native=+%lld max_d=%lld "
                          "reasons=[ctx:%lld unsup:%lld mem:%lld div:%lld veh:%lld bud:%lld] last_bail=0x%llx [%02x%02x%02x%02x]\n",
-                    (long)desired, (long long)calls, (long long)(calls - prev_calls),
+                    (long)desired, (long)guarded_site_count, GUARDED_SITE_TABLE_SIZE,
+                    (long long)calls, (long long)(calls - prev_calls),
                     (long long)__mgf_guarded_interp_stats[GI_STAT_COMPLETED],
                     (long long)bail, (long long)(bail - prev_bail),
                     (long long)(steps - prev_steps), (long long)(veh - prev_veh),
@@ -320,8 +429,7 @@ static DWORD WINAPI guarded_interp_monitor(LPVOID unused) {
                     (long long)__mgf_guarded_interp_stats[8 + MGF_REASON_VEH_DECLINED],
                     (long long)__mgf_guarded_interp_stats[8 + MGF_REASON_BUDGET],
                     (unsigned long long)last_rip,
-                    guarded_last_bailout_bytes[0], guarded_last_bailout_bytes[1],
-                    guarded_last_bailout_bytes[2], guarded_last_bailout_bytes[3]);
+                    bbytes[0], bbytes[1], bbytes[2], bbytes[3]);
             fflush(log);
             prev_calls = calls; prev_steps = steps; prev_veh = veh;
             prev_native = native; prev_bail = bail;

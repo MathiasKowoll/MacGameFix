@@ -60,7 +60,7 @@ struct guarded_func {
     int      encrypted;
 };
 
-static struct guarded_func guarded_funcs[2];
+static struct guarded_func guarded_funcs[4];
 static uint8_t *trampoline_ring;
 static uint32_t trampoline_cursor;
 static uint8_t *iat_thunk_stub;
@@ -88,8 +88,10 @@ static LONG CALLBACK simulated_game_veh(EXCEPTION_POINTERS *exc) {
         return EXCEPTION_CONTINUE_SEARCH;
 
     uint8_t *fault_ip = (uint8_t *)(uintptr_t)exc->ContextRecord->Rip;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 4; i++) {
         struct guarded_func *func = &guarded_funcs[i];
+        if (!func->entry_addr)
+            continue;
 
         if (fault_ip == func->entry_addr) {
             if (func->encrypted) {
@@ -228,6 +230,36 @@ static void build_guarded_outer(struct guarded_func *func, uint8_t *addr, uint8_
     func->encrypted = 1;
 }
 
+/* Emit a simple guarded leaf that runs deterministic unsupported shld when with_bail_insn != 0. */
+static void build_guarded_simple(struct guarded_func *func, uint8_t *addr,
+                                 int with_bail_insn, uint32_t key_seed) {
+    uint8_t *cursor = addr;
+    static const uint8_t displaced_prologue[5] = { 0x48, 0x89, 0x5c, 0x24, 0x08 }; /* mov [rsp+8], rbx */
+
+    memcpy(func->displaced_insn, displaced_prologue, sizeof(displaced_prologue));
+    func->displaced_len = sizeof(displaced_prologue);
+    *cursor++ = 0x0e; *cursor++ = 0x42; *cursor++ = 0x90; *cursor++ = 0x17; *cursor++ = 0x2c;
+    uint8_t *body_start = cursor;
+
+    *cursor++ = 0x48; *cursor++ = 0x89; *cursor++ = 0xc8; /* mov rax, rcx */
+    if (with_bail_insn) {
+        /* shld rax, rcx, 4: deterministic on Rosetta, intentionally unsupported to test backoff. */
+        *cursor++ = 0x48; *cursor++ = 0x0f; *cursor++ = 0xa4; *cursor++ = 0xc8; *cursor++ = 0x04;
+    } else {
+        *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xc0; *cursor++ = 0x2a; /* add rax, 42 */
+    }
+    *cursor++ = 0x48; *cursor++ = 0x8b; *cursor++ = 0x5c; *cursor++ = 0x24; *cursor++ = 0x08; /* mov rbx, [rsp+8] */
+
+    func->entry_addr = addr;
+    func->body_len = (size_t)(cursor - body_start);
+    func->exit_ud_addr = cursor;
+    func->tail_ret_ud_addr = NULL;
+    *cursor++ = 0x16;
+    func->cipher_key = key_seed;
+    toggle_body_encryption(func, func->cipher_key);
+    func->encrypted = 1;
+}
+
 int main(int argc, char **argv) {
     int expect_interp = argc > 1 ? atoi(argv[1]) : 0;
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -260,21 +292,43 @@ int main(int argc, char **argv) {
 
     build_guarded_leaf(&guarded_funcs[1], code_arena + 0x10400, 0x22222222u);
     build_guarded_outer(&guarded_funcs[0], code_arena + 0x10000, code_arena + 0x10400, 0x11111111u);
+    build_guarded_simple(&guarded_funcs[2], code_arena + 0x10800, 0, 0x33333333u);
+    build_guarded_simple(&guarded_funcs[3], code_arena + 0x10c00, 1, 0x44444444u);
     FlushInstructionCache(GetCurrentProcess(), code_arena, 1 << 18);
 
     PVOID veh_handle = AddVectoredExceptionHandler(1, simulated_game_veh);
     uint64_t (*outer_entry_fn)(uint64_t) = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10000);
+    uint64_t (*cold_entry_fn)(uint64_t)  = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10800);
+    uint64_t (*bail_entry_fn)(uint64_t)  = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10c00);
 
+    const int warmup_hits = 16;
+    const int backoff_limit = 64;
+    const int cold_calls = 5;
     const int call_count = 200;
+    const int bail_calls = 120;
+
+    /* Phase 1: cold guarded site (< warmup threshold) must remain natively on Rosetta. */
+    uint64_t checksum = 0;
+    for (int i = 0; i < cold_calls; i++)
+        checksum += cold_entry_fn((uint64_t)(i + 1));
+    LONG64 cold_gi_calls = interp_stats[0];
+
+    /* Phase 2: hot nested guarded chain warms up on hits 1..15, then interprets hits 16..200. */
     LARGE_INTEGER qpc_freq, start_tick, end_tick;
     QueryPerformanceFrequency(&qpc_freq);
     QueryPerformanceCounter(&start_tick);
-    uint64_t checksum = 0;
     for (int i = 0; i < call_count; i++)
         checksum += outer_entry_fn((uint64_t)(i + 1));
     QueryPerformanceCounter(&end_tick);
     double avg_us = (double)(end_tick.QuadPart - start_tick.QuadPart) * 1e6 /
                     (double)qpc_freq.QuadPart / call_count;
+    LONG64 hot_gi_ok = interp_stats[1];
+    LONG64 hot_gi_bail = interp_stats[2];
+    LONG64 hot_gi_native = interp_stats[5];
+
+    /* Phase 3: always-bailing site warms up (15), bails exactly backoff_limit (64), then backs off. */
+    for (int i = 0; i < bail_calls; i++)
+        checksum += bail_entry_fn((uint64_t)(i + 1));
 
     RemoveVectoredExceptionHandler(veh_handle);
 
@@ -289,19 +343,38 @@ int main(int argc, char **argv) {
            (long long)gi_calls, (long long)gi_ok, (long long)gi_bail,
            (long long)gi_veh, (long long)gi_native);
 
-    if (veh_entry_count != call_count * 2 || veh_exit_count != call_count * 2 ||
+    LONG64 expect_veh_entries = cold_calls + call_count * 2 + bail_calls;
+    if (veh_entry_count != expect_veh_entries || veh_exit_count != expect_veh_entries ||
         veh_tail_count != call_count) {
-        printf("FAIL: VEH count mismatch\n");
+        printf("FAIL: VEH count mismatch (got %lld/%lld/%lld expect %lld/%lld/%d)\n",
+               (long long)veh_entry_count, (long long)veh_exit_count, (long long)veh_tail_count,
+               (long long)expect_veh_entries, (long long)expect_veh_entries, call_count);
         return 1;
     }
-    if (!guarded_funcs[0].encrypted || !guarded_funcs[1].encrypted) {
-        printf("FAIL: guarded body left plaintext\n");
-        return 1;
+    for (int i = 0; i < 4; i++) {
+        if (!guarded_funcs[i].encrypted) {
+            printf("FAIL: guarded body %d left plaintext\n", i);
+            return 1;
+        }
     }
     if (expect_interp) {
-        /* Per outer call: native_helper_fn + verify_stack_cookie_fn + guarded IAT tail-call = 3. */
-        if (gi_ok != call_count || gi_bail != 0 || gi_native != call_count * 3) {
-            printf("FAIL: expected gi_ok=%d gi_bail=0 gi_native=%d\n", call_count, call_count * 3);
+        int expect_hot_ok = call_count - (warmup_hits - 1);
+        /* Cold site (< warmup) must never enter interpreter. */
+        if (cold_gi_calls != 0) {
+            printf("FAIL: cold site entered interpreter (%lld calls)\n", (long long)cold_gi_calls);
+            return 1;
+        }
+        /* Hot chain: 15 warmup + 185 interpreted; 3 native call-outs per interpreted call. */
+        if (hot_gi_ok != expect_hot_ok || hot_gi_bail != 0 || hot_gi_native != expect_hot_ok * 3) {
+            printf("FAIL: hot phase expected ok=%d bail=0 native=%d, got ok=%lld bail=%lld native=%lld\n",
+                   expect_hot_ok, expect_hot_ok * 3,
+                   (long long)hot_gi_ok, (long long)hot_gi_bail, (long long)hot_gi_native);
+            return 1;
+        }
+        /* Always-bailing site must stop at exactly backoff_limit (64) bailouts. */
+        if (gi_ok != expect_hot_ok || gi_bail != backoff_limit) {
+            printf("FAIL: backoff phase expected ok=%d bail=%d, got ok=%lld bail=%lld\n",
+                   expect_hot_ok, backoff_limit, (long long)gi_ok, (long long)gi_bail);
             return 1;
         }
     } else if (gi_calls != 0) {
