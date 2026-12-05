@@ -102,18 +102,67 @@ gfr_knows_groups() {
   return 1
 }
 
-# The shared row is for NotProton's Rosetta tools (np-plugin-shared.conf): on a FEX tool NotProton
-# neither shows it nor loads its DLL, and a fix installed by it would be in place and do nothing.
-# NotProton writes the side the prefix was last built for on the second line of notproton-build.
-# (Found on 2026-12-04: Persona 5 Strikers, mapped to the FEX tool, read "installed" and its
-# videos' fix was never loaded.)
-gfr_rosetta() { /usr/bin/sed -n 2p "$(dirname "$GFR_PFX")/notproton-build" 2>/dev/null | /usr/bin/grep -q Rosetta; }
+# The shared row is for NotProton's Rosetta tools: its record says "tools = notproton-fex-rosetta*"
+# (np-plugin-shared.conf), and NotProton matches that against the name of the tool the game runs
+# under. On another tool it neither shows the row nor loads its DLL, and a fix installed by it
+# would be in place and do nothing. (Found on 2026-12-04: Persona 5 Strikers, mapped to the FEX
+# tool, read "installed" and its videos' fix was never loaded.)
+#
+# So the question is asked the way NotProton answers it: the tool Steam maps the game to
+# (config.vdf, CompatToolMapping: the game's own entry, else the entry "0", Steam's default for
+# every game), against the row's own patterns. The side the prefix was last built for, which
+# NotProton writes on the second line of notproton-build, is only what is left when Steam's file
+# says nothing: it goes stale. Mortal Shell 2's prefix still said FEX, from October, while the
+# game was mapped to the Rosetta tool, and Life is Strange: Reunion's said FEX until the moment
+# NotProton rebuilt it (2026-12-04).
+gfr_tool() {
+  local vdf="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}/config/config.vdf"
+  [ -r "$vdf" ] || return 0
+  /usr/bin/perl -0777 -ne '
+    my ($block) = /"CompatToolMapping"\s*\{(.*)/s or exit;
+    for my $id ($ENV{GFR_APP}, "0") {
+      if ($block =~ /"\Q$id\E"\s*\{[^{}]*?"name"\s+"([^"]+)"/s) { print $1; exit }
+    }' "$vdf" 2>/dev/null
+}
+gfr_row_tools() {
+  /usr/bin/awk -v id="[$GFR_ROW]" '$0 == id { on = 1; next } /^\[/ { on = 0 }
+    on && /^tools[[:space:]]*=/ { sub(/^tools[[:space:]]*=[[:space:]]*/, ""); print }' "$NP_SHARED_TEMPLATE" 2>/dev/null
+}
+gfr_rosetta() {
+  local tool pattern any=0
+  tool="$(GFR_APP="$GFR_APPID" gfr_tool)"
+  if [ -n "$tool" ]; then
+    while IFS= read -r pattern; do
+      [ -n "$pattern" ] || continue
+      any=1
+      # shellcheck disable=SC2254
+      case "$tool" in $pattern) return 0 ;; esac
+    done < <(gfr_row_tools)
+    # A row with no "tools" line is for every tool.
+    [ "$any" = 1 ] || return 0
+    return 1
+  fi
+  /usr/bin/sed -n 2p "$(dirname "$GFR_PFX")/notproton-build" 2>/dev/null | /usr/bin/grep -q Rosetta
+}
+# "tool: <name>" for the app, which offers the plugins for a game D3DMetal 4.0b3 fixes by itself
+# only under a tool whose D3DMetal is older (NotProton's CrossOver 26 tool). Nothing when Steam's
+# file does not say.
+gfr_say_tool() {
+  local tool; tool="$(GFR_APP="$GFR_APPID" gfr_tool)"
+  [ -z "$tool" ] || echo "tool: $tool"
+}
+
+# What the game runs under, for what an install says.
+gfr_tool_said() {
+  local tool; tool="$(GFR_APP="$GFR_APPID" gfr_tool)"
+  if [ -n "$tool" ]; then printf 'under the tool %s' "$tool"; else printf 'on a NotProton FEX tool'; fi
+}
 
 gfr_can() {
   GFR_WHY=""
   if [ -z "$GFR_APPID" ]; then GFR_WHY="the game is not in a Steam library, so NotProton has no page for it"
   elif [ -z "$GFR_PFX" ] || [ ! -f "$(dirname "$GFR_PFX")/notproton-build" ]; then GFR_WHY="NotProton does not keep this game's prefix: run the game once with a NotProton tool"
-  elif ! gfr_rosetta; then GFR_WHY="the game runs on a NotProton FEX tool, where the Game fix row is not offered: choose a Rosetta tool for the game in Steam, or put the fix beside the game"
+  elif ! gfr_rosetta; then GFR_WHY="the game runs $(gfr_tool_said), where the Game fix row is not offered: choose one of NotProton's Rosetta tools or its CrossOver 26 tool for the game in Steam, or put the fix beside the game"
   elif ! np_knows_dll_rows; then GFR_WHY="the NotProton in Steam does not load a Windows DLL from a row: update NotProton"
   elif [ ! -f "$NP_SUPPORT/plugin-host.dylib" ]; then GFR_WHY="NotProton's plugin host is not there: update NotProton"
   else
@@ -158,7 +207,7 @@ gfr_status() {
   done < <(gfr_payload)
   [ "$(cat "$GFR_DIR/fix.txt" 2>/dev/null)" = "$(gfr_manifest)" ] || { echo "Why: fix.txt in NotProton's plugins folder is not what this fix writes" >&2; echo half; return; }
   if ! np_knows_dll_rows; then echo "Why: the NotProton in Steam does not load a Windows DLL from a row: update NotProton, or put the fix beside the game" >&2; echo half; return; fi
-  if ! gfr_rosetta; then echo "Why: the game runs on a NotProton FEX tool now, where the Game fix row is not offered and the fix is not loaded: choose a Rosetta tool for the game in Steam, or install the fix beside the game" >&2; echo half; return; fi
+  if ! gfr_rosetta; then echo "Why: the game runs $(gfr_tool_said) now, where the Game fix row is not offered and the fix is not loaded: choose one of NotProton's Rosetta tools or its CrossOver 26 tool for the game in Steam, or install the fix beside the game" >&2; echo half; return; fi
   rows="$(np_plugins_status | tail -1)"
   [ "$rows" = installed ] || { echo half; return; }
   echo installed
@@ -214,6 +263,7 @@ gfr_main() {
   --status|status)
     # Whether the fix can go in by NotProton's row here, for the app's choice of way.
     if gfr_can; then echo "plugin: yes"; else echo "plugin: no: $GFR_WHY"; fi
+    gfr_say_tool
     folder="$(gfr_folder_word "$script" "$@")"; row="$(gfr_status)"
     # A row that copies DLLs into the prefix leaves them there, without the installer's own
     # override: to the installer that reads as its way half in place. It is not: only its way

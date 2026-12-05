@@ -1796,7 +1796,7 @@ gfr --restore > "$W/gfr6.log" 2>&1 && [ "$(gfrst)" = absent ] && cmp -s "$gg/amd
   && say ok "game fix row: restore takes both ways out and gives the launch options back" || say FAIL "game fix row: restore ($(gfrst), $(tail -2 "$W/gfr6.log"))"
 # The shared row is for NotProton's Rosetta tools: on its FEX tool the fix would be in place and never loaded.
 printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$gc/notproton-build"
-! gfr --install --plugin > "$W/gfr8.log" 2>&1 && [ "$(/usr/bin/grep -c 'FEX tool' "$W/gfr8.log")" = 1 ] && [ ! -e "$gplug/mgf-game-fixes" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
+! gfr --install --plugin > "$W/gfr8.log" 2>&1 && [ "$(/usr/bin/grep -c 'NotProton FEX tool' "$W/gfr8.log")" = 1 ] && [ ! -e "$gplug/mgf-game-fixes" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
   && say ok "game fix row: refused for a game on NotProton's FEX tool, nothing written" || say FAIL "game fix row: FEX tool ($(tail -2 "$W/gfr8.log"))"
 printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gc/notproton-build"
 gfr --install --plugin > /dev/null 2>&1
@@ -1805,6 +1805,22 @@ printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$gc/notprot
   && say ok "game fix row: installed, then the game moved to the FEX tool: half, and it says the fix is not loaded there" || say FAIL "game fix row: moved to FEX ($(gfrst))"
 printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gc/notproton-build"
 [ "$(gfrst)" = installed ] && gfr --restore > /dev/null 2>&1 && [ "$(gfrst)" = absent ] && say ok "game fix row: back on a Rosetta tool it is installed again" || say FAIL "game fix row: back on Rosetta ($(gfrst))"
+# The tool is asked of Steam first (config.vdf, CompatToolMapping: the game's entry, else "0"), against the row's own
+# "tools" patterns: the prefix's record goes stale when the game's tool is changed and the game not started since.
+gcfg="$gsteam/config/config.vdf"; mkdir -p "$(dirname "$gcfg")"
+gmap() { printf '"InstallConfigStore"\n{\n\t"Software" { "Valve" { "Steam" {\n\t\t"CompatToolMapping"\n\t\t{\n\t\t\t"0"\n\t\t\t{\n\t\t\t\t"name"\t\t"notproton-fex-rosetta-41303"\n\t\t\t\t"config"\t\t""\n\t\t\t\t"priority"\t\t"75"\n\t\t\t}\n%s\t\t}\n\t} } }\n}\n' "$1" > "$gcfg"; }
+gown() { printf '\t\t\t"4084710"\n\t\t\t{\n\t\t\t\t"name"\t\t"%s"\n\t\t\t\t"config"\t\t""\n\t\t\t\t"priority"\t\t"250"\n\t\t\t}\n' "$1"; }
+gmap "$(gown notproton-fex-41303)"
+! gfr --install --plugin > "$W/gfr9.log" 2>&1 && [ "$(/usr/bin/grep -c 'under the tool notproton-fex-41303' "$W/gfr9.log")" = 1 ] && [ ! -e "$gplug/mgf-game-fixes" ] \
+  && [ "$(gfr --status 2>/dev/null | /usr/bin/grep -cx 'tool: notproton-fex-41303')" = 1 ] \
+  && say ok "game fix row: refused for a game Steam maps to NotProton's FEX tool, which it names, though the prefix was built for Rosetta" || say FAIL "game fix row: mapped to FEX ($(tail -2 "$W/gfr9.log"))"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$gc/notproton-build"; gmap ""
+gfr --install --plugin > "$W/gfr10.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfr --status 2>/dev/null | /usr/bin/grep -cx 'tool: notproton-fex-rosetta-41303')" = 1 ] \
+  && say ok "game fix row: installed for a game on Steam's default, a Rosetta tool, though the prefix's record still says FEX" || say FAIL "game fix row: stale record ($(gfrst), $(tail -2 "$W/gfr10.log"))"
+gmap "$(gown notproton-26.3)"
+[ "$(gfrst)" = installed ] && [ "$(/usr/bin/grep -c '^tools = notproton-26\*$' "$gplug/mgf-shared.conf")" = 1 ] && [ "$(/usr/bin/grep -c '^tools = ' "$gplug/mgf-shared.conf")" = 2 ] \
+  && say ok "game fix row: installed under NotProton's CrossOver 26 tool, which the row is for too" || say FAIL "game fix row: CrossOver 26 tool ($(gfrst))"
+gfr --restore > /dev/null 2>&1; rm -f "$gcfg"; printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gc/notproton-build"
 g="$W/rayman"
 ! HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 /bin/bash "$gfix/install-rayman-retold-fix.sh" "$g" --install --plugin > "$W/gfr7.log" 2>&1 \
   && /usr/bin/grep -q 'not in a Steam library' "$W/gfr7.log" && [ "$(st install-rayman-retold-fix.sh "$g")" = absent ] \

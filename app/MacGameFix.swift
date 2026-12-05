@@ -653,14 +653,14 @@ final class Model: ObservableObject {
             // in and whether the row can be used there.
             let look = await Fixer.look(hit.game, folder: hit.folder, prefix: hit.chosen[0].path.path, catalog: resources)
             (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
-            (hit.way, hit.rowCan, hit.rowWhy) = (look.way, look.rowCan, look.rowWhy)
+            (hit.way, hit.rowCan, hit.rowWhy, hit.tool) = (look.way, look.rowCan, look.rowWhy, look.tool)
         } else if hit.game.needsPrefix {
             hit.state = await Fixer.status(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
                                            catalog: resources)
         } else {
             let look = await Fixer.look(hit.game, folder: hit.folder, prefix: nil, catalog: resources)
             (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
-            (hit.way, hit.rowCan, hit.rowWhy) = (look.way, look.rowCan, look.rowWhy)
+            (hit.way, hit.rowCan, hit.rowWhy, hit.tool) = (look.way, look.rowCan, look.rowWhy, look.tool)
         }
         if !hit.selectable { hit.selected = false }
         return hit
@@ -670,6 +670,8 @@ final class Model: ObservableObject {
     /// else the way it is in place, else NotProton's row where it can load the fix, else the
     /// game's folder. A choice of the row where it cannot be used falls back to the folder.
     func way(_ hit: Hit) -> String {
+        // Where the choice is not offered, the way in place, or the folder.
+        guard hit.offersRowWay else { return hit.way ?? "folder" }
         let chosen = UserDefaults.standard.string(forKey: "fixWay." + hit.key) ?? hit.way ?? (hit.rowCan ? "plugin" : "folder")
         return chosen == "plugin" && !hit.rowCan ? "folder" : chosen
     }
@@ -833,7 +835,7 @@ final class Model: ObservableObject {
 
     /// Whether Install would move this installed fix to the other way the person chose.
     func movesWay(_ hit: Hit) -> Bool {
-        guard hit.game.hasRowWay, let installed = hit.way else { return false }
+        guard hit.offersRowWay, let installed = hit.way else { return false }
         return installed != way(hit)
     }
 
@@ -1883,7 +1885,7 @@ struct GamePrefixCell: View {
         if hit.game.inApp {
             Text("Its app").font(.caption).foregroundStyle(.secondary)
                 .help("Changes the game's executable and signs it again ad hoc; the original is kept in MacGameFix's app-backup folder.")
-        } else if hit.game.hasRowWay && (!hit.game.needsPrefix || hit.rowCan || hit.way == "plugin") {
+        } else if hit.offersRowWay && (!hit.game.needsPrefix || hit.rowCan || hit.way == "plugin") {
             // Two ways in: the person chooses. What is checked is what the next install does.
             // (A prefix fix has the row's way only in a prefix NotProton keeps: elsewhere its
             // places are offered as before, below.)
