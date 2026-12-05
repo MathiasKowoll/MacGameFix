@@ -1599,6 +1599,10 @@ t = json.load(open(sys.argv[1]))
 ns = [p for p in t[\"ports\"] if p[\"by\"] == \"NightSightProductions\"]; own = [p for p in t[\"ports\"] if p[\"by\"] == \"MathiasKowoll\"]
 ok = t[\"schema\"] == 1 and len(ns) == 5 and len(own) == 2 and len(t[\"ports\"]) == 7 and all(p[\"bundle\"] == \"recomp\" and p[\"url\"].startswith(\"https://github.com/NightSightProductions/\") for p in ns) and all(p[\"bundle\"].endswith(\"-recomp\") and p[\"bundleID\"].endswith(\".\" + p[\"bundle\"]) and p[\"url\"].startswith(\"https://github.com/MathiasKowoll/\") and p[\"buildTime\"] for p in own) and all(re.fullmatch(\"[0-9a-f]{64}\", p[\"sha256\"]) and p[\"size\"] > 0 and p[\"url\"].endswith(\".dmg\") and \"/v\" + p[\"version\"] + \"/\" in p[\"url\"] for p in t[\"ports\"])
 sys.exit(0 if ok else 1)" "$NIRES/native-installers.json"' "the app carries the table of seven ports (five of NightSightProductions', two Ori ports), each with one release's file by its address, size and SHA-256"
+check '/usr/bin/python3 -c "
+import json, sys
+t = json.load(open(sys.argv[1]))
+sys.exit(0 if all(p[\"url\"] == \"https://github.com/\" + p[\"repo\"] + \"/releases/download/v\" + p[\"version\"] + \"/\" + p[\"asset\"] for p in t[\"ports\"]) else 1)" "$NIRES/native-installers.json"' "and each names its GitHub repository and its installer's file there, the release it names being one of that repository's"
 NI="$T/ni"; mkdir -p "$NI/dmg/Install Fake Recomp.app/Contents/MacOS"
 # A program of its own, so that it shows as a process by its path when it runs (a copy of the
 # system's sleep is not let run from another place).
@@ -1624,7 +1628,7 @@ kill "$NIPID" 2>/dev/null || true; wait "$NIPID" 2>/dev/null || true
 check 'has "$(nirep)" "fake-port 1.2.0: not installed"' "and reads as it stands once the installer has ended"
 nitable 1 "Install Fake Recomp.app" 1.2.0 "0000000000000000000000000000000000000000000000000000000000000000"
 OUT=$("$BIN" --native-installer-stage fake-port) && RC=0 || RC=$?
-check '[ "$RC" = 1 ] && has "$OUT" "is not the installer MacGameFix'"'"'s catalog names" && [ ! -e "$NIDIR/fake-port-1.2.0.dmg" ]' "a file that is not the one the catalog names, by its SHA-256, is deleted and not opened"
+check '[ "$RC" = 1 ] && has "$OUT" "is not the installer its release lists" && [ ! -e "$NIDIR/fake-port-1.2.0.dmg" ]' "a file that is not the one the catalog names, by its SHA-256, is deleted and not opened"
 nitable 1 "Install Nothing.app" 1.2.0 "$NISHA"
 OUT=$("$BIN" --native-installer-stage fake-port) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "The disk image has no Install Nothing.app" && [ ! -e "$NIDIR/fake-port/Install Nothing.app" ] && ! /usr/bin/hdiutil info | /usr/bin/grep -q "mount-fake-port"' "a disk image without the installer the catalog names is refused, and let go"
@@ -1644,6 +1648,33 @@ nitable 2 "Install Fake Recomp.app" 1.2.0 "$NISHA"
 check '[ "$(nirep)" = "native installers: none" ]' "a table of a newer schema than the app reads is not used"
 nitable 1 "../Install Fake Recomp.app" 1.2.0 "$NISHA"
 check '[ "$(nirep)" = "native installers: none" ] && ! "$BIN" --native-installer-stage fake-port >/dev/null' "an installer name that is a path is not a port"
+# A port that names its GitHub repository and its file there has that repository's latest release.
+# A folder stands for GitHub: a release as its API writes one, for each repository.
+nirtable() { printf '{"schema": 1, "ports": [{"id": "fake-port", "title": "Fake, native", "summary": "s", "by": "Someone", "steamApp": "5151", "gameExecutable": "Fake_x64.exe", "app": "Fake.app", "bundle": "recomp", "installer": "Install Fake Recomp.app", "repo": "%s", "asset": "Fake.dmg", "version": "1.2.0", "url": "file://%s", "sha256": "%s", "size": %s, "page": "https://example.com"}]}\n' "$1" "$NI/Fake.dmg" "$NISHA" "$NISIZE" > "$NI/table.json"; }
+NIREL="$T/ni-releases"; mkdir -p "$NIREL"
+nirel() { printf '{"tag_name": "v%s", "draft": false, "prerelease": %s, "assets": [{"name": "%s", "size": %s, "digest": "sha256:%s", "browser_download_url": "%s"}]}\n' "$1" "$2" "$3" "$NISIZE" "$4" "$5" > "$NIREL/someone_fake.json"; }
+export MACGAMEFIX_NATIVE_RELEASES="$NIREL"
+nirtable someone/fake
+check 'has "$(nirep)" "fake-port 1.2.0: installed, 1.2.0;" && has "$(nirep)" "from the catalog'"'"'s release, as GitHub did not answer"' "a port whose repository does not answer has the catalog's release, and the report says so"
+cp "$NI/Fake.dmg" "$NI/Fake-1.3.0.dmg"
+nirel 1.3.0 false Fake.dmg "$NISHA" "file://$NI/Fake-1.3.0.dmg"
+check 'has "$(nirep)" "fake-port 1.3.0: installed, 1.2.0; 1.3.0 to install" && has "$(nirep)" "from its latest release on GitHub"' "the repository's latest release is the port's, with no change to the catalog, and is offered as an update"
+OUT=$("$BIN" --native-installer-stage fake-port) && RC=0 || RC=$?
+check '[ "$RC" = 0 ] && [ -f "$NIDIR/fake-port-1.3.0.dmg" ] && [ -x "$OUT/Contents/MacOS/Install" ]' "and its installer is downloaded from that release, checked by the size and SHA-256 it lists, and taken out"
+nirel 1.3.1 false Fake.dmg "0000000000000000000000000000000000000000000000000000000000000000" "file://$NI/Fake-1.3.0.dmg"
+OUT=$("$BIN" --native-installer-stage fake-port) && RC=0 || RC=$?
+check '[ "$RC" = 1 ] && has "$OUT" "is not the installer its release lists" && [ ! -e "$NIDIR/fake-port-1.3.1.dmg" ]' "a file that is not the one its release lists, by its SHA-256, is deleted and not opened"
+nirel 1.3.0 false Other.dmg "$NISHA" "file://$NI/Fake-1.3.0.dmg"
+check 'has "$(nirep)" "fake-port 1.2.0: installed, 1.2.0;"' "a release without the port's file is not used"
+nirel 1.3.0 true Fake.dmg "$NISHA" "file://$NI/Fake-1.3.0.dmg"
+check 'has "$(nirep)" "fake-port 1.2.0: installed, 1.2.0;"' "nor a pre-release"
+nirel 1.3.0 false Fake.dmg "$NISHA" "https://example.com/Fake.dmg"
+check 'has "$(nirep)" "fake-port 1.2.0: installed, 1.2.0;"' "nor one whose file is not in that repository's own releases"
+nirel 1.3.0 false Fake.dmg "$NISHA" "file://$NI/Fake-1.3.0.dmg"
+nirtable "someone/../fake"
+check 'has "$(nirep)" "fake-port 1.2.0: installed, 1.2.0;" && ! has "$(nirep)" "from "' "a repository name that is a path is not asked"
+unset MACGAMEFIX_NATIVE_RELEASES
+nitable 1 "Install Fake Recomp.app" 1.2.0 "$NISHA"
 # A port added to Steam as a non-Steam game (SteamShortcuts.add): an entry as Steam writes one, put
 # in before the end of each account's shortcuts.vdf with everything else left byte for byte, only
 # with Steam closed. A reader of the binary file, apart from the app's own, says what is in it.

@@ -3678,7 +3678,7 @@ enum Entry {
         if let i = args.firstIndex(of: "--native-installer-stage"), i + 1 < args.count {
             // One port's installer downloaded, checked and taken out of its disk image, as the Native tab's
             // Install does before it opens it: where it is, or why not.
-            guard let port = NativeInstallers.ports().first(where: { $0.id == args[i + 1] }) else {
+            guard let port = NativeInstallers.ports(fresh: true).first(where: { $0.id == args[i + 1] }) else {
                 print("\(args[i + 1]) is no port the catalog names."); exit(1)
             }
             switch NativeInstallers.stage(port) {

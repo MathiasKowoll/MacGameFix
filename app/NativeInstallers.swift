@@ -10,11 +10,21 @@
 // to build, which the catalog says (buildTime).
 //
 // So for each port MacGameFix downloads the installer, checks it, and opens it; the installer
-// does the rest, with its own window. Which file: the one the signed fixes catalog names
-// (native-installers.json), by its address, its size and its SHA-256, and no other. The
-// installers are not notarized by Apple, and a file MacGameFix downloads carries no quarantine,
-// so macOS would not ask before opening it: the catalog's hash is what stands for that question.
-// A new release of a port reaches players when the catalog names it, which needs no new app.
+// does the rest, with its own window. Which file: the latest release of the port's own GitHub
+// repository, which the signed fixes catalog (native-installers.json) names with the file's name
+// in that release (repo, asset). GitHub lists each file of a release with its size and SHA-256
+// (digest), and the download must have both. So a port's new release reaches players as soon as
+// its author publishes it, with no change to the catalog and no new app; the file is the one a
+// player would download from the project's page. A file MacGameFix downloads carries no
+// quarantine, so macOS does not ask before opening it, and some installers are not notarized:
+// what stands for that question is the repository, which only the signed catalog names, and the
+// release's own size and SHA-256. Who decides is the port's author, as on their page.
+//
+// The catalog also names one release by its address, size and SHA-256 (url, sha256, size,
+// version): an app older than this one reads only that, and this one falls back on it when
+// GitHub does not answer (no network, or its limit of 60 questions an hour). What GitHub
+// answered is kept for an hour (native-installers.latest.json), so the tab and its look every
+// few seconds while an installer runs ask it once; Install always asks again.
 //
 // The disk image is mounted where the Finder does not show it, the installer is copied out, and
 // the image is let go again, so nothing stays mounted while the installer runs.
@@ -60,14 +70,36 @@ enum NativeInstallers {
         /// Services, which knows every app that was opened or copied on the Mac.
         let bundleID: String?
         let installer: String
-        let version: String
+        /// The port's GitHub repository ("owner/name") and the name of the installer's disk image in
+        /// its releases. With both, the installer is the one in the latest release.
+        let repo: String?
+        let asset: String?
         /// How long the installer takes to build the game, as the player reads it ("in ..."); about
         /// 15 minutes when the catalog does not say.
         let buildTime: String?
+        /// The release: the catalog's, until latest() puts in what the repository's latest release says.
+        var version: String
+        var url: String
+        var sha256: String
+        var size: Int
+        let page: String
+        /// Where the release came from, for the report: the repository's latest, or the catalog's
+        /// because GitHub did not answer. nil for a port with no repository.
+        var from: String? = nil
+
+        enum CodingKeys: String, CodingKey {
+            case id, title, summary, by, steamApp, gameExecutable, app, bundle, bundleID, installer, repo, asset
+            case buildTime, version, url, sha256, size, page
+        }
+    }
+
+    /// A port's latest release, as GitHub lists it: its tag, and its disk image's address, size and SHA-256.
+    struct Release: Codable, Equatable {
+        let version: String
         let url: String
         let sha256: String
         let size: Int
-        let page: String
+        let asked: Date
     }
 
     struct Failure: Error { let text: String }
@@ -84,6 +116,89 @@ enum NativeInstallers {
 
     static var folder: URL { Paths.support.appendingPathComponent("native-installers") }
     static var record: URL { Paths.support.appendingPathComponent("native-installers.installed") }
+    static var kept: URL { Paths.support.appendingPathComponent("native-installers.latest.json") }
+
+    /// The tests' stand-in for GitHub: a folder holding, for each repository, "<owner>_<name>.json"
+    /// written as GitHub's API writes a release. Nothing is kept from it, and its files may be file://.
+    static var standIn: URL? {
+        ProcessInfo.processInfo.environment["MACGAMEFIX_NATIVE_RELEASES"].map { URL(fileURLWithPath: $0) }
+    }
+
+    /// A repository's name as the catalog writes it: owner/name, of letters, digits, - _ and . only.
+    static func repoName(_ repo: String?) -> (owner: String, name: String)? {
+        guard let parts = repo?.split(separator: "/", omittingEmptySubsequences: false), parts.count == 2,
+              parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") && $0.allSatisfy { $0.isLetter || $0.isNumber || "-_.".contains($0) } })
+        else { return nil }
+        return (String(parts[0]), String(parts[1]))
+    }
+
+    /// What GitHub's API answers for the repository's latest release (not a draft, not a pre-release),
+    /// or nil when it does not answer.
+    private static func ask(_ owner: String, _ name: String) -> Data? {
+        if let dir = standIn { return try? Data(contentsOf: dir.appendingPathComponent("\(owner)_\(name).json")) }
+        guard let url = URL(string: "https://api.github.com/repos/\(owner)/\(name)/releases/latest") else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue("MacGameFix/\(Catalog.appVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.httpShouldHandleCookies = false
+        final class Box: @unchecked Sendable { var data: Data? }
+        let box = Box(), done = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            if (response as? HTTPURLResponse)?.statusCode == 200 { box.data = data }
+            done.signal()
+        }.resume()
+        done.wait()
+        return box.data
+    }
+
+    /// The release in GitHub's answer, if it has the port's file with its size and SHA-256 and its
+    /// address is that repository's own releases' (or, from the tests' stand-in, a file).
+    static func release(_ data: Data, owner: String, name: String, asset: String) -> Release? {
+        struct Answer: Decodable {
+            struct Asset: Decodable { let name: String; let size: Int; let digest: String?; let browser_download_url: String }
+            let tag_name: String
+            let draft: Bool?
+            let prerelease: Bool?
+            let assets: [Asset]
+        }
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: data), answer.draft != true, answer.prerelease != true,
+              let file = answer.assets.first(where: { $0.name == asset }), file.size > 0,
+              let digest = file.digest, digest.hasPrefix("sha256:") else { return nil }
+        let sha = String(digest.dropFirst("sha256:".count)).lowercased()
+        let ours = "https://github.com/\(owner)/\(name)/releases/download/"
+        guard sha.count == 64, sha.allSatisfy({ $0.isHexDigit }),
+              file.browser_download_url.hasPrefix(ours) || (standIn != nil && file.browser_download_url.hasPrefix("file://"))
+        else { return nil }
+        let tag = answer.tag_name.hasPrefix("v") ? String(answer.tag_name.dropFirst()) : answer.tag_name
+        guard !tag.isEmpty, tag.allSatisfy({ $0.isLetter || $0.isNumber || "-_.".contains($0) }) else { return nil }
+        return Release(version: tag, url: file.browser_download_url, sha256: sha, size: file.size, asked: Date())
+    }
+
+    /// The port with its repository's latest release in place of the catalog's: as GitHub answered
+    /// within the hour unless `fresh`, as it answers now otherwise, as it answered last when it does
+    /// not answer, and the catalog's when it never did.
+    static func latest(_ port: Port, fresh: Bool = false) -> Port {
+        guard let repo = repoName(port.repo), let asset = port.asset, !asset.isEmpty, !asset.contains("/") else { return port }
+        let (owner, name) = repo
+        var keep = standIn == nil ? ((try? JSONDecoder().decode([String: Release].self, from: Data(contentsOf: kept))) ?? [:]) : [:]
+        var found = keep[port.id].flatMap { !fresh && Date().timeIntervalSince($0.asked) < 3600 ? $0 : nil }
+        if found == nil, let data = ask(owner, name), let got = release(data, owner: owner, name: name, asset: asset) {
+            found = got
+            if standIn == nil {
+                keep[port.id] = got
+                try? FileManager.default.createDirectory(at: Paths.support, withIntermediateDirectories: true)
+                if let out = try? JSONEncoder().encode(keep) { try? out.write(to: kept, options: .atomic) }
+            }
+        }
+        var out = port
+        if let release = found ?? keep[port.id] {
+            (out.version, out.url, out.sha256, out.size) = (release.version, release.url, release.sha256, release.size)
+            out.from = "its latest release on GitHub"
+        } else {
+            out.from = "the catalog's release, as GitHub did not answer"
+        }
+        return out
+    }
 
     /// The catalog's table; nil when there is none, or its schema is newer than this app reads.
     /// MACGAMEFIX_NATIVE_INSTALLERS stands in for the catalog's in the tests.
@@ -95,13 +210,14 @@ enum NativeInstallers {
         return table
     }
 
-    static func ports() -> [Port] {
+    /// The catalog's ports, each with its latest release (latest()); `fresh` asks GitHub again.
+    static func ports(fresh: Bool = false) -> [Port] {
         // Names that go into paths: nothing but what an app's name and an id are made of.
         (table()?.ports ?? []).filter { port in
             !port.id.isEmpty && port.id.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
                 && [port.app, port.installer].allSatisfy { $0.hasSuffix(".app") && !$0.contains("/") && !$0.hasPrefix(".") }
                 && port.sha256.count == 64 && port.size > 0 && !port.bundle.isEmpty
-        }
+        }.map { latest($0, fresh: fresh) }
     }
 
     /// The version whose installer was last opened for each port, by id.
@@ -181,7 +297,7 @@ enum NativeInstallers {
     }
 
     /// The port's disk image, downloaded unless the file is already there, and checked: the size
-    /// and the SHA-256 the catalog names, or it is deleted and refused.
+    /// and the SHA-256 its release lists, or it is deleted and refused.
     static func fetch(_ port: Port) -> Result<URL, Failure> {
         let fm = FileManager.default
         let image = folder.appendingPathComponent("\(port.id)-\(port.version).dmg")
@@ -190,7 +306,7 @@ enum NativeInstallers {
         if sha256(image) != port.sha256.lowercased() {
             try? fm.removeItem(at: image)
             guard let from = URL(string: port.url), from.scheme == "https" || from.scheme == "file" else {
-                return .failure(Failure(text: "The catalog's address for \(port.title) is not one to download from."))
+                return .failure(Failure(text: "The address of \(port.title)'s installer is not one to download from."))
             }
             do { try Data(contentsOf: from).write(to: image, options: .atomic) }
             catch { return .failure(Failure(text: "The installer could not be downloaded: \(error.localizedDescription)")) }
@@ -198,7 +314,7 @@ enum NativeInstallers {
         let size = (try? fm.attributesOfItem(atPath: image.path)[.size] as? Int) ?? -1
         guard size == port.size, sha256(image) == port.sha256.lowercased() else {
             try? fm.removeItem(at: image)
-            return .failure(Failure(text: "The file downloaded is not the installer MacGameFix's catalog names "
+            return .failure(Failure(text: "The file downloaded is not the installer its release lists "
                                     + "(another size or SHA-256). It was deleted and not opened."))
         }
         return .success(image)
@@ -262,6 +378,7 @@ enum NativeInstallers {
             case .update(let from, let to): state = "installed, \(from); \(to) to install"
             }
             return "\(port.id) \(port.version): \(state); the game is \(gameFolder(port) == nil ? "in no Steam library" : "in a Steam library")"
+                + (port.from.map { "; from \($0)" } ?? "")
         }
         return (lines.isEmpty ? ["native installers: none"] : lines).joined(separator: "\n")
     }
@@ -333,7 +450,11 @@ final class NativeInstallersModel: ObservableObject {
         busy = port.id
         lines[port.id] = "Getting the installer…"
         Task {
-            let staged = await Task.detached { NativeInstallers.stage(port) }.value
+            // The latest release as GitHub says it now: one published since the tab looked is the one installed.
+            let (port, staged) = await Task.detached { () -> (NativeInstallers.Port, Result<URL, NativeInstallers.Failure>) in
+                let now = NativeInstallers.latest(port, fresh: true)
+                return (now, NativeInstallers.stage(now))
+            }.value
             switch staged {
             case .failure(let why):
                 lines[port.id] = why.text
@@ -390,8 +511,8 @@ struct NativeInstallerSection: View {
                 Spacer()
                 Button(action) { model.install(port, extra: extra) }
                     .disabled(model.busy != nil || state == .installing)
-                    .help("Downloads this port's installer, checks it is the file MacGameFix's catalog names, and opens it. "
-                          + "The installer is \(port.by)'s and is not notarized by Apple.")
+                    .help("Downloads the installer of this port's latest release, checks it is the file that release lists, "
+                          + "and opens it. The installer is \(port.by)'s.")
                 if state != .notInstalled && state != .installing {
                     if !model.inSteam.contains(port.id) {
                         Button("Add to Steam") { model.addToSteam(port, extra: extra) }
@@ -425,9 +546,9 @@ struct NativeInstallersView: View {
             if !model.ports.isEmpty {
                 Section {
                     HStack {
-                        Text("Ports that come with their own installer. MacGameFix downloads it, checks it is the file its "
-                             + "catalog names, and opens it; the installer finds your Windows copy of the game and builds "
-                             + "the port on this Mac. They are not notarized by Apple.")
+                        Text("Ports that come with their own installer. MacGameFix downloads the one in the port's latest "
+                             + "release on GitHub, checks it is the file that release lists, and opens it; the installer finds "
+                             + "your Windows copy of the game and builds the port on this Mac.")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
