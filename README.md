@@ -680,15 +680,19 @@ as a Steam Play tool for NotProton, so the game's own Steam entry starts it
 and its saves sync with Windows through Steam Cloud. Their installers let you
 choose the folder; MacGameFix finds the app there too, by its bundle
 identifier. **Install** downloads
-the file the signed catalog names (`fixes/native-installers.json`: its address,
-size and SHA-256), refuses and deletes any other, takes the installer out of
-its disk image and opens it; the installer's own window does the rest. The
-installers are not notarized by Apple, and a file MacGameFix downloads is not
-quarantined, so macOS does not ask before opening it: the catalog's hash is
-what stands for that question. When the catalog names a later release the
-button reads **Update**; that needs a catalog update, not a new app. The hash
-says which published file is opened; it is not a review of what the installer
-does. These ports need the Windows release of the game, which Steam for Mac
+the installer of the port's latest release on GitHub: the signed catalog
+(`fixes/native-installers.json`) names each port's repository and the file's
+name there, and MacGameFix checks the download against the size and SHA-256
+GitHub lists for that file, refusing and deleting any other. It takes the
+installer out of its disk image and opens it; the installer's own window does
+the rest. A file MacGameFix downloads is not quarantined, so macOS does not ask
+before opening it, and NightSightProductions' installers are not notarized:
+what stands for that question is the repository, which only the signed catalog
+names, and the release's own size and SHA-256. It is the file a player would
+download from the project's page, not a review of what the installer does.
+When a port's author publishes a new release the button reads **Update**, with
+no change to the catalog and no new app. If GitHub does not answer, the
+release the catalog also names is used. These ports need the Windows release of the game, which Steam for Mac
 installs through a Steam Play tool such as NotProton. While a port's installer
 runs, the port reads **Installing…**, and Installed by itself when it is done.
 
