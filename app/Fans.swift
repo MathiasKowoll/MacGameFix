@@ -111,7 +111,7 @@ enum Fans {
         let grouped = NotProtonRow.knowsGroups()
         var lines = [
             "[NOTPROTON_MGF_FANS]",
-            NotProtonRow.label("Fans at full speed", grouped: grouped),
+            NotProtonRow.label("Max fan speed", grouped: grouped),
         ]
         if grouped { lines.append("group = MacGameFix / Performance") }
         lines += [

@@ -345,7 +345,7 @@ status() {
   if [ "$pieces" -eq "$total" ] && [ "$net" = installed ] && rows_ok; then
     echo installed
   elif [ "$pieces" -eq "$total" ] && [ "$net" = installed ]; then
-    echo "Why: NotProton's Xbox sign-in window row is not in place, or was never switched on: quit Steam and install again" >&2
+    echo "Why: NotProton's Xbox Live sign in row is not in place, or was never switched on: quit Steam and install again" >&2
     echo half
   elif [ "$pieces" -gt 0 ] || [ "$net" = installed ] || [ "$net" = half ]; then
     echo "Why: $pieces of $total D3D parts are in place; network fix is ${net:-absent}" >&2
@@ -491,7 +491,7 @@ MGVF_CX="$RUNNER" MGVF_BOTTLE="$PFX" "$NET_INSTALLER" "$GAME" --install || {
 
 if [ "$ROWS_ON" = 1 ]; then
   np_plugins_install || {
-    echo "error: the fixes are installed, but NotProton's Xbox sign-in window row could not be written." >&2
+    echo "error: the fixes are installed, but NotProton's Xbox Live sign in row could not be written." >&2
     exit 1
   }
 fi

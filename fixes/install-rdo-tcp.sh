@@ -131,7 +131,7 @@ row_ok() {
   lib="$(/usr/bin/sed -n "/^\[$ID\]/,/^\[/s|^requires = ||p" "$conf" | head -1)"
   [ -n "$lib" ] && [ -f "$HOME/$lib" ]
 }
-NOROW="NotProton's Red Dead Online fix row is not in its plugins folder: it needs NotProton's plugin host (NotProton's Update), and MacGameFix puts the row in place (Improvements, Put in Place)"
+NOROW="NotProton's Red Dead Online row is not in its plugins folder: it needs NotProton's plugin host (NotProton's Update), and MacGameFix puts the row in place (Improvements, Put in Place)"
 
 case "$MODE" in
 --status)
@@ -165,5 +165,5 @@ window_install || { echo "error: could not put the Launcher's window module in $
 options install >/dev/null || exit 1
 rm -f "$SWITCH"
 echo "installed"
-echo "  $ID=1 is in the game's launch options: NotProton's Red Dead Online fix row is on for it"
+echo "  $ID=1 is in the game's launch options: NotProton's Red Dead Online row is on for it"
 echo "  NOTPROTON_RUNNER_VARIANT=$VARIANT_ID: the Rockstar Games Launcher's window, on a runner copy for this game"

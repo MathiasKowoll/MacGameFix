@@ -172,7 +172,7 @@ enum FrameCapRow {
         var lines = ["[\(id)]", NotProtonRow.label("Frame rate cap", grouped: grouped)]
         if grouped { lines.append("group = MacGameFix / Performance") }
         lines += [
-            "description = Holds the game to a rate this display (\(fastest) Hz) can keep. Preview tools only",
+            "description = Caps the game's refresh rate to one that matches your display.",
             "section = dev",
             "type = choice",
             "default = 0",
@@ -207,11 +207,11 @@ enum RayTracingRow {
 
     static func text(grouped: Bool) -> String {
         var lines = ["[\(id)]", NotProtonRow.label("Ray tracing off", grouped: grouped)]
-        if grouped { lines.append("group = MacGameFix / D3DMetal") }
+        if grouped { lines.append("group = MacGameFix / Game fixes") }
         lines += [
             "description = The game sees no ray tracing. For a game that closes as a level loads: Phantom Blade Zero with DLSS on",
         ]
-        lines += NotProtonRow.games(improves: ["4115450 With DLSS on, the game no longer closes as a level loads."])
+        lines += NotProtonRow.games(improves: ["4115450 With DLSS on, the game crashes while a level loads."])
         lines += [
             "section = dev",
             "on = 1",
@@ -243,11 +243,11 @@ enum DriverVersionRow {
 
     static func text(grouped: Bool) -> String {
         var lines = ["[\(id)]", NotProtonRow.label("NVIDIA driver version", grouped: grouped)]
-        if grouped { lines.append("group = MacGameFix / D3DMetal") }
+        if grouped { lines.append("group = MacGameFix / Graphics") }
         lines += [
-            "description = The game sees a newer NVIDIA driver and stops asking for a driver update. Played with EA SPORTS FC 27",
+            "description = The game presents a nag about the NVIDIA driver being out of date.",
         ]
-        lines += NotProtonRow.games(improves: ["4080220 The game stops asking for a driver update at every start."])
+        lines += NotProtonRow.games(improves: ["4080220 The game asks you to update your graphics driver every time it starts."])
         lines += [
             "on = 1",
             "tools = notproton-fex-rosetta*",
