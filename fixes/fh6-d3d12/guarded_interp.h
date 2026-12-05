@@ -61,12 +61,43 @@ static uint8_t guarded_last_bailout_bytes[8];
 #define GUARDED_MAX_NESTED_SLOTS 4
 #define GUARDED_HOST_STACK_SIZE  24576u
 
+#define GUARDED_SITE_TABLE_SIZE 4096u
+#define GUARDED_WARMUP_HITS     16
+#define GUARDED_BAIL_BACKOFF    64
+
+/* Per-site hotness and bailout tracking (standard tiered-execution warmup + deopt backoff).
+ * Cold one-shot startup/init guarded functions stay on Rosetta (avoiding startup caller-stack
+ * checks and fragility), while hot audio/VFS loops activate after GUARDED_WARMUP_HITS calls;
+ * sites that bail out GUARDED_BAIL_BACKOFF times with zero completions back off automatically. */
+struct guarded_site_entry {
+    volatile LONG64 rip;
+    volatile LONG   hits;
+    volatile LONG   ok;
+    volatile LONG   bail;
+};
+
+static struct guarded_site_entry guarded_site_table[GUARDED_SITE_TABLE_SIZE];
+
+static struct guarded_site_entry *guarded_find_site(uintptr_t fault_rip) {
+    uint32_t h = (uint32_t)(((uint64_t)fault_rip >> 4) ^ ((uint64_t)fault_rip >> 16));
+    for (uint32_t i = 0; i < GUARDED_SITE_TABLE_SIZE; i++) {
+        struct guarded_site_entry *e = &guarded_site_table[(h + i) & (GUARDED_SITE_TABLE_SIZE - 1u)];
+        LONG64 cur = e->rip;
+        if (cur == 0)
+            cur = InterlockedCompareExchange64(&e->rip, (LONG64)fault_rip, 0);
+        if (cur == 0 || cur == (LONG64)fault_rip)
+            return e;
+    }
+    return NULL;
+}
+
 struct guarded_run_slot {
-    CONTEXT           ctx;
-    uintptr_t         fault_rip;
-    void             *handler;
-    volatile int32_t *depth_ptr;
-    DWORD             saved_last_error;
+    CONTEXT                   ctx;
+    uintptr_t                 fault_rip;
+    void                     *handler;
+    volatile int32_t         *depth_ptr;
+    struct guarded_site_entry *site;
+    DWORD                     saved_last_error;
 };
 
 struct guarded_tls_state {
@@ -164,8 +195,10 @@ void guarded_interp_run_trampoline(struct guarded_run_slot *slot) {
             InterlockedIncrement64(&__mgf_guarded_interp_stats[8 + stats.reason]);
         if (completed) {
             InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_COMPLETED]);
+            if (slot->site) InterlockedIncrement(&slot->site->ok);
         } else {
             InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_BAILOUTS]);
+            if (slot->site) InterlockedIncrement(&slot->site->bail);
             InterlockedExchange64(&__mgf_guarded_interp_stats[GI_STAT_LAST_RIP], (LONG64)stats.bailout_rip);
             memcpy(guarded_last_bailout_bytes, stats.bailout_bytes, sizeof(guarded_last_bailout_bytes));
         }
@@ -205,6 +238,17 @@ static void guarded_interp_try(EXCEPTION_POINTERS *ptrs, void *handler, uintptr_
     if (!mgf_x64_check_entry_trampoline(ptrs->ContextRecord, fault_rip, &cb, &dctx))
         return;
 
+    struct guarded_site_entry *site = guarded_find_site(fault_rip);
+    if (!guarded_interp_allow_all_addrs) {
+        if (!site)
+            return;
+        LONG hits = InterlockedIncrement(&site->hits);
+        if (hits < GUARDED_WARMUP_HITS)
+            return;
+        if (site->ok == 0 && site->bail >= GUARDED_BAIL_BACKOFF)
+            return;
+    }
+
     struct guarded_tls_state *tls = guarded_get_tls();
     if (!tls || tls->depth < 0 || tls->depth >= GUARDED_MAX_NESTED_SLOTS)
         return;
@@ -215,6 +259,7 @@ static void guarded_interp_try(EXCEPTION_POINTERS *ptrs, void *handler, uintptr_
     slot->fault_rip = fault_rip;
     slot->handler = handler;
     slot->depth_ptr = &tls->depth;
+    slot->site = site;
     slot->saved_last_error = GetLastError();
 
     uintptr_t stack_top = (uintptr_t)(tls->host_stacks[idx] + GUARDED_HOST_STACK_SIZE) & ~(uintptr_t)15u;

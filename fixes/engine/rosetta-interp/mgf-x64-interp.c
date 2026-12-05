@@ -335,7 +335,8 @@ static void exec_neg(unsigned width, uint64_t val, uint32_t initial_flags,
     *out_flags = merge_arith_flags(initial_flags, obs);
 }
 
-/* Shift kind: 4 = shl, 5 = shr, 7 = sar. Uses real CL or immediate form for Rosetta OF parity. */
+/* Shift/rotate kind: 0 = rol, 1 = ror, 4 = shl, 5 = shr, 7 = sar.
+ * Uses real CL or immediate form for Rosetta OF parity. */
 static void exec_shift(unsigned kind, unsigned width, uint64_t val, uint8_t count, int is_cl,
                        uint32_t initial_flags, uint64_t *out_res, uint32_t *out_flags) {
     uint64_t seed = seed_host_flags(initial_flags);
@@ -392,12 +393,16 @@ static void exec_shift(unsigned kind, unsigned width, uint64_t val, uint8_t coun
 } } while (0)
 
     if (is_cl) {
-        if (kind == 4) RUN_SH_CL("shl");
+        if (kind == 0) RUN_SH_CL("rol");
+        else if (kind == 1) RUN_SH_CL("ror");
+        else if (kind == 4) RUN_SH_CL("shl");
         else if (kind == 5) RUN_SH_CL("shr");
         else RUN_SH_CL("sar");
     } else {
         uint8_t eff_count = (uint8_t)(count & (width == 8 ? 63u : 31u));
-        if (kind == 4) RUN_SH_IMM_SWITCH("shl");
+        if (kind == 0) RUN_SH_IMM_SWITCH("rol");
+        else if (kind == 1) RUN_SH_IMM_SWITCH("ror");
+        else if (kind == 4) RUN_SH_IMM_SWITCH("shl");
         else if (kind == 5) RUN_SH_IMM_SWITCH("shr");
         else RUN_SH_IMM_SWITCH("sar");
     }
@@ -442,6 +447,141 @@ static void exec_bt_reg(unsigned width, uint64_t base, uint64_t bit_idx, uint32_
                          : [obs] "=&r"(obs) : [base] "r"(base), [bit] "r"(bit_idx), [seed] "r"(seed) : "cc", "memory");
     *out_flags = merge_arith_flags(initial_flags, obs);
 }
+
+/* Real atomic host memory operations for LOCK-prefixed and XCHG instructions. */
+
+static uint64_t exec_xchg_mem(unsigned width, uintptr_t ea, uint64_t val) {
+    if (width == 8)
+        __asm__ volatile("xchgq %[val], (%[ptr])" : [val] "+&r"(val) : [ptr] "r"(ea) : "memory");
+    else if (width == 4)
+        __asm__ volatile("xchgl %k[val], (%[ptr])" : [val] "+&r"(val) : [ptr] "r"(ea) : "memory");
+    else if (width == 2)
+        __asm__ volatile("xchgw %w[val], (%[ptr])" : [val] "+&r"(val) : [ptr] "r"(ea) : "memory");
+    else
+        __asm__ volatile("xchgb %b[val], (%[ptr])" : [val] "+&q"(val) : [ptr] "r"(ea) : "memory");
+    return val;
+}
+
+static void exec_xadd_mem(unsigned width, int has_lock, uintptr_t ea, uint64_t val,
+                          uint32_t initial_flags, uint64_t *out_old, uint32_t *out_flags) {
+    uint64_t seed = seed_host_flags(initial_flags);
+    uint64_t obs = seed;
+#define RUN_XADD(pfx) do { \
+    if (width == 8) \
+        __asm__ volatile("pushq %[seed]; popfq; " pfx "xaddq %[val], (%[ptr]); pushfq; popq %[obs]" \
+                         : [val] "+&r"(val), [obs] "=&r"(obs) : [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else if (width == 4) \
+        __asm__ volatile("pushq %[seed]; popfq; " pfx "xaddl %k[val], (%[ptr]); pushfq; popq %[obs]" \
+                         : [val] "+&r"(val), [obs] "=&r"(obs) : [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else if (width == 2) \
+        __asm__ volatile("pushq %[seed]; popfq; " pfx "xaddw %w[val], (%[ptr]); pushfq; popq %[obs]" \
+                         : [val] "+&r"(val), [obs] "=&r"(obs) : [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else \
+        __asm__ volatile("pushq %[seed]; popfq; " pfx "xaddb %b[val], (%[ptr]); pushfq; popq %[obs]" \
+                         : [val] "+&q"(val), [obs] "=&r"(obs) : [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+} while (0)
+    if (has_lock) RUN_XADD("lock ");
+    else RUN_XADD("");
+#undef RUN_XADD
+    *out_old = val;
+    *out_flags = merge_arith_flags(initial_flags, obs);
+}
+
+static void exec_cmpxchg_mem(unsigned width, int has_lock, uintptr_t ea, uint64_t rax_in,
+                             uint64_t src, uint32_t initial_flags, uint64_t *out_rax, uint32_t *out_flags) {
+    uint64_t seed = seed_host_flags(initial_flags);
+    uint64_t obs = seed;
+    uint64_t rax = rax_in;
+#define RUN_CMPX(pfx) do { \
+    if (width == 8) \
+        __asm__ volatile("pushq %[seed]; popfq; " pfx "cmpxchgq %[src], (%[ptr]); pushfq; popq %[obs]" \
+                         : "+a"(rax), [obs] "=&r"(obs) : [src] "r"(src), [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else if (width == 4) \
+        __asm__ volatile("pushq %[seed]; popfq; " pfx "cmpxchgl %k[src], (%[ptr]); pushfq; popq %[obs]" \
+                         : "+a"(rax), [obs] "=&r"(obs) : [src] "r"(src), [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else if (width == 2) \
+        __asm__ volatile("pushq %[seed]; popfq; " pfx "cmpxchgw %w[src], (%[ptr]); pushfq; popq %[obs]" \
+                         : "+a"(rax), [obs] "=&r"(obs) : [src] "r"(src), [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else \
+        __asm__ volatile("pushq %[seed]; popfq; " pfx "cmpxchgb %b[src], (%[ptr]); pushfq; popq %[obs]" \
+                         : "+a"(rax), [obs] "=&r"(obs) : [src] "q"(src), [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+} while (0)
+    if (has_lock) RUN_CMPX("lock ");
+    else RUN_CMPX("");
+#undef RUN_CMPX
+    *out_rax = rax;
+    *out_flags = merge_arith_flags(initial_flags, obs);
+}
+
+static void exec_lock_alu_mem(unsigned alu, unsigned width, uintptr_t ea, uint64_t rhs,
+                              uint32_t initial_flags, uint32_t *out_flags) {
+    uint64_t seed = seed_host_flags(initial_flags);
+    uint64_t obs = seed;
+#define RUN_LOCK_BIN(mnem) do { \
+    if (width == 8) \
+        __asm__ volatile("pushq %[seed]; popfq; lock " mnem "q %[rhs], (%[ptr]); pushfq; popq %[obs]" \
+                         : [obs] "=&r"(obs) : [rhs] "r"(rhs), [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else if (width == 4) \
+        __asm__ volatile("pushq %[seed]; popfq; lock " mnem "l %k[rhs], (%[ptr]); pushfq; popq %[obs]" \
+                         : [obs] "=&r"(obs) : [rhs] "r"(rhs), [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else if (width == 2) \
+        __asm__ volatile("pushq %[seed]; popfq; lock " mnem "w %w[rhs], (%[ptr]); pushfq; popq %[obs]" \
+                         : [obs] "=&r"(obs) : [rhs] "r"(rhs), [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else \
+        __asm__ volatile("pushq %[seed]; popfq; lock " mnem "b %b[rhs], (%[ptr]); pushfq; popq %[obs]" \
+                         : [obs] "=&r"(obs) : [rhs] "q"(rhs), [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+} while (0)
+    switch (alu) {
+    case ALU_ADD: RUN_LOCK_BIN("add"); break;
+    case ALU_OR:  RUN_LOCK_BIN("or");  break;
+    case ALU_AND: RUN_LOCK_BIN("and"); break;
+    case ALU_SUB: RUN_LOCK_BIN("sub"); break;
+    case ALU_XOR: RUN_LOCK_BIN("xor"); break;
+    default: break;
+    }
+#undef RUN_LOCK_BIN
+    *out_flags = merge_arith_flags(initial_flags, obs);
+}
+
+static void exec_lock_inc_dec_mem(int is_dec, unsigned width, uintptr_t ea,
+                                  uint32_t initial_flags, uint32_t *out_flags) {
+    uint64_t seed = seed_host_flags(initial_flags);
+    uint64_t obs = seed;
+#define RUN_LOCK_UNARY(mnem) do { \
+    if (width == 8) \
+        __asm__ volatile("pushq %[seed]; popfq; lock " mnem "q (%[ptr]); pushfq; popq %[obs]" \
+                         : [obs] "=&r"(obs) : [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else if (width == 4) \
+        __asm__ volatile("pushq %[seed]; popfq; lock " mnem "l (%[ptr]); pushfq; popq %[obs]" \
+                         : [obs] "=&r"(obs) : [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else if (width == 2) \
+        __asm__ volatile("pushq %[seed]; popfq; lock " mnem "w (%[ptr]); pushfq; popq %[obs]" \
+                         : [obs] "=&r"(obs) : [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+    else \
+        __asm__ volatile("pushq %[seed]; popfq; lock " mnem "b (%[ptr]); pushfq; popq %[obs]" \
+                         : [obs] "=&r"(obs) : [ptr] "r"(ea), [seed] "r"(seed) : "cc", "memory"); \
+} while (0)
+    if (is_dec) RUN_LOCK_UNARY("dec");
+    else RUN_LOCK_UNARY("inc");
+#undef RUN_LOCK_UNARY
+    *out_flags = merge_arith_flags(initial_flags, obs);
+}
+
+#if defined(_WIN32)
+/* Read directly from the thread's real %gs segment so Wine's macOS TLS layout matches Rosetta. */
+static uint64_t exec_gs_read(unsigned width, uintptr_t off) {
+    uint64_t val = 0;
+    if (width == 8)
+        __asm__ volatile("movq %%gs:(%[off]), %[val]" : [val] "=r"(val) : [off] "r"(off) : "memory");
+    else if (width == 4)
+        __asm__ volatile("movl %%gs:(%[off]), %k[val]" : [val] "=r"(val) : [off] "r"(off) : "memory");
+    else if (width == 2)
+        __asm__ volatile("movzwl %%gs:(%[off]), %k[val]" : [val] "=r"(val) : [off] "r"(off) : "memory");
+    else
+        __asm__ volatile("movzbl %%gs:(%[off]), %k[val]" : [val] "=r"(val) : [off] "r"(off) : "memory");
+    return val;
+}
+#endif
 
 static int eval_cc(uint8_t cc, uint32_t eflags) {
     int cf = (eflags >> 0) & 1;
@@ -620,7 +760,7 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
 
     /* Parse legacy prefixes + optional REX prefix. */
     unsigned pos = 0;
-    int has_66 = 0, has_f2 = 0, has_f3 = 0, has_rex = 0;
+    int has_66 = 0, has_f2 = 0, has_f3 = 0, has_lock = 0, has_gs = 0, has_rex = 0;
     uint8_t rex = 0;
 
     while (pos < max_len) {
@@ -628,8 +768,10 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
         if (b == 0x66) { has_66 = 1; pos++; }
         else if (b == 0xf2) { has_f2 = 1; pos++; }
         else if (b == 0xf3) { has_f3 = 1; pos++; }
+        else if (b == 0xf0) { has_lock = 1; pos++; }
+        else if (b == 0x65) { has_gs = 1; pos++; }
         else if (b == 0x26 || b == 0x2e || b == 0x36 || b == 0x3e ||
-                 b == 0x64 || b == 0x65 || b == 0x67 || b == 0xf0) {
+                 b == 0x64 || b == 0x67) {
             if (out_reason) *out_reason = MGF_REASON_UNSUPPORTED;
             return MGF_STEP_BAILOUT;
         } else {
@@ -655,8 +797,62 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
 
     /* --- Two-byte opcodes (0x0f ...) --- */
     if (op == 0x0f) {
+        if (has_gs) FAIL_UNSUP();
         if (pos >= max_len) FAIL_MEM();
         uint8_t op2 = code[pos++];
+
+        if (has_lock && op2 != 0xb0 && op2 != 0xb1 && op2 != 0xc0 && op2 != 0xc1)
+            FAIL_UNSUP();
+
+        /* cmpxchg r/m, r (0f b0/b1, optional LOCK) */
+        if ((op2 == 0xb0 || op2 == 0xb1) && !has_f2 && !has_f3) {
+            if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
+            if (has_lock && !modrm.is_mem) FAIL_UNSUP();
+            uint64_t next_rip = ctx->Rip + modrm.len;
+            unsigned op_w = (op2 == 0xb0) ? 1u : width;
+            uint64_t src = read_gpr(ctx, modrm.reg, op_w, has_rex);
+            uint64_t new_rax = ctx->Rax;
+            uint32_t new_flags = ctx->EFlags;
+            if (modrm.is_mem) {
+                uintptr_t ea = finalize_ea(&modrm, next_rip);
+                if (!mem_guard_check_range(guard, ea, op_w, 1, 0)) FAIL_MEM();
+                exec_cmpxchg_mem(op_w, has_lock, ea, ctx->Rax, src, ctx->EFlags, &new_rax, &new_flags);
+            } else {
+                uint64_t dst = read_gpr(ctx, modrm.rm, op_w, has_rex);
+                exec_cmpxchg_mem(op_w, 0, (uintptr_t)&dst, ctx->Rax, src, ctx->EFlags, &new_rax, &new_flags);
+                write_gpr(ctx, modrm.rm, op_w, has_rex, dst);
+            }
+            ctx->Rax = new_rax;
+            ctx->EFlags = new_flags;
+            ctx->Rip = next_rip;
+            return MGF_STEP_OK;
+        }
+
+        /* xadd r/m, r (0f c0/c1, optional LOCK) */
+        if ((op2 == 0xc0 || op2 == 0xc1) && !has_f2 && !has_f3) {
+            if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
+            if (has_lock && !modrm.is_mem) FAIL_UNSUP();
+            uint64_t next_rip = ctx->Rip + modrm.len;
+            unsigned op_w = (op2 == 0xc0) ? 1u : width;
+            uint64_t src = read_gpr(ctx, modrm.reg, op_w, has_rex);
+            uint64_t old_dst = 0;
+            uint32_t new_flags = ctx->EFlags;
+            if (modrm.is_mem) {
+                uintptr_t ea = finalize_ea(&modrm, next_rip);
+                if (!mem_guard_check_range(guard, ea, op_w, 1, 0)) FAIL_MEM();
+                exec_xadd_mem(op_w, has_lock, ea, src, ctx->EFlags, &old_dst, &new_flags);
+                write_gpr(ctx, modrm.reg, op_w, has_rex, old_dst);
+            } else {
+                uint64_t dst = read_gpr(ctx, modrm.rm, op_w, has_rex);
+                uint64_t sum = 0;
+                exec_alu_binary(ALU_ADD, op_w, dst, src, ctx->EFlags, &sum, &new_flags);
+                write_gpr(ctx, modrm.reg, op_w, has_rex, dst);
+                write_gpr(ctx, modrm.rm, op_w, has_rex, sum);
+            }
+            ctx->EFlags = new_flags;
+            ctx->Rip = next_rip;
+            return MGF_STEP_OK;
+        }
 
         if (op2 == 0x0b && !has_66 && !has_f2 && !has_f3 && !has_rex)
             return MGF_STEP_UD; /* ud2 */
@@ -882,12 +1078,33 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
     }
 
     /* Reject F2/F3 on scalar 1-byte opcodes (except pause/rep nop 0xf3 0x90). */
-    if (has_f2 || (has_f3 && op != 0x90)) FAIL_UNSUP();
+    if (has_f2 || (has_f3 && (op != 0x90 || has_lock))) FAIL_UNSUP();
+
+    /* Only permit GS segment override on read-only mov r, gs:[m] (TEB/TLS loads). */
+    if (has_gs && (has_lock || (op != 0x8a && op != 0x8b)))
+        FAIL_UNSUP();
+
+    /* Only permit LOCK on supported memory read-modify-write 1-byte opcodes. */
+    if (has_lock &&
+        op != 0x00 && op != 0x01 && op != 0x08 && op != 0x09 &&
+        op != 0x20 && op != 0x21 && op != 0x28 && op != 0x29 &&
+        op != 0x30 && op != 0x31 && op != 0x80 && op != 0x81 &&
+        op != 0x83 && op != 0x86 && op != 0x87 && op != 0xfe && op != 0xff)
+        FAIL_UNSUP();
 
     /* --- Single-byte opcodes --- */
 
-    /* nop (90, 66 90, f3 90) */
+    /* nop (90, 66 90, f3 90) and xchg rAX, r (91..97, 41 90) */
     if (op == 0x90 && !(rex & 1u)) {
+        ctx->Rip += pos;
+        return MGF_STEP_OK;
+    }
+    if ((op & 0xf8u) == 0x90u && !has_f3) {
+        unsigned reg = (op & 7u) | ((rex & 1u) ? 8u : 0u);
+        uint64_t a = read_gpr(ctx, 0, width, has_rex);
+        uint64_t b = read_gpr(ctx, reg, width, has_rex);
+        write_gpr(ctx, 0, width, has_rex, b);
+        write_gpr(ctx, reg, width, has_rex, a);
         ctx->Rip += pos;
         return MGF_STEP_OK;
     }
@@ -930,12 +1147,21 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
         unsigned op_w = (form == 0 || form == 2) ? 1u : width;
 
         if (form == 0 || form == 1) { /* alu r/m, r */
-            uint64_t lhs = 0;
-            if (!read_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, &lhs)) FAIL_MEM();
             uint64_t rhs = read_gpr(ctx, modrm.reg, op_w, has_rex);
-            exec_alu_binary(alu, op_w, lhs, rhs, ctx->EFlags, &res, &new_flags);
-            if (alu != ALU_CMP && !write_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, res)) FAIL_MEM();
+            if (has_lock) {
+                if (!modrm.is_mem || alu == ALU_ADC || alu == ALU_SBB || alu == ALU_CMP)
+                    FAIL_UNSUP();
+                uintptr_t ea = finalize_ea(&modrm, next_rip);
+                if (!mem_guard_check_range(guard, ea, op_w, 1, 0)) FAIL_MEM();
+                exec_lock_alu_mem(alu, op_w, ea, rhs, ctx->EFlags, &new_flags);
+            } else {
+                uint64_t lhs = 0;
+                if (!read_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, &lhs)) FAIL_MEM();
+                exec_alu_binary(alu, op_w, lhs, rhs, ctx->EFlags, &res, &new_flags);
+                if (alu != ALU_CMP && !write_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, res)) FAIL_MEM();
+            }
         } else { /* alu r, r/m */
+            if (has_lock) FAIL_UNSUP();
             uint64_t rhs = 0;
             if (!read_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, &rhs)) FAIL_MEM();
             uint64_t lhs = read_gpr(ctx, modrm.reg, op_w, has_rex);
@@ -1030,16 +1256,45 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
         if (modrm.len + imm_w > max_len) FAIL_MEM();
         uint64_t next_rip = ctx->Rip + modrm.len + imm_w;
         uint64_t lhs = 0, rhs = 0, res = 0;
-        if (!read_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, &lhs)) FAIL_MEM();
         if (op == 0x80) rhs = code[modrm.len];
         else if (op == 0x83) rhs = (uint64_t)(int64_t)(int8_t)code[modrm.len];
         else if (imm_w == 2) { uint16_t v16; memcpy(&v16, code + modrm.len, 2); rhs = v16; }
         else { int32_t v32; memcpy(&v32, code + modrm.len, 4); rhs = (uint64_t)(int64_t)v32; }
         unsigned alu = modrm.reg & 7u;
         uint32_t new_flags = ctx->EFlags;
-        exec_alu_binary(alu, op_w, lhs, rhs, ctx->EFlags, &res, &new_flags);
-        if (alu != ALU_CMP && !write_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, res)) FAIL_MEM();
+        if (has_lock) {
+            if (!modrm.is_mem || alu == ALU_ADC || alu == ALU_SBB || alu == ALU_CMP)
+                FAIL_UNSUP();
+            uintptr_t ea = finalize_ea(&modrm, next_rip);
+            if (!mem_guard_check_range(guard, ea, op_w, 1, 0)) FAIL_MEM();
+            exec_lock_alu_mem(alu, op_w, ea, rhs, ctx->EFlags, &new_flags);
+        } else {
+            if (!read_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, &lhs)) FAIL_MEM();
+            exec_alu_binary(alu, op_w, lhs, rhs, ctx->EFlags, &res, &new_flags);
+            if (alu != ALU_CMP && !write_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, res)) FAIL_MEM();
+        }
         ctx->EFlags = new_flags;
+        ctx->Rip = next_rip;
+        return MGF_STEP_OK;
+    }
+
+    /* xchg r/m, r (86, 87; memory form is implicitly atomic even without LOCK) */
+    if (op == 0x86 || op == 0x87) {
+        if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
+        if (has_lock && !modrm.is_mem) FAIL_UNSUP();
+        uint64_t next_rip = ctx->Rip + modrm.len;
+        unsigned op_w = (op == 0x86) ? 1u : width;
+        uint64_t reg_val = read_gpr(ctx, modrm.reg, op_w, has_rex);
+        if (modrm.is_mem) {
+            uintptr_t ea = finalize_ea(&modrm, next_rip);
+            if (!mem_guard_check_range(guard, ea, op_w, 1, 0)) FAIL_MEM();
+            uint64_t old_mem = exec_xchg_mem(op_w, ea, reg_val);
+            write_gpr(ctx, modrm.reg, op_w, has_rex, old_mem);
+        } else {
+            uint64_t rm_val = read_gpr(ctx, modrm.rm, op_w, has_rex);
+            write_gpr(ctx, modrm.reg, op_w, has_rex, rm_val);
+            write_gpr(ctx, modrm.rm, op_w, has_rex, reg_val);
+        }
         ctx->Rip = next_rip;
         return MGF_STEP_OK;
     }
@@ -1059,11 +1314,23 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
         return MGF_STEP_OK;
     }
 
-    /* mov r/m, r (88, 89) and mov r, r/m (8a, 8b) */
+    /* mov r/m, r (88, 89) and mov r, r/m (8a, 8b; also supports read-only gs:[m] TEB/TLS loads) */
     if (op >= 0x88 && op <= 0x8b) {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         uint64_t next_rip = ctx->Rip + modrm.len;
         unsigned op_w = (op == 0x88 || op == 0x8a) ? 1u : width;
+        if (has_gs) {
+#if defined(_WIN32)
+            /* Permit read-only loads from the committed first 4 KB of the thread's %gs block. */
+            if (!modrm.is_mem || modrm.is_rip_rel || modrm.ea + op_w > 0x1000u) FAIL_UNSUP();
+            uint64_t val = exec_gs_read(op_w, modrm.ea);
+            write_gpr(ctx, modrm.reg, op_w, has_rex, val);
+            ctx->Rip = next_rip;
+            return MGF_STEP_OK;
+#else
+            FAIL_UNSUP();
+#endif
+        }
         if (op == 0x88 || op == 0x89) {
             uint64_t val = read_gpr(ctx, modrm.reg, op_w, has_rex);
             if (!write_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, val)) FAIL_MEM();
@@ -1161,11 +1428,11 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
         return MGF_STEP_OK;
     }
 
-    /* Shifts: c0/c1 (imm8), d0/d1 (by 1), d2/d3 (by CL); /4=shl, /5=shr, /7=sar */
+    /* Shifts/rotates: c0/c1 (imm8), d0/d1 (by 1), d2/d3 (by CL); /0=rol, /1=ror, /4=shl, /5=shr, /7=sar */
     if (op == 0xc0 || op == 0xc1 || op == 0xd0 || op == 0xd1 || op == 0xd2 || op == 0xd3) {
         if (!decode_modrm(code, pos, max_len, rex, ctx, &modrm)) FAIL_MEM();
         unsigned kind = modrm.reg & 7u;
-        if (kind != 4 && kind != 5 && kind != 7) FAIL_UNSUP();
+        if (kind != 0 && kind != 1 && kind != 4 && kind != 5 && kind != 7) FAIL_UNSUP();
         unsigned op_w = (op == 0xc0 || op == 0xd0 || op == 0xd2) ? 1u : width;
         unsigned extra = (op == 0xc0 || op == 0xc1) ? 1u : 0u;
         if (modrm.len + extra > max_len) FAIL_MEM();
@@ -1435,15 +1702,23 @@ int mgf_x64_interp_step(CONTEXT *ctx, struct mgf_mem_guard *guard, int legacy_d5
 
         if (subop == 0 || subop == 1) {
             unsigned op_w = (op == 0xfe) ? 1u : width;
-            uint64_t val = 0, res = 0;
-            if (!read_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, &val)) FAIL_MEM();
             uint32_t new_flags = ctx->EFlags;
-            exec_inc_dec(subop == 1, op_w, val, ctx->EFlags, &res, &new_flags);
-            if (!write_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, res)) FAIL_MEM();
+            if (has_lock) {
+                if (!modrm.is_mem) FAIL_UNSUP();
+                uintptr_t ea = finalize_ea(&modrm, next_rip);
+                if (!mem_guard_check_range(guard, ea, op_w, 1, 0)) FAIL_MEM();
+                exec_lock_inc_dec_mem(subop == 1, op_w, ea, ctx->EFlags, &new_flags);
+            } else {
+                uint64_t val = 0, res = 0;
+                if (!read_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, &val)) FAIL_MEM();
+                exec_inc_dec(subop == 1, op_w, val, ctx->EFlags, &res, &new_flags);
+                if (!write_rm(ctx, guard, &modrm, next_rip, op_w, has_rex, res)) FAIL_MEM();
+            }
             ctx->EFlags = new_flags;
             ctx->Rip = next_rip;
             return MGF_STEP_OK;
         }
+        if (has_lock) FAIL_UNSUP();
         if (op == 0xff && subop == 2 && !has_66) { /* call r/m64 */
             uint64_t target = 0;
             if (!read_rm(ctx, guard, &modrm, next_rip, 8, has_rex, &target)) FAIL_MEM();

@@ -293,6 +293,38 @@ static int run_suite_1(void) {
         { "movq r11, xmm7",       { 0x66, 0x49, 0x0f, 0x7e, 0xfb }, 5, 0 },
         /* multi-byte nop */
         { "nopl 0(%rax)",         { 0x0f, 0x1f, 0x40, 0x00 }, 4, 0 },
+        /* xchg & atomic LOCK operations */
+        { "xchg rdx, rcx",        { 0x48, 0x87, 0xca }, 3, 0 },
+        { "xchg eax, r8d",        { 0x41, 0x90 }, 2, 0 },
+        { "xchg rax, r9",         { 0x49, 0x91 }, 2, 0 },
+        { "xchg [rbx], rdx",      { 0x48, 0x87, 0x13 }, 3, 0 },
+        { "xchg [rbx], ecx",      { 0x87, 0x0b }, 2, 0 },
+        { "xchg [rbx], dl",       { 0x86, 0x13 }, 2, 0 },
+        { "xadd rcx, rdx",        { 0x48, 0x0f, 0xc1, 0xd1 }, 4, 0 },
+        { "lock xadd [rbx], edx", { 0xf0, 0x0f, 0xc1, 0x13 }, 4, 0 },
+        { "lock xadd [rbx], rdx", { 0xf0, 0x48, 0x0f, 0xc1, 0x13 }, 5, 0 },
+        { "lock xadd [rbx], cl",  { 0xf0, 0x0f, 0xc0, 0x0b }, 4, 0 },
+        { "cmpxchg rcx, rdx",     { 0x48, 0x0f, 0xb1, 0xd1 }, 4, 0 },
+        { "lock cmpxchg [rbx], edx", { 0xf0, 0x0f, 0xb1, 0x13 }, 4, 0 },
+        { "lock cmpxchg [rbx], rdx", { 0xf0, 0x48, 0x0f, 0xb1, 0x13 }, 5, 0 },
+        { "lock cmpxchg [rbx], cl",  { 0xf0, 0x0f, 0xb0, 0x0b }, 4, 0 },
+        { "lock incl [rbx]",      { 0xf0, 0xff, 0x03 }, 3, 0 },
+        { "lock decl [rbx]",      { 0xf0, 0xff, 0x0b }, 3, 0 },
+        { "lock incq [rbx]",      { 0xf0, 0x48, 0xff, 0x03 }, 4, 0 },
+        { "lock addl [rbx], edx", { 0xf0, 0x01, 0x13 }, 3, 0 },
+        { "lock subq [rbx], rdx", { 0xf0, 0x48, 0x29, 0x13 }, 4, 0 },
+        { "lock orl [rbx], 7",    { 0xf0, 0x83, 0x0b, 0x07 }, 4, 0 },
+        { "lock andb [rbx], 0x55",{ 0xf0, 0x80, 0x23, 0x55 }, 4, 0 },
+        { "lock xorq [rbx], rcx", { 0xf0, 0x48, 0x31, 0x0b }, 4, 0 },
+        /* read-only gs: TEB/TLS loads (MSVC operator new / GetCurrentThreadId / TLS) */
+        { "mov rax, gs:[0x30]",   { 0x65, 0x48, 0x8b, 0x04, 0x25, 0x30, 0x00, 0x00, 0x00 }, 9, 0 },
+        { "mov rdx, gs:[0x58]",   { 0x65, 0x48, 0x8b, 0x14, 0x25, 0x58, 0x00, 0x00, 0x00 }, 9, 0 },
+        { "mov eax, gs:[0x48]",   { 0x65, 0x8b, 0x04, 0x25, 0x48, 0x00, 0x00, 0x00 }, 8, 0 },
+        /* rotates (rol / ror — __security_check_cookie & hash loops) */
+        { "rolq rcx, 0x10",       { 0x48, 0xc1, 0xc1, 0x10 }, 4, 0 },
+        { "rorq rdx, cl",         { 0x48, 0xd3, 0xca }, 3, 0 },
+        { "roll eax, 1",          { 0xd1, 0xc0 }, 2, 0 },
+        { "rorb dl, 3",           { 0xc0, 0xca, 0x03 }, 3, 0 },
     };
 
     int total_checks = 0;
@@ -913,9 +945,60 @@ static int run_suite_3(void) {
         return 0;
     }
 
+    /* 3J. Guarded body using atomic lock xadd + rol + gs:[0x30] + native call-out completes cleanly. */
+    {
+        uint8_t *g_tramp = code + 0x500;
+        uint8_t *g_body  = code + 0x600;
+        uint8_t *g_exit  = code + 0x680;
+        g_exit[0] = 0xc3;
+
+        /* g_body:
+         *   mov eax, 1            (b8 01 00 00 00)
+         *   lock xadd [rcx], eax  (f0 0f c1 01)
+         *   rol rdx, 0x10         (48 c1 c2 10)
+         *   mov r10, gs:[0x30]    (65 4c 8b 14 25 30 00 00 00)
+         *   exit #UD              (16) */
+        unsigned p = 0;
+        g_body[p++] = 0x0e; /* entry #UD */
+        g_body[p++] = 0xb8; g_body[p++] = 0x01; g_body[p++] = 0x00; g_body[p++] = 0x00; g_body[p++] = 0x00;
+        g_body[p++] = 0xf0; g_body[p++] = 0x0f; g_body[p++] = 0xc1; g_body[p++] = 0x01;
+        g_body[p++] = 0x48; g_body[p++] = 0xc1; g_body[p++] = 0xc2; g_body[p++] = 0x10;
+        g_body[p++] = 0x65; g_body[p++] = 0x4c; g_body[p++] = 0x8b; g_body[p++] = 0x14;
+        g_body[p++] = 0x25; g_body[p++] = 0x30; g_body[p++] = 0x00; g_body[p++] = 0x00; g_body[p++] = 0x00;
+        g_body[p++] = 0x16;
+
+        g_tramp[0] = 0x90;
+        g_tramp[1] = 0xe9;
+        {
+            int32_t rt = (int32_t)((intptr_t)(g_body + 1) - (intptr_t)(g_tramp + 6));
+            memcpy(g_tramp + 2, &rt, 4);
+        }
+        FlushInstructionCache(GetCurrentProcess(), code + 0x500, 0x200);
+
+        uint32_t refcount = 41;
+        mock_cfg.next_rip = (uint64_t)(uintptr_t)g_exit;
+        mock_cfg.rsp_delta = 0;
+        mock_cfg.push_val = 0;
+        ctx.Rsp = (uint64_t)(uintptr_t)(stk + 1536);
+        *(uint64_t *)(uintptr_t)ctx.Rsp = 0x1122334455667788ull;
+        ctx.Rip = (uint64_t)(uintptr_t)g_tramp;
+        ctx.Rcx = (uint64_t)(uintptr_t)&refcount;
+        ctx.Rdx = 0x0123456789abcdefull;
+        ctx.R10 = 0;
+        if (mgf_x64_interp_run(&ctx, (uintptr_t)g_body, 0, 0, &cb3, &mock_cfg, &st3) != 1 ||
+            refcount != 42 || ctx.Rax != 41 ||
+            ctx.Rdx != 0x456789abcdef0123ull ||
+            ctx.R10 != (uint64_t)(uintptr_t)NtCurrentTeb()) {
+            printf("FAIL [Suite 3J]: lock xadd + rol + gs:[0x30] guarded body mismatch (ref=%u rax=%llu rdx=0x%llx r10=0x%llx rsn=%u)\n",
+                   refcount, (unsigned long long)ctx.Rax, (unsigned long long)ctx.Rdx,
+                   (unsigned long long)ctx.R10, st3.reason);
+            return 0;
+        }
+    }
+
     VirtualFree(noaccess, 0, MEM_RELEASE);
     VirtualFree(code, 0, MEM_RELEASE);
-    printf("PASS [Suite 3]: all 9 risk-mitigation & fault-safety checks verified\n");
+    printf("PASS [Suite 3]: all 10 risk-mitigation & fault-safety checks verified\n");
     return 1;
 }
 

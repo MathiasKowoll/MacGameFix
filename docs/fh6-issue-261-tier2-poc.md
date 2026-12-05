@@ -202,12 +202,13 @@ To keep this change prudent, reviewable, and easy to verify at every step:
   Implemented [`fixes/engine/rosetta-interp/mgf-x64-interp.{h,c}`](../fixes/engine/rosetta-interp/mgf-x64-interp.c)
   and [`engine/tests/fh6-x64-interp/`](../engine/tests/fh6-x64-interp/):
   - Compiles cleanly with `-Wall -Wextra -Werror` across macOS `x86_64`, macOS `arm64`, and Windows PE `x86_64`.
-  - **Suite 1 (Differential fuzzer):** `2,594 / 2,594` randomized single-instruction checks verified
+  - **Suite 1 (Differential fuzzer):** `3,522 / 3,522` randomized single-instruction checks verified
     100% bit-identical to native Rosetta across all 16 GPRs, arithmetic `RFLAGS` (`0x8d5`), all 16 `XMM`
     registers, scratch memory, and stack memory (covering all 8 ALU ops across 8/16/32/64-bit, `AH..BH`
-    vs REX `SIL/DIL/BPL`, shifts by 1/`CL`/imm8, `imul`/`mul`/`div`/`idiv`, `movzx`/`movsx`/`movsxd`,
-    `lea` SIB & `RIP`-relative, `bswap`, `bt`, `cmovcc`/`setcc`/`jcc` all 16 conditions, and the 5
-    Phase 2A 128-bit XMM ops).
+    vs REX `SIL/DIL/BPL`, shifts and `rol`/`ror` rotates by 1/`CL`/imm8, `imul`/`mul`/`div`/`idiv`,
+    `movzx`/`movsx`/`movsxd`, `lea` SIB & `RIP`-relative, `bswap`, `bt`, `cmovcc`/`setcc`/`jcc` all 16
+    conditions, real host-atomic `xchg`/`xadd`/`cmpxchg` + `LOCK` ALU/`inc`/`dec`, read-only `%gs:`
+    TEB/TLS loads, and the 5 Phase 2A 128-bit XMM ops).
   - **Suite 2 (FH6 runtime model):** Realistic nested chain with rotating 32-byte entry/exit trampolines,
     indirect native helper call, 6-argument indirect vtable call (exercising 5th/6th Win64 stack args),
     XMM stack copies, and a 2-trap guarded IAT tail-call (`0x07 → jmp [IAT] → 0x17`): **bit-identical**
@@ -238,6 +239,28 @@ To keep this change prudent, reviewable, and easy to verify at every step:
     `HOOK installed=1 in place`; OFF `226.6 µs` (`gi_calls=0`) vs `MGF_FH6_GUARDED_INTERP=1` **`41.5 µs`
     (`5.5×`)** vs `NOTPROTON_MGF_FH6_GUARDED_INTERP_2483190=1` **`42.2 µs` (`5.4×`)** — bit-identical
     checksum (`78ebb21656e59fe4`), `200/200` completed, `0` bailouts, exact VEH counts (`400/400/200`).
-- **Phase 2D — Live FH6 A/B verification:**
-  Compare live `EngineSynth` zip load times, car-switch audio latency, audio integrity (zero glitches or
-  corrupted synth playback), and 100 ms Rosetta store-full frame hitches with `pacer=auto` vs `pacer=0`.
+- **Phase 2D — Live FH6 hardening & A/B verification (in progress — first full clean pass):**
+  Hardened [`fixes/fh6-d3d12/guarded_interp.h`](../fixes/fh6-d3d12/guarded_interp.h) and
+  [`fixes/engine/rosetta-interp/mgf-x64-interp.c`](../fixes/engine/rosetta-interp/mgf-x64-interp.c)
+  against real-world FH6 runtime constraints:
+  - **Host-stack evacuation & dynamic TLS:** `guarded_interp_try()` evacuates Wine's `KiUserExceptionDispatcher`
+    frame via `NtContinue` onto a per-thread 24 KB `TlsAlloc()` stack (zero PE `.tls` directory, avoiding
+    any implicit loader TLS dependency) and restores the target `CONTEXT` via `mgf_x64_resume_ctx_asm`.
+  - **Tiered warmup + adaptive bailout backoff (zero hardcoded RVAs):** Lock-free 4,096-entry per-site
+    table (`GUARDED_WARMUP_HITS = 16`, `GUARDED_BAIL_BACKOFF = 64`, fail-closed when full). Cold one-shot
+    startup/DB-init guarded functions stay on native Rosetta (preserving exact native caller-stack frames
+    for startup integrity checks), hot audio/VFS loops activate after 16 hits with full-speed native
+    call-outs, and always-bailing sites auto-disable after 64 consecutive zero-completion bailouts.
+  - **Additional ISA coverage:** Added real host-atomic `xchg`/`xadd`/`cmpxchg` + `LOCK` ALU/`inc`/`dec`,
+    `rol`/`ror`, and direct `%gs:` TEB/TLS reads (matching Wine's macOS `%gs` TLS layout bit-for-bit).
+  - **Live FH6 verification (2026-12-05, `MGF_FH6_GUARDED_INTERP=1`, `pacer=0`, zero exclusions):**
+    - Session health: **`status=0`, healthy after 267 s**, zero crashes, zero `FHE21`, `mem:0 div:0 veh:0 ctx:0`.
+    - Interpreter efficiency: **503,469 / 512,507 calls completed (98.2%)**, bailouts converged to
+      **~100 / 10 s** (down from ~45,000 / 10 s before backoff), eliminating **~5.4 million** Rosetta `#UD`
+      kernel/VEH traps (peaking at **343,695 / 10 s**).
+    - Engine audio load times: **18** `EngineSynth` car sets loaded over 3 minutes at **~5–11 s per car**
+      (1–7 s per `.zip`; user observed ~8 s first car swap, slower under heavy Tokyo traffic load), down
+      from **87–123 s** baseline and **41–65 s** Tier 1 only.
+  - **Remaining before shipping:** Review Tokyo-density load behavior (and whether `pshufd` / remaining
+    ~100/10s bailouts or `pacer=auto` vs `pacer=0` matter in Tokyo), final code review, rebuild & sign
+    tracked distribution binaries only after sign-off, and open PR.
