@@ -1872,7 +1872,7 @@ struct GamePrefixCell: View {
         } else {
             text = now == "plugin"
                 ? "NotProton loads the fix into the game: nothing goes into the game's folder, so a file verification or a game update in Steam leaves the fix alone."
-                : "The fix goes beside the game, in its folder. A file verification or a game update in Steam can take it out."
+                : "The fix goes beside the game, in its folder, as it does on CrossOver. A file verification or a game update in Steam can take it out."
         }
         if let installed = hit.way, installed != now {
             text += " It is installed " + (installed == "plugin" ? "in NotProton's plugins" : hit.game.inPrefix ? "in the game's prefix" : "in the game's folder") + " now; Install moves it."
@@ -1890,7 +1890,10 @@ struct GamePrefixCell: View {
             // (A prefix fix has the row's way only in a prefix NotProton keeps: elsewhere its
             // places are offered as before, below.)
             let now = model.way(hit)
-            let other = hit.game.inPrefix ? "Its prefix" : "Its folder"
+            // The other way is named for where it is the way: beside the game is how a fix goes in
+            // on CrossOver, and under NotProton the plugins are. (A prefix fix's own way writes into
+            // the prefix whichever keeps it, so it keeps its name.)
+            let other = hit.game.inPrefix ? "Its prefix" : "CrossOver: its folder"
             VStack(alignment: .leading, spacing: 2) {
                 Menu {
                     Toggle("NotProton's plugins", isOn: Binding(get: { now == "plugin" }, set: { if $0 { model.chooseWay(hit, "plugin") } }))
