@@ -1938,6 +1938,17 @@ rowonly() { # <label> <installer> <app id> <install dir> <exe> <proxy> <fix.txt'
     && say ok "$label by the row: installed, with nothing put in the game's folder and no bottle asked for" || say FAIL "$label by the row: install ($(tail -2 "$W/$label.only1.log"))"
   o --restore > "$W/$label.only2.log" 2>&1; [ ! -e "$gplug/mgf-game-fixes/$app" ] && [ "$(cat "$gvdf")" = "$before" ] \
     && say ok "$label by the row: restore takes it out" || say FAIL "$label by the row: restore ($(tail -2 "$W/$label.only2.log"))"
+  # The app names the game's Steam Play prefix (MGVF_BOTTLE) at every call. NieR's installer answered
+  # for that prefix and left before it reached the row's part: no "plugin:" line, so no choice of way
+  # in the app (2026-12-04).
+  touch "$gl/compatdata/$app/pfx/user.reg" "$gl/compatdata/$app/pfx/system.reg"
+  ob() { MGVF_BOTTLE="$gl/compatdata/$app/pfx" o "$@"; }
+  [ "$(ob --status 2>/dev/null | /usr/bin/grep -cx 'plugin: yes')" = 1 ] && [ "$(ob --status 2>/dev/null | /usr/bin/grep -cx absent)" = 1 ] \
+    && ob --install --plugin > "$W/$label.only3.log" 2>&1 && [ "$(ob --status 2>/dev/null | /usr/bin/grep -cx 'way: plugin')" = 1 ] \
+    && [ "$(ob --status 2>/dev/null | /usr/bin/grep -cx installed)" = 1 ] && [ "$(ls -A "$game" | /usr/bin/grep -c .)" = 1 ] \
+    && say ok "$label with its Steam Play prefix named: the row's way is offered and taken" || say FAIL "$label with its prefix named ($(ob --status 2>&1 | tr '\n' ' '))"
+  ob --restore > "$W/$label.only4.log" 2>&1; [ ! -e "$gplug/mgf-game-fixes/$app" ] && [ "$(cat "$gvdf")" = "$before" ] \
+    && say ok "$label with its Steam Play prefix named: restore takes it out" || say FAIL "$label with its prefix named: restore ($(tail -2 "$W/$label.only4.log"))"
 }
 rowonly kh install-kh-bridge.sh 990010 "KINGDOM HEARTS" "KINGDOM HEARTS HD 1.5+2.5 Launcher.exe" dinput8-kh.dll "KINGDOM HEARTS Dream Drop Distance.exe,KINGDOM HEARTS HD 2.8 Launcher.exe,KINGDOM HEARTS FINAL MIX.exe,KINGDOM HEARTS Re_Chain of Memories.exe,KINGDOM HEARTS II FINAL MIX.exe,KINGDOM HEARTS Birth by Sleep FINAL MIX.exe,KINGDOM HEARTS Theater.exe,KINGDOM HEARTS HD 1.5+2.5 Launcher.exe"
 rowonly nier install-nier-bridge.sh 990011 "NieR Replicant" "NieR Replicant ver.1.22474487139.exe" dinput8-nier.dll "NieR Replicant ver.1.22474487139.exe"
