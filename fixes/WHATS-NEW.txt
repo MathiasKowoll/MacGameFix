@@ -3,6 +3,7 @@
 # catalog.json as "notes"; the app shows them with the update and the agent in its
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
+Forza Horizon 6, being tested: on NotProton (CrossOver Preview 41303, Rosetta) the engine sound of your car comes in sooner after a car switch, within 10 seconds in one player's sessions; it is still later than on Windows. The fix gives the game a NotProton row, Rosetta guarded-call interpreter, and switches it on; switch it off on the game's Compatibility page if a game update brings crashes or trouble with the sound. Quit Steam and install the fix again to get it.
 Forza Horizon 6: on Macs with an Apple M5 chip the game no longer closes at startup with FHE21. The fix adds three launch options that show the game an NVIDIA GPU, as the Forza Horizon 5 fix does. Quit Steam and install the fix again to get them.
 Forza Horizon 5, Forza Horizon 6, F1 25, EA SPORTS FC 27, Phantom Blade Zero: on a NotProton that offers fixes on a game's page, the game's Compatibility page now shows the fix's rows that are off under Fixes for This Game, with Apply, so a row that was left off no longer has to be found in the list or typed into the launch options. Install the fix again to get it.
 Forza Horizon 5: on NotProton (CrossOver Preview 41303, Rosetta) the game no longer closes while you sign in to Xbox. The fix gives the game a NotProton row, Xbox sign-in window, and switches it on, so quit Steam before installing.

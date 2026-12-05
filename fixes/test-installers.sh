@@ -1566,12 +1566,15 @@ f6ropts() { /usr/bin/perl -ne 'print "$1\n" if /"LaunchOptions" "([^"]*)"/' "$f6
 [ "$(f6rst)" = absent ] && say ok "fh6 on 41303 with the plugin host: absent before" || say FAIL "fh6 rows: absent before ($(f6rst))"
 f6rdo --install > "$f6r/install.log" 2>&1 && [ "$(f6rst)" = installed ] \
   && cmp -s "$f6rplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" \
-  && [ -f "$f6rplug/mgf-2483190.uses" ] && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE$' "$f6rplug/mgf-2483190.uses" \
+  && [ -f "$f6rplug/mgf-2483190.conf" ] && [ ! -e "$f6rplug/mgf-2483190.uses" ] \
+  && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE$' "$f6rplug/mgf-2483190.conf" \
+  && /usr/bin/grep -q '^\[NOTPROTON_MGF_FH6_GUARDED_INTERP' "$f6rplug/mgf-2483190.conf" \
+  && f6ropts | /usr/bin/grep -q 'NOTPROTON_MGF_FH6_GUARDED_INTERP_2483190=1 ' \
   && [ "$(/usr/bin/grep -c '^\[' "$f6rplug/mgf-shared.conf")" = 1 ] \
   && /usr/bin/grep -q '^\[NOTPROTON_MGF_ENGINE\]$' "$f6rplug/mgf-shared.conf" \
   && /usr/bin/grep -qxF '[NOTPROTON_MGF_ENGINE]' "$f6rplug/mgf-shared.conf" && ! /usr/bin/grep -q '^apps' "$f6rplug/mgf-shared.conf" \
   && f6ropts | /usr/bin/grep -q '^NOTPROTON_MGF_ENGINE=1 .*NOTPROTON_ROSETTA_TRAP_BOOST=1 .*PERSONAL=keep %command%$' \
-  && say ok "fh6 on 41303 with the plugin host: the shared Engine fixes row, its library and its switch go in with the fix" \
+  && say ok "fh6 on 41303 with the plugin host: the shared Engine fixes row, its library and its switch go in with the fix, and the game's own row switched on" \
   || say FAIL "fh6 rows: install ($(f6rst), $(f6ropts), $(tail -3 "$f6r/install.log" | tr '\n' ' '))"
 [ "$(cat "$f6rrun/lib/wine/aarch64-unix/ntdll.so")" = "CodeWeavers' aarch64-unix/ntdll.so wine-11.21" ] \
   && [ -z "$(ls -A "$f6rrun/lib/wine/aarch64-windows")" ] \
@@ -1607,8 +1610,8 @@ mv "$f6rnp/plugin-host.dylib" "$f6rnp/plugin-host.away"
 [ "$(f6rst)" = installed ] && say ok "fh6 on 41303 without the plugin host: the row is not part of the fix" || say FAIL "fh6 rows: no host ($(f6rst))"
 mv "$f6rnp/plugin-host.away" "$f6rnp/plugin-host.dylib"
 f6rdo --restore > "$f6r/restore.log" 2>&1 \
-  && [ ! -e "$f6rplug/mgf-2483190.uses" ] && [ ! -e "$f6rplug/mgf-shared.conf" ] && [ ! -e "$f6rplug/mgf-engine.dylib" ] \
-  && ! f6ropts | /usr/bin/grep -q NOTPROTON_MGF_ENGINE \
+  && [ ! -e "$f6rplug/mgf-2483190.conf" ] && [ ! -e "$f6rplug/mgf-2483190.uses" ] && [ ! -e "$f6rplug/mgf-shared.conf" ] && [ ! -e "$f6rplug/mgf-engine.dylib" ] \
+  && ! f6ropts | /usr/bin/grep -q NOTPROTON_MGF_ \
   && say ok "fh6 on 41303: restore takes the row, its library and its switch out" \
   || say FAIL "fh6 rows: restore ($(f6rst), $(f6ropts), $(tail -3 "$f6r/restore.log" | tr '\n' ' '))"
 
