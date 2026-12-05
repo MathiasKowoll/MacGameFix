@@ -147,24 +147,83 @@ risks must be retired:
 
 ---
 
-## 5. Phased Implementation & Validation Plan
+## 5. Phase 2A Measured Census Results (Live FH6, 2026-12-05)
+
+A read-only observer (`issue-261/phase2a/`, untracked) captured **1,306,356** live VEH transitions and
+**64** decrypted guarded function bodies during FH6 startup through first car load (`pid 87992`), with
+zero game bytes modified and zero execution changes:
+
+### VEH transition mechanics
+1. **Rotating trampoline ring buffer (`86.8%` of all traps, `1,133,344 / 1,306,356`):**
+   - On guarded function **entry**, FH6's VEH decrypts the body and writes the displaced 1st prologue
+     instruction plus `jmp entry+N` into a rotating trampoline slot (`0x14c410000..0x14c415000`), e.g.
+     `movq %rbx, 0x10(%rsp)` (306k×), `movq %rbx, 0x8(%rsp)` (139k×), `movq %rbx, 0x18(%rsp)` (111k×),
+     `pushq %rbx` (45k×), `movq %rsp, %rax` (5k×).
+   - On guarded function **exit**, FH6's VEH re-encrypts the body and resumes at a rotating trampoline
+     slot containing a single `ret` (`0xc3`, `525,116×`).
+   - Every single entry/exit VEH transition leaves **all GPRs, `RSP`, and `EFlags` unchanged**
+     (`gpr_changed=0`, `dRSP=0`, `eflags_xor=0`) with standard `ContextFlags=0x10001f` (no `XSTATE`).
+   - Implication: Rosetta currently takes SMC faults and re-translations on **both** the guarded function
+     pages **and** the rotating trampoline ring buffer. Stepping the 1-instruction trampoline in userspace
+     eliminates both.
+2. **Guarded tail-call pair (`12.4%` of all traps, `162,392 / 1,306,356`):**
+   - One hot guarded function (`81,196×`) ends in a 2-trap guarded IAT tail-call (`#UD` → `jmpq *[IAT]` →
+     returns to adjacent `#UD` → re-encrypt & return). Handling this via the native call-out trampoline
+     covers **99.2%** of all `SIGILL` traffic in the game.
+
+### Instruction-set census (13 clean matched hot functions, 1,519 static instructions)
+- **Zero AVX, zero FMA, zero x87 FP, zero SSE floating-point arithmetic, zero `rep` string ops, zero
+  `lock` atomics, zero `syscall`.**
+- **70 distinct mnemonics**, consisting entirely of standard scalar integer x86-64 (`mov`/`movzbl`/`movslq`/
+  `movabsq`/`lea`/`push`/`pop`/`cmovcc`/`sete`, `add`/`sub`/`xor`/`and`/`or`/`cmp`/`test`/`inc`/`dec`/
+  `not`/`shl`/`shr`/`bt`/`imul`/`div`, `jmp`/`jcc`/`call`/`nop`, plus `31` RIP-relative memory ops) and
+  **only five 128-bit XMM data-movement/zeroing ops** (`movups`, `movdqu`, `movdqa`, `movaps`, `xorps`).
+- **Native call-outs are mandatory (`90` call sites: `55` direct, `35` indirect):**
+  Hot guarded functions regularly call unguarded native helpers and vtable methods (`callq *%r8`,
+  `callq *%r10`, `callq *disp(%reg)`). Bailing out to Rosetta on external calls would immediately expose
+  the remaining guarded body to Rosetta SMC; instead, Phase 2B includes a small PE-side **native call-out
+  trampoline** that runs unguarded callees natively at full speed on the real Win64 stack and returns
+  control to the interpreter at the next instruction.
+- **Zero `.text` patching hook point verified in stock 41303 `ntdll.dll`:**
+  `KiUserExceptionDispatcher` already invokes a writable `.data` function pointer
+  (`pWow64PrepareForException`, `NULL` in 64-bit processes) before `dispatch_exception`, giving
+  `mgf-engine.dylib` a clean PE-side entry point with runtime self-verification of Wine's vectored handler
+  list and zero modified DLLs on disk.
+
+---
+
+## 6. Phased Implementation & Validation Plan
 
 To keep this change prudent, reviewable, and easy to verify at every step:
 
-- **Phase 2A — Read-only opcode census (no execution change):**
-  Capture the exact instruction histogram, max dynamic step count, and external call targets of FH6's
-  decrypted guarded functions (`Func A..E` on the audio loader thread, plus `4991a1`) during one short
-  capture. This bounds the exact x86-64 subset needed (e.g., whether SSE/AVX, `rep movsb`, or external
-  calls even appear in `A..E`).
-- **Phase 2B — Audited interpreter + differential test suite (`engine/tests/`):**
-  Build the real decoder/executor for that exact instruction subset and add an automated differential
-  test harness comparing every register (`RAX..R15`, `RIP`, `RSP`, `RFLAGS`, `XMM0..15`) and memory
-  side-effect instruction-by-instruction against Rosetta native execution across randomized inputs and
-  edge cases (flags, shifts, signed overflow, `RIP`-relative loads, bailouts, guard-page faults).
-- **Phase 2C — `exception_chain` integration behind an opt-in flag:**
-  Wire the interpreter into the exception dispatcher behind an explicit opt-in environment variable (off
-  by default until validated), with per-thread counters (interpreted calls, bailout opcodes, max depth)
-  and zero impact when disabled.
+- **Phase 2A — Read-only opcode census (complete):**
+  Captured and analyzed live FH6 VEH transitions and decrypted hot-path instruction histograms (Section 5).
+- **Phase 2B — Audited interpreter + native call-out trampoline + differential test suite (complete):**
+  Implemented [`fixes/engine/rosetta-interp/mgf-x64-interp.{h,c}`](../fixes/engine/rosetta-interp/mgf-x64-interp.c)
+  and [`engine/tests/fh6-x64-interp/`](../engine/tests/fh6-x64-interp/):
+  - Compiles cleanly with `-Wall -Wextra -Werror` across macOS `x86_64`, macOS `arm64`, and Windows PE `x86_64`.
+  - **Suite 1 (Differential fuzzer):** `2,594 / 2,594` randomized single-instruction checks verified
+    100% bit-identical to native Rosetta across all 16 GPRs, arithmetic `RFLAGS` (`0x8d5`), all 16 `XMM`
+    registers, scratch memory, and stack memory (covering all 8 ALU ops across 8/16/32/64-bit, `AH..BH`
+    vs REX `SIL/DIL/BPL`, shifts by 1/`CL`/imm8, `imul`/`mul`/`div`/`idiv`, `movzx`/`movsx`/`movsxd`,
+    `lea` SIB & `RIP`-relative, `bswap`, `bt`, `cmovcc`/`setcc`/`jcc` all 16 conditions, and the 5
+    Phase 2A 128-bit XMM ops).
+  - **Suite 2 (FH6 runtime model):** Realistic nested chain with rotating 32-byte entry/exit trampolines,
+    indirect native helper call, 6-argument indirect vtable call (exercising 5th/6th Win64 stack args),
+    XMM stack copies, and a 2-trap guarded IAT tail-call (`0x07 → jmp [IAT] → 0x17`): **bit-identical**
+    checksum (`c1a865ab5bd3c871`), **0 bailouts**, exact VEH counts (`600 / 600 / 300`), all bodies
+    re-encrypted at rest, **`222.2 µs → 35.0 µs` (`6.4×` speedup)**.
+  - **Suite 3 (Risk-mitigation & fault safety):** All 6 checks passed (`TF`/`Dr7`/`CONTEXT_XSTATE` gate,
+    `PAGE_NOACCESS` bailout + real `EXCEPTION_ACCESS_VIOLATION` delivery, div-by-zero bailout + real `#DE`
+    delivery, misaligned `movaps` bailout, `TEB->StackLimit` guard-page bailout, unsupported `rdtsc`
+    bailout).
+  - **Real FH6 static coverage check:** Audited against all `1,517` static instructions from the Phase 2A
+    live hot-function dump — **0 unsupported real instructions** (only the 5 cold `int3` bytes bail out
+    to Rosetta as intended).
+- **Phase 2C — `mgf-engine.dylib` PE-side integration behind an opt-in flag:**
+  Wire the interpreter into `KiUserExceptionDispatcher` via `pWow64PrepareForException` behind an explicit
+  opt-in environment variable (`MGF_ROSETTA_INTERP=1`, off by default until validated), with per-thread
+  counters (interpreted calls, native call-outs, bailout opcodes, max depth) and zero impact when disabled.
 - **Phase 2D — Live FH6 A/B verification:**
   Compare live `EngineSynth` zip load times, car-switch audio latency, audio integrity (zero glitches or
   corrupted synth playback), and 100 ms Rosetta store-full frame hitches with `pacer=auto` vs `pacer=0`.
