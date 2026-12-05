@@ -327,6 +327,22 @@ prefix_stopped() {  # prefix_stopped <prefix dir>
   return 1
 }
 
+# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
+# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
+# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
+# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
+# it can be done; an install that names no way keeps the one in place. The files it uses are
+# named here: the app carries what its installers name.
+# It comes before the Steam Play prefix part below, which answers and exits by itself: placed after
+# it, a status asked with the game's prefix named (as the app asks) never said whether the row can
+# be used, and an install never took the row's way. Seen 2026-12-04: the app offered no choice of
+# way for this game under NotProton.
+GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+. "$HERE/game-fix-row.sh"
+gfr_setup "$GAME" "NieR Replicant ver.1.22474487139.exe" "$PROXY" "$READER"
+gfr_main "$0" "$MODE" "${3:-}" "$GAME"
+
 if [ -n "${MGVF_BOTTLE:-}" ] && is_plain_prefix "${MGVF_BOTTLE%/}"; then
   PFX="${MGVF_BOTTLE%/}"
   KEY="Software\\Wine\\AppDefaults\\$EXE_NAME\\DllOverrides"
@@ -380,18 +396,6 @@ if [ -n "${MGVF_BOTTLE:-}" ] && is_plain_prefix "${MGVF_BOTTLE%/}"; then
   echo "installed — the bridge and its reader are in place; dinput8 is overridden for this game"
   exit 0
 fi
-
-# TWO WAYS IN. Beside the game, as this script has always put it: everywhere, and the only way on
-# CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
-# folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other), so that a file verification
-# or a game update in Steam leaves the fix alone. game-fix-row.sh does that part, and says where
-# it can be done; an install that names no way keeps the one in place. The files it uses are
-# named here: the app carries what its installers name.
-GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
-           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
-. "$HERE/game-fix-row.sh"
-gfr_setup "$GAME" "NieR Replicant ver.1.22474487139.exe" "$PROXY" "$READER"
-gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)

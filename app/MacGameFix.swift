@@ -1836,11 +1836,38 @@ struct GamePrefixCell: View {
         hit.game.notProtonOnly ? hit.prefixes.filter { $0.kind == .steamPlay } : hit.prefixes
     }
 
+    /// Whether installing into this prefix puts rows into NotProton's plugins. Not for a fix
+    /// with a choice of way: its places are named here only where the plugins cannot be used,
+    /// and there it goes beside the game. (NieR's row read "NotProton's plugins" as plain text
+    /// in exactly that case, with no way to choose them, 2026-12-04.)
+    private func rowsGoIn(_ p: Prefix) -> Bool {
+        p.kind == .steamPlay && hit.game.hasRows && !hit.game.hasRowWay
+    }
+
+    /// Where the fix is in place now, for a fix with two ways: the menu beside it names the
+    /// way of the next install, which is not always where the fix is.
+    private var installedWhere: String? {
+        guard let installed = hit.way else { return nil }
+        return installed == "plugin" ? "NotProton's plugins" : hit.game.inPrefix ? "its prefix" : "its folder"
+    }
+
+    /// Why the plugins are not offered, in sight: an item that is off in a menu says nothing,
+    /// and its reason was only in the help (a game on NotProton's FEX tool looked as if the
+    /// choice were missing, 2026-12-04). The cause here, the whole sentence with what to do
+    /// in the help.
+    @ViewBuilder private var noPlugins: some View {
+        if hit.offersRowWay, !hit.rowCan, let why = hit.rowWhy {
+            Text("No plugins: " + (why.components(separatedBy: ": ").first ?? why))
+                .font(.caption2).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                .help("NotProton's plugins cannot be used here: " + why + ".")
+        }
+    }
+
     /// A prefix NotProton keeps, for a fix that puts rows into NotProton: what the person
     /// chooses there is NotProton's plugins, not a prefix. With two such prefixes, each by
     /// its app id.
     private func name(_ p: Prefix) -> String {
-        if p.kind == .steamPlay && hit.game.hasRows {
+        if rowsGoIn(p) {
             return places.filter({ $0.kind == .steamPlay }).count > 1
                 ? "NotProton's plugins (\(p.path.deletingLastPathComponent().lastPathComponent))" : "NotProton's plugins"
         }
@@ -1853,7 +1880,7 @@ struct GamePrefixCell: View {
     /// the prefix NotProton keeps for the game, or all of it into a CrossOver bottle.
     private func placeHelp(_ p: Prefix?) -> String {
         guard let p else { return hit.game.prefixWhat + " no prefix found." }
-        if p.kind == .steamPlay && hit.game.hasRows {
+        if rowsGoIn(p) {
             return "Its rows go into NotProton's plugins and are switched on for this game in Steam's launch options; "
                 + "what it keeps in the prefix goes into the one NotProton keeps for the game ("
                 + p.path.deletingLastPathComponent().lastPathComponent + ")."
@@ -1904,21 +1931,22 @@ struct GamePrefixCell: View {
                 }
                 .disabled(model.busy)
                 .help(wayHelp(now))
-                // Why the plugins are not offered, in sight: an item that is off in a menu says
-                // nothing, and its reason was only in the help (a game on NotProton's FEX tool
-                // looked as if the choice were missing, 2026-12-04). The cause here, the whole
-                // sentence with what to do in the help.
-                if !hit.rowCan, let why = hit.rowWhy {
-                    Text("No plugins: " + (why.components(separatedBy: ": ").first ?? why))
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                        .help("NotProton's plugins cannot be used here: " + why + ".")
+                // Where it is now, in sight: the menu names the next install's way, and read
+                // as where the fix was (2026-12-04).
+                if let installedWhere {
+                    Text("Now in " + installedWhere + (hit.way == now ? "" : "; Install moves it"))
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
+                noPlugins
             }
         } else if !hit.game.needsPrefix {
             Text(hit.game.inPrefix ? "Its prefix" : "Its folder").font(.caption).foregroundStyle(.secondary)
         } else if places.count <= 1 {
-            Text(hit.chosen.first.map(name) ?? "—").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                .help(placeHelp(hit.chosen.first))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hit.chosen.first.map(name) ?? "—").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    .help(placeHelp(hit.chosen.first))
+                noPlugins
+            }
         } else {
             Menu {
                 ForEach(places) { p in
