@@ -152,6 +152,7 @@ case "$MODE" in
 --status)
   # Whether the fix can go in by NotProton's row here, for the app's choice of way.
   if gfr_can; then echo "plugin: yes"; else echo "plugin: no: $GFR_WHY"; fi
+  gfr_say_tool
   folder="$(folder_status | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | head -1)"; row="$(gfr_status)"
   if [ "$row" != absent ] && [ "$folder" != absent ]; then
     echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2

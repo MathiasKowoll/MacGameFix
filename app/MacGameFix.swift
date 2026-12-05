@@ -653,14 +653,14 @@ final class Model: ObservableObject {
             // in and whether the row can be used there.
             let look = await Fixer.look(hit.game, folder: hit.folder, prefix: hit.chosen[0].path.path, catalog: resources)
             (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
-            (hit.way, hit.rowCan, hit.rowWhy) = (look.way, look.rowCan, look.rowWhy)
+            (hit.way, hit.rowCan, hit.rowWhy, hit.tool) = (look.way, look.rowCan, look.rowWhy, look.tool)
         } else if hit.game.needsPrefix {
             hit.state = await Fixer.status(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
                                            catalog: resources)
         } else {
             let look = await Fixer.look(hit.game, folder: hit.folder, prefix: nil, catalog: resources)
             (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
-            (hit.way, hit.rowCan, hit.rowWhy) = (look.way, look.rowCan, look.rowWhy)
+            (hit.way, hit.rowCan, hit.rowWhy, hit.tool) = (look.way, look.rowCan, look.rowWhy, look.tool)
         }
         if !hit.selectable { hit.selected = false }
         return hit
@@ -670,6 +670,8 @@ final class Model: ObservableObject {
     /// else the way it is in place, else NotProton's row where it can load the fix, else the
     /// game's folder. A choice of the row where it cannot be used falls back to the folder.
     func way(_ hit: Hit) -> String {
+        // Where the choice is not offered, the way in place, or the folder.
+        guard hit.offersRowWay else { return hit.way ?? "folder" }
         let chosen = UserDefaults.standard.string(forKey: "fixWay." + hit.key) ?? hit.way ?? (hit.rowCan ? "plugin" : "folder")
         return chosen == "plugin" && !hit.rowCan ? "folder" : chosen
     }
@@ -833,7 +835,7 @@ final class Model: ObservableObject {
 
     /// Whether Install would move this installed fix to the other way the person chose.
     func movesWay(_ hit: Hit) -> Bool {
-        guard hit.game.hasRowWay, let installed = hit.way else { return false }
+        guard hit.offersRowWay, let installed = hit.way else { return false }
         return installed != way(hit)
     }
 
@@ -1804,6 +1806,12 @@ struct GameStatusCell: View {
                 // Waiting for a recipe is not a fault: a catalog update ends it.
                 Text(b).font(.caption).foregroundStyle(hit.state == .noRecipe ? Color.secondary : Color.red).lineLimit(2).help(b)
             }
+            // What the installer says of a fix it finds half in place (its "Why:" line): a fix in
+            // NotProton's plugins for a game moved to the FEX tool, where it is not loaded.
+            if hit.blocker == nil, hit.state == .half, let n = hit.note, !n.isEmpty {
+                let said = n.prefix(1).uppercased() + n.dropFirst()
+                Text(said).font(.caption).foregroundStyle(.orange).lineLimit(3).help(said)
+            }
             if let line = model.keptLine(hit), line.word == "Failed" {
                 let detail = "In the background: \(line.detail ?? "the fix did not take.")"
                 Text(detail).font(.caption).foregroundStyle(.orange).lineLimit(2).help(detail)
@@ -1877,21 +1885,32 @@ struct GamePrefixCell: View {
         if hit.game.inApp {
             Text("Its app").font(.caption).foregroundStyle(.secondary)
                 .help("Changes the game's executable and signs it again ad hoc; the original is kept in MacGameFix's app-backup folder.")
-        } else if hit.game.hasRowWay && (!hit.game.needsPrefix || hit.rowCan || hit.way == "plugin") {
+        } else if hit.offersRowWay && (!hit.game.needsPrefix || hit.rowCan || hit.way == "plugin") {
             // Two ways in: the person chooses. What is checked is what the next install does.
             // (A prefix fix has the row's way only in a prefix NotProton keeps: elsewhere its
             // places are offered as before, below.)
             let now = model.way(hit)
             let other = hit.game.inPrefix ? "Its prefix" : "Its folder"
-            Menu {
-                Toggle("NotProton's plugins", isOn: Binding(get: { now == "plugin" }, set: { if $0 { model.chooseWay(hit, "plugin") } }))
-                    .disabled(!hit.rowCan)
-                Toggle(other, isOn: Binding(get: { now == "folder" }, set: { if $0 { model.chooseWay(hit, "folder") } }))
-            } label: {
-                Text(now == "plugin" ? "NotProton's plugins" : other).font(.caption)
+            VStack(alignment: .leading, spacing: 2) {
+                Menu {
+                    Toggle("NotProton's plugins", isOn: Binding(get: { now == "plugin" }, set: { if $0 { model.chooseWay(hit, "plugin") } }))
+                        .disabled(!hit.rowCan)
+                    Toggle(other, isOn: Binding(get: { now == "folder" }, set: { if $0 { model.chooseWay(hit, "folder") } }))
+                } label: {
+                    Text(now == "plugin" ? "NotProton's plugins" : other).font(.caption)
+                }
+                .disabled(model.busy)
+                .help(wayHelp(now))
+                // Why the plugins are not offered, in sight: an item that is off in a menu says
+                // nothing, and its reason was only in the help (a game on NotProton's FEX tool
+                // looked as if the choice were missing, 2026-12-04). The cause here, the whole
+                // sentence with what to do in the help.
+                if !hit.rowCan, let why = hit.rowWhy {
+                    Text("No plugins: " + (why.components(separatedBy: ": ").first ?? why))
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                        .help("NotProton's plugins cannot be used here: " + why + ".")
+                }
             }
-            .disabled(model.busy)
-            .help(wayHelp(now))
         } else if !hit.game.needsPrefix {
             Text(hit.game.inPrefix ? "Its prefix" : "Its folder").font(.caption).foregroundStyle(.secondary)
         } else if places.count <= 1 {

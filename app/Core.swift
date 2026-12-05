@@ -364,6 +364,20 @@ struct Hit: Identifiable {
     /// installer's "plugin:" line).
     var rowCan = false
     var rowWhy: String?
+    /// The Steam Play tool Steam maps the game to, as the installer's "tool:" line says; nil
+    /// when it does not say.
+    var tool: String?
+
+    /// Whether the choice of NotProton's plugins is offered for this game here. A game that a
+    /// Game Porting Toolkit fixes by itself (Game.notNeededFrom) needs its fix only under a
+    /// runner whose D3DMetal is older: of NotProton's tools that is the one for CrossOver 26
+    /// (D3DMetal 3.0), so only there, where the fix is needed, is the choice offered. A fix
+    /// already in by the plugins keeps the choice, so that it can be moved.
+    var offersRowWay: Bool {
+        guard game.hasRowWay else { return false }
+        if game.notNeededFrom.isEmpty { return true }
+        return tool?.hasPrefix("notproton-26") == true || way == "plugin"
+    }
     var selected = false
     /// What went wrong the last time this game's fix was installed or removed.
     var outcome: String?
@@ -773,6 +787,8 @@ enum Fixer {
         var way: String? = nil
         var rowCan = false
         var rowWhy: String? = nil
+        /// The tool Steam maps the game to, from a "tool:" line.
+        var tool: String? = nil
     }
 
     static func look(_ game: Game, folder: URL, prefix: String?, catalog: URL) async -> Look {
@@ -798,6 +814,7 @@ enum Fixer {
         }
         var look = Look(state: .noCarrier, build: after("Game build: "), note: after("Why: "))
         look.way = after("way: ")
+        look.tool = after("tool: ")
         if let row = after("plugin: ") {
             look.rowCan = row == "yes"
             if row.hasPrefix("no: ") { look.rowWhy = String(row.dropFirst(4)) }
