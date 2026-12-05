@@ -1926,6 +1926,7 @@ for f in "$FIX"/install-*.sh; do
 done
 [ -z "$lbad" ] && [ "${lmost:-0}" -ge 1 ] && [ "${lmost:-0}" -le 8 ] && [ "$(lrow | /usr/bin/cut -d' ' -f2- | sort | uniq -d | /usr/bin/grep -c .)" = 0 ] \
   && lrow | /usr/bin/grep -q ' CotW-Win64-Shipping.exe$' && lrow | /usr/bin/grep -q ' TormentedSouls2-Win64-Shipping.exe$' && lrow | /usr/bin/grep -q ' nioh.exe$' && lrow | /usr/bin/grep -q ' witcher3.exe$' \
+  && lrow | /usr/bin/grep -q ' KINGDOM HEARTS Dream Drop Distance.exe$' && lrow | /usr/bin/grep -q ' KINGDOM HEARTS HD 1.5+2.5 Launcher.exe$' \
   && say ok "game fix row: a row for games opened by a launcher names at most 8 processes, none twice, and each installer's executables are all in one such row or in none" \
   || say FAIL "game fix row: the launcher rows' names (most in a row: ${lmost:-0}; split:$lbad)"
 p5g="$gl/common/P5S"; g="$p5g"
@@ -1950,7 +1951,8 @@ rowonly() { # <label> <installer> <app id> <install dir> <exe> <proxy> <fix.txt'
   o --install --plugin > "$W/$label.only1.log" 2>&1 && [ "$(o --status 2>/dev/null | /usr/bin/grep -cx 'way: plugin')" = 1 ] && [ "$(o --status 2>/dev/null | /usr/bin/grep -cx installed)" = 1 ] \
     && cmp -s "$gplug/mgf-game-fixes/$app/mgf-$proxy" "$FIX/$proxy" && /usr/bin/grep -qx "$exes|mgf-$proxy" "$gplug/mgf-game-fixes/$app/fix.txt" \
     && [ "$(ls -A "$game" | /usr/bin/grep -c .)" = 1 ] \
-    && say ok "$label by the row: installed, with nothing put in the game's folder and no bottle asked for" || say FAIL "$label by the row: install ($(tail -2 "$W/$label.only1.log"))"
+    && [ "$(rowof "$app")" = "$(rowfor "$exes")" ] && /usr/bin/grep -q "$(rowfor "$exes")=1 " "$gvdf" \
+    && say ok "$label by the row: installed by the row that names its executables, with nothing put in the game's folder and no bottle asked for" || say FAIL "$label by the row: install ($(tail -2 "$W/$label.only1.log"))"
   o --restore > "$W/$label.only2.log" 2>&1; [ ! -e "$gplug/mgf-game-fixes/$app" ] && [ "$(cat "$gvdf")" = "$before" ] \
     && say ok "$label by the row: restore takes it out" || say FAIL "$label by the row: restore ($(tail -2 "$W/$label.only2.log"))"
   # The app names the game's Steam Play prefix (MGVF_BOTTLE) at every call. NieR's installer answered
