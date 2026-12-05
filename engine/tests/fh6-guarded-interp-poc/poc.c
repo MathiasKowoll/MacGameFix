@@ -36,11 +36,12 @@ static volatile LONG64 veh_entries, veh_exits;
 static int interp_mode; /* 0 = rosetta-native, 1 = interp-nested, 2 = interp-loop */
 static double qpc_us_per_tick;
 
-static uint32_t keystream_byte(uint32_t seed, SIZE_T offset) {
-    uint32_t mix = seed ^ (uint32_t)(offset * 0x9e3779b1u + 0x85ebca6bu);
-    mix ^= mix >> 13;
-    mix *= 0xc2b2ae35u;
-    return (mix ^ (mix >> 16)) & 0xffu;
+/* Deterministic Murmur3-style avalanche byte stream used to XOR-encrypt/decrypt guarded bodies. */
+static uint32_t keystream_byte(uint32_t key_seed, SIZE_T byte_offset) {
+    uint32_t mixed = key_seed ^ (uint32_t)(byte_offset * 0x9e3779b1u + 0x85ebca6bu);
+    mixed ^= mixed >> 13;
+    mixed *= 0xc2b2ae35u;
+    return (mixed ^ (mixed >> 16)) & 0xffu;
 }
 
 static void toggle_crypt(struct guarded_func *func, uint32_t key) {

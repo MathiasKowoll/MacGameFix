@@ -425,15 +425,18 @@ static volatile LONG64 s2_veh_entries, s2_veh_exits, s2_veh_tails;
 static int s2_use_interp;
 static struct mgf_interp_stats s2_last_stats;
 
-static uint8_t s2_keystream(uint32_t key, size_t off) {
-    uint32_t x = key ^ (uint32_t)(off * 0x9e3779b1u + 0x85ebca6bu);
-    x ^= x >> 13; x *= 0xc2b2ae35u;
-    return (uint8_t)(x ^ (x >> 16));
+/* Deterministic Murmur3-style avalanche byte stream used to XOR-encrypt/decrypt guarded bodies
+ * in place; rotating key on every exit forces fresh ciphertext bytes each call as FH6 does. */
+static uint8_t s2_keystream(uint32_t key_seed, size_t byte_offset) {
+    uint32_t mixed = key_seed ^ (uint32_t)(byte_offset * 0x9e3779b1u + 0x85ebca6bu);
+    mixed ^= mixed >> 13;
+    mixed *= 0xc2b2ae35u;
+    return (uint8_t)(mixed ^ (mixed >> 16));
 }
 
-static void s2_crypt(struct fh6_guarded *f, uint32_t key) {
-    for (size_t i = 0; i < f->body_len; i++)
-        f->entry[f->displaced_len + i] ^= s2_keystream(key, i);
+static void s2_crypt(struct fh6_guarded *func, uint32_t key_seed) {
+    for (size_t i = 0; i < func->body_len; i++)
+        func->entry[func->displaced_len + i] ^= s2_keystream(key_seed, i);
 }
 
 static uint8_t *alloc_tramp_slot(void) {

@@ -2,6 +2,12 @@
  * guarded_interp.h hook patched into stock CrossOver 41303 ntdll.dll) and running FH6's rotating
  * trampoline + native call-out + 2-trap guarded IAT tail-call workload through real Wine dispatch.
  *
+ * The test verifies three invariants across disabled (MGF_FH6_GUARDED_INTERP=0) and enabled
+ * (MGF_FH6_GUARDED_INTERP=1 and NOTPROTON_MGF_FH6_GUARDED_INTERP_2483190=1) runs:
+ *   1. Identical 64-bit output checksum across 200 nested guarded calls.
+ *   2. Exact VEH invocation counts (every entry, exit, and guarded tail-call runs the real VEH).
+ *   3. All guarded function bodies are left re-encrypted at rest under rotated keys.
+ *
  * Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -11,197 +17,259 @@
 #include <stdlib.h>
 #include <string.h>
 
-static __attribute__((noinline)) uint64_t helper_fn(uint64_t a, uint64_t b) {
-    return (a * 6364136223846793005ull + 1442695040888963407ull) ^ (b << 5);
+/* Unguarded native helper called indirectly from inside the guarded leaf function. */
+static __attribute__((noinline)) uint64_t native_helper_fn(uint64_t left, uint64_t right) {
+    return (left * 6364136223846793005ull + 1442695040888963407ull) ^ (right << 5);
 }
 
-static __attribute__((noinline)) uint64_t tail_iat_fn(uint64_t x) {
-    return (x ^ 0xabcdef0123456789ull) + 0x42424242u;
+/* Unguarded native function reached through the 2-trap guarded IAT tail-call stub. */
+static __attribute__((noinline)) uint64_t native_tail_iat_fn(uint64_t value) {
+    return (value ^ 0xabcdef0123456789ull) + 0x42424242u;
 }
 
-static uint64_t (*iat_ptr)(uint64_t) = tail_iat_fn;
+static uint64_t (*iat_tail_target)(uint64_t) = native_tail_iat_fn;
 
-struct guarded_entry {
-    uint8_t *entry;
-    uint8_t *exit_ud;
-    uint8_t *tail_ret_ud;
-    uint8_t  displaced[8];
+struct guarded_func {
+    uint8_t *entry_addr;
+    uint8_t *exit_ud_addr;
+    uint8_t *tail_ret_ud_addr; /* non-NULL on outer func to model FH6's 2-trap IAT tail-call */
+    uint8_t  displaced_insn[8];
     uint32_t displaced_len;
     size_t   body_len;
-    uint32_t key;
+    uint32_t cipher_key;       /* rotated on every exit so ciphertext bytes change every call */
     int      encrypted;
 };
 
-static struct guarded_entry funcs[2];
-static uint8_t *tramp_ring;
-static uint32_t tramp_idx;
-static uint8_t *iat_stub;
-static uint64_t saved_tail_ret;
-static volatile LONG64 veh_ent, veh_ex, veh_tail;
+static struct guarded_func guarded_funcs[2];
+static uint8_t *trampoline_ring;
+static uint32_t trampoline_cursor;
+static uint8_t *iat_thunk_stub;
+static uint64_t saved_tail_return_addr;
+static volatile LONG64 veh_entry_count, veh_exit_count, veh_tail_count;
 
-static uint8_t ks(uint32_t k, size_t off) {
-    uint32_t x = k ^ (uint32_t)(off * 0x9e3779b1u + 0x85ebca6bu);
-    x ^= x >> 13; x *= 0xc2b2ae35u;
-    return (uint8_t)(x ^ (x >> 16));
+/* Deterministic Murmur3-style avalanche byte stream used to XOR-encrypt/decrypt guarded bodies
+ * in place; rotating cipher_key on every exit forces fresh ciphertext bytes each call as FH6 does. */
+static uint8_t keystream_byte(uint32_t key_seed, size_t byte_offset) {
+    uint32_t mixed = key_seed ^ (uint32_t)(byte_offset * 0x9e3779b1u + 0x85ebca6bu);
+    mixed ^= mixed >> 13;
+    mixed *= 0xc2b2ae35u;
+    return (uint8_t)(mixed ^ (mixed >> 16));
 }
 
-static void crypt_body(struct guarded_entry *f, uint32_t k) {
-    for (size_t i = 0; i < f->body_len; i++)
-        f->entry[f->displaced_len + i] ^= ks(k, i);
+static void toggle_body_encryption(struct guarded_func *func, uint32_t key_seed) {
+    for (size_t i = 0; i < func->body_len; i++)
+        func->entry_addr[func->displaced_len + i] ^= keystream_byte(key_seed, i);
 }
 
-static LONG CALLBACK game_veh(EXCEPTION_POINTERS *exc) {
+/* Simulated game VEH handler matching FH6's Phase 2A mechanics: rotating entry trampolines,
+ * rotating single-byte ret exit trampolines, and a 2-trap guarded IAT tail-call. */
+static LONG CALLBACK simulated_game_veh(EXCEPTION_POINTERS *exc) {
     if (exc->ExceptionRecord->ExceptionCode != EXCEPTION_ILLEGAL_INSTRUCTION)
         return EXCEPTION_CONTINUE_SEARCH;
-    uint8_t *ip = (uint8_t *)(uintptr_t)exc->ContextRecord->Rip;
 
+    uint8_t *fault_ip = (uint8_t *)(uintptr_t)exc->ContextRecord->Rip;
     for (int i = 0; i < 2; i++) {
-        struct guarded_entry *f = &funcs[i];
-        if (ip == f->entry) {
-            if (f->encrypted) { crypt_body(f, f->key); f->encrypted = 0; }
-            uint8_t *slot = tramp_ring + ((tramp_idx++) & 127u) * 32u;
-            memcpy(slot, f->displaced, f->displaced_len);
-            slot[f->displaced_len] = 0xe9;
-            int32_t rel = (int32_t)((intptr_t)(f->entry + f->displaced_len) -
-                                    (intptr_t)(slot + f->displaced_len + 5));
-            memcpy(slot + f->displaced_len + 1, &rel, 4);
+        struct guarded_func *func = &guarded_funcs[i];
+
+        if (fault_ip == func->entry_addr) {
+            if (func->encrypted) {
+                toggle_body_encryption(func, func->cipher_key);
+                func->encrypted = 0;
+            }
+            /* Emit [displaced 1st prologue insn][jmp rel32 -> body] into the next ring slot. */
+            uint8_t *slot = trampoline_ring + ((trampoline_cursor++) & 127u) * 32u;
+            memcpy(slot, func->displaced_insn, func->displaced_len);
+            slot[func->displaced_len] = 0xe9;
+            int32_t rel_disp = (int32_t)((intptr_t)(func->entry_addr + func->displaced_len) -
+                                         (intptr_t)(slot + func->displaced_len + 5));
+            memcpy(slot + func->displaced_len + 1, &rel_disp, sizeof(rel_disp));
             exc->ContextRecord->Rip = (uint64_t)(uintptr_t)slot;
-            InterlockedIncrement64(&veh_ent);
+            InterlockedIncrement64(&veh_entry_count);
             return EXCEPTION_CONTINUE_EXECUTION;
         }
-        if (ip == f->exit_ud) {
-            if (f->tail_ret_ud) {
-                saved_tail_ret = *(uint64_t *)(uintptr_t)exc->ContextRecord->Rsp;
-                *(uint64_t *)(uintptr_t)exc->ContextRecord->Rsp = (uint64_t)(uintptr_t)f->tail_ret_ud;
-                exc->ContextRecord->Rip = (uint64_t)(uintptr_t)iat_stub;
-                InterlockedIncrement64(&veh_tail);
+
+        if (fault_ip == func->exit_ud_addr) {
+            if (func->tail_ret_ud_addr) {
+                /* 1st trap of guarded IAT tail-call: redirect return to tail_ret_ud_addr and jump to IAT thunk. */
+                saved_tail_return_addr = *(uint64_t *)(uintptr_t)exc->ContextRecord->Rsp;
+                *(uint64_t *)(uintptr_t)exc->ContextRecord->Rsp = (uint64_t)(uintptr_t)func->tail_ret_ud_addr;
+                exc->ContextRecord->Rip = (uint64_t)(uintptr_t)iat_thunk_stub;
+                InterlockedIncrement64(&veh_tail_count);
                 return EXCEPTION_CONTINUE_EXECUTION;
             }
-            if (!f->encrypted) {
-                f->key = f->key * 1664525u + 1013904223u;
-                crypt_body(f, f->key);
-                f->encrypted = 1;
+            if (!func->encrypted) {
+                func->cipher_key = func->cipher_key * 1664525u + 1013904223u;
+                toggle_body_encryption(func, func->cipher_key);
+                func->encrypted = 1;
             }
-            uint8_t *slot = tramp_ring + ((tramp_idx++) & 127u) * 32u;
+            /* Emit a single ret (0xc3) into the next rotating ring slot. */
+            uint8_t *slot = trampoline_ring + ((trampoline_cursor++) & 127u) * 32u;
             slot[0] = 0xc3;
             exc->ContextRecord->Rip = (uint64_t)(uintptr_t)slot;
-            InterlockedIncrement64(&veh_ex);
+            InterlockedIncrement64(&veh_exit_count);
             return EXCEPTION_CONTINUE_EXECUTION;
         }
-        if (f->tail_ret_ud && ip == f->tail_ret_ud) {
-            if (!f->encrypted) {
-                f->key = f->key * 1664525u + 1013904223u;
-                crypt_body(f, f->key);
-                f->encrypted = 1;
+
+        if (func->tail_ret_ud_addr && fault_ip == func->tail_ret_ud_addr) {
+            /* 2nd trap after IAT tail-callee returns: re-encrypt body and resume at original caller. */
+            if (!func->encrypted) {
+                func->cipher_key = func->cipher_key * 1664525u + 1013904223u;
+                toggle_body_encryption(func, func->cipher_key);
+                func->encrypted = 1;
             }
-            exc->ContextRecord->Rip = saved_tail_ret;
-            InterlockedIncrement64(&veh_ex);
+            exc->ContextRecord->Rip = saved_tail_return_addr;
+            InterlockedIncrement64(&veh_exit_count);
             return EXCEPTION_CONTINUE_EXECUTION;
         }
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
-static void build_leaf(struct guarded_entry *f, uint8_t *at, uint32_t seed) {
-    uint8_t *p = at;
-    uint8_t disp[5] = { 0x48, 0x89, 0x5c, 0x24, 0x08 };
-    memcpy(f->displaced, disp, 5); f->displaced_len = 5;
-    *p++ = 0x0e; *p++ = 0x42; *p++ = 0x90; *p++ = 0x17; *p++ = 0x2c;
-    uint8_t *body = p;
-    *p++ = 0x53;
-    *p++ = 0x48; *p++ = 0x83; *p++ = 0xec; *p++ = 0x20;
-    *p++ = 0x48; *p++ = 0x89; *p++ = 0xcb;
-    *p++ = 0x48; *p++ = 0x89; *p++ = 0xca;
-    uint64_t h = (uint64_t)(uintptr_t)helper_fn;
-    *p++ = 0x48; *p++ = 0xb8; memcpy(p, &h, 8); p += 8;
-    *p++ = 0xff; *p++ = 0xd0;
-    *p++ = 0x48; *p++ = 0x01; *p++ = 0xd8;
-    *p++ = 0x48; *p++ = 0x83; *p++ = 0xc4; *p++ = 0x20;
-    *p++ = 0x5b;
-    f->entry = at; f->body_len = (size_t)(p - body);
-    f->exit_ud = p; f->tail_ret_ud = NULL; *p++ = 0x16;
-    f->key = seed; crypt_body(f, f->key); f->encrypted = 1;
+/* Emit a guarded leaf function that calls native_helper_fn indirectly and exits via 0x16 #UD. */
+static void build_guarded_leaf(struct guarded_func *func, uint8_t *addr, uint32_t key_seed) {
+    uint8_t *cursor = addr;
+    static const uint8_t displaced_prologue[5] = { 0x48, 0x89, 0x5c, 0x24, 0x08 }; /* mov [rsp+8], rbx */
+
+    memcpy(func->displaced_insn, displaced_prologue, sizeof(displaced_prologue));
+    func->displaced_len = sizeof(displaced_prologue);
+    /* 5-byte entry header starting with 1-byte #UD (0x0e = push cs in legacy 32-bit mode). */
+    *cursor++ = 0x0e; *cursor++ = 0x42; *cursor++ = 0x90; *cursor++ = 0x17; *cursor++ = 0x2c;
+    uint8_t *body_start = cursor;
+
+    *cursor++ = 0x53;                                          /* push rbx */
+    *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xec; *cursor++ = 0x20; /* sub rsp, 0x20 */
+    *cursor++ = 0x48; *cursor++ = 0x89; *cursor++ = 0xcb;      /* mov rbx, rcx */
+    *cursor++ = 0x48; *cursor++ = 0x89; *cursor++ = 0xca;      /* mov rdx, rcx */
+    uint64_t helper_addr = (uint64_t)(uintptr_t)native_helper_fn;
+    *cursor++ = 0x48; *cursor++ = 0xb8; memcpy(cursor, &helper_addr, sizeof(helper_addr)); cursor += 8;
+    *cursor++ = 0xff; *cursor++ = 0xd0;                        /* call rax (indirect native call-out) */
+    *cursor++ = 0x48; *cursor++ = 0x01; *cursor++ = 0xd8;      /* add rax, rbx */
+    *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xc4; *cursor++ = 0x20; /* add rsp, 0x20 */
+    *cursor++ = 0x5b;                                          /* pop rbx */
+
+    func->entry_addr = addr;
+    func->body_len = (size_t)(cursor - body_start);
+    func->exit_ud_addr = cursor;
+    func->tail_ret_ud_addr = NULL;
+    *cursor++ = 0x16; /* exit #UD -> rotating ret trampoline */
+    func->cipher_key = key_seed;
+    toggle_body_encryption(func, func->cipher_key);
+    func->encrypted = 1;
 }
 
-static void build_outer(struct guarded_entry *f, uint8_t *at, uint8_t *callee, uint32_t seed) {
-    uint8_t *p = at;
-    uint8_t disp[5] = { 0x48, 0x89, 0x5c, 0x24, 0x10 };
-    memcpy(f->displaced, disp, 5); f->displaced_len = 5;
-    *p++ = 0xea; *p++ = 0x2b; *p++ = 0x06; *p++ = 0xc7; *p++ = 0x74;
-    uint8_t *body = p;
-    *p++ = 0x53;
-    *p++ = 0x48; *p++ = 0x83; *p++ = 0xec; *p++ = 0x20;
-    *p++ = 0x48; *p++ = 0x89; *p++ = 0xcb;
-    int32_t rel = (int32_t)((intptr_t)callee - (intptr_t)(p + 5));
-    *p++ = 0xe8; memcpy(p, &rel, 4); p += 4;
-    *p++ = 0x48; *p++ = 0x31; *p++ = 0xd8;
-    *p++ = 0x48; *p++ = 0x89; *p++ = 0xc1;
-    *p++ = 0x48; *p++ = 0x83; *p++ = 0xc4; *p++ = 0x20;
-    *p++ = 0x5b;
-    f->entry = at; f->body_len = (size_t)(p - body);
-    f->exit_ud = p; *p++ = 0x07;
-    f->tail_ret_ud = p; *p++ = 0x17;
-    f->key = seed; crypt_body(f, f->key); f->encrypted = 1;
+/* Emit a guarded outer function that calls guarded_leaf and exits via a 2-trap guarded IAT tail-call. */
+static void build_guarded_outer(struct guarded_func *func, uint8_t *addr, uint8_t *callee_addr,
+                                uint32_t key_seed) {
+    uint8_t *cursor = addr;
+    static const uint8_t displaced_prologue[5] = { 0x48, 0x89, 0x5c, 0x24, 0x10 }; /* mov [rsp+0x10], rbx */
+
+    memcpy(func->displaced_insn, displaced_prologue, sizeof(displaced_prologue));
+    func->displaced_len = sizeof(displaced_prologue);
+    /* 5-byte entry header starting with 1-byte #UD (0xea = far jmp in legacy 32-bit mode). */
+    *cursor++ = 0xea; *cursor++ = 0x2b; *cursor++ = 0x06; *cursor++ = 0xc7; *cursor++ = 0x74;
+    uint8_t *body_start = cursor;
+
+    *cursor++ = 0x53;                                          /* push rbx */
+    *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xec; *cursor++ = 0x20; /* sub rsp, 0x20 */
+    *cursor++ = 0x48; *cursor++ = 0x89; *cursor++ = 0xcb;      /* mov rbx, rcx */
+    int32_t callee_rel = (int32_t)((intptr_t)callee_addr - (intptr_t)(cursor + 5));
+    *cursor++ = 0xe8; memcpy(cursor, &callee_rel, sizeof(callee_rel)); cursor += 4; /* call guarded_leaf */
+    *cursor++ = 0x48; *cursor++ = 0x31; *cursor++ = 0xd8;      /* xor rax, rbx */
+    *cursor++ = 0x48; *cursor++ = 0x89; *cursor++ = 0xc1;      /* mov rcx, rax (arg1 for IAT tail-call) */
+    *cursor++ = 0x48; *cursor++ = 0x83; *cursor++ = 0xc4; *cursor++ = 0x20; /* add rsp, 0x20 */
+    *cursor++ = 0x5b;                                          /* pop rbx */
+
+    func->entry_addr = addr;
+    func->body_len = (size_t)(cursor - body_start);
+    func->exit_ud_addr = cursor;
+    *cursor++ = 0x07; /* 1st trap: guarded IAT tail-call */
+    func->tail_ret_ud_addr = cursor;
+    *cursor++ = 0x17; /* 2nd trap: re-encrypt and return to caller */
+    func->cipher_key = key_seed;
+    toggle_body_encryption(func, func->cipher_key);
+    func->encrypted = 1;
 }
 
 int main(int argc, char **argv) {
     int expect_interp = argc > 1 ? atoi(argv[1]) : 0;
     setvbuf(stdout, NULL, _IONBF, 0);
 
-    HMODULE mod = LoadLibraryA("chaintest.dll");
-    if (!mod) { printf("FAIL: LoadLibrary(chaintest.dll) failed (%lu)\n", GetLastError()); return 1; }
-    volatile LONG64 *gi_stats = (volatile LONG64 *)GetProcAddress(mod, "__mgf_guarded_interp_stats");
-    if (!gi_stats) { printf("FAIL: __mgf_guarded_interp_stats not exported\n"); return 1; }
+    HMODULE hook_dll = LoadLibraryA("chaintest.dll");
+    if (!hook_dll) {
+        printf("FAIL: LoadLibrary(chaintest.dll) failed (%lu)\n", GetLastError());
+        return 1;
+    }
+    volatile LONG64 *interp_stats =
+        (volatile LONG64 *)GetProcAddress(hook_dll, "__mgf_guarded_interp_stats");
+    if (!interp_stats) {
+        printf("FAIL: __mgf_guarded_interp_stats not exported\n");
+        return 1;
+    }
 
-    uint8_t *arena = VirtualAlloc(NULL, 1 << 18, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    tramp_ring = arena + 0x20000;
-    iat_stub = arena + 0x30000;
-    iat_stub[0] = 0xff; iat_stub[1] = 0x25; memset(iat_stub + 2, 0, 4); memcpy(iat_stub + 6, &iat_ptr, 8);
+    uint8_t *code_arena = VirtualAlloc(NULL, 1 << 18, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!code_arena) {
+        printf("FAIL: VirtualAlloc failed\n");
+        return 1;
+    }
 
-    build_leaf(&funcs[1], arena + 0x10400, 0x22222222u);
-    build_outer(&funcs[0], arena + 0x10000, arena + 0x10400, 0x11111111u);
-    FlushInstructionCache(GetCurrentProcess(), arena, 1 << 18);
+    /* Lay out the rotating trampoline ring and RIP-relative IAT thunk (jmp qword ptr [rip+0]). */
+    trampoline_ring = code_arena + 0x20000;
+    iat_thunk_stub = code_arena + 0x30000;
+    iat_thunk_stub[0] = 0xff;
+    iat_thunk_stub[1] = 0x25;
+    memset(iat_thunk_stub + 2, 0, 4);
+    memcpy(iat_thunk_stub + 6, &iat_tail_target, sizeof(iat_tail_target));
 
-    PVOID h = AddVectoredExceptionHandler(1, game_veh);
-    uint64_t (*fn)(uint64_t) = (uint64_t (*)(uint64_t))(uintptr_t)(arena + 0x10000);
+    build_guarded_leaf(&guarded_funcs[1], code_arena + 0x10400, 0x22222222u);
+    build_guarded_outer(&guarded_funcs[0], code_arena + 0x10000, code_arena + 0x10400, 0x11111111u);
+    FlushInstructionCache(GetCurrentProcess(), code_arena, 1 << 18);
 
-    const int calls = 200;
-    LARGE_INTEGER freq, t0, t1;
-    QueryPerformanceFrequency(&freq);
-    QueryPerformanceCounter(&t0);
-    uint64_t sum = 0;
-    for (int i = 0; i < calls; i++) sum += fn((uint64_t)(i + 1));
-    QueryPerformanceCounter(&t1);
-    double avg_us = (double)(t1.QuadPart - t0.QuadPart) * 1e6 / (double)freq.QuadPart / calls;
+    PVOID veh_handle = AddVectoredExceptionHandler(1, simulated_game_veh);
+    uint64_t (*outer_entry_fn)(uint64_t) = (uint64_t (*)(uint64_t))(uintptr_t)(code_arena + 0x10000);
 
-    RemoveVectoredExceptionHandler(h);
+    const int call_count = 200;
+    LARGE_INTEGER qpc_freq, start_tick, end_tick;
+    QueryPerformanceFrequency(&qpc_freq);
+    QueryPerformanceCounter(&start_tick);
+    uint64_t checksum = 0;
+    for (int i = 0; i < call_count; i++)
+        checksum += outer_entry_fn((uint64_t)(i + 1));
+    QueryPerformanceCounter(&end_tick);
+    double avg_us = (double)(end_tick.QuadPart - start_tick.QuadPart) * 1e6 /
+                    (double)qpc_freq.QuadPart / call_count;
 
-    LONG64 gi_calls = gi_stats[0], gi_ok = gi_stats[1], gi_bail = gi_stats[2];
-    LONG64 gi_veh = gi_stats[4], gi_native = gi_stats[5];
+    RemoveVectoredExceptionHandler(veh_handle);
+
+    LONG64 gi_calls = interp_stats[0];
+    LONG64 gi_ok = interp_stats[1];
+    LONG64 gi_bail = interp_stats[2];
+    LONG64 gi_veh = interp_stats[4];
+    LONG64 gi_native = interp_stats[5];
     printf("E2E expect=%d avg=%.1f us sum=%016llx veh=%lld/%lld/%lld gi_calls=%lld gi_ok=%lld gi_bail=%lld gi_veh=%lld gi_native=%lld\n",
-           expect_interp, avg_us, (unsigned long long)sum,
-           (long long)veh_ent, (long long)veh_ex, (long long)veh_tail,
+           expect_interp, avg_us, (unsigned long long)checksum,
+           (long long)veh_entry_count, (long long)veh_exit_count, (long long)veh_tail_count,
            (long long)gi_calls, (long long)gi_ok, (long long)gi_bail,
            (long long)gi_veh, (long long)gi_native);
 
-    if (veh_ent != calls * 2 || veh_ex != calls * 2 || veh_tail != calls) {
+    if (veh_entry_count != call_count * 2 || veh_exit_count != call_count * 2 ||
+        veh_tail_count != call_count) {
         printf("FAIL: VEH count mismatch\n");
         return 1;
     }
-    if (!funcs[0].encrypted || !funcs[1].encrypted) {
-        printf("FAIL: body left plaintext\n");
+    if (!guarded_funcs[0].encrypted || !guarded_funcs[1].encrypted) {
+        printf("FAIL: guarded body left plaintext\n");
         return 1;
     }
     if (expect_interp) {
-        if (gi_ok != calls || gi_bail != 0 || gi_native != calls * 2) {
-            printf("FAIL: expected gi_ok=%d gi_bail=0 gi_native=%d\n", calls, calls * 2);
+        if (gi_ok != call_count || gi_bail != 0 || gi_native != call_count * 2) {
+            printf("FAIL: expected gi_ok=%d gi_bail=0 gi_native=%d\n", call_count, call_count * 2);
             return 1;
         }
-    } else {
-        if (gi_calls != 0) {
-            printf("FAIL: expected gi_calls=0 when disabled, got %lld\n", (long long)gi_calls);
-            return 1;
-        }
+    } else if (gi_calls != 0) {
+        printf("FAIL: expected gi_calls=0 when disabled, got %lld\n", (long long)gi_calls);
+        return 1;
     }
+
+    VirtualFree(code_arena, 0, MEM_RELEASE);
     return 0;
 }
