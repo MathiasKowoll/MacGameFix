@@ -1967,6 +1967,22 @@ struct EngineView: View {
                 }
             }
 
+            // From 2.0.0 the Wine modules that go into a CrossOver app are no longer kept up
+            // (the user's decision, 2026-12-04: maintaining them for each CrossOver costs more
+            // than they give). Nothing is taken out by this version: the switches work, and
+            // this says what to expect.
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("No longer kept up for CrossOver from MacGameFix 2.0.0", systemImage: "clock.badge.exclamationmark")
+                    Text("The patched Wine modules below, DualSense controllers and Copy protection under Rosetta, go into a "
+                         + "CrossOver app itself. From 2.0.0 they get no new work there: what is installed keeps working and "
+                         + "can be turned off here, and a later version takes these switches out. On CrossOver, the fixes "
+                         + "that go beside a game, in Games, are the ones kept up. Under NotProton nothing changes: a game "
+                         + "gets these from NotProton's plugins.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             ForEach(EnginePart.allCases) { part in ImprovementSection(part: part, model: model) }
 
             Section {

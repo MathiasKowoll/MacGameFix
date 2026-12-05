@@ -54,7 +54,10 @@ and where a fix that writes registry keys goes, shown *All* (every supported gam
 the table, **It Works…** and **Works Without the Fix…** report a game you played, one selected at a
 time (see [Reporting a problem](#reporting-a-problem));
 **Improvements**, the one part that changes CrossOver
-itself, one section each: *DualSense controllers* (patched Wine modules for a DualSense's haptics on a
+itself (from 2.0.0 its Wine modules for a CrossOver app are no longer kept up: what is installed keeps
+working and can be turned off, a later version takes them out, and on CrossOver the fixes that go
+beside a game are the ones maintained; under NotProton a game gets them from NotProton's plugins),
+one section each: *DualSense controllers* (patched Wine modules for a DualSense's haptics on a
 cable and over Bluetooth, the pad on Bluetooth as if on a cable, XInput, trigger effects for a game
 that sets none, the pad's audio output through SetupAPI and XAudio2, and the Edge or the pad shown to a
 game as another pad) and *Copy protection under Rosetta* (the Intel side's `ntdll.so`, for
