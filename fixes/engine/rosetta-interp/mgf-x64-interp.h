@@ -105,7 +105,8 @@ enum mgf_interp_reason {
     MGF_REASON_DIV_FAULT    = 4,  /* divide-by-zero or signed overflow; hand back for real #DE */
     MGF_REASON_VEH_DECLINED = 5,  /* real VEH did not return EXCEPTION_CONTINUE_EXECUTION */
     MGF_REASON_BUDGET       = 6,  /* step, call, or nesting budget exceeded */
-    MGF_REASON_NOT_GUARDED  = 7   /* resume_rip is not a guarded entry or trampoline */
+    MGF_REASON_NOT_GUARDED  = 7,  /* resume_rip is not a guarded entry or trampoline */
+    MGF_REASON_VEH_TRANSITION = 8 /* the game's VEH left a state the run does not follow */
 };
 
 /* Small thread-local cache of validated guest virtual memory regions. */
@@ -149,6 +150,13 @@ struct mgf_interp_callbacks {
                         uint8_t *is_image, void *user);
     uintptr_t stack_limit;
     uintptr_t stack_base;
+    /* Optional, for diagnosis: told of each native call-out (its target and the return address
+     * the guarded body would have pushed). Where it returns nonzero, or with bail_on_callout, the
+     * run hands back to real execution at the call instead, so the callee runs natively with its
+     * real return address. is_tail is set for a guarded IAT tail-call, where target is the
+     * body's own jmp [IAT] rather than the callee. */
+    int (*on_callout)(uintptr_t target, uintptr_t ret_rip, int is_tail, void *user);
+    int bail_on_callout;
 };
 
 struct mgf_interp_stats {

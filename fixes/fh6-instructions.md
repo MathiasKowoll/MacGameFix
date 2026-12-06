@@ -82,6 +82,10 @@ To switch it off, add `MGF_FH6_GUARDED_INTERP=0` to the launch options. To switc
 
 Many cars around you, in Tokyo's traffic for one, still slow it down: the game loads the sounds of the cars you pass before yours.
 
+On the pause menu's tiled screen it once dropped the game to about 10 fps. The copy protection checks who calls some of its own code, and the fix used to call that code from MacGameFix's DLL, so the protection redid a check, with a hash, on every frame. Now the fix leaves those calls to the game itself, and that screen runs at the same 25 to 30 fps as without the fix.
+
+To find a case like that, a file `interp-sites.txt` in the same `mgf` folder limits which encrypted functions the fix runs, by their address: lines `only <from> <to>` or `skip <from> <to>`, in hex. The game reads it every second, as it does `interp.txt`.
+
 # Heat
 
 Entering the world heats the Mac faster than macOS raises its fans. Near 75 °C macOS cuts the processor to less than half its speed for minutes, and the game stutters. `MGF_FANS=max`, `NOTPROTON_ENV_WINENCPU=8` and the frame-rate cap, all in the line above, keep FH6 under that.
