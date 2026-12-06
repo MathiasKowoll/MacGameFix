@@ -2453,6 +2453,12 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
                     break;
                 }
                 uintptr_t tail_target = (uintptr_t)ctx->Rip;
+                if (cb->bail_on_callout ||
+                    (cb->on_callout && cb->on_callout(tail_target, (uintptr_t)stack_ret, 1, cb_user))) {
+                    /* At the jmp [IAT] with the return-#UD still on the stack: native runs it as it would. */
+                    record_bailout(stats, MGF_REASON_UNSUPPORTED, ctx->Rip, &guard);
+                    break;
+                }
                 ctx->Rsp += 8; /* pop return-#UD; callout pushes its return stub instead */
                 native_calls++;
                 ctx->Rip = stack_ret; /* the callee returns to the adjacent re-encrypt #UD */
@@ -2464,11 +2470,17 @@ int mgf_x64_interp_run(CONTEXT *ctx, uintptr_t entry_fault_rip,
 
             /* Unrecognized VEH transition (e.g. protected call rsp-8 or obfuscated jmp):
              * ctx is already at a valid post-VEH instruction boundary, so bail out cleanly. */
-            record_bailout(stats, MGF_REASON_UNSUPPORTED, ctx->Rip, &guard);
+            record_bailout(stats, MGF_REASON_VEH_TRANSITION, ctx->Rip, &guard);
             break;
         }
 
         if (outcome == MGF_STEP_CALL_NATIVE) {
+            if (cb->bail_on_callout ||
+                (cb->on_callout && cb->on_callout(target, (uintptr_t)ctx->Rip, 0, cb_user))) {
+                ctx->Rip = insn_rip;
+                record_bailout(stats, MGF_REASON_UNSUPPORTED, insn_rip, &guard);
+                break;
+            }
             if (native_calls >= MAX_NATIVE_CALLS ||
                 tls->callout_depth >= (MAX_NESTED_RUNS + 4) ||
                 (guard.stack_limit && ctx->Rsp < guard.stack_limit + CALLOUT_STACK_PAD)) {

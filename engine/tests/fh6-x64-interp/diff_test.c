@@ -893,6 +893,16 @@ static int s3_mock_dispatch_veh(EXCEPTION_RECORD *rec, CONTEXT *ctx, void *user)
     return 1;
 }
 
+
+/* Suite 3L: the callout hook. Records what it was told and answers s3_hook_answer. */
+static uintptr_t s3_hook_target, s3_hook_ret;
+static int s3_hook_tail, s3_hook_answer;
+static int s3_callout_hook(uintptr_t target, uintptr_t ret_rip, int is_tail, void *user) {
+    (void)user;
+    s3_hook_target = target; s3_hook_ret = ret_rip; s3_hook_tail = is_tail;
+    return s3_hook_answer;
+}
+
 static int run_suite_3(void) {
     struct mgf_mem_guard guard;
     memset(&guard, 0, sizeof(guard));
@@ -1049,7 +1059,7 @@ static int run_suite_3(void) {
     *(uint64_t *)(uintptr_t)ctx.Rsp = (uint64_t)(uintptr_t)fake_ret_ud;
     ctx.Rip = (uint64_t)(uintptr_t)tramp;
     if (mgf_x64_interp_run(&ctx, (uintptr_t)body, 0, 0, &cb3, &mock_cfg, &st3) != 0 ||
-        st3.reason != MGF_REASON_UNSUPPORTED ||
+        st3.reason != MGF_REASON_VEH_TRANSITION ||
         ctx.Rsp != (uint64_t)(uintptr_t)(stk + 1536) ||
         ctx.Rip != (uint64_t)(uintptr_t)jump_target) {
         printf("FAIL [Suite 3H]: non-IAT #UD with #UD at [rsp] corrupted rsp/rip (reason=%u rsp_diff=%lld)\n",
@@ -1064,7 +1074,7 @@ static int run_suite_3(void) {
     ctx.Rsp = (uint64_t)(uintptr_t)(stk + 1536);
     ctx.Rip = (uint64_t)(uintptr_t)tramp;
     if (mgf_x64_interp_run(&ctx, (uintptr_t)body, 0, 0, &cb3, &mock_cfg, &st3) != 0 ||
-        st3.reason != MGF_REASON_UNSUPPORTED ||
+        st3.reason != MGF_REASON_VEH_TRANSITION ||
         ctx.Rsp != (uint64_t)(uintptr_t)(stk + 1528) ||
         *(uint64_t *)(uintptr_t)ctx.Rsp != (uint64_t)(uintptr_t)(body + 10) ||
         ctx.Rip != (uint64_t)(uintptr_t)jump_target) {
@@ -1123,6 +1133,68 @@ static int run_suite_3(void) {
         }
     }
 
+    /* 3L. A native call the callout hook declines hands back at the call itself: ctx is the
+     * state before the call (rip on it, rsp untouched, earlier work kept), so the callee then
+     * runs natively with its real return address. Accepted, the same call runs as a call-out. */
+    {
+        uint8_t *l_tramp = code + 0x700;
+        uint8_t *l_body  = code + 0x780;
+        uint8_t *l_fn    = code + 0x800;
+        uint8_t *l_exit  = code + 0x840;
+        l_exit[0] = 0xc3;
+        l_fn[0] = 0xb8; l_fn[1] = 99; l_fn[2] = 0; l_fn[3] = 0; l_fn[4] = 0; l_fn[5] = 0xc3;  /* mov eax, 99; ret */
+        unsigned p = 0;
+        l_body[p++] = 0x0e;                                                  /* entry #UD */
+        l_body[p++] = 0xb8; l_body[p++] = 7; l_body[p++] = 0; l_body[p++] = 0; l_body[p++] = 0;  /* mov eax, 7 */
+        uint8_t *l_call = l_body + p;
+        l_body[p++] = 0xe8;
+        {
+            int32_t rel = (int32_t)((intptr_t)l_fn - (intptr_t)(l_call + 5));
+            memcpy(l_body + p, &rel, 4); p += 4;
+        }
+        l_body[p++] = 0x16;                                                  /* exit #UD */
+        l_tramp[0] = 0x90;
+        l_tramp[1] = 0xe9;
+        {
+            int32_t rt = (int32_t)((intptr_t)(l_body + 1) - (intptr_t)(l_tramp + 6));
+            memcpy(l_tramp + 2, &rt, 4);
+        }
+        FlushInstructionCache(GetCurrentProcess(), code + 0x700, 0x180);
+
+        cb3.on_callout = s3_callout_hook;
+        mock_cfg.next_rip = (uint64_t)(uintptr_t)l_exit;
+        mock_cfg.rsp_delta = 0;
+        mock_cfg.push_val = 0;
+
+        s3_hook_answer = 1;
+        s3_hook_target = s3_hook_ret = 0;
+        ctx.Rsp = (uint64_t)(uintptr_t)(stk + 1536);
+        *(uint64_t *)(uintptr_t)ctx.Rsp = 0x1122334455667788ull;
+        ctx.Rip = (uint64_t)(uintptr_t)l_tramp;
+        ctx.Rax = 0;
+        if (mgf_x64_interp_run(&ctx, (uintptr_t)l_body, 0, 0, &cb3, &mock_cfg, &st3) != 0 ||
+            st3.reason != MGF_REASON_UNSUPPORTED ||
+            ctx.Rip != (uint64_t)(uintptr_t)l_call || ctx.Rsp != (uint64_t)(uintptr_t)(stk + 1536) ||
+            ctx.Rax != 7 || s3_hook_target != (uintptr_t)l_fn || s3_hook_ret != (uintptr_t)(l_call + 5) ||
+            s3_hook_tail != 0) {
+            printf("FAIL [Suite 3L]: a declined call-out did not hand back at the call (rsn=%u rip_off=%lld rax=%llu)\n",
+                   st3.reason, (long long)(ctx.Rip - (uint64_t)(uintptr_t)l_call), (unsigned long long)ctx.Rax);
+            return 0;
+        }
+
+        s3_hook_answer = 0;
+        ctx.Rsp = (uint64_t)(uintptr_t)(stk + 1536);
+        *(uint64_t *)(uintptr_t)ctx.Rsp = 0x1122334455667788ull;
+        ctx.Rip = (uint64_t)(uintptr_t)l_tramp;
+        ctx.Rax = 0;
+        if (mgf_x64_interp_run(&ctx, (uintptr_t)l_body, 0, 0, &cb3, &mock_cfg, &st3) != 1 || ctx.Rax != 99) {
+            printf("FAIL [Suite 3L]: an accepted call-out did not run (rsn=%u rax=%llu)\n",
+                   st3.reason, (unsigned long long)ctx.Rax);
+            return 0;
+        }
+        cb3.on_callout = NULL;
+    }
+
     /* 3K. Adjacent valid RW page + PAGE_NOACCESS page: region cache must never cross protection boundary. */
     {
         uint8_t *two_pages = VirtualAlloc(NULL, 8192, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -1173,7 +1245,7 @@ static int run_suite_3(void) {
 
     VirtualFree(noaccess, 0, MEM_RELEASE);
     VirtualFree(code, 0, MEM_RELEASE);
-    printf("PASS [Suite 3]: all 11 risk-mitigation & fault-safety checks verified\n");
+    printf("PASS [Suite 3]: all 12 risk-mitigation & fault-safety checks verified\n");
     return 1;
 }
 
