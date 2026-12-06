@@ -94,6 +94,8 @@ Measured on a MacBook Pro M4 Max, one run each, standing still: with all of it t
 
 On the 41303 runner the Engine fixes row keeps the game's network socket open (on 41073, the improvement's `ntdll`). Before, macOS refused two options the game sets on it, the game closed it, and no online session was ever joined.
 
+The row's library arms its fixes through NotProton's plugin host, which no NotProton release has yet (1.2.9 is the latest): it comes with a NotProton built from its `plugin-pt3` branch, and NotProton's Update does not bring it. Without it the improvement still installs everything else, but on the 41303 runner on Rosetta nothing carries the row's three fixes: no online session is joined, the timer thread spins, and the game can freeze, its log ending in `err:virtual:virtual_setup_exception nested exception on signal stack` (seen on NotProton 1.2.9, 2026-12-02). MacGameFix then shows the improvement as half installed and says why; the plugin host is the missing part, and installing again does not add it.
+
 If the open world still shows no other players, turn cross-play on in the game's settings. Played on 2026-11-15, Steam edition: with cross-play off the game held its session with Forza's server and showed nobody; with it on, it connected.
 
 # Optional

@@ -280,13 +280,18 @@ fh6_np_knows_groups() {
   return 1
 }
 fh6_rows_folder
-ROWS_ON=0
+ROWS_ON=0; ROWS_NO_HOST=0
 # notproton-build's second line says what the runner runs on ("... - Rosetta" or "... - FEX").
 fh6_rosetta() { /usr/bin/sed -n 2p "$(dirname "$PFX")/notproton-build" 2>/dev/null | /usr/bin/grep -q Rosetta; }
 if [ "$FH6_BUILD" = 27.0.0.41303 ] && np_plugins_ready && fh6_rosetta \
-   && [ -f "$NP_SUPPORT/plugin-host.dylib" ] && [ -f "$NP_SHARED_LIBRARY" ] && [ -f "$NP_SHARED_TEMPLATE" ]; then
-  ROWS_ON=1
+   && [ -f "$NP_SHARED_LIBRARY" ] && [ -f "$NP_SHARED_TEMPLATE" ]; then
+  # Without the plugin host the row's library loads and arms nothing, and nothing else carries those fixes
+  # on this runner: no online sessions, the timer thread spinning, and freezes that end in
+  # "nested exception on signal stack" (seen on NotProton 1.2.9, 2026-12-02). The rest of the
+  # fix still goes in, and the status reads half and says why, rather than installed.
+  if [ -f "$NP_SUPPORT/plugin-host.dylib" ]; then ROWS_ON=1; else ROWS_NO_HOST=1; fi
 fi
+FH6_NO_HOST_WHY="NotProton's plugin host is not installed, so its Engine fixes row cannot arm FH6's timer-thread, online-socket and suspend fixes: the game does not reach online sessions and can freeze (nested exception on signal stack). $NP_HOST_NEEDED"
 
 is_proxy() { [ -f "$1" ] && cmp -s "$1" "$PROXY"; }
 # Any build of this fix's d3d12.dll, not only the one this installer carries: it is the one
@@ -387,17 +392,24 @@ status() {
   read -r pieces total < <(parts)
   if fh6_plugin_here; then
     echo "way: plugin"
-    if [ "$pieces" -eq "$total" ]; then echo installed
+    if [ "$pieces" -eq "$total" ] && [ "$ROWS_NO_HOST" = 0 ]; then echo installed
+    elif [ "$pieces" -eq "$total" ]; then
+      echo "Why: everything else is in place, but $FH6_NO_HOST_WHY" >&2
+      echo half
     else
-      echo "Why: $pieces of $total compatibility components are in place (the DLL and the rows in NotProton's plugins folder, ntdll and launch options)" >&2
+      echo "Why: $pieces of $total compatibility components are in place (the DLL and the rows in NotProton's plugins folder, ntdll and launch options)$([ "$ROWS_NO_HOST" = 1 ] && echo "; and $FH6_NO_HOST_WHY")" >&2
       echo half
     fi
     return
   fi
-  if [ "$pieces" -eq "$total" ]; then echo "way: folder"; echo installed
+  if [ "$pieces" -eq "$total" ] && [ "$ROWS_NO_HOST" = 0 ]; then echo "way: folder"; echo installed
+  elif [ "$pieces" -eq "$total" ]; then
+    echo "way: folder"
+    echo "Why: everything else is in place, but $FH6_NO_HOST_WHY" >&2
+    echo half
   elif [ "$pieces" -gt 0 ]; then
     echo "way: folder"
-    echo "Why: $pieces of $total compatibility components are in place (D3D12, ntdll, Xbox sign-in and launch options$([ "$ROWS_ON" = 1 ] && echo ", and NotProton's Engine fixes row"))" >&2
+    echo "Why: $pieces of $total compatibility components are in place (D3D12, ntdll, Xbox sign-in and launch options$([ "$ROWS_ON" = 1 ] && echo ", and NotProton's Engine fixes row"))$([ "$ROWS_NO_HOST" = 1 ] && echo "; and $FH6_NO_HOST_WHY")" >&2
     echo half
   else echo absent; fi
 }
@@ -594,4 +606,5 @@ if [ "$ROWS_ON" = 1 ]; then np_plugins_install || exit 1; fi
 : > "$PFX/.mgf-fh6-managed"
 echo "installed the source-built FH6 D3DMetal compatibility proxy"
 echo "The existing native Visual C++ runtime override remains responsible for the November 3 crash fix."
+[ "$ROWS_NO_HOST" = 0 ] || echo "note: not complete: $FH6_NO_HOST_WHY"
 echo installed

@@ -80,7 +80,7 @@
 #     on by the install that first brings them. A NotProton row cannot change the program Steam
 #     starts, so the switch is one the play script reads. Whatever a player may set is a row:
 #     nothing is typed into the launch options by hand. The library needs NotProton's plugin
-#     host, which NotProton's Update installs; the install refuses without it. An earlier
+#     host, which no NotProton release has yet (NP_HOST_NEEDED); the install refuses without it. An earlier
 #     install's rows of its own and mgf-low-allocations.dylib are taken out.
 # .mgf-f125-swofty in the prefix lists which of these this script added, and --restore
 # removes those. The launcher, its data in the prefix and its saves stay.
@@ -381,7 +381,7 @@ case "$MODE" in
   if [ "$wrapped" = 0 ] && ! scripts_any && [ ! -f "$STATE" ] && [ ! -f "$VARIANT" ] && [ "$rows" = absent ]; then echo absent
   elif [ "$have" -eq "$of" ] && host_ok; then echo installed
   elif [ "$have" -eq "$of" ]; then
-    echo "Why: everything is in place, but NotProton's plugin host is not, so the row that keeps the game's memory low is not offered: update NotProton, or the game closes half a minute in" >&2
+    echo "Why: everything is in place, but NotProton's plugin host is not, so the row that keeps the game's memory low is not offered, and the game closes half a minute in: $NP_HOST_NEEDED" >&2
     echo half
   elif [ "$have" -eq $((of-1)) ] && [ "${old_scripts:-0}" = 1 ] && launcher_ok; then
     echo "an older play script is in place; installing again brings this one" >&2
@@ -412,7 +412,7 @@ esac
 right_runner || refuse "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41303's, on Rosetta."
 ACCOUNT="$(steam_account)" || refuse "cannot tell which account Steam is signed in with ($STEAM_LOGIN): open Steam, sign in, quit it, and install again."
 np_plugins_ready || refuse "NotProton's support folder ($NP_SUPPORT) is not there: open NotProton once, then install again."
-host_ok || refuse "NotProton's plugin host ($NP_SUPPORT/plugin-host.dylib) is not there, and the row that keeps the game's memory low needs it: update NotProton, then install again."
+host_ok || refuse "NotProton's plugin host ($NP_SUPPORT/plugin-host.dylib) is not there, and the row that keeps the game's memory low needs it: $NP_HOST_NEEDED. Install such a NotProton, then install again."
 [ -f "$ENGINE" ] && [ -f "$SHARED_ROWS" ] || refuse "mgf-engine.dylib and np-plugin-shared.conf are not beside the installer."
 window_have || refuse "the Wine modules catalog ($MODULES) has no dwrite.dll and directmanipulation.dll for CrossOver 27.0.0.41303, which Swofty Launcher's window needs: update MacGameFix, then install again."
 stopped || exit 1
