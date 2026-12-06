@@ -6,9 +6,9 @@ Since MacGameFix 1.6.2 (2026-11-12) the improvement targets NotProton's CrossOve
 
 | | |
 | --- | --- |
-| Symptom | The game starts on D3DMetal 4, but shader conversion repeatedly reports unsupported shading-rate semantics |
-| Cause | FH6 emits `SV_ShadingRate` paths and D3D12 input-layout and pipeline combinations not represented correctly by the unmodified D3DMetal path |
-| Fix | A source-built FH6 profile of the Highball-derived D3D12 proxy rewrites those shaders and normalises the affected layouts and pipelines |
+| Symptom | The game starts on D3DMetal 4, but shader conversion reports unsupported shading-rate and dual-source blend paths, and on macOS 27 painted building walls turn glossy pitch-black up close |
+| Cause | FH6 emits `SV_ShadingRate` and non-dual-source `SRC1` blend pipelines D3DMetal rejects as no-ops, uses `APPEND_ALIGNED_ELEMENT` layouts D3DMetal misplaces, and on macOS 27 Metal misreads smaller mip levels of 1-block-wide sparse BC textures (`4x4` BC7 via `CreateReservedResource2`) as zero |
+| Fix | A source-built FH6 profile of the Highball-derived D3D12 proxy rewrites those shaders and layouts, fixes dual-source blends, and promotes narrow (`<= 4 px`) sparse BC textures to ordinary committed storage |
 | Backend | **D3DMetal** 4, D3D12 |
 | CrossOver | NotProton's `crossover-27.0.0.41073-fex` runner, Steam Play prefix |
 
@@ -36,12 +36,13 @@ It keeps the general fixes relevant to both games:
 
 - shader-model fallback and the `SV_ShadingRate` rewrite;
 - explicit `APPEND_ALIGNED_ELEMENT` offsets;
-- depth-resolve and unused dual-source blend handling; and
+- depth-resolve, unused dual-source blend, and dual-source blend handling;
+- narrow sparse BC texture promotion to ordinary committed storage (macOS 27 Metal workaround); and
 - the physical-memory report used instead of Wine's much larger virtual-size
   number.
 
 It intentionally does not enable FH5's 24-to-32-byte descriptor translation,
-unwind guard, dual-source workaround or Xbox UDP proxy. No DLL from an external
+unwind guard or Xbox UDP proxy. No DLL from an external
 release is copied into the game.
 
 ## Native Visual C++ runtime
@@ -117,6 +118,39 @@ ships with nothing here. A system trace attached to FH6 earlier preceded a
 critical-section hang and the game's own watchdog crash, so profilers on the
 live game are weighed against that.
 
+## Black near-LOD buildings, dual-source PSOs and Tokyo frame pacing (2026-12-06)
+
+Measured on a MacBook Pro M5 Pro (48 GB, macOS 27.3, CrossOver Preview
+`27.0.0.41303`, D3DMetal 4.0b3) driving in Tokyo at Ultra settings:
+
+- **Black/glossy near-LOD building walls:** Buildings looked normal in the
+  distance and flipped pitch-black up close across both Metal 4 and Metal 3 and
+  every in-game quality level. On macOS 27, Metal misreads the smaller mip
+  levels of sparse block-compressed textures whose base level is one block wide
+  (diagnosed by `ineshd` in `highball-engine#35`). In FH6,
+  `ID3D12Device10::CreateReservedResource2` allocates `4x4x1` `mips=3`
+  `DXGI_FORMAT_BC7_UNORM_SRGB` (`fmt=99`) sparse textures for near-LOD wall
+  shading. Promoting sparse BC1–BC7 textures with `Width <= 4 || Height <= 4`
+  from `CreateReservedResource{,1,2}` to ordinary `CreateCommittedResource{,1,3}`
+  `DEFAULT` storage and turning their `UpdateTileMappings` / `CopyTileMappings`
+  calls into no-ops restored building wall colours immediately (`HB_TSSHIM_NARROW_SPARSE=0`
+  disables; a positive integer overrides the threshold).
+- **8 dual-source blend no-op PSOs:** D3DMetal 4.0b3 logged 8
+  `ShaderIncompatibleWithDualSourceBlending` failures (`marking PSO(...) as no-op`)
+  on every launch because `MGF_FH6_PROFILE=1` hardcoded `keep_dualsrc = 1`.
+  Re-enabling `fix_dual_source()` eliminated all 8 failures (`HB_TSSHIM_DUALSRC_FIX=0`
+  disables).
+- **Tokyo Ultra GPU headroom & frame pacing:** Baseline (VSync on, 60 fps cap,
+  controller vibration on, Steam overlay dylib loaded) averaged `44.7 fps` at
+  `56.1%` GPU utilisation (`43.9%` idle). Disabling in-game Controller Vibration
+  eliminated ~50 Hz synchronous `com.apple.corehaptics` calls from `winedevice.exe`,
+  shrinking the `Frame Interval - GPU Walltime` gap from `7–10 ms` to `0.8–2.7 ms`
+  and removing every-second `51–76 ms` spikes. Combined with VSync off (120 Hz cap),
+  `STEAM_DYLD_INSERT_LIBRARIES=""`, Metal 4 default (~79–92 render encoders/fr vs
+  ~120.5 on Metal 3 `D3DM_MTL4=0`), and a custom fan curve, Tokyo Ultra rose to
+  `58.3 fps` average (`61–65 fps` mid-Tokyo, `49–56 fps` at 13k–16.8k draws/fr) at
+  `90–91%` GPU utilisation.
+
 ## Open
 
 - Find what holds the frame back in the stutters above, then fix that one
@@ -128,6 +162,9 @@ live game are weighed against that.
 
 - **Gauthier Piarrette**, [Highball](https://github.com/gauthierpiarrette/highball):
   `tsshim`, the FH6 recipe and the native-`concrt140` crash diagnosis.
+- **ineshd**, [Highball](https://gethighball.com) (`highball-engine#35`):
+  root-cause diagnosis of the macOS 27 Metal narrow sparse block-compressed
+  texture mip bug affecting FH6 building walls.
 - **xvferxedd**, `fh5-d3dmetal-fix` (GPL-3.0), originally at
   `github.com/xvferxedd/fh5-d3dmetal-fix`, now offline: the preserved D3D12
   proxy source and FH6 extensions.

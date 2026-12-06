@@ -35,6 +35,16 @@
 //   even in a pipeline without render targets, and that compile fails. There, where D3D12 never blends,
 //   the blend is handed over switched off (HB_TSSHIM_UNUSED_BLEND=0 passes it through).
 //
+// And two more D3DMetal / macOS 27 Metal fixes (Forza Horizon 6, 2026-12-06):
+// - On macOS 27, Metal misreads smaller mip levels of sparse block-compressed (BC1-BC7) textures whose
+//   base level is one block wide (<= 4 px wide or tall), returning zeros or wrong mip data and turning
+//   near-LOD painted building walls glossy pitch-black (highball-engine#35). CreateReservedResource{,1,2}
+//   promotes such narrow sparse BC textures to ordinary committed DEFAULT storage and turns their
+//   UpdateTileMappings / CopyTileMappings calls into no-ops (HB_TSSHIM_NARROW_SPARSE=0 disables; a
+//   positive integer sets the max width/height threshold, default 4).
+// - Re-enabled dual-source blend rewriting under MGF_FH6_PROFILE=1: FH6 hits 8 ShaderIncompatibleWithDualSourceBlending
+//   no-op PSO failures on D3DMetal 4.0b3 without it (HB_TSSHIM_DUALSRC_FIX=0 disables).
+//
 // HB_TSSHIM_INSPECT=1 logs what the game creates and where each draw's pixels go (inspect.c, for tools/mac_fh6_inspect.sh).
 //
 // HB_TSSHIM_DUMP=1 writes every graphics pipeline's vertex and pixel shader to C:\highball\shaders, as the
@@ -323,14 +333,9 @@ static HRESULT STDMETHODCALLTYPE hook_CreatePlacedResource(ID3D12Device *dev, ID
     if (dbg) { log_resource("CreatePlacedResource done", d, hr); if (d && d->Dimension != D3D12_RESOURCE_DIMENSION_BUFFER) LOG("  -> res=%p", out ? *out : NULL); }
     return hr;
 }
-static HRESULT (STDMETHODCALLTYPE *real_CreateReservedResource)(ID3D12Device *, const D3D12_RESOURCE_DESC *, D3D12_RESOURCE_STATES, const D3D12_CLEAR_VALUE *, REFIID, void **);
-static HRESULT STDMETHODCALLTYPE hook_CreateReservedResource(ID3D12Device *dev, const D3D12_RESOURCE_DESC *d, D3D12_RESOURCE_STATES st, const D3D12_CLEAR_VALUE *cv, REFIID riid, void **out)
-{
-    if (dbg) { log_resource("CreateReservedResource begin", d, 0); }
-    HRESULT hr = real_CreateReservedResource(dev, d, st, cv, riid, out);
-    if (dbg) { log_resource("CreateReservedResource done", d, hr); if (d && d->Dimension != D3D12_RESOURCE_DIMENSION_BUFFER) LOG("  -> res=%p", out ? *out : NULL); }
-    return hr;
-}
+// Narrow sparse BC texture workaround (macOS 27 Metal mip bug, highball-engine#35): promotes
+// 1-block-wide sparse BC textures to committed DEFAULT storage and skips their tile mapping calls.
+#include "narrow_sparse.h"
 // Views: a cast over a typeless texture is where a format D3DMetal cannot map would surface.
 static void (STDMETHODCALLTYPE *real_CreateShaderResourceView)(ID3D12Device *, ID3D12Resource *, const D3D12_SHADER_RESOURCE_VIEW_DESC *, D3D12_CPU_DESCRIPTOR_HANDLE);
 static void (STDMETHODCALLTYPE *real_CreateUnorderedAccessView)(ID3D12Device *, ID3D12Resource *, ID3D12Resource *, const D3D12_UNORDERED_ACCESS_VIEW_DESC *, D3D12_CPU_DESCRIPTOR_HANDLE);
@@ -1043,6 +1048,22 @@ static void patch_device2_vtbl(void *iface)
     ID3D12Device2Vtbl *vt = *(ID3D12Device2Vtbl **)iface;
     patch_slot((void **)&vt->CreatePipelineState, (void *)hook_CreatePipelineState, (void **)&real_CreatePipelineState);
 }
+// Reserved-resource hooks for narrow sparse BC promotion (see narrow_sparse.h) live on
+// ID3D12Device, ID3D12Device4 (CreateReservedResource1), and ID3D12Device10 (CreateReservedResource2).
+static void patch_device4_vtbl(void *iface)
+{
+    ID3D12Device4Vtbl *vt = *(ID3D12Device4Vtbl **)iface;
+    if (narrow_sparse_max_dim > 0 || dbg >= 2)
+        patch_slot((void **)&vt->CreateReservedResource1, (void *)hook_CreateReservedResource1, (void **)&real_CreateReservedResource1);
+}
+#ifdef __ID3D12Device10_INTERFACE_DEFINED__
+static void patch_device10_vtbl(void *iface)
+{
+    ID3D12Device10Vtbl *vt = *(ID3D12Device10Vtbl **)iface;
+    if (narrow_sparse_max_dim > 0 || dbg >= 2)
+        patch_slot((void **)&vt->CreateReservedResource2, (void *)hook_CreateReservedResource2, (void **)&real_CreateReservedResource2);
+}
+#endif
 
 static void patch_device_vtbl(void *iface)
 {
@@ -1050,11 +1071,12 @@ static void patch_device_vtbl(void *iface)
     patch_slot((void **)&vt->CreateQueryHeap, (void *)hook_CreateQueryHeap, (void **)&real_CreateQueryHeap);
     patch_slot((void **)&vt->CheckFeatureSupport, (void *)hook_CheckFeatureSupport, (void **)&real_CheckFeatureSupport);
     patch_slot((void **)&vt->CreateGraphicsPipelineState, (void *)hook_CreateGraphicsPipelineState, (void **)&real_CreateGraphicsPipelineState);
+    if (narrow_sparse_max_dim > 0 || dbg >= 2)
+        patch_slot((void **)&vt->CreateReservedResource, (void *)hook_CreateReservedResource, (void **)&real_CreateReservedResource);
     if (dbg || inspect_on) patch_slot((void **)&vt->CreateComputePipelineState, (void *)hook_CreateComputePipelineState, (void **)&real_CreateComputePipelineState);
     if (dbg >= 2) {
         patch_slot((void **)&vt->CreateCommittedResource, (void *)hook_CreateCommittedResource, (void **)&real_CreateCommittedResource);
         patch_slot((void **)&vt->CreatePlacedResource, (void *)hook_CreatePlacedResource, (void **)&real_CreatePlacedResource);
-        patch_slot((void **)&vt->CreateReservedResource, (void *)hook_CreateReservedResource, (void **)&real_CreateReservedResource);
         patch_slot((void **)&vt->CreateShaderResourceView, (void *)hook_CreateShaderResourceView, (void **)&real_CreateShaderResourceView);
         patch_slot((void **)&vt->CreateUnorderedAccessView, (void *)hook_CreateUnorderedAccessView, (void **)&real_CreateUnorderedAccessView);
         patch_slot((void **)&vt->CreateRenderTargetView, (void *)hook_CreateRenderTargetView, (void **)&real_CreateRenderTargetView);
@@ -1078,6 +1100,11 @@ static void patch_queue_vtbl(void *iface)
     ID3D12CommandQueueVtbl *vt = *(ID3D12CommandQueueVtbl **)iface;
     patch_slot((void **)&vt->GetTimestampFrequency, (void *)hook_GetTimestampFrequency, (void **)&real_GetTimestampFrequency);
     patch_slot((void **)&vt->GetClockCalibration, (void *)hook_GetClockCalibration, (void **)&real_GetClockCalibration);
+    if (narrow_sparse_max_dim > 0) {
+        // Promoted narrow BC textures already have ordinary committed storage; skip tile mapping calls.
+        patch_slot((void **)&vt->UpdateTileMappings, (void *)hook_narrow_sparse_UpdateTileMappings, (void **)&real_narrow_sparse_UpdateTileMappings);
+        patch_slot((void **)&vt->CopyTileMappings, (void *)hook_narrow_sparse_CopyTileMappings, (void **)&real_narrow_sparse_CopyTileMappings);
+    }
     inspect_patch_queue(iface);
     qt_patch_queue(iface);
 }
@@ -1142,6 +1169,10 @@ static void patch_device(ID3D12Device *dev)
         if (FAILED(dev->lpVtbl->QueryInterface(dev, dev_ids[i], &p)) || !p) continue;
         patch_device1_vtbl(p);
         if (i >= 1) patch_device2_vtbl(p);   // dev_ids[0] is ID3D12Device1, the rest are ID3D12Device2 and later
+        if (i >= 3) patch_device4_vtbl(p);   // dev_ids[3] is ID3D12Device4 and later
+#ifdef __ID3D12Device10_INTERFACE_DEFINED__
+        if (dev_ids[i] == &IID_ID3D12Device10) patch_device10_vtbl(p);
+#endif
         ((IUnknown *)p)->lpVtbl->Release((IUnknown *)p);
     }
     for (t = 0; t < 3; t++) {
@@ -1256,7 +1287,8 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
         { char v[8]; keep_append_offsets = GetEnvironmentVariableA("HB_TSSHIM_APPEND_OFFSETS", v, sizeof v) == 1 && v[0] == '0'; }
         { char v[8]; keep_shadingrate = GetEnvironmentVariableA("HB_TSSHIM_SHADINGRATE", v, sizeof v) == 1 && v[0] == '0'; }
         { char v[8]; keep_unused_blend = GetEnvironmentVariableA("HB_TSSHIM_UNUSED_BLEND", v, sizeof v) == 1 && v[0] == '0'; }
-        { char v[8]; keep_dualsrc = MGF_FH6_PROFILE || (GetEnvironmentVariableA("HB_TSSHIM_DUALSRC_FIX", v, sizeof v) == 1 && v[0] == '0'); dualsrc_log_on = !MGF_FH6_PROFILE && hb_debug && !(GetEnvironmentVariableA("HB_TSSHIM_DUALSRC_LOG", v, sizeof v) == 1 && v[0] == '0'); }
+        { char v[8]; keep_dualsrc = GetEnvironmentVariableA("HB_TSSHIM_DUALSRC_FIX", v, sizeof v) == 1 && v[0] == '0'; dualsrc_log_on = hb_debug && !(GetEnvironmentVariableA("HB_TSSHIM_DUALSRC_LOG", v, sizeof v) == 1 && v[0] == '0'); }
+        narrow_sparse_init();   // HB_TSSHIM_NARROW_SPARSE=0 disables; default 4 px (see narrow_sparse.h)
         { char v[8]; depth_equal_fix = GetEnvironmentVariableA("HB_TSSHIM_DEPTH_EQUAL", v, sizeof v) == 1 && v[0] == '1'; }
         { char v[8]; dump_shaders = hb_debug && GetEnvironmentVariableA("HB_TSSHIM_DUMP", v, sizeof v) == 1 && v[0] == '1'; }
         InitializeCriticalSection(&dump_lock);

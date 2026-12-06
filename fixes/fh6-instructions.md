@@ -37,6 +37,16 @@ The steadiest play so far: set the frame rate to unlimited in the game's own vid
 
 Short stutters remain even so: with the car nearly still, a stop of 0.1 to 0.17 s every ten seconds or so. They are not shader compilation, the graphics settings or the online session. See Stutter.
 
+### Reclaiming extra frames (Tokyo / Ultra)
+
+Measured on a MacBook Pro M5 Pro (macOS 27.3, D3DMetal 4.0b3, Tokyo Ultra), GPU utilisation climbed from 56% (~45 fps) to 90–91% (52–65 fps) with three adjustments:
+
+- **Controller vibration off (in-game):** while driving with a gamepad, Wine's `winedevice.exe` fires synchronous `corehaptics` rumble calls (~50/s), adding 7–10 ms of CPU wait per frame and 51–76 ms spikes every second. Turning Controller Vibration off in the game's settings cuts the frame-to-GPU gap to 0.8–2.7 ms and removes those spikes.
+- **VSync off, frame rate set to 120 / unlimited (in-game):** avoids 14–16 ms missed-VSync stalls when a frame runs just past 16.67 ms.
+- **Skip Steam's overlay library (`STEAM_DYLD_INSERT_LIBRARIES=""`):** Steam still injects its overlay dylib even when the overlay is switched off in settings, bridging every D3DMetal 4 frame through an extra Metal 3 pass. Clearing `STEAM_DYLD_INSERT_LIBRARIES` removes that pass.
+- **Keep Metal 4 on (do not set `D3DM_MTL4=0`):** Metal 3 uses ~31% more render encoders per frame in Tokyo (~120 vs ~79–92) and drops GPU pace significantly in dense scenes.
+- **Cooling:** either `MGF_FANS=max` or a manual fan curve keeps `thermalmonitord` from stepping the GPU down from Maximum to Medium performance state. On an 18-core M5 Pro, leaving `NOTPROTON_ENV_WINENCPU` unset also avoided CPU-starvation gaps that `=8` introduced.
+
 # Stutter
 
 The game's protection rewrites its own code all the time. Rosetta translates each rewritten piece again and keeps the translations in a store; when the store fills, Rosetta empties it in one go, and every thread that needs a translation waits meanwhile. That is the stop. Rosetta does the same with no game and no Wine: `tools/rosetta-store-stop/trapfreeze.c` in MacGameFix's source shows it. It is reported to Apple as FB25605182. Only a change in Rosetta takes the stop away; what follows makes it shorter. If you see the stop as well, a report of your own to Apple that names that number adds weight to it.
@@ -109,6 +119,8 @@ Add these yourself if you want them; none is needed to play.
 | `NOTPROTON_ENV_WINE_DIRECT_SYSCALL_DEFERRAL=0` | On the 41073 runner, turns the improvement's `ntdll` handling of system calls and exceptions that come during a suspend off. Only to compare. On 41303 it does nothing: the Engine fixes row does it. |
 | `MTL_HUD_ENABLED=1` | Shows the Metal HUD. |
 | `MTL_HUD_LOG_ENABLED=1` | Asks for the HUD's text log. That log can be missing; `metalperftrace` is used beside it for now. |
+| `HB_TSSHIM_NARROW_SPARSE=0` | Turns off the macOS 27 narrow sparse BC texture workaround (by default, 1-block-wide sparse BC1–BC7 textures with width or height ≤ 4 are allocated as ordinary committed storage so near-LOD painted building walls do not turn glossy pitch-black). A positive integer overrides the max width/height threshold (default `4`). |
+| `HB_TSSHIM_DUALSRC_FIX=0` | Turns off the dual-source blend workaround (on by default to prevent 8 `ShaderIncompatibleWithDualSourceBlending` no-op PSO failures on D3DMetal 4.0b3). |
 
 # After an update
 
