@@ -124,6 +124,10 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
     # row can load with nothing put in the game's folder (game-fix-row.sh). The app then lets
     # the person choose.
     ways = re.search(r"^# MGVF-WAYS: (.*)$", text, re.M)
+    # The way the app starts from where the person has chosen none and none is in place
+    # (MGVF-WAY-FIRST: folder), for a fix whose row's way has not been played yet: without the
+    # line it is the row's wherever the row can load the fix.
+    way_first = re.search(r"^# MGVF-WAY-FIRST: (\S+)$", text, re.M)
     # A fix for NotProton alone (MGVF-ONLY: notproton): its installer refuses a CrossOver
     # bottle, so the app does not offer one.
     only = re.search(r"^# MGVF-ONLY: (\S+)$", text, re.M)
@@ -167,6 +171,7 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
             "improvements": needs.group(1).split() if needs else [],
             "inPrefixWhat": in_prefix.group(1) if in_prefix else "",
             **({"ways": ways.group(1).split()} if ways else {}),
+            **({"wayFirst": way_first.group(1)} if way_first else {}),
             **({"only": only.group(1)} if only else {}),
             # Whether the fix puts rows into NotProton (it uses notproton-plugins.sh, or switches
             # a row on in the launch options): in a prefix NotProton keeps, the app then says
