@@ -1229,7 +1229,7 @@ cp "$FIX/ws2_32-fh5.dll" "$fnrun/lib/wine/x86_64-windows/ws2_32.dll"; touch "$fn
 printf 'WINE REGISTRY Version 2\n' > "$fnpfx/user.reg"; printf 'WINE REGISTRY Version 2\n' > "$fnpfx/system.reg"
 printf 'fake executable\n' > "$fngame/ForzaHorizon5.exe"
 printf '27.0.0.41303-fex\nCrossOver Preview 20261111 - Rosetta\n' > "$fn/compatdata/1551360/notproton-build"
-for n in install-fh5-fix.sh install-fh5-netfix.sh bottles.sh pe.pl d3d12-fh5.dll ws2_32-fh5.dll fh5-THIRD-PARTY-LICENCES.md notproton-plugins.sh np-plugin-fh5.conf steam-launch-options.pl; do cp "$FIX/$n" "$fnfix/$n"; done
+for n in install-fh5-fix.sh install-fh5-netfix.sh bottles.sh pe.pl d3d12-fh5.dll ws2_32-fh5.dll fh5-THIRD-PARTY-LICENCES.md notproton-plugins.sh np-plugin-fh5.conf steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf np-plugin-shared.conf mgf-game-fixes.dll fh5-plugin.dll; do cp "$FIX/$n" "$fnfix/$n"; done
 sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$fnfix/steam-launch-options.pl"
 fnvdf="$fnhome/Library/Application Support/Steam/userdata/1/config/localconfig.vdf"; mkdir -p "$(dirname "$fnvdf")"
 printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"1551360"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"NOTPROTON_ENV_D3DM_VENDOR_ID=4318 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$fnvdf"
@@ -1286,6 +1286,57 @@ mkdir -p "$fntool/../notproton-b"; printf '      split("label description sectio
 rm -rf "$fntool/../notproton-b"; fnrun_with " patch"
 fnp --restore > "$fn/restore.log" 2>&1 && [ "$(fnst)" = absent ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
   && say ok "fh5 in NotProton: restored, the row gone and the launch options as they were" || say FAIL "fh5 NotProton: restore ($(fnst), $(tail -2 "$fn/restore.log" | tr '\n' ' '))"
+
+# BY NOTPROTON'S PLUGINS. The D3D12 fixes and the Xbox UDP fix as one DLL the Game fix row loads
+# (fh5-plugin.dll, the hooks by NotProton's author): then nothing of them is in the game's folder,
+# the prefix's system32 or the runner, and the game's own sign-in row stays beside the Game fix
+# row. The WebView2 values stay in the prefix either way.
+fnrun_with " patch processes"
+fnway() { fnp --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
+fnpdir="$fnnp/plugins/mgf-game-fixes/1551360"; fnsys="$fnpfx/drive_c/windows/system32"
+fnclean() { [ ! -e "$fngame/d3d12.dll" ] && [ ! -e "$fnsys/apd12.dll" ] && [ ! -e "$fnsys/ws2_32.dll" ] && [ ! -e "$fnsys/ws2_o.dll" ] \
+  && ! /usr/bin/grep -q -e '"\*d3d12"' -e '"\*ws2_32"' "$fnpfx/user.reg"; }
+fnwv() { /usr/bin/grep -q '"Version"="win7"' "$fnpfx/user.reg" && /usr/bin/grep -q 'CalculateNativeWinOcclusion' "$fnpfx/user.reg"; }
+[ "$(fnst)" = absent ] && [ "$(fnp --status 2>/dev/null | /usr/bin/grep -c '^plugin: yes$')" = 1 ] && [ -z "$(fnway)" ] \
+  && say ok "fh5 by the row: offered on 41303 with the plugin host, and absent before" || say FAIL "fh5 by the row: before ($(fnp --status 2>&1 | tr '\n' ' '))"
+fnp --install --plugin > "$fn/plugin1.log" 2>&1 && [ "$(fnst)" = installed ] && [ "$(fnway)" = plugin ] \
+  && cmp -s "$fnpdir/mgf-fh5-plugin.dll" "$FIX/fh5-plugin.dll" && /usr/bin/grep -qx 'ForzaHorizon5.exe|mgf-fh5-plugin.dll' "$fnpdir/fix.txt" \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_GAME_FIX' "$fnconf" \
+  && /usr/bin/grep -qxF '[NOTPROTON_MGF_GAME_FIX]' "$fnnp/plugins/mgf-shared.conf" && cmp -s "$fnnp/plugins/mgf-game-fixes.dll" "$FIX/mgf-game-fixes.dll" \
+  && /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 ' "$fnvdf" && /usr/bin/grep -q 'NOTPROTON_MGF_FH5_SIGNIN_1551360=1 ' "$fnvdf" \
+  && /usr/bin/grep -q 'NOTPROTON_ENV_D3DM_VENDOR_ID=4318 %command%' "$fnvdf" && fnclean && fnwv \
+  && say ok "fh5 by the row: the DLL under its app id, the Game fix row beside the game's sign-in row, both switched on, the WebView2 values, and nothing in the game's folder, system32 or overrides" \
+  || say FAIL "fh5 by the row: install ($(fnst) $(fnway), $(cat "$fnvdf" | tr '\n' ' '), $(tail -3 "$fn/plugin1.log" | tr '\n' ' '))"
+fnp --install > "$fn/plugin2.log" 2>&1 && [ "$(fnst)" = installed ] && [ "$(fnway)" = plugin ] && fnclean \
+  && [ "$(/usr/bin/grep -o 'NOTPROTON_MGF_GAME_FIX=1' "$fnvdf" | /usr/bin/grep -c .)" = 1 ] \
+  && say ok "fh5 by the row: installing again with no way named keeps it there, the switches once" || say FAIL "fh5 by the row: reinstall ($(fnst) $(fnway))"
+fnp --install --folder > "$fn/plugin3.log" 2>&1 && [ "$(fnst)" = installed ] && [ "$(fnway)" = folder ] \
+  && cmp -s "$fngame/d3d12.dll" "$FIX/d3d12-fh5.dll" && cmp -s "$fnsys/ws2_32.dll" "$FIX/ws2_32-fh5.dll" && [ ! -e "$fnpdir" ] \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" && ! /usr/bin/grep -q 'shared rows' "$fnconf" \
+  && ! /usr/bin/grep -q NOTPROTON_MGF_GAME_FIX "$fnvdf" && /usr/bin/grep -q 'NOTPROTON_MGF_FH5_SIGNIN_1551360=1 ' "$fnvdf" && fnwv \
+  && say ok "fh5 by the row: into the prefix takes the row's way out first, and the game's sign-in row stays on" \
+  || say FAIL "fh5 by the row: to the prefix ($(fnst) $(fnway), $(cat "$fnvdf" | tr '\n' ' '), $(tail -3 "$fn/plugin3.log" | tr '\n' ' '))"
+fnp --install --plugin > "$fn/plugin4.log" 2>&1 && [ "$(fnst)" = installed ] && [ "$(fnway)" = plugin ] && fnclean && fnwv \
+  && /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 ' "$fnvdf" \
+  && say ok "fh5 by the row: by the row takes the proxy, its carrier, the network fix and the overrides out first" \
+  || say FAIL "fh5 by the row: back to the row ($(fnst) $(fnway), $(tail -3 "$fn/plugin4.log" | tr '\n' ' '))"
+cp "$FIX/d3d12-fh5.dll" "$fngame/d3d12.dll"
+fnwhy="$(fnp --status 2>&1 >/dev/null)"
+[ "$(fnst)" = half ] && case "$fnwhy" in *"both ways"*) true ;; *) false ;; esac \
+  && fnp --install --plugin > "$fn/plugin5.log" 2>&1 && [ "$(fnst)" = installed ] && fnclean \
+  && say ok "fh5 by the row: in place both ways reads half, and installing again keeps one" || say FAIL "fh5 by the row: both ways ($(fnst), $fnwhy)"
+rm -f "$fnpdir/mgf-fh5-plugin.dll"
+[ "$(fnst)" = half ] && fnp --install > "$fn/plugin6.log" 2>&1 && [ "$(fnst)" = installed ] && [ "$(fnway)" = plugin ] \
+  && say ok "fh5 by the row: its DLL missing reads half, and installing again brings it" || say FAIL "fh5 by the row: missing DLL ($(fnst))"
+fnp --restore > "$fn/plugin7.log" 2>&1 && [ "$(fnst)" = absent ] && [ ! -e "$fnnp/plugins/mgf-game-fixes" ] && [ ! -e "$fnconf" ] \
+  && [ ! -e "$fnnp/plugins/mgf-shared.conf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] && fnclean && ! fnwv \
+  && say ok "fh5 by the row: restore takes the DLL, both rows, their switches and the WebView2 values out, the launch options as they were" \
+  || say FAIL "fh5 by the row: restore ($(fnst), $(cat "$fnvdf" | tr '\n' ' '), $(tail -3 "$fn/plugin7.log" | tr '\n' ' '))"
+fnrun_with " patch"
+! fnp --install --plugin > "$fn/plugin8.log" 2>&1 && /usr/bin/grep -q 'does not load a Windows DLL' "$fn/plugin8.log" && [ ! -e "$fnnp/plugins/mgf-game-fixes" ] \
+  && [ "$(cat "$fnvdf")" = "$fnvdf0" ] && fnclean \
+  && say ok "fh5 by the row: a NotProton that loads no Windows DLL from a row is not offered it, and asked for it changes nothing" \
+  || say FAIL "fh5 by the row: no DLL rows ($(tail -2 "$fn/plugin8.log" | tr '\n' ' '))"
 
 # FH6 uses its own profile of the shared D3D12 source. It deliberately has no
 # FH5 network proxy or descriptor translation, but has the same reversible

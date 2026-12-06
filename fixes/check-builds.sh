@@ -128,7 +128,7 @@ for dll in "$HERE"/*.dll; do
   # the D3D12 exports dynamically. Rebuild all three translation units under
   # the runtime name d3d12.dll, then apply the same semantic comparison as the
   # ordinary proxies (linker timestamps and build ids are intentionally free).
-  if [ "$name" = d3d12-fh5.dll ] || [ "$name" = d3d12-fh6.dll ] || [ "$name" = fh6-plugin.dll ]; then
+  if [ "$name" = d3d12-fh5.dll ] || [ "$name" = d3d12-fh6.dll ] || [ "$name" = fh6-plugin.dll ] || [ "$name" = fh5-plugin.dll ]; then
     out="$TMP/$name.d"; mkdir -p "$out"
     src="$HERE/fh5-d3d12"
     profile=""; def="d3d12.def"; extra_src=""
@@ -136,6 +136,8 @@ for dll in "$HERE"/*.dll; do
     # ntdll's own exports (build-fh6-d3d12.sh).
     [ "$name" != d3d12-fh6.dll ] || { profile="-DMGF_FH6_PROFILE=1 -lntdll"; src="$HERE/fh6-d3d12"; extra_src="$HERE/engine/rosetta-interp/mgf-x64-interp.c"; }
     # The same source as the DLL NotProton's row loads: no exports, and so no DEF (build-fh6-plugin.sh).
+    # FH5's, the same way (build-fh5-plugin.sh): its source is the proxy's, with MGF_FH5_INJECT.
+    [ "$name" != fh5-plugin.dll ] || { profile="-DMGF_FH5_INJECT=1 -Wl,--exclude-all-symbols -lntdll"; def=""; }
     [ "$name" != fh6-plugin.dll ] || { profile="-DMGF_FH6_PROFILE=1 -DMGF_FH6_INJECT=1 -Wl,--exclude-all-symbols -lntdll"; src="$HERE/fh6-d3d12"; def=""; extra_src="$HERE/engine/rosetta-interp/mgf-x64-interp.c"; }
     if ! "$CC" -shared -O2 -Wall -static-libgcc $profile -o "$out/d3d12.dll" \
           "$src/d3d12.c" "$src/dxil_shadingrate.c" "$src/inspect.c" ${extra_src:+"$extra_src"} ${def:+"$src/$def"} \
