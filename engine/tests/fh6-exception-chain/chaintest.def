@@ -9,3 +9,4 @@ __wine_exception_burst_control DATA
 __wine_exception_burst_records DATA
 __wine_bridge_refusal_control DATA
 __wine_bridge_refusal_records DATA
+__mgf_guarded_interp_stats DATA

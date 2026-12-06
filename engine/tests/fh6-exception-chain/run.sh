@@ -34,7 +34,8 @@ cp "$stock/x86_64-unix/ntdll.so" "$work/runner/lib/wine/x86_64-unix/ntdll.so"
 cp "$stock/x86_64-windows/ntdll.dll" "$work/runner/lib/wine/x86_64-windows/ntdll.dll"
 wine="$work/runner/lib/wine/x86_64-unix/wine"; server="$work/runner/bin/wineserver-x86"
 mkdir -p "$work/bin"
-"$cc" -shared -O2 -Wall -I"$fix" -o "$work/bin/chaintest.dll" "$here/chaintest.c" "$here/chaintest.def" -lntdll
+"$cc" -shared -O2 -Wall -I"$fix" -o "$work/bin/chaintest.dll" \
+  "$here/chaintest.c" "$fix/../engine/rosetta-interp/mgf-x64-interp.c" "$here/chaintest.def" -lntdll
 python3 -I - "$src/exception_chain_probe.c" "$work/probe.c" <<'PY'
 import sys
 s = open(sys.argv[1]).read()

@@ -76,6 +76,7 @@ static LONG chain_call(EXCEPTION_POINTERS *ptrs, void *handler) { return chain_t
 #define NtCurrentTeb() chain_teb()
 #include "exception_chain/software_exception_chain.h"
 #undef NtCurrentTeb
+#include "guarded_interp.h"
 
 // Where the hook goes in CrossOver Preview 41303's ntdll.dll, and the bytes that must be there.
 #define CHAIN_SITE 0x23ba1    // lea rcx,[rsp+0x50]; mov rdx,r13; call thunk; mov ebp,eax
@@ -94,9 +95,21 @@ static volatile LONG chain_installed;
 static LONG chain_entry(EXCEPTION_POINTERS *ptrs, void *handler)
 {
     EXCEPTION_RECORD *rec = ptrs->ExceptionRecord;
-    if (rec->ExceptionCode == EXCEPTION_ILLEGAL_INSTRUCTION && software_chain_enabled())
-        return call_vectored_handlers_with_chain(rec, ptrs->ContextRecord, ptrs, handler);
-    return chain_thunk(ptrs, handler);
+    if (rec->ExceptionCode == EXCEPTION_ILLEGAL_INSTRUCTION && software_chain_enabled()) {
+        LONG ret = call_vectored_handlers_with_chain(rec, ptrs->ContextRecord, ptrs, handler);
+        if (ret == EXCEPTION_CONTINUE_EXECUTION)
+            guarded_interp_try(ptrs, handler, (uintptr_t)rec->ExceptionAddress);
+        return ret;
+    }
+    {
+        // Any other exception a handler leaves alone may go on to be unwound (a C++ throw always
+        // does): the interpreter's return stubs must be off the guest stack before that. A marker
+        // trap is left out, since another handler in the list is the one that takes it.
+        LONG ret = chain_thunk(ptrs, handler);
+        if (ret != EXCEPTION_CONTINUE_EXECUTION && rec->ExceptionCode != EXCEPTION_ILLEGAL_INSTRUCTION)
+            guarded_interp_abandon();
+        return ret;
+    }
 }
 
 // 1 when the chain is in place, 0 when the game, the switch or ntdll.dll is not the one it is for. *why
@@ -135,7 +148,7 @@ static int chain_install(const char **why)
     after = before;
     memcpy((BYTE *)&after + (CHAIN_CALL + 1 - (CHAIN_CALL & ~7)), &rel, 4);
     if (InterlockedCompareExchange64(word, after, before) != before) *why = "ntdll.dll's call changed under the hook";
-    else chain_installed = 1;
+    else { chain_installed = 1; guarded_interp_init(); }
     FlushInstructionCache(GetCurrentProcess(), word, 8);
     VirtualProtect(base + CHAIN_PAD, CHAIN_SITE + sizeof(chain_site_bytes) - CHAIN_PAD, old, &old);
     return chain_installed;

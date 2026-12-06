@@ -131,13 +131,14 @@ for dll in "$HERE"/*.dll; do
   if [ "$name" = d3d12-fh5.dll ] || [ "$name" = d3d12-fh6.dll ] || [ "$name" = fh6-plugin.dll ]; then
     out="$TMP/$name.d"; mkdir -p "$out"
     src="$HERE/fh5-d3d12"
-    profile=""; def="d3d12.def"
-    # FH6's profile carries the exception chain, which calls ntdll's own exports (build-fh6-d3d12.sh).
-    [ "$name" != d3d12-fh6.dll ] || { profile="-DMGF_FH6_PROFILE=1 -lntdll"; src="$HERE/fh6-d3d12"; }
+    profile=""; def="d3d12.def"; extra_src=""
+    # FH6's profile carries the exception chain and the guarded-call interpreter, which call
+    # ntdll's own exports (build-fh6-d3d12.sh).
+    [ "$name" != d3d12-fh6.dll ] || { profile="-DMGF_FH6_PROFILE=1 -lntdll"; src="$HERE/fh6-d3d12"; extra_src="$HERE/engine/rosetta-interp/mgf-x64-interp.c"; }
     # The same source as the DLL NotProton's row loads: no exports, and so no DEF (build-fh6-plugin.sh).
-    [ "$name" != fh6-plugin.dll ] || { profile="-DMGF_FH6_PROFILE=1 -DMGF_FH6_INJECT=1 -Wl,--exclude-all-symbols -lntdll"; src="$HERE/fh6-d3d12"; def=""; }
+    [ "$name" != fh6-plugin.dll ] || { profile="-DMGF_FH6_PROFILE=1 -DMGF_FH6_INJECT=1 -Wl,--exclude-all-symbols -lntdll"; src="$HERE/fh6-d3d12"; def=""; extra_src="$HERE/engine/rosetta-interp/mgf-x64-interp.c"; }
     if ! "$CC" -shared -O2 -Wall -static-libgcc $profile -o "$out/d3d12.dll" \
-          "$src/d3d12.c" "$src/dxil_shadingrate.c" "$src/inspect.c" ${def:+"$src/$def"} \
+          "$src/d3d12.c" "$src/dxil_shadingrate.c" "$src/inspect.c" ${extra_src:+"$extra_src"} ${def:+"$src/$def"} \
           2>"$out/err"; then
       printf '  %-32s !! shared Forza D3D12 source does not compile\n' "$name"
       [ "$VERBOSE" = 1 ] && sed 's/^/       /' "$out/err"
