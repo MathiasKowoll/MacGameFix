@@ -118,6 +118,14 @@ enum NotProtonPlugins {
     /// - Unreal video: CrossOver's winegstreamer hides the NV12 output Unreal's player
     ///   (Electra) asks for, and the patches offer it. x86_64 games, CrossOver 26.3 and
     ///   Preview 41303. Town to City crashes on a menu video with real NV12.
+    ///   On Preview 41303's FEX tool the game's winegstreamer.dll is the arm64 one, where the
+    ///   x86_64 bytes are not found, so the row carries the same two changes for arm64, from
+    ///   NotProton's creator. Read against that runner's file on 2026-12-06: each pattern is
+    ///   found once; the first makes the NV12 compare behind the "Darwin" check never match
+    ///   (x86_64 jumps past it instead, to the same place), the second passes 0 where 1 was
+    ///   in the same two attribute calls, with the same two GUIDs. Not played on FEX here yet.
+    ///   A NotProton that does not read an architecture on a patch gets the x86_64 ones alone,
+    ///   untagged (`untagged`).
     /// - D3DMetal freeze: answers a D3D12 video memory question about a GPU node other than
     ///   the first with an error, where D3DMetal froze. Acts on D3DMetal 3.0 and 4.0b2; on
     ///   Preview 41303's 4.0b3 it loads and does nothing.
@@ -199,13 +207,23 @@ enum NotProtonPlugins {
                        "4115450 The game recompiles its shaders each time it is launched."]),
     ]
 
+    /// A row's lines for a NotProton that does not read a patch's architecture: the x86_64
+    /// patches without their tag, as they were written before the tag existed, and no others.
+    static func untagged(_ rest: [String]) -> [String] {
+        rest.compactMap { line in
+            guard line.hasPrefix("patch = "), let colon = line.firstIndex(of: ":"),
+                  let slash = line[..<colon].firstIndex(of: "/") else { return line }
+            return line[slash..<colon] == "/x86_64" ? String(line[..<slash] + line[colon...]) : nil
+        }
+    }
+
     /// `alone` leaves the plugin's variant out: a package's row, which has no variant with it.
     static func text(_ p: Plugin, grouped: Bool, alone: Bool = false) -> String {
         var lines = ["[\(p.id)]", NotProtonRow.label(p.label, grouped: grouped)]
         if grouped { lines.append("group = \(p.group)") }
         lines.append("description = \(p.description)")
         lines += NotProtonRow.games(neededFor: p.neededFor, improves: p.improves)
-        lines += p.rest
+        lines += NotProtonRow.readsPatchArchitectures() ? p.rest : untagged(p.rest)
         if let library = p.library {
             lines.append("requires = Library/Application Support/notproton/plugins/\(library)")
         }

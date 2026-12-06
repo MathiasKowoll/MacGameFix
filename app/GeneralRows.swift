@@ -64,6 +64,14 @@ enum NotProtonRow {
         everyField || everyRun { $0.contains("has no variant for this tool, runs without one") }
     }
 
+    /// Whether every NotProton Steam runs reads a patch that names its architecture,
+    /// "patch = file.dll/arm64: ..." (NotProton after 1.2.8, "Architecture tags for plugin
+    /// patches"). An older one refuses the row for a module name it cannot read. The run script
+    /// strips the tag in one line, which is what this looks for.
+    static func readsPatchArchitectures() -> Bool {
+        everyField || everyRun { $0.contains("(x86_64|arm64|i386)") }
+    }
+
     /// Whether every NotProton tool's run script passes a test; false with none.
     private static func everyRun(_ test: (String) -> Bool) -> Bool {
         let tools = Paths.home.appendingPathComponent("Library/Application Support/Steam/compatibilitytools.d")
