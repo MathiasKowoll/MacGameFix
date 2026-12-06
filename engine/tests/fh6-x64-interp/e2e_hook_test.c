@@ -3,7 +3,7 @@
  * trampoline + native call-out + 2-trap guarded IAT tail-call workload through real Wine dispatch.
  *
  * The test verifies three invariants across disabled (MGF_FH6_GUARDED_INTERP=0) and enabled
- * (MGF_FH6_GUARDED_INTERP=1 and NOTPROTON_MGF_FH6_GUARDED_INTERP_2483190=1) runs:
+ * (MGF_FH6_GUARDED_INTERP=1, and no variable: on by default) runs:
  *   1. Identical 64-bit output checksum across 200 nested guarded calls.
  *   2. Exact VEH invocation counts (every entry, exit, and guarded tail-call runs the real VEH).
  *   3. All guarded function bodies are left re-encrypted at rest under rotated keys.

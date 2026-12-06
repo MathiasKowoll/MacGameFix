@@ -80,7 +80,7 @@ static const struct np_plugin_api *api;
 static unsigned (*processor_number)(void);  // NtGetCurrentProcessorNumber, host ABI
 static unsigned cpuid7_ebx, cpuid7_ecx;     // the bits this process's leaf 7 got
 static unsigned clwbs, rdpids;
-static int fast_sigill = 1;
+static int fast_sigill;  // Forza Horizon 6 alone, unless MGF_ROSETTA_FAST_SIGILL says otherwise (arm)
 static uintptr_t exe_lo, exe_hi;
 static int exe_checked;  /* 0 = uninitialized, 1 = reading, 2 = ready */
 
@@ -633,8 +633,15 @@ static void arm(const struct mach_header_64 *mh, intptr_t slide) {
         return;
     }
     {
-        const char *env_val = getenv("MGF_ROSETTA_FAST_SIGILL");
-        if (env_val && env_val[0] == '0' && !env_val[1]) fast_sigill = 0;
+        // The fast SIGILL path is for Forza Horizon 6, whose copy protection raises an invalid
+        // opcode about 120,000 times for each car sound it loads (PR #277). This library arms in
+        // every game, so the others keep Wine's own path until one is played with it.
+        // MGF_ROSETTA_FAST_SIGILL=1 or =0 decides it for any game.
+        const char *env_val = getenv("MGF_ROSETTA_FAST_SIGILL"), *app = getenv("STEAM_COMPAT_APP_ID");
+        if (!app || !*app) app = getenv("SteamAppId");
+        if (!app || !*app) app = getenv("SteamGameId");
+        fast_sigill = app && strtoul(app, NULL, 10) == 2483190;
+        if (env_val && (env_val[0] == '0' || env_val[0] == '1') && !env_val[1]) fast_sigill = env_val[0] == '1';
     }
     arm_breakpoints(mh, slide);
     if ((tables = extend_cpuid(CLFLUSHOPT_CLWB, RDPID))) {

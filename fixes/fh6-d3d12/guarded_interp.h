@@ -1,12 +1,11 @@
 /* guarded_interp.h: Phase 2C opt-in userspace interpreter integration for fixes/fh6-d3d12/exception_chain.h.
  *
  * Invoked from chain_entry() right after software_exception_chain returns EXCEPTION_CONTINUE_EXECUTION
- * on a guarded function entry trampoline. Controlled by:
+ * on a guarded function entry trampoline. On by default, in both ways the fix goes in (d3d12-fh6.dll
+ * beside the game, fh6-plugin.dll by NotProton's Game fix row). Switched by:
  *   1. Live override file C:\mgf\interp.txt ("0" or "1", checked every 1 s)
- *   2. Environment variable MGF_FH6_GUARDED_INTERP ("0" or "1")
- *   3. NotProton plugin toggle NOTPROTON_MGF_FH6_GUARDED_INTERP_2483190=1 (or un-suffixed)
- * Off unless one of these enables it; the row in fixes/np-plugin-fh6.conf sets 2 and is on by
- * default. Rosetta only (disabled on ARM64/FEX).
+ *   2. Environment variable MGF_FH6_GUARDED_INTERP ("0" turns it off), from the launch options
+ * Rosetta only (disabled on ARM64/FEX).
  * MGF_FH6_GUARDED_INTERP_LOG=1 also writes C:\mgf\fh6-interp-<pid>.log; without it no file or
  * directory is created.
  *
@@ -581,11 +580,8 @@ static void guarded_interp_init(void) {
         guarded_exe_hi = base + nt->OptionalHeader.SizeOfImage;
     }
 
-    LONG env_val = 0;
-    if (!read_bool_env("MGF_FH6_GUARDED_INTERP", &env_val)) {
-        if (!read_bool_env("NOTPROTON_MGF_FH6_GUARDED_INTERP_2483190", &env_val))
-            (void)read_bool_env("NOTPROTON_MGF_FH6_GUARDED_INTERP", &env_val);
-    }
+    LONG env_val = 1;
+    (void)read_bool_env("MGF_FH6_GUARDED_INTERP", &env_val);
     guarded_interp_env_default = env_val;
 
     LONG allow_all = 0;
@@ -603,11 +599,11 @@ static void guarded_interp_init(void) {
      * asked for) unless running a quick probe without it. The image cache is on only with it. */
     LONG no_mon = 0;
     if (!read_bool_env("MGF_FH6_GUARDED_INTERP_NOMON", &no_mon) || !no_mon) {
+        // The image cache stays off (MacGameFix, 2026-12-06): checked once a second, it can
+        // answer with a protection the game changed since, and the interpreter then reads a page
+        // it may not. engine/tests/fh6-exception-chain did that and died; asked each run instead.
         HANDLE thr = CreateThread(NULL, 0, guarded_interp_monitor, NULL, 0, NULL);
-        if (thr) {
-            InterlockedExchange(&guarded_image_cache_off, 0);
-            CloseHandle(thr);
-        }
+        if (thr) CloseHandle(thr);
     }
 }
 

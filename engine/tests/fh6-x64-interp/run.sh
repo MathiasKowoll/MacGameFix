@@ -44,7 +44,7 @@ trap 'WINEPREFIX="$WORK/pfx" "$SERVER" -k 2>/dev/null || true; rm -rf "$WORK"' E
 # 2. End-to-end Phase 2C test through the real exception_chain.h hook patched into stock 41303 ntdll.dll.
 STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/CrossOver Preview.app-27.0.0.41303}"
 if [ -f "$STOCK/x86_64-windows/ntdll.dll" ] && [ -f "$STOCK/x86_64-unix/ntdll.so" ]; then
-  echo "==> Phase 2C end-to-end ntdll.dll hook check (OFF vs MGF env vs NotProton toggle)"
+  echo "==> Phase 2C end-to-end ntdll.dll hook check (off vs MGF env vs the default)"
   cp -cR "$RUNNER" "$WORK/runner"
   cp "$STOCK/x86_64-unix/ntdll.so" "$WORK/runner/lib/wine/x86_64-unix/ntdll.so"
   cp "$STOCK/x86_64-windows/ntdll.dll" "$WORK/runner/lib/wine/x86_64-windows/ntdll.dll"
@@ -74,7 +74,7 @@ if [ -f "$STOCK/x86_64-windows/ntdll.dll" ] && [ -f "$STOCK/x86_64-unix/ntdll.so
   echo "$S_ENV"
 
   S_NP="$(cd "$WORK/e2e" && env WINEPREFIX="$WORK/pfx2" WINELOADER="$WINE2" WINESERVER="$SERVER2" \
-    WINE_SOFTWARE_EXCEPTION_CHAIN=probe NOTPROTON_MGF_FH6_GUARDED_INTERP_2483190=1 MGF_FH6_GUARDED_INTERP_ALL=1 MGF_FH6_GUARDED_INTERP_NOMON=1 \
+    WINE_SOFTWARE_EXCEPTION_CHAIN=probe MGF_FH6_GUARDED_INTERP_ALL=1 MGF_FH6_GUARDED_INTERP_NOMON=1 \
     "$WINE2" exception_chain_probe.exe 1)"
   WINEPREFIX="$WORK/pfx2" "$SERVER2" -w
   WINEPREFIX="$WORK/pfx2" "$SERVER2" -k 2>/dev/null || true
@@ -86,5 +86,5 @@ if [ -f "$STOCK/x86_64-windows/ntdll.dll" ] && [ -f "$STOCK/x86_64-unix/ntdll.so
   [ -n "$SUM_OFF" ] && [ "$SUM_OFF" = "$SUM_ENV" ] && [ "$SUM_OFF" = "$SUM_NP" ] || {
     echo "FAIL: E2E checksum mismatch ($SUM_OFF vs $SUM_ENV vs $SUM_NP)" >&2; exit 1;
   }
-  echo "PASS [Suite 4]: real ntdll.dll hook E2E bit-identical ($SUM_OFF) across OFF, MGF env, and NotProton toggle"
+  echo "PASS [Suite 4]: real ntdll.dll hook E2E bit-identical ($SUM_OFF) across off, MGF env and the default (on)"
 fi
