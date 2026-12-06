@@ -667,12 +667,13 @@ final class Model: ObservableObject {
     }
 
     /// How a fix with two ways goes in at the next install: what the person chose for this game,
-    /// else the way it is in place, else NotProton's row where it can load the fix, else the
-    /// game's folder. A choice of the row where it cannot be used falls back to the folder.
+    /// else the way it is in place, else the one its installer starts from (a row's way not
+    /// played yet), else NotProton's row where it can load the fix, else the game's folder. A choice of the row where it cannot be used falls back to the folder.
     func way(_ hit: Hit) -> String {
         // Where the choice is not offered, the way in place, or the folder.
         guard hit.offersRowWay else { return hit.way ?? "folder" }
-        let chosen = UserDefaults.standard.string(forKey: "fixWay." + hit.key) ?? hit.way ?? (hit.rowCan ? "plugin" : "folder")
+        let chosen = UserDefaults.standard.string(forKey: "fixWay." + hit.key) ?? hit.way
+            ?? hit.game.wayFirst ?? (hit.rowCan ? "plugin" : "folder")
         return chosen == "plugin" && !hit.rowCan ? "folder" : chosen
     }
 

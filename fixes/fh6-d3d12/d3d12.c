@@ -119,11 +119,12 @@ static HMODULE load_real(void)
 #endif
 }
 
-// These call D3DMetal's real functions
+#if MGF_FH6_INJECT
+// These call D3DMetal's real functions past the hooks. The proxy asks D3DMetal for them at each
+// call, as the build that was played does: its code stays what it was.
 static HRESULT (WINAPI *real_CreateDevice)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **);
 static HRESULT (WINAPI *real_GetInterface)(REFCLSID, REFIID, void **);
-
-#if !MGF_FH6_INJECT
+#else
 // Forwarded exports: a jump through a pointer resolved at load, so no signature is guessed.
 #define FORWARD(name) \
     static void *p_##name __attribute__((used)); \
@@ -1166,7 +1167,12 @@ static void patch_device(ID3D12Device *dev)
 
 HRESULT WINAPI D3D12CreateDevice(IUnknown *adapter, D3D_FEATURE_LEVEL level, REFIID riid, void **out)
 {
+#if MGF_FH6_INJECT
     HRESULT (WINAPI *fn)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **) = real_CreateDevice;
+#else
+    typedef HRESULT (WINAPI *PFN)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **);
+    PFN fn = real_dll ? (PFN)GetProcAddress(real_dll, "D3D12CreateDevice") : NULL;
+#endif
     HRESULT hr;
     if (!fn) return E_FAIL;
     hr = fn(adapter, level, riid, out);
@@ -1200,7 +1206,12 @@ static void patch_factory_vtbl(void *iface)
 
 HRESULT WINAPI D3D12GetInterface(REFCLSID clsid, REFIID riid, void **out)
 {
+#if MGF_FH6_INJECT
     HRESULT (WINAPI *fn)(REFCLSID, REFIID, void **) = real_GetInterface;
+#else
+    typedef HRESULT (WINAPI *PFN)(REFCLSID, REFIID, void **);
+    PFN fn = real_dll ? (PFN)GetProcAddress(real_dll, "D3D12GetInterface") : NULL;
+#endif
     HRESULT hr;
     if (!fn) {
         LOG("D3D12GetInterface asked of a D3DMetal without it");
@@ -1266,8 +1277,6 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
             fprintf(stderr, "mgf-fh6: %s\n", inj_signin());
         }
 #else
-        real_CreateDevice = (void *)GetProcAddress(real_dll, "D3D12CreateDevice");
-        real_GetInterface = (void *)GetProcAddress(real_dll, "D3D12GetInterface");
         RESOLVE(D3D12CoreCreateLayeredDevice); RESOLVE(D3D12CoreGetLayeredDeviceSize); RESOLVE(D3D12CoreRegisterLayers);
         RESOLVE(D3D12CreateRootSignatureDeserializer); RESOLVE(D3D12CreateVersionedRootSignatureDeserializer);
         RESOLVE(D3D12EnableExperimentalFeatures); RESOLVE(D3D12GetDebugInterface); RESOLVE(D3D12SerializeRootSignature);

@@ -103,3 +103,7 @@ Add these yourself if you want them; none is needed to play.
 # After an update
 
 If a CrossOver, NotProton or prefix update leaves the improvement partial, FH6 still starts but asks for Xbox sign-in again. Install the improvement again to put the fix back.
+
+# By NotProton's plugins
+
+On NotProton's CrossOver Preview 41303 tool on Rosetta the improvement can also go in as a NotProton plugin: the Game fix row loads it, and nothing is put in the game's folder, the prefix or the runner. Choose the way in the game's page in MacGameFix; the prefix's way stays the one chosen first. The hooks that make it loadable are by NotProton's author. This way is not played yet: after installing it, check that the game reaches gameplay and that a second start does not ask for the Xbox sign-in.

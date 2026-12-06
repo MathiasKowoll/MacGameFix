@@ -128,14 +128,16 @@ for dll in "$HERE"/*.dll; do
   # the D3D12 exports dynamically. Rebuild all three translation units under
   # the runtime name d3d12.dll, then apply the same semantic comparison as the
   # ordinary proxies (linker timestamps and build ids are intentionally free).
-  if [ "$name" = d3d12-fh5.dll ] || [ "$name" = d3d12-fh6.dll ]; then
+  if [ "$name" = d3d12-fh5.dll ] || [ "$name" = d3d12-fh6.dll ] || [ "$name" = fh6-plugin.dll ]; then
     out="$TMP/$name.d"; mkdir -p "$out"
     src="$HERE/fh5-d3d12"
-    profile=""
+    profile=""; def="d3d12.def"
     # FH6's profile carries the exception chain, which calls ntdll's own exports (build-fh6-d3d12.sh).
     [ "$name" != d3d12-fh6.dll ] || { profile="-DMGF_FH6_PROFILE=1 -lntdll"; src="$HERE/fh6-d3d12"; }
+    # The same source as the DLL NotProton's row loads: no exports, and so no DEF (build-fh6-plugin.sh).
+    [ "$name" != fh6-plugin.dll ] || { profile="-DMGF_FH6_PROFILE=1 -DMGF_FH6_INJECT=1 -Wl,--exclude-all-symbols -lntdll"; src="$HERE/fh6-d3d12"; def=""; }
     if ! "$CC" -shared -O2 -Wall -static-libgcc $profile -o "$out/d3d12.dll" \
-          "$src/d3d12.c" "$src/dxil_shadingrate.c" "$src/inspect.c" "$src/d3d12.def" \
+          "$src/d3d12.c" "$src/dxil_shadingrate.c" "$src/inspect.c" ${def:+"$src/$def"} \
           2>"$out/err"; then
       printf '  %-32s !! shared Forza D3D12 source does not compile\n' "$name"
       [ "$VERBOSE" = 1 ] && sed 's/^/       /' "$out/err"
@@ -152,7 +154,7 @@ for dll in "$HERE"/*.dll; do
     n_gone="$(printf '%s' "$gone" | grep -c . )"
     n_came="$(printf '%s' "$came" | grep -c . )"
     if [ "$exp_delta" = 0 ] && [ "$n_gone" = 0 ] && [ "$n_came" = 0 ]; then
-      printf '  %-32s ok   fh5-d3d12/ (%s profile)\n' "$name" "${name#d3d12-}"
+      printf '  %-32s ok   %s/ (%s profile)\n' "$name" "$(basename "$src")" "${name#d3d12-}"
     else
       drifted=$((drifted + 1))
       printf '  %-32s DRIFT  shared Forza D3D12 source  (exports %s, strings -%s +%s)\n' \
