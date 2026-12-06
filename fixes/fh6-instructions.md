@@ -48,7 +48,7 @@ The FH6 `d3d12.dll` can make Rosetta empty the store more often, while it holds 
 | `MGF_FH6_ROSETTA_PACER=60` | Runs a thread that keeps Rosetta's store small. The number is how much of the time it works, from 1 to 100. |
 | `MGF_FH6_ROSETTA_PACER=60,4096` | The same, with the size in bytes of the code it runs each time (2048 to 65536; 4096 if left out). |
 
-On NotProton's CrossOver Preview 41303 tool on Rosetta the value can also be picked in the game's Compatibility page, under MacGameFix / Performance: **Rosetta stutter pacer**, with 60 marked as the one to start from. A value picked there replaces one typed in the launch options, so take the typed one out.
+On NotProton's CrossOver Preview 41303 tool on Rosetta the value can also be picked in the game's Compatibility page, under MacGameFix / Performance: **Rosetta stutter pacer**, with 60 marked as the one to start from. The row and a value typed in the launch options are the same setting: the row shows a typed value, and picking another one there replaces it.
 
 There is no value that is right everywhere. It depends on the processor and has to be tried case by case: start in the range of `40` to `60`, play, and move it if the stops stay (try higher) or a fine, constant stutter appears (try lower). The measurements below are one MacBook Pro M4 Max.
 
