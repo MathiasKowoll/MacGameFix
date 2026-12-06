@@ -25,7 +25,9 @@
 #     leaf lacks the bits without the fix; with it they are there, both instructions run and the
 #     read faults at -1 as on Windows. With it, it also arms execution breakpoints (Dr0, Dr7) as
 #     Denuvo does, on a ud2 from that fault's handler and on a function through SetThreadContext,
-#     and each has to stop the thread with the debug exception;
+#     and each has to stop the thread with the debug exception. It runs once more with the fast
+#     SIGILL path (MGF_ROSETTA_FAST_SIGILL=1, Forza Horizon 6's in a game): a one-byte invalid
+#     opcode reaches the program once, and prefixed nops, endbr64 and xgetbv still run;
 #   - enumerator-name/check.c asks a device's enumerator name (CM_DRP_ENUMERATOR_NAME), as
 #     EA SPORTS FC 27 1.0.143 does at start: not answered without the fix, and the first
 #     component of the device's instance id with it, narrow and wide;
@@ -122,6 +124,12 @@ else
   check timer-overflow 3
   check dualstack-ipv4 2 -lws2_32
   check rosetta-cpu 2
+  # Again with the fast SIGILL path, which is Forza Horizon 6's alone in a game: the one-byte
+  # invalid opcode still reaches the program once, and the prefixed instructions still run.
+  echo "== rosetta-cpu ($SIDE), with it and the fast SIGILL path"
+  rc=0; env MGF_ENGINE_FIXES=rosetta-cpu MGF_ROSETTA_FAST_SIGILL=1 "$INJECT=$WORK/mgf-engine.dylib" "$WINE" "$WORK/rosetta-cpu.exe" 2>/dev/null || rc=$?
+  "$SERVER" -w
+  [ "$rc" = 0 ] || { echo "rosetta-cpu ($SIDE): with the fast SIGILL path the check ended with $rc" >&2; exit 1; }
   check enumerator-name 2 -lsetupapi -lcfgmgr32
   # suspend.c can hang for good without the fix: a watchdog ends it, and that is its failure.
   LLVM_MINGW="${LLVM_MINGW:-$HOME/.local/cxge/toolchains/llvm-mingw}"

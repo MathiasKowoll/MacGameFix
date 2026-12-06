@@ -10,7 +10,8 @@
 # chaintest.dll, the hook on its own, exporting the counters the probe reads. Two changes to the probe, made
 # here on a copy: it reads them from chaintest.dll, which it loads, instead of ntdll.dll; and a handler
 # registered first sees the real exceptions only, not the links (the hook calls again only the handler that
-# dealt with the previous one), so it counts handler calls less links.
+# dealt with the previous one), so it counts handler calls less links; and less the nested traps the
+# guarded-call interpreter (on by default) hands to that handler itself (__mgf_guarded_interp_stats[4]).
 #
 # Without the switch (WINE_SOFTWARE_EXCEPTION_CHAIN unset, a program that is not FH6) the hook stays out and
 # the probe passes as on a plain ntdll. With WINE_SOFTWARE_EXCEPTION_CHAIN=probe the hook goes in and the probe
@@ -34,7 +35,8 @@ cp "$stock/x86_64-unix/ntdll.so" "$work/runner/lib/wine/x86_64-unix/ntdll.so"
 cp "$stock/x86_64-windows/ntdll.dll" "$work/runner/lib/wine/x86_64-windows/ntdll.dll"
 wine="$work/runner/lib/wine/x86_64-unix/wine"; server="$work/runner/bin/wineserver-x86"
 mkdir -p "$work/bin"
-"$cc" -shared -O2 -Wall -I"$fix" -o "$work/bin/chaintest.dll" "$here/chaintest.c" "$here/chaintest.def" -lntdll
+"$cc" -shared -O2 -Wall -I"$fix" -o "$work/bin/chaintest.dll" \
+  "$here/chaintest.c" "$fix/../engine/rosetta-interp/mgf-x64-interp.c" "$here/chaintest.def" -lntdll
 python3 -I - "$src/exception_chain_probe.c" "$work/probe.c" <<'PY'
 import sys
 s = open(sys.argv[1]).read()
@@ -44,7 +46,8 @@ s = s.replace('GetModuleHandleA("ntdll.dll")', 'chain_module()')
 s = s.replace('#include <string.h>\n', '#include <string.h>\nstatic HMODULE chain_module(void){static HMODULE m;if(!m)m=LoadLibraryA("chaintest.dll");return m;}\n', 1)
 old = 'if(first_handler_calls!=handler_calls)InterlockedIncrement(&failures);'
 assert s.count(old) == 1
-s = s.replace(old, 'if(first_handler_calls!=handler_calls-stats[1])InterlockedIncrement(&failures);')
+s = s.replace(old, '{LONG64 *gi=(LONG64 *)GetProcAddress(chain_module(),"__mgf_guarded_interp_stats");'
+              'if(first_handler_calls!=handler_calls-stats[1]-(gi?gi[4]:0))InterlockedIncrement(&failures);}')
 open(sys.argv[2], 'w').write(s)
 PY
 "$cc" -O2 -I"$fix/exception_chain" -o "$work/bin/exception_chain_probe.exe" "$work/probe.c" "$src/exception_chain_probe.S"

@@ -39,7 +39,8 @@ trap 'rm -rf "$WORK"' EXIT
 "$CC" -shared -O2 -Wall -static-libgcc -DMGF_FH6_PROFILE=1 -DMGF_FH6_INJECT=1 \
   -Wl,--exclude-all-symbols \
   -o "$WORK/fh6-plugin.dll" \
-  "$SRC/d3d12.c" "$SRC/dxil_shadingrate.c" "$SRC/inspect.c" -lntdll
+  "$SRC/d3d12.c" "$SRC/dxil_shadingrate.c" "$SRC/inspect.c" \
+  "$HERE/engine/rosetta-interp/mgf-x64-interp.c" -lntdll
 mv -f "$WORK/fh6-plugin.dll" "$OUTPUT"
 
 shasum -a 256 "$OUTPUT"
