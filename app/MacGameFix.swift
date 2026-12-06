@@ -3733,7 +3733,7 @@ enum Entry {
             exit(0)
         }
         if args.contains("--cpu-row-keep") {
-            // NotProton's "Processors the game sees" row (ProcessorsRow.swift), as the agent keeps it.
+            // NotProton's "CPU cores" row (ProcessorsRow.swift), as the agent keeps it.
             print(ProcessorsRow.keep() ?? "processors row: nothing to do")
             exit(0)
         }

@@ -194,7 +194,7 @@ last="$(ng3 --restore 2>/dev/null | tail -1)"
   && ! /usr/bin/grep -q "NINJA GAIDEN" "$pfx/user.reg" \
   && say ok "ng3 in a Steam Play prefix: restored, the overrides gone" || say FAIL "ng3 prefix: restore ($last, $(ng3st))"
 
-# Red Dead Online's fix switches on NotProton's Red Dead Online fix row (NOTPROTON_TCP_NOOPT=1 in
+# Red Dead Online's fix switches on NotProton's Red Dead Online row (NOTPROTON_TCP_NOOPT=1 in
 # the game's launch options), on 41303's runner on Rosetta, where MacGameFix keeps that row, and
 # gives the Rockstar Games Launcher's window 0033's win32u.so as a runner variant the options ask for.
 rh="$W/rdohome"; rc="$W/rdo/compatdata/1174180"; rp="$rc/pfx"; rg="$W/rdo/game"; rfix="$W/rdo/fixes"
@@ -363,7 +363,7 @@ nrun notproton-a " group improves needed_for"
   && /usr/bin/grep -qx 'needed_for = 4115450 The game never opens a window.' "$nshared" && /usr/bin/grep -qx 'needed_for = 3059520 The game crashes about a minute after it starts.' "$nshared" \
   && /usr/bin/grep -qx 'needed_for = 4315530 The game closes a few seconds after it starts.' "$nshared" \
   && [ "$(/usr/bin/grep -c '^needed_for = ' "$nshared")" = 6 ] && [ "$(/usr/bin/grep -c '^improves = ' "$nshared")" = 1 ] \
-  && /usr/bin/grep -qx 'improves = 2483190 Online sessions connect, and an idle timer thread stops using the processor.' "$nshared" \
+  && /usr/bin/grep -qx 'improves = 2483190 Online sessions do not connect, and an idle timer thread keeps a processor busy.' "$nshared" \
   && [ "$(/usr/bin/grep -vE '^(needed_for|improves) = ' "$nshared")" = "$nshared0" ] \
   && /usr/bin/grep -qx 'improves = 4115450 The game recompiles its shaders each time it is launched.' "$ncache" && [ "$(/usr/bin/grep -v '^improves = ' "$ncache")" = "$ncache0g" ] \
   && say ok "pbz in NotProton: a NotProton that reads the fields gets the games each row is for, Engine fixes for every game it has a fix for, and nothing else changes" \

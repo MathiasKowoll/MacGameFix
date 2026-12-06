@@ -2,15 +2,15 @@
 // ported to NotProton's plugins (notproton-plugins/ORIGIN.md), kept in NotProton's plugins folder
 // for every game, each off until it is switched on for one.
 //
-//   40-unreal-video.conf       Unreal video fix          patches winegstreamer.dll in memory
+//   40-unreal-video.conf       Unreal Engine videos      patches winegstreamer.dll in memory
 //   50-d3dmetal-freeze.conf    D3DMetal freeze fix       d3dmetal-freeze.dylib
 //   55-d3dmetal-notifier.conf  D3DMetal video crash fix  d3dmetal-notifier.dylib
-//   60-red-dead-online.conf    Red Dead Online fix       tcp-noopt.dylib, RDR2 and RDO only
+//   60-red-dead-online.conf    Red Dead Online           tcp-noopt.dylib, RDR2 and RDO only
 //
 // and two of MacGameFix's own, kept the same way:
 //
 //   mgf-controls.conf          DualSense controllers     mgf-controls.dylib (fixes/controls)
-//   mgf-shaders.conf           Shaders kept whole        mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
+//   mgf-shaders.conf           Shader cache              mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
 //
 // They carry NotProton's own file names, so a NotProton that installs the same plugins writes
 // the same files rather than a second copy: NotProton refuses an id two files declare, and

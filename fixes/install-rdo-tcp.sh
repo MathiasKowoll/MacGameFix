@@ -10,7 +10,7 @@
 #   .../steamapps/compatdata/1174180/pfx
 #
 # NOTHING IN THE GAME FOLDER IS TOUCHED. The fix is NOTPROTON_TCP_NOOPT=1 in front of the
-# game's Steam launch options, which switches on NotProton's "Red Dead Online fix" row for it,
+# game's Steam launch options, which switches on NotProton's "Red Dead Online" row for it,
 # and the Rockstar Games Launcher's window (below).
 #
 # WHAT THIS FIXES. Red Dead Online never connected to its servers on a Mac: its TCP
@@ -45,7 +45,7 @@
 # MGVF-SCOPE: prefix
 # MGVF-ONLY: notproton
 # MGVF-GAME: Red Dead Redemption 2 | RDR2.exe |
-# MGVF-WHY: Red Dead Online never connects to its servers on a Mac, and on NotProton's runner the Rockstar Games Launcher times out before its window shows. This switches on NotProton's Red Dead Online fix row for the game and gives it the Launcher's window fix, for this game alone. Quit Steam before installing. NotProton with CrossOver Preview 41303 (Rosetta) only.
+# MGVF-WHY: Red Dead Online never connects to its servers on a Mac, and on NotProton's runner the Rockstar Games Launcher times out before its window shows. This switches on NotProton's Red Dead Online row for the game and gives it the Launcher's window fix, for this game alone. Quit Steam before installing. NotProton with CrossOver Preview 41303 (Rosetta) only.
 # MGVF-CREDIT: NotProton's creator, who found the cause and wrote the fix | https://github.com/NotProtonNot/NotProton
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix

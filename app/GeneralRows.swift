@@ -1,7 +1,7 @@
 // NotProton panel rows MacGameFix keeps for every game: one plugin file each, written where
 // NotProton is, and rewritten only when what this Mac calls for has changed.
 //
-//   ProcessorsRow  "Processors the game sees"   (ProcessorsRow.swift)
+//   ProcessorsRow  "CPU cores"   (ProcessorsRow.swift)
 //   FrameCapRow    "Frame rate cap"              D3DM_MAX_FPS, in the rates this Mac's display holds
 //   RayTracingRow  "Ray tracing off"             D3DM_SUPPORT_DXR=0
 //   DriverVersionRow "NVIDIA driver version"     D3DMetal's driver version, patched in memory

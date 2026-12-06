@@ -1,4 +1,4 @@
-// The "Processors the game sees" row in NotProton's panel, made for this Mac.
+// The "CPU cores" row in NotProton's panel, made for this Mac.
 //
 // CrossOver's ntdll shows a game WINENCPU processors when it is set, and NotProton sets it
 // from a game's NOTPROTON_ENV_WINENCPU launch option. Fewer processors make some engines
