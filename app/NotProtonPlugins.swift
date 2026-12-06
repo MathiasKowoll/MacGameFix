@@ -238,7 +238,7 @@ enum NotProtonPlugins {
         Plugin(
             name: "Opus and VP8/VP9 videos", file: "45-opus-vp9.conf", id: "NOTPROTON_OPUS_VP9",
             group: "MacGameFix / Game fixes", label: "Opus, VP8 and VP9 videos",
-            description: "Videos with Opus sound or VP8 or VP9 picture do not play.",
+            description: "Videos with Opus sound or VP8 picture do not play.",
             library: nil, fields: ["apps"],
             rest: [Codecs.env, "tools = notproton-fex*", "tools = notproton-preview*",
                    "apps = 631510", "apps = 3960600"],
