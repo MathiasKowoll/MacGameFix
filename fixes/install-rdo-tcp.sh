@@ -10,7 +10,7 @@
 #   .../steamapps/compatdata/1174180/pfx
 #
 # NOTHING IN THE GAME FOLDER IS TOUCHED. The fix is NOTPROTON_TCP_NOOPT=1 in front of the
-# game's Steam launch options, which switches on NotProton's "Red Dead Online fix" row for it,
+# game's Steam launch options, which switches on NotProton's "Red Dead Online" row for it,
 # and the Rockstar Games Launcher's window (below).
 #
 # WHAT THIS FIXES. Red Dead Online never connected to its servers on a Mac: its TCP
@@ -45,7 +45,7 @@
 # MGVF-SCOPE: prefix
 # MGVF-ONLY: notproton
 # MGVF-GAME: Red Dead Redemption 2 | RDR2.exe |
-# MGVF-WHY: Red Dead Online never connects to its servers on a Mac, and on NotProton's runner the Rockstar Games Launcher times out before its window shows. This switches on NotProton's Red Dead Online fix row for the game and gives it the Launcher's window fix, for this game alone. Quit Steam before installing. NotProton with CrossOver Preview 41303 (Rosetta) only.
+# MGVF-WHY: Red Dead Online never connects to its servers on a Mac, and on NotProton's runner the Rockstar Games Launcher times out before its window shows. This switches on NotProton's Red Dead Online row for the game and gives it the Launcher's window fix, for this game alone. Quit Steam before installing. NotProton with CrossOver Preview 41303 (Rosetta) only.
 # MGVF-CREDIT: NotProton's creator, who found the cause and wrote the fix | https://github.com/NotProtonNot/NotProton
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
@@ -131,7 +131,7 @@ row_ok() {
   lib="$(/usr/bin/sed -n "/^\[$ID\]/,/^\[/s|^requires = ||p" "$conf" | head -1)"
   [ -n "$lib" ] && [ -f "$HOME/$lib" ]
 }
-NOROW="NotProton's Red Dead Online fix row is not in its plugins folder: it needs NotProton's plugin host (NotProton's Update), and MacGameFix puts the row in place (Improvements, Put in Place)"
+NOROW="NotProton's Red Dead Online row is not in its plugins folder: it needs NotProton's plugin host (no NotProton release has it yet, 1.2.9 being the latest; a NotProton built from its plugin-pt3 branch does), and MacGameFix puts the row in place (Improvements, Put in Place)"
 
 case "$MODE" in
 --status)
@@ -165,5 +165,5 @@ window_install || { echo "error: could not put the Launcher's window module in $
 options install >/dev/null || exit 1
 rm -f "$SWITCH"
 echo "installed"
-echo "  $ID=1 is in the game's launch options: NotProton's Red Dead Online fix row is on for it"
+echo "  $ID=1 is in the game's launch options: NotProton's Red Dead Online row is on for it"
 echo "  NOTPROTON_RUNNER_VARIANT=$VARIANT_ID: the Rockstar Games Launcher's window, on a runner copy for this game"

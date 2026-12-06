@@ -194,7 +194,7 @@ last="$(ng3 --restore 2>/dev/null | tail -1)"
   && ! /usr/bin/grep -q "NINJA GAIDEN" "$pfx/user.reg" \
   && say ok "ng3 in a Steam Play prefix: restored, the overrides gone" || say FAIL "ng3 prefix: restore ($last, $(ng3st))"
 
-# Red Dead Online's fix switches on NotProton's Red Dead Online fix row (NOTPROTON_TCP_NOOPT=1 in
+# Red Dead Online's fix switches on NotProton's Red Dead Online row (NOTPROTON_TCP_NOOPT=1 in
 # the game's launch options), on 41303's runner on Rosetta, where MacGameFix keeps that row, and
 # gives the Rockstar Games Launcher's window 0033's win32u.so as a runner variant the options ask for.
 rh="$W/rdohome"; rc="$W/rdo/compatdata/1174180"; rp="$rc/pfx"; rg="$W/rdo/game"; rfix="$W/rdo/fixes"
@@ -210,10 +210,10 @@ rvdf0="$(cat "$rvdf")"
 rdo() { HOME="$rh" MGVF_BOTTLE="$rp" /bin/bash "$rfix/install-rdo-tcp.sh" "$rg" "$@"; }
 rdost() { rdo --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half|norecipe)$' | tail -1; }
 [ "$(rdost)" = absent ] && say ok "rdo: absent before" || say FAIL "rdo: absent before ($(rdost))"
-! rdo > "$W/rdo1.log" 2>&1 && [ "$(cat "$rvdf")" = "$rvdf0" ] && /usr/bin/grep -q 'Red Dead Online fix row is not' "$W/rdo1.log" \
+! rdo > "$W/rdo1.log" 2>&1 && [ "$(cat "$rvdf")" = "$rvdf0" ] && /usr/bin/grep -q 'Red Dead Online row is not' "$W/rdo1.log" \
   && say ok "rdo: refused while NotProton has no Red Dead Online row, nothing written" || say FAIL "rdo: refused without the row"
 : > "$rnp/plugin-host.dylib"; : > "$rnp/plugins/tcp-noopt.dylib"
-printf '[NOTPROTON_TCP_NOOPT]\nlabel = Red Dead Online fix\ninject = 1\nrequires = Library/Application Support/notproton/plugins/tcp-noopt.dylib\n' > "$rnp/plugins/60-red-dead-online.conf"
+printf '[NOTPROTON_TCP_NOOPT]\nlabel = Red Dead Online\ninject = 1\nrequires = Library/Application Support/notproton/plugins/tcp-noopt.dylib\n' > "$rnp/plugins/60-red-dead-online.conf"
 : > "$rc/notproton-tcp-noopt"
 [ "$(rdost)" = half ] && say ok "rdo: the switch file of the 0037 version alone is half" || say FAIL "rdo: old switch ($(rdost))"
 MGVF_STATUS_ONLY=1 rdo > /dev/null 2>&1; [ "$(cat "$rvdf")" = "$rvdf0" ] \
@@ -339,16 +339,30 @@ npbzr > "$W/pbzrows.install.log" 2>&1 && [ "$(npstr)" = installed ] \
 rm -f "$nplug/mgf-shared.conf"
 [ "$(npstr)" = half ] && say ok "pbz in NotProton on 41303 Rosetta: the shared row missing is half" || say FAIL "pbz rows: missing row ($(npstr))"
 npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && say ok "pbz in NotProton on 41303 Rosetta: installing again puts it back" || say FAIL "pbz rows: repair ($(npstr))"
+# No release of NotProton has the plugin host yet (1.2.9): without it the row's library
+# arms nothing, so the fix is not complete and says so, rather than reading installed.
+nphost="$nhome/Library/Application Support/notproton/plugin-host.dylib"; mv "$nphost" "$nphost.away"
+npwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.2.7 MGVF_STEAM_RUNNING=0 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1)"
+[ "$(npstr)" = half ] && case "$npwhy" in *"Why: everything else is in place, but NotProton's plugin host is not installed"*"no NotProton release has the plugin host yet"*) true ;; *) false ;; esac \
+  && npbzr > "$W/pbzrows.nohost.log" 2>&1 && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed" "$W/pbzrows.nohost.log" \
+  && ! /usr/bin/grep -q 'put the Rosetta improvement in it' "$W/pbzrows.nohost.log" && [ "$(npstr)" = half ] \
+  && say ok "pbz in NotProton on 41303 Rosetta without the plugin host: half, the status and the install say the host is missing and no release has it" \
+  || say FAIL "pbz rows: no host ($(npstr), $(printf '%s' "$npwhy" | tr '\n' ' '), $(tail -2 "$W/pbzrows.nohost.log" | tr '\n' ' '))"
+mv "$nphost.away" "$nphost"
+[ "$(npstr)" = installed ] && say ok "pbz in NotProton on 41303 Rosetta: with the plugin host back, installed" || say FAIL "pbz rows: host back ($(npstr))"
 # The games a row is for (needed_for, improves) are written only where every NotProton in Steam
 # reads the fields, which each tool's run script says. For one that does not, the rows are what
 # they were before the fields existed: it refuses a row with a field it does not know.
 nshared0="$(printf '%s\n' '# MacGameFix writes this file for the games whose fixes use its rows, and removes it with the last of them; edits do not last.' \
   '[NOTPROTON_MGF_ENGINE]' 'label = Engine fixes (MacGameFix)' \
-  'description = Each game gets only its own fixes. Leave it on; turn it on for a game with Denuvo' \
+  "description = Denuvo games released in October 2026 or later don't run under Rosetta CrossOver." \
   'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/mgf-engine.dylib' 'tools = notproton-fex-rosetta*')"
 ncache0="$(printf '%s\n' '[NOTPROTON_ROSETTA_PIPELINE_CACHE]' 'label = Rosetta pipeline cache' \
   "description = Keeps the GPU code of the pipelines D3DMetal compiles in a Rosetta game, beyond Metal's 1.1 GB cache" \
   'section = dev' 'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib')"
+ncache0g="$(printf '%s\n' "$ncache0" | /usr/bin/sed '2a\
+group = MacGameFix / Performance
+')"
 ncache="$nplug/rosetta-pipeline-cache.conf"; nshared="$nplug/mgf-shared.conf"
 [ "$(cat "$nshared")" = "$nshared0" ] && [ "$(cat "$ncache")" = "$ncache0" ] \
   && say ok "pbz in NotProton: with no NotProton that reads needed_for and improves, the rows are written as before the fields" \
@@ -360,16 +374,16 @@ nrun notproton-a " group improves needed_for"
   && /usr/bin/grep -qx 'needed_for = 4115450 The game never opens a window.' "$nshared" && /usr/bin/grep -qx 'needed_for = 3059520 The game crashes about a minute after it starts.' "$nshared" \
   && /usr/bin/grep -qx 'needed_for = 4315530 The game closes a few seconds after it starts.' "$nshared" \
   && [ "$(/usr/bin/grep -c '^needed_for = ' "$nshared")" = 6 ] && [ "$(/usr/bin/grep -c '^improves = ' "$nshared")" = 1 ] \
-  && /usr/bin/grep -qx 'improves = 2483190 Online sessions connect, and an idle timer thread stops using the processor.' "$nshared" \
+  && /usr/bin/grep -qx 'improves = 2483190 Online sessions do not connect, and an idle timer thread keeps a processor busy.' "$nshared" \
   && [ "$(/usr/bin/grep -vE '^(needed_for|improves) = ' "$nshared")" = "$nshared0" ] \
-  && /usr/bin/grep -qx 'improves = 4115450 The game compiles far fewer shaders at each start.' "$ncache" && [ "$(/usr/bin/grep -v '^improves = ' "$ncache")" = "$ncache0" ] \
+  && /usr/bin/grep -qx 'improves = 4115450 The game recompiles its shaders each time it is launched.' "$ncache" && [ "$(/usr/bin/grep -v '^improves = ' "$ncache")" = "$ncache0g" ] \
   && say ok "pbz in NotProton: a NotProton that reads the fields gets the games each row is for, Engine fixes for every game it has a fix for, and nothing else changes" \
   || say FAIL "pbz rows: the games a row is for ($(npstr), $(cat "$nshared" "$ncache" | tr '\n' '|'))"
 ! /usr/bin/awk '/^\[/ { delete seen } /^(needed_for|improves) = / { if ($3 in seen) bad = 1; seen[$3] = 1; if (length($0) - index($0, $3) - length($3) > 200) bad = 1 } /^type = / { typed = 1 } END { exit !(bad || typed) }' "$nshared" \
   && say ok "pbz in NotProton: no game is named twice in a row, no sentence is past NotProton's 200 characters, and no such row has a type" \
   || say FAIL "pbz rows: a row NotProton would refuse ($(cat "$nshared" | tr '\n' '|'))"
 mkdir -p "$ntool/notproton-b"; nrun notproton-b " group"
-[ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$nshared0" ] && [ "$(cat "$ncache")" = "$ncache0" ] \
+[ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$nshared0" ] && [ "$(cat "$ncache")" = "$ncache0g" ] \
   && say ok "pbz in NotProton: one NotProton in Steam that does not read the fields, and the rows are as before them again" \
   || say FAIL "pbz rows: one NotProton without the fields ($(npstr), $(cat "$nshared" "$ncache" | tr '\n' '|'))"
 nrun notproton-b " group improves"
@@ -506,8 +520,8 @@ f1 > "$W/f125.install.log" 2>&1 || say FAIL "f1 25: install failed: $(tail -2 "$
   && say ok "f1 25 in NotProton: Swofty Launcher's window gets the two Wine modules as a runner variant for 41303; the player's launcher, the play script, the two values, the links, no row of its own but four shared rows for it, each saying where it was played, Swofty's profiles offered by name (not one it could not carry, nor vanilla twice), the engine library, both shared switches and the script in the launch options, on a runner without patch 0038" || say FAIL "f1 25: installed ($(f1st)): $(tail -3 "$W/f125.install.log")"
 mv "$fnp/plugin-host.dylib" "$fnp/plugin-host.away"
 fout="$(f1 --status 2>&1)"   # read whole: a reader that leaves early would end the status with a broken pipe
-[ "$(f1st)" = half ] && case "$fout" in *'update NotProton'*) true ;; *) false ;; esac \
-  && say ok "f1 25 in NotProton: without NotProton's plugin host it is half, and says to update NotProton" || say FAIL "f1 25: no plugin host ($(f1st))"
+[ "$(f1st)" = half ] && case "$fout" in *'no NotProton release has the plugin host yet'*) true ;; *) false ;; esac && case "$fout" in *'update NotProton'*) false ;; *) true ;; esac \
+  && say ok "f1 25 in NotProton: without NotProton's plugin host it is half, and says no release has it rather than to update NotProton" || say FAIL "f1 25: no plugin host ($(f1st))"
 mv "$fnp/plugin-host.away" "$fnp/plugin-host.dylib"
 echo '# older' >> "$fstore/f125-swofty-play.sh"
 [ "$(f1st)" = outdated ] && f1 > /dev/null 2>&1 && [ "$(f1st)" = installed ] \
@@ -778,9 +792,9 @@ ewin > "$W/fc27.install.log" 2>&1 || say FAIL "fc 27: install failed: $(tail -2 
   && say ok "fc 27 in NotProton: the folder the player chose (the one around Live Editor's) copied without its logs, the play script, no row of its own but the three shared rows for it and the engine library, the two shared switches and the script in the launch options, on a runner without patch 0041, nothing in the game folder, and the warning" || say FAIL "fc 27: installed ($(e1st)): $(tail -3 "$W/fc27.install.log")"
 mv "$enp/plugin-host.dylib" "$enp/plugin-host.away"
 eout="$(e1 --status 2>&1)"
-[ "$(e1st)" = half ] && case "$eout" in *'update NotProton'*) true ;; *) false ;; esac \
+[ "$(e1st)" = half ] && case "$eout" in *'no NotProton release has the plugin host yet'*) true ;; *) false ;; esac && case "$eout" in *'update NotProton'*) false ;; *) true ;; esac \
   && ! e1 > "$W/fc27.nohost.log" 2>&1 && /usr/bin/grep -q 'plugin host' "$W/fc27.nohost.log" \
-  && say ok "fc 27 in NotProton: without NotProton's plugin host it is half and says to update NotProton, and an install stops" || say FAIL "fc 27: no plugin host ($(e1st))"
+  && say ok "fc 27 in NotProton: without NotProton's plugin host it is half and says no release has it, and an install stops" || say FAIL "fc 27: no plugin host ($(e1st))"
 mv "$enp/plugin-host.away" "$enp/plugin-host.dylib"
 # An install from before the activation row: its switch was never put in. It reads half, and the
 # install that brings the row switches it on, once, with the play script already in the options.
@@ -1215,7 +1229,7 @@ cp "$FIX/ws2_32-fh5.dll" "$fnrun/lib/wine/x86_64-windows/ws2_32.dll"; touch "$fn
 printf 'WINE REGISTRY Version 2\n' > "$fnpfx/user.reg"; printf 'WINE REGISTRY Version 2\n' > "$fnpfx/system.reg"
 printf 'fake executable\n' > "$fngame/ForzaHorizon5.exe"
 printf '27.0.0.41303-fex\nCrossOver Preview 20261111 - Rosetta\n' > "$fn/compatdata/1551360/notproton-build"
-for n in install-fh5-fix.sh install-fh5-netfix.sh bottles.sh pe.pl d3d12-fh5.dll ws2_32-fh5.dll fh5-THIRD-PARTY-LICENCES.md notproton-plugins.sh np-plugin-fh5.conf steam-launch-options.pl; do cp "$FIX/$n" "$fnfix/$n"; done
+for n in install-fh5-fix.sh install-fh5-netfix.sh bottles.sh pe.pl d3d12-fh5.dll ws2_32-fh5.dll fh5-THIRD-PARTY-LICENCES.md notproton-plugins.sh np-plugin-fh5.conf steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf np-plugin-shared.conf mgf-game-fixes.dll fh5-plugin.dll; do cp "$FIX/$n" "$fnfix/$n"; done
 sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$fnfix/steam-launch-options.pl"
 fnvdf="$fnhome/Library/Application Support/Steam/userdata/1/config/localconfig.vdf"; mkdir -p "$(dirname "$fnvdf")"
 printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"1551360"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"NOTPROTON_ENV_D3DM_VENDOR_ID=4318 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$fnvdf"
@@ -1225,16 +1239,19 @@ fnp() { HOME="$fnhome" MGVF_BOTTLE="$fnpfx" MGVF_NOTPROTON_VERSION=1.2.8 MGVF_ST
 fnst() { fnp --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half)$' | tail -1; }
 # No plugin host: the fix goes in without the row.
 fnrun_with " patch"
-fnp --install > "$fn/install0.log" 2>&1 && [ "$(fnst)" = installed ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
-  && say ok "fh5 in NotProton: without NotProton's plugin host the fix installs and writes no row" || say FAIL "fh5 NotProton: no host ($(fnst), $(tail -2 "$fn/install0.log" | tr '\n' ' '))"
+# Nothing else carries the sign-in fix on that runner, so the fix reads half and says why.
+fnp --install > "$fn/install0.log" 2>&1 && [ "$(fnst)" = half ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
+  && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed, so NotProton's Xbox Live sign in row cannot be offered" "$fn/install0.log" \
+  && fnp --status 2>&1 | /usr/bin/grep -q "^Why: everything else is in place, but NotProton's plugin host is not installed.*no NotProton release has the plugin host yet" \
+  && say ok "fh5 in NotProton: without NotProton's plugin host the fix installs, writes no row, reads half and says why" || say FAIL "fh5 NotProton: no host ($(fnst), $(tail -2 "$fn/install0.log" | tr '\n' ' '))"
 : > "$fnnp/plugin-host.dylib"; fnrun_with ""
 [ "$(fnst)" = installed ] && fnp --install > /dev/null 2>&1 && [ ! -e "$fnconf" ] \
   && say ok "fh5 in NotProton: a NotProton that does not read patch gets no row either" || say FAIL "fh5 NotProton: no patch field ($(fnst))"
 fnrun_with " patch"
-[ "$(fnst)" = half ] && fnp --status 2>&1 | /usr/bin/grep -q "Xbox sign-in window row is not in place" \
+[ "$(fnst)" = half ] && fnp --status 2>&1 | /usr/bin/grep -q "Xbox Live sign in row is not in place" \
   && say ok "fh5 in NotProton: with the plugin host and patch, a fix without its row reads half and says why" || say FAIL "fh5 NotProton: half before the row ($(fnst))"
 fnp --install > "$fn/install.log" 2>&1 && [ "$(fnst)" = installed ] \
-  && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" && /usr/bin/grep -qx 'label = Xbox sign-in window' "$fnconf" \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" && /usr/bin/grep -qx 'label = Xbox Live sign in' "$fnconf" \
   && /usr/bin/grep -qx 'group = MacGameFix / Game fixes' "$fnconf" && ! /usr/bin/grep -q '^subgroup' "$fnconf" && /usr/bin/grep -qx 'apps = 1551360' "$fnconf" && /usr/bin/grep -qx 'tools = notproton-fex-rosetta\*' "$fnconf" \
   && [ "$(/usr/bin/grep -c '^patch = win32u.so/x86_64: .* e9=c3 ?? ?? ?? ??$' "$fnconf")" = 1 ] && [ "$(/usr/bin/grep -c 'MacGameFix' "$fnconf")" = 2 ] \
   && /usr/bin/grep -qF '"NOTPROTON_MGF_FH5_SIGNIN_1551360=1 NOTPROTON_ENV_D3DM_VENDOR_ID=4318 %command%"' "$fnvdf" \
@@ -1243,7 +1260,7 @@ fnp --install > "$fn/install.log" 2>&1 && [ "$(fnst)" = installed ] \
 sed -i '' 's/NOTPROTON_MGF_FH5_SIGNIN_1551360=1 //' "$fnvdf"
 [ "$(fnst)" = installed ] && fnp --install > /dev/null 2>&1 && ! /usr/bin/grep -q 'NOTPROTON_MGF_FH5_SIGNIN' "$fnvdf" \
   && say ok "fh5 in NotProton: a row the player switched off stays off, and the fix still reads installed" || say FAIL "fh5 NotProton: the player's switch ($(fnst))"
-MGVF_NOTPROTON_GROUPS=0 fnp --install > /dev/null 2>&1 && /usr/bin/grep -qx 'label = Xbox sign-in window (MacGameFix)' "$fnconf" && ! /usr/bin/grep -q -E '^(sub)?group' "$fnconf" \
+MGVF_NOTPROTON_GROUPS=0 fnp --install > /dev/null 2>&1 && /usr/bin/grep -qx 'label = Xbox Live sign in (MacGameFix)' "$fnconf" && ! /usr/bin/grep -q -E '^(sub)?group' "$fnconf" \
   && [ "$(MGVF_NOTPROTON_GROUPS=0 fnp --status 2>/dev/null | tail -1)" = installed ] \
   && say ok "fh5 in NotProton: where NotProton knows no groups, the row's label names MacGameFix" || say FAIL "fh5 NotProton: ungrouped row"
 fnp --install > /dev/null 2>&1
@@ -1251,14 +1268,14 @@ fnp --install > /dev/null 2>&1
 # field: NotProton then offers the row on the game's page when it is off. For one that does not
 # read it, the descriptor is what it was before the field existed.
 fnconf0="$(printf '%s\n' '# MacGameFix writes this file for app 1551360 and removes it with the fix; edits do not last.' \
-  '[NOTPROTON_MGF_FH5_SIGNIN_1551360]' 'label = Xbox sign-in window' 'group = MacGameFix / Game fixes' \
-  'description = Keeps the Xbox sign-in page from closing the game. Leave it on' 'on = 1' 'tools = notproton-fex-rosetta*' \
+  '[NOTPROTON_MGF_FH5_SIGNIN_1551360]' 'label = Xbox Live sign in' 'group = MacGameFix / Game fixes' \
+  'on = 1' 'tools = notproton-fex-rosetta*' \
   'patch = win32u.so/x86_64: 48 8d 7b 38 e8 ?? ?? ?? ?? 48 89 df 48 83 c4 08 5b 41 5e 41 5f 5d e9=c3 ?? ?? ?? ??' 'apps = 1551360')"
 [ "$(cat "$fnconf")" = "$fnconf0" ] && say ok "fh5 in NotProton: a NotProton that does not read needed_for gets the row as before the field" \
   || say FAIL "fh5 NotProton: the row without needed_for ($(cat "$fnconf" | tr '\n' '|'))"
 fnrun_with " patch improves needed_for"
 [ "$(fnst)" = half ] && fnp --install > /dev/null 2>&1 && [ "$(fnst)" = installed ] \
-  && /usr/bin/grep -qx 'needed_for = 1551360 The Xbox sign-in page closes the game.' "$fnconf" && ! /usr/bin/grep -q '^improves' "$fnconf" \
+  && /usr/bin/grep -qx 'needed_for = 1551360 The game closes when the Xbox Live sign in page opens.' "$fnconf" && ! /usr/bin/grep -q '^improves' "$fnconf" \
   && [ "$(/usr/bin/grep -v '^needed_for = ' "$fnconf")" = "$fnconf0" ] && ! /usr/bin/grep -q 'NOTPROTON_MGF_FH5_SIGNIN' "$fnvdf" \
   && say ok "fh5 in NotProton: a NotProton that reads needed_for is told the game needs the row; the row the player switched off stays off" \
   || say FAIL "fh5 NotProton: needed_for ($(fnst), $(cat "$fnconf" | tr '\n' '|'))"
@@ -1269,6 +1286,57 @@ mkdir -p "$fntool/../notproton-b"; printf '      split("label description sectio
 rm -rf "$fntool/../notproton-b"; fnrun_with " patch"
 fnp --restore > "$fn/restore.log" 2>&1 && [ "$(fnst)" = absent ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
   && say ok "fh5 in NotProton: restored, the row gone and the launch options as they were" || say FAIL "fh5 NotProton: restore ($(fnst), $(tail -2 "$fn/restore.log" | tr '\n' ' '))"
+
+# BY NOTPROTON'S PLUGINS. The D3D12 fixes and the Xbox UDP fix as one DLL the Game fix row loads
+# (fh5-plugin.dll, the hooks by NotProton's author): then nothing of them is in the game's folder,
+# the prefix's system32 or the runner, and the game's own sign-in row stays beside the Game fix
+# row. The WebView2 values stay in the prefix either way.
+fnrun_with " patch processes"
+fnway() { fnp --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
+fnpdir="$fnnp/plugins/mgf-game-fixes/1551360"; fnsys="$fnpfx/drive_c/windows/system32"
+fnclean() { [ ! -e "$fngame/d3d12.dll" ] && [ ! -e "$fnsys/apd12.dll" ] && [ ! -e "$fnsys/ws2_32.dll" ] && [ ! -e "$fnsys/ws2_o.dll" ] \
+  && ! /usr/bin/grep -q -e '"\*d3d12"' -e '"\*ws2_32"' "$fnpfx/user.reg"; }
+fnwv() { /usr/bin/grep -q '"Version"="win7"' "$fnpfx/user.reg" && /usr/bin/grep -q 'CalculateNativeWinOcclusion' "$fnpfx/user.reg"; }
+[ "$(fnst)" = absent ] && [ "$(fnp --status 2>/dev/null | /usr/bin/grep -c '^plugin: yes$')" = 1 ] && [ -z "$(fnway)" ] \
+  && say ok "fh5 by the row: offered on 41303 with the plugin host, and absent before" || say FAIL "fh5 by the row: before ($(fnp --status 2>&1 | tr '\n' ' '))"
+fnp --install --plugin > "$fn/plugin1.log" 2>&1 && [ "$(fnst)" = installed ] && [ "$(fnway)" = plugin ] \
+  && cmp -s "$fnpdir/mgf-fh5-plugin.dll" "$FIX/fh5-plugin.dll" && /usr/bin/grep -qx 'ForzaHorizon5.exe|mgf-fh5-plugin.dll' "$fnpdir/fix.txt" \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_GAME_FIX' "$fnconf" \
+  && /usr/bin/grep -qxF '[NOTPROTON_MGF_GAME_FIX]' "$fnnp/plugins/mgf-shared.conf" && cmp -s "$fnnp/plugins/mgf-game-fixes.dll" "$FIX/mgf-game-fixes.dll" \
+  && /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 ' "$fnvdf" && /usr/bin/grep -q 'NOTPROTON_MGF_FH5_SIGNIN_1551360=1 ' "$fnvdf" \
+  && /usr/bin/grep -q 'NOTPROTON_ENV_D3DM_VENDOR_ID=4318 %command%' "$fnvdf" && fnclean && fnwv \
+  && say ok "fh5 by the row: the DLL under its app id, the Game fix row beside the game's sign-in row, both switched on, the WebView2 values, and nothing in the game's folder, system32 or overrides" \
+  || say FAIL "fh5 by the row: install ($(fnst) $(fnway), $(cat "$fnvdf" | tr '\n' ' '), $(tail -3 "$fn/plugin1.log" | tr '\n' ' '))"
+fnp --install > "$fn/plugin2.log" 2>&1 && [ "$(fnst)" = installed ] && [ "$(fnway)" = plugin ] && fnclean \
+  && [ "$(/usr/bin/grep -o 'NOTPROTON_MGF_GAME_FIX=1' "$fnvdf" | /usr/bin/grep -c .)" = 1 ] \
+  && say ok "fh5 by the row: installing again with no way named keeps it there, the switches once" || say FAIL "fh5 by the row: reinstall ($(fnst) $(fnway))"
+fnp --install --folder > "$fn/plugin3.log" 2>&1 && [ "$(fnst)" = installed ] && [ "$(fnway)" = folder ] \
+  && cmp -s "$fngame/d3d12.dll" "$FIX/d3d12-fh5.dll" && cmp -s "$fnsys/ws2_32.dll" "$FIX/ws2_32-fh5.dll" && [ ! -e "$fnpdir" ] \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" && ! /usr/bin/grep -q 'shared rows' "$fnconf" \
+  && ! /usr/bin/grep -q NOTPROTON_MGF_GAME_FIX "$fnvdf" && /usr/bin/grep -q 'NOTPROTON_MGF_FH5_SIGNIN_1551360=1 ' "$fnvdf" && fnwv \
+  && say ok "fh5 by the row: into the prefix takes the row's way out first, and the game's sign-in row stays on" \
+  || say FAIL "fh5 by the row: to the prefix ($(fnst) $(fnway), $(cat "$fnvdf" | tr '\n' ' '), $(tail -3 "$fn/plugin3.log" | tr '\n' ' '))"
+fnp --install --plugin > "$fn/plugin4.log" 2>&1 && [ "$(fnst)" = installed ] && [ "$(fnway)" = plugin ] && fnclean && fnwv \
+  && /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 ' "$fnvdf" \
+  && say ok "fh5 by the row: by the row takes the proxy, its carrier, the network fix and the overrides out first" \
+  || say FAIL "fh5 by the row: back to the row ($(fnst) $(fnway), $(tail -3 "$fn/plugin4.log" | tr '\n' ' '))"
+cp "$FIX/d3d12-fh5.dll" "$fngame/d3d12.dll"
+fnwhy="$(fnp --status 2>&1 >/dev/null)"
+[ "$(fnst)" = half ] && case "$fnwhy" in *"both ways"*) true ;; *) false ;; esac \
+  && fnp --install --plugin > "$fn/plugin5.log" 2>&1 && [ "$(fnst)" = installed ] && fnclean \
+  && say ok "fh5 by the row: in place both ways reads half, and installing again keeps one" || say FAIL "fh5 by the row: both ways ($(fnst), $fnwhy)"
+rm -f "$fnpdir/mgf-fh5-plugin.dll"
+[ "$(fnst)" = half ] && fnp --install > "$fn/plugin6.log" 2>&1 && [ "$(fnst)" = installed ] && [ "$(fnway)" = plugin ] \
+  && say ok "fh5 by the row: its DLL missing reads half, and installing again brings it" || say FAIL "fh5 by the row: missing DLL ($(fnst))"
+fnp --restore > "$fn/plugin7.log" 2>&1 && [ "$(fnst)" = absent ] && [ ! -e "$fnnp/plugins/mgf-game-fixes" ] && [ ! -e "$fnconf" ] \
+  && [ ! -e "$fnnp/plugins/mgf-shared.conf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] && fnclean && ! fnwv \
+  && say ok "fh5 by the row: restore takes the DLL, both rows, their switches and the WebView2 values out, the launch options as they were" \
+  || say FAIL "fh5 by the row: restore ($(fnst), $(cat "$fnvdf" | tr '\n' ' '), $(tail -3 "$fn/plugin7.log" | tr '\n' ' '))"
+fnrun_with " patch"
+! fnp --install --plugin > "$fn/plugin8.log" 2>&1 && /usr/bin/grep -q 'does not load a Windows DLL' "$fn/plugin8.log" && [ ! -e "$fnnp/plugins/mgf-game-fixes" ] \
+  && [ "$(cat "$fnvdf")" = "$fnvdf0" ] && fnclean \
+  && say ok "fh5 by the row: a NotProton that loads no Windows DLL from a row is not offered it, and asked for it changes nothing" \
+  || say FAIL "fh5 by the row: no DLL rows ($(tail -2 "$fn/plugin8.log" | tr '\n' ' '))"
 
 # FH6 uses its own profile of the shared D3D12 source. It deliberately has no
 # FH5 network proxy or descriptor translation, but has the same reversible
@@ -1439,14 +1507,14 @@ f6do --install > "$f6/plugin2.log" 2>&1 && [ "$(cat "$f6pl/notproton-rosetta-tra
 # NotProton that reads the field; the installer's own descriptor follows what NotProton reads,
 # and one that is not its own stays.
 f6boost="$f6pl/rosetta-trap-boost.conf"; f6ct="$f6home/Library/Application Support/Steam/compatibilitytools.d/notproton-a"
-f6boost0="$(printf '%s\n' '[NOTPROTON_ROSETTA_TRAP_BOOST]' 'label = Rosetta exception priority' 'description = Raises Rosetta exception delivery priority for the FH6 profile' \
+f6boost0="$(printf '%s\n' '[NOTPROTON_ROSETTA_TRAP_BOOST]' 'label = Rosetta exception priority' 'description = The game hitches (similar to stuttering, but worse).' \
   'section = dev' 'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-trap-boost.dylib')"
 rm -f "$f6boost"
 f6do --install > /dev/null 2>&1 && [ "$(cat "$f6boost")" = "$f6boost0" ] \
   && say ok "fh6 on a fake prefix: with no NotProton that reads improves, the priority plugin's descriptor is as before the field" \
   || say FAIL "fh6: descriptor without improves ($(cat "$f6boost" | tr '\n' '|'))"
 mkdir -p "$f6ct"; printf '      split("label description section on off depends requires inject env tools type choice default apps patch improves needed_for", f, " ")\n' > "$f6ct/run"
-f6do --install > /dev/null 2>&1 && /usr/bin/grep -qx "improves = 2483190 Cuts the waits while Rosetta handles the game's exceptions." "$f6boost" \
+f6do --install > /dev/null 2>&1 && /usr/bin/grep -qx "improves = 2483190 The game hitches because Rosetta cannot handle the game's exceptions fast enough." "$f6boost" \
   && [ "$(/usr/bin/grep -v '^improves = ' "$f6boost")" = "$f6boost0" ] \
   && say ok "fh6 on a fake prefix: a NotProton that reads improves is told the priority plugin is for this game" \
   || say FAIL "fh6: descriptor with improves ($(cat "$f6boost" | tr '\n' '|'))"
@@ -1604,9 +1672,20 @@ printf 'not ours\n' > "$f6rplug/mgf-engine.dylib"
 ! f6rdo --install > "$f6r/install4.log" 2>&1 && /usr/bin/grep -q 'is a different library' "$f6r/install4.log" \
   && say ok "fh6 on 41303: an engine library that is not ours is refused" || say FAIL "fh6 rows: other library ($(tail -2 "$f6r/install4.log" | tr '\n' ' '))"
 cp "$FIX/mgf-engine.dylib" "$f6rplug/mgf-engine.dylib"
+# No release of NotProton has the plugin host yet (1.2.9). Without it the row's library arms
+# nothing, and on this runner nothing else carries its fixes (no online, freezes ending in "nested
+# exception on signal stack", seen 2026-12-02): the rest goes in, and the fix reads half, saying why.
 mv "$f6rnp/plugin-host.dylib" "$f6rnp/plugin-host.away"
-[ "$(f6rst)" = installed ] && say ok "fh6 on 41303 without the plugin host: the row is not part of the fix" || say FAIL "fh6 rows: no host ($(f6rst))"
+f6rwhy="$(f6rdo --status 2>&1)"
+[ "$(f6rst)" = half ] && case "$f6rwhy" in *"Why: everything else is in place, but NotProton's plugin host is not installed"*"online"*"nested exception on signal stack"*"no NotProton release has the plugin host yet"*) true ;; *) false ;; esac \
+  && say ok "fh6 on 41303 without the plugin host: half, and the status names the host, what is lost, and that no release has it" \
+  || say FAIL "fh6 rows: no host ($(f6rst), $(printf '%s' "$f6rwhy" | tr '\n' ' '))"
+f6rdo --install > "$f6r/install-nohost.log" 2>&1 && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed" "$f6r/install-nohost.log" \
+  && [ "$(tail -1 "$f6r/install-nohost.log")" = installed ] && [ "$(f6rst)" = half ] \
+  && say ok "fh6 on 41303 without the plugin host: the install puts the rest in and says it is not complete" \
+  || say FAIL "fh6 rows: no host install ($(f6rst), $(tail -3 "$f6r/install-nohost.log" | tr '\n' ' '))"
 mv "$f6rnp/plugin-host.away" "$f6rnp/plugin-host.dylib"
+[ "$(f6rst)" = installed ] && say ok "fh6 on 41303: with the plugin host back, installed" || say FAIL "fh6 rows: host back ($(f6rst))"
 f6rdo --restore > "$f6r/restore.log" 2>&1 \
   && [ ! -e "$f6rplug/mgf-2483190.uses" ] && [ ! -e "$f6rplug/mgf-shared.conf" ] && [ ! -e "$f6rplug/mgf-engine.dylib" ] \
   && ! f6ropts | /usr/bin/grep -q NOTPROTON_MGF_ENGINE \

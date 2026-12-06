@@ -50,7 +50,11 @@
 #
 # THE GAMES A ROW IS FOR. A template's record says them with NotProton's own fields, one line a
 # game: "needed_for = <appid> <one short sentence>" where the game does not run or crashes
-# without the row, "improves = <appid> <one short sentence>" for the rest. NotProton's
+# without the row, "improves = <appid> <one short sentence>" for the rest. The sentence says
+# what goes wrong in the game without the row ("The game crashes at the first cutscene."), not
+# what the row does: it is read on the game's page before the row is on, by someone who has
+# the problem. A row's description, where it has one, says the problem too. (The wording is
+# NotProton's author's, who rewrote the panel's texts on 2026-12-05.) NotProton's
 # Compatibility page then offers a row that is off on that game's page, in a box "Fixes for This
 # Game" with Apply and Dismiss, with the sentence under the row's name. The lines are written
 # only where every NotProton in Steam reads the field (np_knows_field): one that does not refuses
@@ -92,6 +96,12 @@ NP_CONF_OTHER=""
 NP_TEMPLATES=()
 NP_SUPPORT="$HOME/Library/Application Support/notproton"
 NP_PLUGINS="$NP_SUPPORT/plugins"
+# NotProton's plugin host (plugin-host.dylib), through which a row's library hooks Wine (without it
+# mgf-engine.dylib loads and says its Wine fixes are not armed), is in no
+# NotProton release yet: 1.2.9 (2026-11-30) has none, and NotProton's Update does not bring it.
+# It comes with a NotProton built from its plugin-pt3 branch. What every message about a missing
+# host says, in one place, to change when a release has it.
+NP_HOST_NEEDED="no NotProton release has the plugin host yet (1.2.9 is the latest); a NotProton built from its plugin-pt3 branch does"
 NP_REQUIRES_BASE="Library/Application Support/notproton/plugins"
 # NotProton reads at most this many records from the folder (NP_CONF_RECORDS_MAX).
 NP_RECORDS_MAX=32
@@ -615,7 +625,7 @@ np_every_table() {
 # unavailable (no NotProton, or one that cannot load a library), installed, half or absent.
 np_every_status() {
   [ -d "$NP_SUPPORT" ] || { echo "Why: NotProton is not installed" >&2; echo unavailable; return; }
-  [ -f "$NP_SUPPORT/plugin-host.dylib" ] || { echo "Why: NotProton's plugin host is not installed: its Update installs it" >&2; echo unavailable; return; }
+  [ -f "$NP_SUPPORT/plugin-host.dylib" ] || { echo "Why: NotProton's plugin host is not installed: $NP_HOST_NEEDED" >&2; echo unavailable; return; }
   # Without the note they were never installed; without the file they were deleted in NotProton.
   [ -f "$NP_EVERY_NOTE" ] && [ -f "$NP_SHARED_CONF" ] || { echo absent; return; }
   [ "$(cat "$NP_EVERY_NOTE")" = "$(np_every_note)" ] || { echo "Why: plugins/$(basename "$NP_EVERY_NOTE") is not what MacGameFix writes" >&2; echo half; return; }
@@ -628,7 +638,7 @@ np_every_status() {
 np_every_preflight() {
   local id taken live
   [ -d "$NP_SUPPORT" ] || { echo "error: NotProton is not installed." >&2; return 1; }
-  [ -f "$NP_SUPPORT/plugin-host.dylib" ] || { echo "error: NotProton's plugin host is not installed. Run NotProton's Update, then install again." >&2; return 1; }
+  [ -f "$NP_SUPPORT/plugin-host.dylib" ] || { echo "error: NotProton's plugin host is not installed: $NP_HOST_NEEDED. Install such a NotProton, then install again." >&2; return 1; }
   # Putting the rows in wants both closed; keeping installed ones current does not.
   if [ ! -f "$NP_EVERY_NOTE" ] || [ ! -f "$NP_SHARED_CONF" ]; then
     if np_steam_running; then echo "error: Steam is open. Quit Steam, then install again; nothing was changed." >&2; return 1; fi

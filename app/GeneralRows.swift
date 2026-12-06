@@ -1,7 +1,7 @@
 // NotProton panel rows MacGameFix keeps for every game: one plugin file each, written where
 // NotProton is, and rewritten only when what this Mac calls for has changed.
 //
-//   ProcessorsRow  "Processors the game sees"   (ProcessorsRow.swift)
+//   ProcessorsRow  "CPU cores"   (ProcessorsRow.swift)
 //   FrameCapRow    "Frame rate cap"              D3DM_MAX_FPS, in the rates this Mac's display holds
 //   RayTracingRow  "Ray tracing off"             D3DM_SUPPORT_DXR=0
 //   DriverVersionRow "NVIDIA driver version"     D3DMetal's driver version, patched in memory
@@ -62,6 +62,14 @@ enum NotProtonRow {
     /// Rosetta tool. The run script says so in the line it logs.
     static func runsRowWithoutVariant() -> Bool {
         everyField || everyRun { $0.contains("has no variant for this tool, runs without one") }
+    }
+
+    /// Whether every NotProton Steam runs reads a patch that names its architecture,
+    /// "patch = file.dll/arm64: ..." (NotProton after 1.2.8, "Architecture tags for plugin
+    /// patches"). An older one refuses the row for a module name it cannot read. The run script
+    /// strips the tag in one line, which is what this looks for.
+    static func readsPatchArchitectures() -> Bool {
+        everyField || everyRun { $0.contains("(x86_64|arm64|i386)") }
     }
 
     /// Whether every NotProton tool's run script passes a test; false with none.
@@ -172,7 +180,7 @@ enum FrameCapRow {
         var lines = ["[\(id)]", NotProtonRow.label("Frame rate cap", grouped: grouped)]
         if grouped { lines.append("group = MacGameFix / Performance") }
         lines += [
-            "description = Holds the game to a rate this display (\(fastest) Hz) can keep. Preview tools only",
+            "description = Caps the game's refresh rate to one that matches your display.",
             "section = dev",
             "type = choice",
             "default = 0",
@@ -207,11 +215,11 @@ enum RayTracingRow {
 
     static func text(grouped: Bool) -> String {
         var lines = ["[\(id)]", NotProtonRow.label("Ray tracing off", grouped: grouped)]
-        if grouped { lines.append("group = MacGameFix / D3DMetal") }
+        if grouped { lines.append("group = MacGameFix / Game fixes") }
         lines += [
             "description = The game sees no ray tracing. For a game that closes as a level loads: Phantom Blade Zero with DLSS on",
         ]
-        lines += NotProtonRow.games(improves: ["4115450 With DLSS on, the game no longer closes as a level loads."])
+        lines += NotProtonRow.games(improves: ["4115450 With DLSS on, the game crashes while a level loads."])
         lines += [
             "section = dev",
             "on = 1",
@@ -243,11 +251,11 @@ enum DriverVersionRow {
 
     static func text(grouped: Bool) -> String {
         var lines = ["[\(id)]", NotProtonRow.label("NVIDIA driver version", grouped: grouped)]
-        if grouped { lines.append("group = MacGameFix / D3DMetal") }
+        if grouped { lines.append("group = MacGameFix / Graphics") }
         lines += [
-            "description = The game sees a newer NVIDIA driver and stops asking for a driver update. Played with EA SPORTS FC 27",
+            "description = The game presents a nag about the NVIDIA driver being out of date.",
         ]
-        lines += NotProtonRow.games(improves: ["4080220 The game stops asking for a driver update at every start."])
+        lines += NotProtonRow.games(improves: ["4080220 The game asks you to update your graphics driver every time it starts."])
         lines += [
             "on = 1",
             "tools = notproton-fex-rosetta*",

@@ -92,6 +92,10 @@ To switch it off, add `MGF_FH6_GUARDED_INTERP=0` to the launch options. To switc
 
 Many cars around you, in Tokyo's traffic for one, still slow it down: the game loads the sounds of the cars you pass before yours.
 
+On the pause menu's tiled screen it once dropped the game to about 10 fps. The copy protection checks who calls some of its own code, and the fix used to call that code from MacGameFix's DLL, so the protection redid a check, with a hash, on every frame. Now the fix leaves those calls to the game itself, and that screen runs at the same 25 to 30 fps as without the fix.
+
+To find a case like that, a file `interp-sites.txt` in the same `mgf` folder limits which encrypted functions the fix runs, by their address: lines `only <from> <to>` or `skip <from> <to>`, in hex. The game reads it every second, as it does `interp.txt`.
+
 # Heat
 
 Entering the world heats the Mac faster than macOS raises its fans. Near 75 °C macOS cuts the processor to less than half its speed for minutes, and the game stutters. `MGF_FANS=max`, `NOTPROTON_ENV_WINENCPU=8` and the frame-rate cap, all in the line above, keep FH6 under that.
@@ -103,6 +107,8 @@ Measured on a MacBook Pro M4 Max, one run each, standing still: with all of it t
 # Online
 
 On the 41303 runner the Engine fixes row keeps the game's network socket open (on 41073, the improvement's `ntdll`). Before, macOS refused two options the game sets on it, the game closed it, and no online session was ever joined.
+
+The row's library arms its fixes through NotProton's plugin host, which no NotProton release has yet (1.2.9 is the latest): it comes with a NotProton built from its `plugin-pt3` branch, and NotProton's Update does not bring it. Without it the improvement still installs everything else, but on the 41303 runner on Rosetta nothing carries the row's three fixes: no online session is joined, the timer thread spins, and the game can freeze, its log ending in `err:virtual:virtual_setup_exception nested exception on signal stack` (seen on NotProton 1.2.9, 2026-12-02). MacGameFix then shows the improvement as half installed and says why; the plugin host is the missing part, and installing again does not add it.
 
 If the open world still shows no other players, turn cross-play on in the game's settings. Played on 2026-11-15, Steam edition: with cross-play off the game held its session with Forza's server and showed nobody; with it on, it connected.
 

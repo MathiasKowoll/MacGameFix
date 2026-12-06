@@ -2,22 +2,22 @@
 // ported to NotProton's plugins (notproton-plugins/ORIGIN.md), kept in NotProton's plugins folder
 // for every game, each off until it is switched on for one.
 //
-//   40-unreal-video.conf       Unreal video fix          patches winegstreamer.dll in memory
+//   40-unreal-video.conf       Unreal Engine videos      patches winegstreamer.dll in memory
 //   50-d3dmetal-freeze.conf    D3DMetal freeze fix       d3dmetal-freeze.dylib
 //   55-d3dmetal-notifier.conf  D3DMetal video crash fix  d3dmetal-notifier.dylib
-//   60-red-dead-online.conf    Red Dead Online fix       tcp-noopt.dylib, RDR2 and RDO only
+//   60-red-dead-online.conf    Red Dead Online           tcp-noopt.dylib, RDR2 and RDO only
 //
 // and two of MacGameFix's own, kept the same way:
 //
 //   mgf-controls.conf          DualSense controllers     mgf-controls.dylib (fixes/controls)
-//   mgf-shaders.conf           Shaders kept whole        mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
+//   mgf-shaders.conf           Shader cache              mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
 //
 // They carry NotProton's own file names, so a NotProton that installs the same plugins writes
 // the same files rather than a second copy: NotProton refuses an id two files declare, and
 // neither row would show. A row another file already declares is left alone, with its library.
 //
-// The libraries need NotProton's plugin host (plugin-host.dylib, which NotProton's Update puts
-// in its support folder): without it a library loads and does nothing, so its row is not
+// The libraries need NotProton's plugin host (plugin-host.dylib, in its support folder; no
+// NotProton release has it yet, 2026-12-02, only one built from its plugin-pt3 branch): without it a library loads and does nothing, so its row is not
 // offered. The Unreal row needs a NotProton that reads "patch". Where a row cannot work, the
 // one MacGameFix wrote is taken out; a file MacGameFix did not write is never touched.
 //
@@ -81,6 +81,26 @@ enum NotProtonPlugins {
         var neededFor: [String] = []
         var improves: [String] = []
         var companion: Companion? = nil
+        var codecs: Codecs? = nil
+    }
+
+    /// GStreamer plugins a row brings: decoders CrossOver does not ship, built by
+    /// fixes/build-gst-codecs.sh and carried in the catalog under these names. They land in one
+    /// folder of NotProton's plugins folder that every such row shares, and the row's `env`
+    /// points GStreamer at it (GST_PLUGIN_PATH). Nothing is injected, so the row needs no plugin
+    /// host. One folder for all of them because a game with two such rows on gets one
+    /// GST_PLUGIN_PATH, and it has to hold both rows' files. Adding a decoder is a line in
+    /// build-gst-codecs.sh and a file name here: fixes/gst-codecs/README.md says how.
+    struct Codecs {
+        static let folder = "mgf-gstreamer"
+        static let env = "env = GST_PLUGIN_PATH=~/Library/Application Support/notproton/plugins/\(folder)"
+        /// The decoders' licences and sources, put beside them: libopus's and libvpx's ask for
+        /// their notices to go with the binaries.
+        static let notices = "gst-codecs-LICENCES.md"
+        let files: [String]
+        func lands(_ file: String) -> URL {
+            NotProtonRow.folder.appendingPathComponent(Codecs.folder).appendingPathComponent(file)
+        }
     }
 
     /// A runner variant a plugin's row brings: a file of MacGameFix's laid over a copy of the
@@ -118,6 +138,14 @@ enum NotProtonPlugins {
     /// - Unreal video: CrossOver's winegstreamer hides the NV12 output Unreal's player
     ///   (Electra) asks for, and the patches offer it. x86_64 games, CrossOver 26.3 and
     ///   Preview 41303. Town to City crashes on a menu video with real NV12.
+    ///   On Preview 41303's FEX tool the game's winegstreamer.dll is the arm64 one, where the
+    ///   x86_64 bytes are not found, so the row carries the same two changes for arm64, from
+    ///   NotProton's creator. Read against that runner's file on 2026-12-06: each pattern is
+    ///   found once; the first makes the NV12 compare behind the "Darwin" check never match
+    ///   (x86_64 jumps past it instead, to the same place), the second passes 0 where 1 was
+    ///   in the same two attribute calls, with the same two GUIDs. Not played on FEX here yet.
+    ///   A NotProton that does not read an architecture on a patch gets the x86_64 ones alone,
+    ///   untagged (`untagged`).
     /// - D3DMetal freeze: answers a D3D12 video memory question about a GPU node other than
     ///   the first with an error, where D3DMetal froze. Acts on D3DMetal 3.0 and 4.0b2; on
     ///   Preview 41303's 4.0b3 it loads and does nothing.
@@ -141,6 +169,16 @@ enum NotProtonPlugins {
     ///   Wine's winedevice.exe that first asks for NotProton's plugin loader. NotProton applies it
     ///   on the FEX tool and runs the row without it on the others. Played that way, with NotProton's files as they are,
     ///   2026-12-01: Crysis 3 Remastered over Bluetooth, control and vibration.
+    /// - Opus and VP8/VP9 videos: CrossOver's GStreamer has no Opus and no VP8 decoder (VP9 it
+    ///   decodes itself, with VideoToolbox), so winegstreamer finds none for a video that uses
+    ///   them. The row brings GStreamer's own two plugins (libgstopus, libgstvpx, built from
+    ///   GStreamer 1.28.4's sources with libopus and libvpx inside, fixes/build-gst-codecs.sh)
+    ///   and points GStreamer at their folder. The row and the two games it names are NotProton's
+    ///   creator's (his file 45-opus-vp9.conf, 2026-12-05), made with his own build of the two
+    ///   plugins. Ours decode VP8, VP9, 10-bit VP9 and Opus in the Preview 41303 runner's
+    ///   GStreamer, both architectures (fixes/gst-codecs/check.sh, 2026-12-06); no game was
+    ///   played with them here. For the Preview tools only: CrossOver 26.3's GStreamer is 1.24.4,
+    ///   which does not load a 1.28 plugin and has no WebM reader either.
     /// - Shaders kept whole: ShaderCache.swift's work, done by the game as it starts (mgf-shaders.c):
     ///   the first process of a start clones the latest full Metal cache file over the others while
     ///   none is held, so the game gets them all whatever file it takes. The agent still does it
@@ -150,36 +188,38 @@ enum NotProtonPlugins {
     static let all: [Plugin] = [
         Plugin(
             name: "Unreal video", file: "40-unreal-video.conf", id: "NOTPROTON_UNREAL_VIDEO",
-            group: "MacGameFix / Video", label: "Unreal video fix",
-            description: "For Unreal Engine videos that stay black. Not for every game: Town to City crashes with it",
+            group: "MacGameFix / Game fixes", label: "Unreal Engine videos",
+            description: "Some Unreal Engine 4 and 5 games show a black screen with sound where their videos should be.",
             library: nil, fields: ["patch"],
             rest: [
                 "on = 1",
-                "patch = winegstreamer.dll: 31 d2 e8 ?? ?? ?? ?? 48 8b 4c 24 ?? 48 8d 15 ?? ?? ?? ?? ff 15 ?? ?? ?? ?? 85 c0 75=eb | 31 d2 e8 ?? ?? ?? ?? 48 8d 15 ?? ?? ?? ?? 48 8b 4c 24 ?? ff 15 ?? ?? ?? ?? 48 8b ?? ?? 85 c0 89 ?? 48 8b ?? ?? 75=eb | 31 d2 e8 ?? ?? ?? ?? 48 8d 15 ?? ?? ?? ?? 48 8b 4c 24 ?? ff 15 ?? ?? ?? ?? 89 c2 89 ?? 85 d2 48 8b ?? ?? 48 8b ?? ?? 75=eb",
-                "patch = winegstreamer.dll: 48 8b 0b 48 8b 01 48 8b 15 ?? ?? ?? ?? 41 b8 01=00 00 00 00 ff 90 a8 00 00 00 85 c0 0f 88 ?? ?? ?? ?? 48 8b 0b 48 8b 01 48 8b 15 ?? ?? ?? ?? 41 b8 01=00 00 00 00 ff 90 a8 00 00 00 | 48 8b ?? ?? 41 b8 01=00 00 00 00 48 8d 15 ?? ?? ?? ?? 48 8b 01 ff 90 a8 00 00 00 85 c0 89 ?? 0f 88 ?? ?? ?? ?? 48 8b ?? ?? 41 b8 01=00 00 00 00 48 8d 15 ?? ?? ?? ?? 48 8b 01 ff 90 a8 00 00 00",
+                "patch = winegstreamer.dll/x86_64: 31 d2 e8 ?? ?? ?? ?? 48 8b 4c 24 ?? 48 8d 15 ?? ?? ?? ?? ff 15 ?? ?? ?? ?? 85 c0 75=eb | 31 d2 e8 ?? ?? ?? ?? 48 8d 15 ?? ?? ?? ?? 48 8b 4c 24 ?? ff 15 ?? ?? ?? ?? 48 8b ?? ?? 85 c0 89 ?? 48 8b ?? ?? 75=eb | 31 d2 e8 ?? ?? ?? ?? 48 8d 15 ?? ?? ?? ?? 48 8b 4c 24 ?? ff 15 ?? ?? ?? ?? 89 c2 89 ?? 85 d2 48 8b ?? ?? 48 8b ?? ?? 75=eb",
+                "patch = winegstreamer.dll/x86_64: 48 8b 0b 48 8b 01 48 8b 15 ?? ?? ?? ?? 41 b8 01=00 00 00 00 ff 90 a8 00 00 00 85 c0 0f 88 ?? ?? ?? ?? 48 8b 0b 48 8b 01 48 8b 15 ?? ?? ?? ?? 41 b8 01=00 00 00 00 ff 90 a8 00 00 00 | 48 8b ?? ?? 41 b8 01=00 00 00 00 48 8d 15 ?? ?? ?? ?? 48 8b 01 ff 90 a8 00 00 00 85 c0 89 ?? 0f 88 ?? ?? ?? ?? 48 8b ?? ?? 41 b8 01=00 00 00 00 48 8d 15 ?? ?? ?? ?? 48 8b 01 ff 90 a8 00 00 00",
+                "patch = winegstreamer.dll/arm64: 7f=ff 01=07 0a=00 eb=f1 00 01 49 fa ?? ?? ?? 54 ?? ?? ?? 39 ?? ?? ?? 36 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 40 00 80 52 e4 03 00 91 e5 03 1f aa",
+                "patch = winegstreamer.dll/arm64: 22=02 00 80 52 60 01 3f d6 ?? ?? ?? 37 ?? ?? ?? f8 ?? ?? ?? ?? ?? ?? ?? ?? 08 00 40 f9 0b 55 40 f9 ?? ?? ?? f9 00 01 3f d6 ?? ?? ?? ?? ?? ?? ?? ?? 22=02 00 80 52 60 01 3f d6",
             ]),
         Plugin(
             name: "D3DMetal freeze", file: "50-d3dmetal-freeze.conf", id: "NOTPROTON_D3DMETAL_NODEGUARD",
-            group: "MacGameFix / D3DMetal", label: "D3DMetal freeze fix",
-            description: "For a game that freezes on an older D3DMetal: Town to City, Life is Strange, FATAL FURY. Does nothing on Preview 41303",
+            group: "MacGameFix / Graphics", label: "D3DMetal freeze fix",
+            description: "Some games freeze on versions of D3DMetal that are older than 4.0 Beta 3. Titles include Town to City, Life is Strange and FATAL FURY: City of the Wolves.",
             library: "d3dmetal-freeze.dylib", fields: [], rest: ["on = 1", "inject = 1"]),
         Plugin(
             name: "D3DMetal video crash", file: "55-d3dmetal-notifier.conf", id: "NOTPROTON_D3DMETAL_NOTIFIER",
-            group: "MacGameFix / D3DMetal", label: "D3DMetal video crash fix",
-            description: "For a game that crashes playing a video on an older D3DMetal. Not needed on Preview 41303",
+            group: "MacGameFix / Graphics", label: "D3DMetal video crash fix",
+            description: "Some games crash when a video starts on versions of D3DMetal that are older than 4.0 Beta 3.",
             library: "d3dmetal-notifier.dylib", fields: [], rest: ["on = 1", "inject = 1"]),
         Plugin(
             name: "Red Dead Online", file: "60-red-dead-online.conf", id: "NOTPROTON_TCP_NOOPT",
-            group: "MacGameFix / Game fixes", label: "Red Dead Online fix",
-            description: "Lets Red Dead Online connect. Played online on NotProton 41303",
+            group: "MacGameFix / Game fixes", label: "Red Dead Online",
+            description: "Red Dead Online can't connect to Rockstar's servers.",
             library: "tcp-noopt.dylib", fields: ["apps"],
             rest: ["on = 1", "inject = 1", "apps = 1174180", "apps = 1404210"],
-            improves: ["1174180 Red Dead Online connects to its servers.",
-                       "1404210 Red Dead Online connects to its servers."]),
+            improves: ["1174180 Red Dead Online can't connect to Rockstar's servers.",
+                       "1404210 Red Dead Online can't connect to Rockstar's servers."]),
         Plugin(
             name: "DualSense controllers", file: "mgf-controls.conf", id: "NOTPROTON_MGF_CONTROLS",
             group: "MacGameFix / Controllers", label: "DualSense controllers",
-            description: "The DualSense in this game: Bluetooth as a cable, haptics, XInput, triggers. Set it up in MacGameFix's Game Feel",
+            description: "DualSense haptics and adaptive triggers do not work properly.",
             library: "mgf-controls.dylib", fields: [],
             rest: ["on = 1", "inject = 1", "tools = notproton-fex-rosetta*", "tools = notproton-fex-41303"],
             companion: Companion(
@@ -188,14 +228,34 @@ enum NotProtonPlugins {
                 program: "mgf-winedevice-fex.exe", folder: "controls-fex", lands: "aarch64-windows/winedevice.exe")),
         Plugin(
             name: "Shaders kept whole", file: "mgf-shaders.conf", id: "NOTPROTON_MGF_SHADERS",
-            group: "MacGameFix / Performance", label: "Shaders kept whole",
-            description: "The game starts from all the shaders it compiled before, not from a part of them",
+            group: "MacGameFix / Performance", label: "Shader cache",
+            description: "The game compiles shaders again at every start, which makes it slow to load and stutter.",
             library: "mgf-shaders.dylib", fields: [],
             rest: ["on = 1", "inject = 1"],
-            improves: ["387290 Ori and the Blind Forest starts without compiling its shaders again.",
-                       "1057090 Ori and the Will of the Wisps does not hitch again where it already was.",
-                       "4115450 Phantom Blade Zero starts from all the shaders it compiled before."]),
+            improves: ["387290 The game recompiles its shaders each time it is launched.",
+                       "1057090 The game stutters.",
+                       "4115450 The game recompiles its shaders each time it is launched."]),
+        Plugin(
+            name: "Opus and VP8/VP9 videos", file: "45-opus-vp9.conf", id: "NOTPROTON_OPUS_VP9",
+            group: "MacGameFix / Game fixes", label: "Opus, VP8 and VP9 videos",
+            description: "Videos with Opus sound or VP8 picture do not play.",
+            library: nil, fields: ["apps"],
+            rest: [Codecs.env, "tools = notproton-fex*", "tools = notproton-preview*",
+                   "apps = 631510", "apps = 3960600"],
+            improves: ["631510 The game's videos do not play.",
+                       "3960600 The game's videos do not play."],
+            codecs: Codecs(files: ["libgstopus.dylib", "libgstvpx.dylib"])),
     ]
+
+    /// A row's lines for a NotProton that does not read a patch's architecture: the x86_64
+    /// patches without their tag, as they were written before the tag existed, and no others.
+    static func untagged(_ rest: [String]) -> [String] {
+        rest.compactMap { line in
+            guard line.hasPrefix("patch = "), let colon = line.firstIndex(of: ":"),
+                  let slash = line[..<colon].firstIndex(of: "/") else { return line }
+            return line[slash..<colon] == "/x86_64" ? String(line[..<slash] + line[colon...]) : nil
+        }
+    }
 
     /// `alone` leaves the plugin's variant out: a package's row, which has no variant with it.
     static func text(_ p: Plugin, grouped: Bool, alone: Bool = false) -> String {
@@ -203,9 +263,12 @@ enum NotProtonPlugins {
         if grouped { lines.append("group = \(p.group)") }
         lines.append("description = \(p.description)")
         lines += NotProtonRow.games(neededFor: p.neededFor, improves: p.improves)
-        lines += p.rest
+        lines += NotProtonRow.readsPatchArchitectures() ? p.rest : untagged(p.rest)
         if let library = p.library {
             lines.append("requires = Library/Application Support/notproton/plugins/\(library)")
+        }
+        for file in p.codecs?.files ?? [] {
+            lines.append("requires = Library/Application Support/notproton/plugins/\(Codecs.folder)/\(file)")
         }
         if !alone, let c = companion(p) { lines.append("variants = \(c.variant)") }
         return lines.joined(separator: "\n") + "\n"
@@ -355,6 +418,11 @@ enum NotProtonPlugins {
                   fm.contents(atPath: NotProtonRow.folder.appendingPathComponent(library).path) == carried
             else { return .behind }
         }
+        for file in p.codecs?.files ?? [] {
+            guard let source = carried(file), let carried = fm.contents(atPath: source.path),
+                  fm.contents(atPath: p.codecs!.lands(file).path) == carried
+            else { return .behind }
+        }
         if let c = companion(p), !variantInPlace(c) { return .behind }
         return .inPlace
     }
@@ -451,6 +519,25 @@ enum NotProtonPlugins {
                 said.append("\(p.name) library: removed")
             }
         }
+        if let codecs = p.codecs {
+            // A file another row of MacGameFix's still brings stays; the folder goes when empty.
+            let others = Set(all.filter { $0.id != p.id && mine($0) && fm.fileExists(atPath: NotProtonRow.folder.appendingPathComponent($0.file).path) }
+                .flatMap { $0.codecs?.files ?? [] })
+            var removed = false
+            for file in codecs.files where !others.contains(file) && fm.fileExists(atPath: codecs.lands(file).path) {
+                try? fm.removeItem(at: codecs.lands(file))
+                removed = true
+            }
+            if removed { said.append("\(p.name) decoders: removed") }
+            // The notices go with the last decoder, and the folder once nothing is left in it.
+            let folder = NotProtonRow.folder.appendingPathComponent(Codecs.folder)
+            var left = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? ["?"]
+            if !left.contains(where: { $0.hasSuffix(".dylib") || $0 == "?" }) {
+                try? fm.removeItem(at: folder.appendingPathComponent(Codecs.notices))
+                left.removeAll { $0 == Codecs.notices }
+            }
+            if left.isEmpty { try? fm.removeItem(at: folder) }
+        }
         if let c = p.companion { said += removeVariant(c, name: p.name) }
         said += RowsByGame.retired.flatMap(RowsByGame.undo)
         // Each game it was switched on for gets its launch options back as they were.
@@ -503,6 +590,27 @@ enum NotProtonPlugins {
                     said.append("\(p.name) library: \(error.localizedDescription)")
                     continue
                 case .none: break
+                }
+            }
+            if let codecs = p.codecs {
+                guard codecs.files.allSatisfy({ carried($0) != nil }) else {
+                    said.append("\(p.name) row: this build of MacGameFix carries no \(codecs.files.first { carried($0) == nil } ?? "decoder")")
+                    continue
+                }
+                var placed = false, failed = false
+                for file in codecs.files {
+                    switch place(carried(file)!, as: codecs.lands(file)) {
+                    case .some(.success): placed = true
+                    case .some(.failure(let error)):
+                        said.append("\(p.name) decoders: \(error.localizedDescription)")
+                        failed = true
+                    case .none: break
+                    }
+                }
+                if failed { continue }
+                if placed { said.append("\(p.name) decoders: put in place") }
+                if let notices = carried(Codecs.notices) {
+                    _ = place(notices, as: NotProtonRow.folder.appendingPathComponent(Codecs.folder).appendingPathComponent(Codecs.notices))
                 }
             }
             // The variant before the row that names it; one NotProton cannot offer goes out.

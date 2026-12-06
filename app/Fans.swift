@@ -97,7 +97,7 @@ enum Fans {
         return (proc.terminationStatus, text)
     }
 
-    /// The row "Fans at full speed" in NotProton's panel, for the games started through it.
+    /// The row "Max fan speed" in NotProton's panel, for the games started through it.
     /// Only where NotProton is; taken away with the helper. A panel row's id has to start with
     /// NOTPROTON_ (NotProton refuses the old MGF_FANS one), so switched on it writes
     /// NOTPROTON_MGF_FANS=1 into the game's launch options, which the helper reads from
@@ -111,7 +111,7 @@ enum Fans {
         let grouped = NotProtonRow.knowsGroups()
         var lines = [
             "[NOTPROTON_MGF_FANS]",
-            NotProtonRow.label("Fans at full speed", grouped: grouped),
+            NotProtonRow.label("Max fan speed", grouped: grouped),
         ]
         if grouped { lines.append("group = MacGameFix / Performance") }
         lines += [

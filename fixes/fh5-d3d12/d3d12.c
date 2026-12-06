@@ -62,6 +62,12 @@ int hb_debug;
 #if !MGF_FH6_PROFILE
 #include "unwindguard.h"
 #endif
+#ifndef MGF_FH5_INJECT
+#define MGF_FH5_INJECT 0
+#endif
+#if MGF_FH5_INJECT
+#include "inject.h"
+#endif
 
 static HMODULE real_dll;
 static HINSTANCE self;
@@ -92,6 +98,12 @@ static CRITICAL_SECTION log_lock; static int log_lock_ready;
 // HB_D3D12_REAL. The bare-name fallback below is for experiments only.
 static HMODULE load_real(void)
 {
+#if MGF_FH5_INJECT
+    if (!real_dll) real_dll = GetModuleHandleW(L"d3d12.dll");
+    if (!real_dll) real_dll = LoadLibraryW(L"d3d12.dll");
+    if (!real_dll) fprintf(stderr, "mgf-fh5: no d3d12.dll in this process (error %lu)\n", GetLastError());
+    return real_dll;
+#else
     WCHAR path[1024];
     DWORD n;
     if (real_dll) return real_dll;
@@ -101,8 +113,17 @@ static HMODULE load_real(void)
     if (real_dll == self) { fprintf(stderr, "tsshim: the real d3d12.dll resolved to the shim itself\n"); real_dll = NULL; }
     if (!real_dll) fprintf(stderr, "tsshim: cannot load the real D3DMetal d3d12.dll (%ls, error %lu)\n", n ? path : L"C:\\windows\\system32\\apd12.dll", GetLastError());
     return real_dll;
+#endif
 }
 
+#if MGF_FH5_INJECT
+// These call D3DMetal's real functions past the hooks. The proxy asks D3DMetal for them at each
+// call, as the build that was played does: its code stays what it was.
+static HRESULT (WINAPI *real_CreateDevice)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **);
+static HRESULT (WINAPI *real_GetInterface)(REFCLSID, REFIID, void **);
+#endif
+
+#if !MGF_FH5_INJECT
 // Forwarded exports: a jump through a pointer resolved at load, so no signature is guessed.
 #define FORWARD(name) \
     static void *p_##name __attribute__((used)); \
@@ -118,6 +139,7 @@ FORWARD(D3D12SerializeRootSignature)
 FORWARD(D3D12SerializeVersionedRootSignature)
 FORWARD(GetBehaviorValue)
 #define RESOLVE(name) do { p_##name = (void *)GetProcAddress(real_dll, #name); if (!p_##name) LOG("real d3d12.dll lacks %s", #name); } while (0)
+#endif
 
 // ---- the fake timestamp query heap -------------------------------------------------------
 
@@ -1140,8 +1162,12 @@ static void patch_device(ID3D12Device *dev)
 
 HRESULT WINAPI D3D12CreateDevice(IUnknown *adapter, D3D_FEATURE_LEVEL level, REFIID riid, void **out)
 {
+#if MGF_FH5_INJECT
+    HRESULT (WINAPI *fn)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **) = real_CreateDevice;
+#else
     typedef HRESULT (WINAPI *PFN)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **);
     PFN fn = real_dll ? (PFN)GetProcAddress(real_dll, "D3D12CreateDevice") : NULL;
+#endif
     HRESULT hr;
     if (!fn) return E_FAIL;
     hr = fn(adapter, level, riid, out);
@@ -1175,8 +1201,12 @@ static void patch_factory_vtbl(void *iface)
 
 HRESULT WINAPI D3D12GetInterface(REFCLSID clsid, REFIID riid, void **out)
 {
+#if MGF_FH5_INJECT
+    HRESULT (WINAPI *fn)(REFCLSID, REFIID, void **) = real_GetInterface;
+#else
     typedef HRESULT (WINAPI *PFN)(REFCLSID, REFIID, void **);
     PFN fn = real_dll ? (PFN)GetProcAddress(real_dll, "D3D12GetInterface") : NULL;
+#endif
     HRESULT hr;
     if (!fn) {
         LOG("D3D12GetInterface asked of a D3DMetal without it");
@@ -1227,15 +1257,31 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
         { char v[64]; DWORD n = GetEnvironmentVariableA("HB_TSSHIM_REPLACE", v, sizeof v); if (n && n < sizeof v) load_replacements(v); }
         if (!idle && hb_debug) inspect_init();
         if (!load_real()) return FALSE;
+#if MGF_FH5_INJECT
+        {
+            BYTE *create = (BYTE *)GetProcAddress(real_dll, "D3D12CreateDevice");
+            BYTE *getif = (BYTE *)GetProcAddress(real_dll, "D3D12GetInterface");
+            const char *how_create = "mgf-fh5: this D3DMetal has no %s\n", *how_getif = how_create;
+            if (idle) fprintf(stderr, "mgf-fh5: D3D12 hooks are off (HB_D3D12_TSSHIM=0)\n");
+            if (!idle && create) real_CreateDevice = inj_hook(create, (void *)D3D12CreateDevice, &how_create);
+            if (!idle && getif) real_GetInterface = inj_hook(getif, (void *)D3D12GetInterface, &how_getif);
+            if (!idle || !create) fprintf(stderr, how_create, "D3D12CreateDevice");
+            if (!idle || !getif) fprintf(stderr, how_getif, "D3D12GetInterface");
+            inj_netfix();
+        }
+#else
         RESOLVE(D3D12CoreCreateLayeredDevice); RESOLVE(D3D12CoreGetLayeredDeviceSize); RESOLVE(D3D12CoreRegisterLayers);
         RESOLVE(D3D12CreateRootSignatureDeserializer); RESOLVE(D3D12CreateVersionedRootSignatureDeserializer);
         RESOLVE(D3D12EnableExperimentalFeatures); RESOLVE(D3D12GetDebugInterface); RESOLVE(D3D12SerializeRootSignature);
         RESOLVE(D3D12SerializeVersionedRootSignature); RESOLVE(GetBehaviorValue);
+#endif
         // Forza fixes for Wine on macOS: report real RAM (Wine reports the task's much larger virtual size).
         // The separate fiber experiment remains opt-in and is not enabled by either shipped profile.
         { char v[8]; if (!(GetEnvironmentVariableA("HB_FH6_MEMFIX", v, sizeof v) == 1 && v[0] == '0')) memfix_install(); }
         { char v[8]; if (GetEnvironmentVariableA("HB_FH6_FIBERFIX", v, sizeof v) == 1 && v[0] == '1') fh_log(fiberhook_install(), 0, 0xF1000000u); }   // opt-in: crashes FH6 at startup on Bridgeplay winecx-11.17
+#if !MGF_FH5_INJECT
         LOG("loaded in front of the real d3d12.dll");
+#endif
     }
     if (reason == DLL_PROCESS_DETACH) { ds_finish(); inspect_finish(); }
     return TRUE;

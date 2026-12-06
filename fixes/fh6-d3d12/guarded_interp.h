@@ -7,7 +7,19 @@
  *   2. Environment variable MGF_FH6_GUARDED_INTERP ("0" turns it off), from the launch options
  * Rosetta only (disabled on ARM64/FEX).
  * MGF_FH6_GUARDED_INTERP_LOG=1 also writes C:\mgf\fh6-interp-<pid>.log; without it no file or
- * directory is created.
+ * directory is created. With the log, each line is followed by the sites that ran most in those
+ * seconds, with how many completed and bailed.
+ * C:\mgf\interp-sites.txt, read every second like interp.txt, limits which guarded sites are
+ * interpreted, by their entry address: lines "only <lo> <hi>" (interpret only sites in [lo, hi))
+ * and "skip <lo> <hi>" (never those), in hex, up to GUARDED_FILTER_MAX of them. Two more kinds
+ * are for diagnosis: "nocall <lo> <hi>" hands those sites' runs back to real execution at their
+ * first native call, and "trace <lo> <hi>" logs those sites' native calls (target and the return
+ * address the body pushes) and the rax their completed runs return; "nocallret <lo> <hi>" hands
+ * back at a native call whose return address is in [lo, hi), whichever site runs it; "allcalls
+ * <lo> <hi>" lets those sites call the protection's own code from the run, as before
+ * guarded_target_is_protection. It is how a site
+ * whose interpreted result makes the game behave differently is found while the game runs:
+ * halve the range until the behaviour follows one site (2026-12-06, FH6's tiled pause screen).
  *
  * Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -39,7 +51,7 @@ static void guarded_parse_ctrl_file(LONG default_active) {
 }
 
 /* Aggregate diagnostics exported for telemetry logging and automated end-to-end checks. */
-LONG64 __mgf_guarded_interp_stats[16];
+LONG64 __mgf_guarded_interp_stats[24];
 #define GI_STAT_CALLS        0
 #define GI_STAT_COMPLETED    1
 #define GI_STAT_BAILOUTS     2
@@ -48,7 +60,7 @@ LONG64 __mgf_guarded_interp_stats[16];
 #define GI_STAT_NATIVE_CALLS 5
 #define GI_STAT_MAX_DEPTH    6
 #define GI_STAT_LAST_RIP     7
-/* Indices 8..15 count outcomes by enum mgf_interp_reason (0..7). */
+/* Indices 8..16 count outcomes by enum mgf_interp_reason (0..8). */
 
 static volatile LONG64 guarded_last_bailout_bytes64;
 
@@ -88,10 +100,219 @@ struct guarded_site_entry {
     volatile LONG   hits;
     volatile LONG   useful;
     volatile LONG   bail;
+    /* For the log only: runs since warm-up, how many completed, and where the last bail was. */
+    volatile LONG64 runs;
+    volatile LONG64 ok;
+    volatile LONG64 last_bail;
 };
 
 static struct guarded_site_entry guarded_site_table[GUARDED_SITE_TABLE_SIZE];
 static volatile LONG guarded_site_count;
+
+/* C:\mgf\interp-sites.txt, as the monitor thread last read it. Two copies: the monitor fills the
+ * one not in use and then switches, so a reader never sees one half written; a reader still in
+ * the old copy a second later, when it is filled again, is not a case this has to cover. */
+#define GUARDED_FILTER_MAX 16
+struct guarded_dispatch_ctx {
+    void *handler;
+    int traced;     /* the run's site is marked "trace" in C:\mgf\interp-sites.txt */
+    int all_calls;  /* ... or "allcalls": the protection's own code is called from the run too */
+};
+
+enum { GF_SKIP, GF_ONLY, GF_NOCALL, GF_TRACE, GF_NOCALLRET, GF_ALLCALLS };
+struct guarded_filter {
+    LONG n, n_only;
+    struct { int kind; uintptr_t lo, hi; } r[GUARDED_FILTER_MAX];
+};
+static struct guarded_filter guarded_filters[2];
+static volatile LONG guarded_filter_cur = -1;  /* -1: no file */
+static char guarded_filter_text[512];          /* the monitor's copy, to log a change */
+
+static int guarded_site_filtered(uintptr_t site) {
+    LONG cur = guarded_filter_cur;
+    if (cur < 0) return 0;
+    const struct guarded_filter *f = &guarded_filters[cur & 1];
+    int in_only = 0;
+    for (LONG i = 0; i < f->n; i++) {
+        if (site < f->r[i].lo || site >= f->r[i].hi) continue;
+        if (f->r[i].kind == GF_SKIP) return 1;
+        if (f->r[i].kind == GF_ONLY) in_only = 1;
+    }
+    return f->n_only && !in_only;
+}
+
+static int guarded_site_marked(uintptr_t site, int kind) {
+    LONG cur = guarded_filter_cur;
+    if (cur < 0) return 0;
+    const struct guarded_filter *f = &guarded_filters[cur & 1];
+    for (LONG i = 0; i < f->n; i++)
+        if (f->r[i].kind == kind && site >= f->r[i].lo && site < f->r[i].hi) return 1;
+    return 0;
+}
+
+/* What "trace" sites did: their native calls by (target, return address), and their results. */
+#define GUARDED_TRACE_MAX 64
+static struct { volatile LONG64 target, ret, count; } guarded_trace[GUARDED_TRACE_MAX];
+static volatile LONG64 guarded_trace_runs, guarded_trace_ok, guarded_trace_last_rax, guarded_trace_last_ret;
+
+static int guarded_ret_marked(uintptr_t ret_rip);
+
+/* Code the copy protection decrypted in memory: its bytes differ from the executable's on disk.
+ * The interpreter calls native code with a return address in this DLL (mgf_x64_callout_asm's
+ * stub), and some of the protection's own functions look at who called them: FH6's tiled pause
+ * screen ran one menu-text function (0x1408d8960) interpreted, and every call of it then made
+ * the protection hash again (BCryptCreateHash, ~300 a second, against none run natively), and the
+ * screen dropped from 30 to 10 fps. Handing the run back at its call to 0x14351db10, encrypted on
+ * disk, stopped it; handing it back at the next call did not (MacGameFix, 2026-12-06). So a run
+ * that is about to call such code hands back to real execution at the call: the callee gets its
+ * real return address, and the rest of the body runs natively.
+ * The answer for each target is kept. Only where the executable sits at its preferred base, where
+ * memory and file agree on everything but what the protection rewrote; anywhere else, nothing is
+ * classed as the protection's. */
+#define GUARDED_PROT_CACHE 2048u
+static struct { volatile LONG64 target; volatile LONG verdict; } guarded_prot_cache[GUARDED_PROT_CACHE];
+static volatile LONG guarded_prot_count, guarded_prot_state;  /* state: 0 unknown, 1 usable, 2 not */
+static HANDLE guarded_prot_file = INVALID_HANDLE_VALUE;
+static volatile LONG64 guarded_prot_handbacks;
+
+static int guarded_prot_setup(void) {
+    LONG st = guarded_prot_state;
+    if (st) return st == 1;
+    IMAGE_NT_HEADERS *nt = guarded_exe_lo ? RtlImageNtHeader((PVOID)guarded_exe_lo) : NULL;
+    WCHAR path[MAX_PATH];
+    HANDLE h = INVALID_HANDLE_VALUE;
+    if (nt && nt->OptionalHeader.ImageBase == (ULONGLONG)guarded_exe_lo &&
+        GetModuleFileNameW(NULL, path, MAX_PATH) && GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+        h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        NULL, OPEN_EXISTING, 0, NULL);
+    if (h != INVALID_HANDLE_VALUE &&
+        InterlockedCompareExchangePointer((PVOID *)&guarded_prot_file, h, INVALID_HANDLE_VALUE) != INVALID_HANDLE_VALUE)
+        CloseHandle(h);  /* another thread got there first */
+    InterlockedCompareExchange(&guarded_prot_state, guarded_prot_file != INVALID_HANDLE_VALUE ? 1 : 2, 0);
+    return guarded_prot_state == 1;
+}
+
+/* 1 if the 16 bytes at target, inside the executable, differ from the file's. */
+static int guarded_prot_compare(uintptr_t target) {
+    IMAGE_NT_HEADERS *nt = RtlImageNtHeader((PVOID)guarded_exe_lo);
+    IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt);
+    DWORD rva = (DWORD)(target - guarded_exe_lo);
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++, sec++) {
+        if (rva < sec->VirtualAddress || rva - sec->VirtualAddress + 16 > sec->SizeOfRawData) continue;
+        uint8_t disk[16];
+        DWORD got = 0;
+        OVERLAPPED ov;
+        memset(&ov, 0, sizeof(ov));
+        ov.Offset = sec->PointerToRawData + (rva - sec->VirtualAddress);
+        if (!ReadFile(guarded_prot_file, disk, sizeof(disk), &got, &ov) || got != sizeof(disk)) return 0;
+        return memcmp(disk, (const void *)target, sizeof(disk)) != 0;
+    }
+    return 0;
+}
+
+static int guarded_target_is_protection(uintptr_t target) {
+    if (!guarded_exe_lo || target < guarded_exe_lo || target + 16 > guarded_exe_hi) return 0;
+    uint32_t h = (uint32_t)((target >> 4) ^ (target >> 17)) & (GUARDED_PROT_CACHE - 1u);
+    for (uint32_t i = 0; i < 16; i++) {
+        uint32_t k = (h + i) & (GUARDED_PROT_CACHE - 1u);
+        LONG64 t = guarded_prot_cache[k].target;
+        if (t == (LONG64)target) {
+            LONG v = guarded_prot_cache[k].verdict;
+            if (v) return v == 2;
+            break;  /* being filled by another thread: work it out again */
+        }
+        if (t == 0) break;
+    }
+    DWORD saved_err = GetLastError();
+    int prot = guarded_prot_setup() && guarded_prot_compare(target);
+    SetLastError(saved_err);
+    for (uint32_t i = 0; i < 16; i++) {
+        uint32_t k = (h + i) & (GUARDED_PROT_CACHE - 1u);
+        LONG64 t = guarded_prot_cache[k].target;
+        if (t == 0) t = InterlockedCompareExchange64(&guarded_prot_cache[k].target, (LONG64)target, 0);
+        if (t == 0 || t == (LONG64)target) {
+            if (InterlockedCompareExchange(&guarded_prot_cache[k].verdict, prot ? 2 : 1, 0) == 0 && prot)
+                InterlockedIncrement(&guarded_prot_count);
+            break;
+        }
+    }
+    return prot;
+}
+
+static int guarded_callout_hook(uintptr_t target, uintptr_t ret_rip, int is_tail, void *user) {
+    const struct guarded_dispatch_ctx *dctx = (const struct guarded_dispatch_ctx *)user;
+    if (!is_tail && !dctx->all_calls && guarded_target_is_protection(target)) {
+        InterlockedIncrement64(&guarded_prot_handbacks);
+        return 1;
+    }
+    if (!dctx->traced) return guarded_ret_marked(ret_rip);
+    for (unsigned i = 0; i < GUARDED_TRACE_MAX; i++) {
+        LONG64 t = guarded_trace[i].target;
+        if (t == 0 && InterlockedCompareExchange64(&guarded_trace[i].target, (LONG64)target, 0) == 0) {
+            guarded_trace[i].ret = (LONG64)ret_rip;
+            t = (LONG64)target;
+        }
+        if (t == (LONG64)target && guarded_trace[i].ret == (LONG64)ret_rip) {
+            InterlockedIncrement64(&guarded_trace[i].count);
+            break;
+        }
+    }
+    return guarded_ret_marked(ret_rip);
+}
+
+static int guarded_ret_marked(uintptr_t ret_rip) {
+    LONG cur = guarded_filter_cur;
+    if (cur < 0) return 0;
+    const struct guarded_filter *f = &guarded_filters[cur & 1];
+    for (LONG i = 0; i < f->n; i++)
+        if (f->r[i].kind == GF_NOCALLRET && ret_rip >= f->r[i].lo && ret_rip < f->r[i].hi) return 1;
+    return 0;
+}
+
+/* Reads the file into the copy not in use and switches to it; returns 1 if its text changed. */
+static int guarded_parse_filter_file(void) {
+    char text[sizeof(guarded_filter_text)];
+    size_t len = 0;
+    FILE *fp = fopen("C:\\mgf\\interp-sites.txt", "r");
+    if (fp) {
+        len = fread(text, 1, sizeof(text) - 1, fp);
+        fclose(fp);
+    }
+    text[len] = 0;
+    if (!fp) {
+        int changed = guarded_filter_cur >= 0;
+        InterlockedExchange(&guarded_filter_cur, -1);
+        guarded_filter_text[0] = 0;
+        return changed;
+    }
+    if (guarded_filter_cur >= 0 && !strcmp(text, guarded_filter_text)) return 0;
+    memcpy(guarded_filter_text, text, len + 1);
+    LONG next = guarded_filter_cur < 0 ? 0 : (guarded_filter_cur + 1) & 1;
+    struct guarded_filter *f = &guarded_filters[next];
+    f->n = f->n_only = 0;
+    char *line = text;
+    while (line && *line && f->n < GUARDED_FILTER_MAX) {
+        char *end = strchr(line, '\n');
+        if (end) *end = 0;
+        char kind[16];
+        unsigned long long lo = 0, hi = 0;
+        int k = -1;
+        if (sscanf(line, "%15s %llx %llx", kind, &lo, &hi) == 3 && lo < hi)
+            k = !strcmp(kind, "skip") ? GF_SKIP : !strcmp(kind, "only") ? GF_ONLY :
+                !strcmp(kind, "nocall") ? GF_NOCALL : !strcmp(kind, "trace") ? GF_TRACE :
+                !strcmp(kind, "nocallret") ? GF_NOCALLRET : !strcmp(kind, "allcalls") ? GF_ALLCALLS : -1;
+        if (k >= 0) {
+            f->r[f->n].kind = k;
+            f->r[f->n].lo = (uintptr_t)lo;
+            f->r[f->n].hi = (uintptr_t)hi;
+            if (k == GF_ONLY) f->n_only++;
+            f->n++;
+        }
+        line = end ? end + 1 : NULL;
+    }
+    InterlockedExchange(&guarded_filter_cur, next);
+    return 1;
+}
 
 static int guarded_site_backed_off(const struct guarded_site_entry *e) {
     return (LONG64)e->bail - (LONG64)e->useful * GUARDED_USEFUL_WEIGHT >= GUARDED_BAIL_BACKOFF;
@@ -247,9 +468,6 @@ static void guarded_interp_abandon(void) {
     if (tls) tls->depth = 0;
 }
 
-struct guarded_dispatch_ctx {
-    void *handler;
-};
 
 static int guarded_dispatch_veh_cb(EXCEPTION_RECORD *rec, CONTEXT *ctx, void *user) {
     struct guarded_dispatch_ctx *dctx = (struct guarded_dispatch_ctx *)user;
@@ -370,29 +588,48 @@ void guarded_interp_run_trampoline(struct guarded_run_slot *slot) {
     SetLastError(slot->saved_last_error);
 
     NT_TIB *tib = (NT_TIB *)NtCurrentTeb();
-    struct guarded_dispatch_ctx dctx = { slot->handler };
+    struct guarded_dispatch_ctx dctx = { slot->handler, 0, 0 };
     struct mgf_interp_callbacks cb;
     cb.dispatch_veh = guarded_dispatch_veh_cb;
     cb.query_page = guarded_query_page_cb;
     cb.query_region = guarded_query_region_cb;
     cb.stack_limit = (uintptr_t)tib->StackLimit;
     cb.stack_base = (uintptr_t)tib->StackBase;
+    int traced = guarded_site_marked(slot->fault_rip, GF_TRACE);
+    dctx.traced = traced;
+    dctx.all_calls = guarded_site_marked(slot->fault_rip, GF_ALLCALLS);
+    cb.on_callout = guarded_callout_hook;
+    cb.bail_on_callout = guarded_site_marked(slot->fault_rip, GF_NOCALL);
+    uint64_t entry_ret = 0;
+    if (traced) memcpy(&entry_ret, (void *)(uintptr_t)slot->ctx.Rsp, 8);
 
     struct mgf_interp_stats stats;
     int completed = mgf_x64_interp_run(&slot->ctx, slot->fault_rip,
                                        guarded_exe_lo, guarded_exe_hi,
                                        &cb, &dctx, &stats);
+    if (traced) {
+        InterlockedIncrement64(&guarded_trace_runs);
+        if (completed) {
+            InterlockedIncrement64(&guarded_trace_ok);
+            InterlockedExchange64(&guarded_trace_last_rax, (LONG64)slot->ctx.Rax);
+            InterlockedExchange64(&guarded_trace_last_ret, (LONG64)entry_ret);
+        }
+    }
 
     if (completed || stats.reason != MGF_REASON_NOT_GUARDED) {
         InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_CALLS]);
         InterlockedAdd64(&__mgf_guarded_interp_stats[GI_STAT_STEPS], stats.steps);
         InterlockedAdd64(&__mgf_guarded_interp_stats[GI_STAT_VEH_CALLS], stats.veh_calls);
         InterlockedAdd64(&__mgf_guarded_interp_stats[GI_STAT_NATIVE_CALLS], stats.native_calls);
-        if (stats.reason < 8)
+        if (stats.reason <= MGF_REASON_VEH_TRANSITION)
             InterlockedIncrement64(&__mgf_guarded_interp_stats[8 + stats.reason]);
+        if (slot->site) InterlockedIncrement64(&slot->site->runs);
         if (completed) {
             InterlockedIncrement64(&__mgf_guarded_interp_stats[GI_STAT_COMPLETED]);
-            if (slot->site) guarded_site_credit(slot->site);
+            if (slot->site) {
+                guarded_site_credit(slot->site);
+                InterlockedIncrement64(&slot->site->ok);
+            }
         } else {
             LONG64 packed_bytes = 0;
             memcpy(&packed_bytes, stats.bailout_bytes, sizeof(packed_bytes));
@@ -402,6 +639,7 @@ void guarded_interp_run_trampoline(struct guarded_run_slot *slot) {
                 if (stats.veh_calls > 0 && stats.reason != MGF_REASON_BUDGET)
                     guarded_site_credit(slot->site);
                 InterlockedIncrement(&slot->site->bail);
+                InterlockedExchange64(&slot->site->last_bail, (LONG64)stats.bailout_rip);
             }
             InterlockedExchange64(&__mgf_guarded_interp_stats[GI_STAT_LAST_RIP], (LONG64)stats.bailout_rip);
             InterlockedExchange64(&guarded_last_bailout_bytes64, packed_bytes);
@@ -430,20 +668,24 @@ static void guarded_interp_try(EXCEPTION_POINTERS *ptrs, void *handler, uintptr_
         if (!guarded_exe_lo || fault_rip < guarded_exe_lo || fault_rip >= guarded_exe_hi)
             return;
     }
+    if (guarded_site_filtered(fault_rip))
+        return;
 
     /* Fast-reject already backed-off sites with zero syscalls before validating the trampoline. */
     struct guarded_site_entry *known = guarded_lookup_site(fault_rip);
-    if (known && guarded_site_backed_off(known))
+    if (known && guarded_site_backed_off(known) && !guarded_site_marked(fault_rip, GF_TRACE))
         return;
 
     NT_TIB *tib = (NT_TIB *)NtCurrentTeb();
-    struct guarded_dispatch_ctx dctx = { handler };
+    struct guarded_dispatch_ctx dctx = { handler, 0, 0 };
     struct mgf_interp_callbacks cb;
     cb.dispatch_veh = guarded_dispatch_veh_cb;
     cb.query_page = guarded_query_page_cb;
     cb.query_region = guarded_query_region_cb;
     cb.stack_limit = (uintptr_t)tib->StackLimit;
     cb.stack_base = (uintptr_t)tib->StackBase;
+    cb.on_callout = NULL;
+    cb.bail_on_callout = 0;
 
     if (!mgf_x64_check_entry_trampoline(ptrs->ContextRecord, fault_rip, &cb, &dctx))
         return;
@@ -454,7 +696,7 @@ static void guarded_interp_try(EXCEPTION_POINTERS *ptrs, void *handler, uintptr_
     /* Counted only while warming up, so it cannot wrap. */
     if (site->hits < GUARDED_WARMUP_HITS && InterlockedIncrement(&site->hits) < GUARDED_WARMUP_HITS)
         return;
-    if (guarded_site_backed_off(site))
+    if (guarded_site_backed_off(site) && !guarded_site_marked(fault_rip, GF_TRACE))
         return;
 
     struct guarded_tls_state *tls = guarded_get_tls();
@@ -485,6 +727,9 @@ static DWORD WINAPI guarded_interp_monitor(LPVOID unused) {
     char log_path[MAX_PATH];
     unsigned ticks = 0;
     LONG64 prev_calls = 0, prev_steps = 0, prev_veh = 0, prev_native = 0, prev_bail = 0;
+    /* Each site's counts at the last line, by its slot in guarded_site_table (a slot keeps its site). */
+    static LONG64 prev_runs[GUARDED_SITE_TABLE_SIZE], prev_ok[GUARDED_SITE_TABLE_SIZE];
+    int filter_changed = 0;
     (void)unused;
 
     for (;;) {
@@ -494,6 +739,7 @@ static DWORD WINAPI guarded_interp_monitor(LPVOID unused) {
         /* Live toggle via C:\mgf\interp.txt ("0" or "1"); absent file falls back to env default. */
         guarded_parse_ctrl_file(guarded_interp_env_default);
         LONG desired = InterlockedCompareExchange(&guarded_interp_active, 0, 0);
+        if (guarded_parse_filter_file()) filter_changed = 1;
 
         guarded_image_cache_validate();
         if (!guarded_interp_log) continue;
@@ -524,7 +770,7 @@ static DWORD WINAPI guarded_interp_monitor(LPVOID unused) {
             uint8_t bbytes[8];
             memcpy(bbytes, &packed_bytes, sizeof(bbytes));
             fprintf(log, "10s active=%ld sites=%ld/%u img=%ld%s calls=%lld (+%lld) ok=%lld bail=%lld (+%lld) steps=+%lld veh=+%lld native=+%lld max_d=%lld "
-                         "reasons=[ctx:%lld unsup:%lld mem:%lld div:%lld veh:%lld bud:%lld] last_bail=0x%llx [%02x%02x%02x%02x]\n",
+                         "reasons=[ctx:%lld unsup:%lld mem:%lld div:%lld veh:%lld bud:%lld trans:%lld] last_bail=0x%llx [%02x%02x%02x%02x]\n",
                     (long)desired, (long)guarded_site_count, GUARDED_SITE_TABLE_SIZE,
                     (long)guarded_image_cache_count, guarded_image_cache_off ? "(off)" : "",
                     (long long)calls, (long long)(calls - prev_calls),
@@ -539,8 +785,52 @@ static DWORD WINAPI guarded_interp_monitor(LPVOID unused) {
                     (long long)__mgf_guarded_interp_stats[8 + MGF_REASON_DIV_FAULT],
                     (long long)__mgf_guarded_interp_stats[8 + MGF_REASON_VEH_DECLINED],
                     (long long)__mgf_guarded_interp_stats[8 + MGF_REASON_BUDGET],
+                    (long long)__mgf_guarded_interp_stats[8 + MGF_REASON_VEH_TRANSITION],
                     (unsigned long long)last_rip,
                     bbytes[0], bbytes[1], bbytes[2], bbytes[3]);
+            fprintf(log, "  protection code: %ld targets, %lld calls handed back\n",
+                    (long)guarded_prot_count, (long long)guarded_prot_handbacks);
+            if (filter_changed) {
+                fprintf(log, "  sites file: %s\n", guarded_filter_cur < 0 ? "(none)" : guarded_filter_text);
+                filter_changed = 0;
+            }
+            /* The sites that ran most since the last line. */
+            enum { TOP = 40 };
+            unsigned top[TOP];
+            LONG64 top_runs[TOP];
+            int ntop = 0;
+            for (unsigned i = 0; i < GUARDED_SITE_TABLE_SIZE; i++) {
+                const struct guarded_site_entry *e = &guarded_site_table[i];
+                if (!e->rip) continue;
+                LONG64 d = e->runs - prev_runs[i];
+                if (d <= 0) continue;
+                int at = ntop < TOP ? ntop++ : TOP;
+                if (at == TOP && d <= top_runs[TOP - 1]) continue;
+                if (at == TOP) at = TOP - 1;
+                while (at > 0 && top_runs[at - 1] < d) { top[at] = top[at - 1]; top_runs[at] = top_runs[at - 1]; at--; }
+                top[at] = i; top_runs[at] = d;
+            }
+            for (int k = 0; k < ntop; k++) {
+                const struct guarded_site_entry *e = &guarded_site_table[top[k]];
+                LONG64 ok = e->ok - prev_ok[top[k]];
+                fprintf(log, "  site 0x%llx runs=+%lld ok=+%lld bail=+%lld last_bail=0x%llx%s\n",
+                        (unsigned long long)e->rip, (long long)top_runs[k], (long long)ok,
+                        (long long)(top_runs[k] - ok), (unsigned long long)e->last_bail,
+                        guarded_site_backed_off(e) ? " (backed off)" : "");
+            }
+            if (guarded_trace_runs) {
+                fprintf(log, "  trace runs=%lld ok=%lld last_rax=0x%llx last_caller=0x%llx\n",
+                        (long long)guarded_trace_runs, (long long)guarded_trace_ok,
+                        (unsigned long long)guarded_trace_last_rax, (unsigned long long)guarded_trace_last_ret);
+                for (unsigned i = 0; i < GUARDED_TRACE_MAX && guarded_trace[i].target; i++)
+                    fprintf(log, "  trace call 0x%llx ret=0x%llx count=%lld\n",
+                            (unsigned long long)guarded_trace[i].target, (unsigned long long)guarded_trace[i].ret,
+                            (long long)guarded_trace[i].count);
+            }
+            for (unsigned i = 0; i < GUARDED_SITE_TABLE_SIZE; i++) {
+                prev_runs[i] = guarded_site_table[i].runs;
+                prev_ok[i] = guarded_site_table[i].ok;
+            }
             fflush(log);
             prev_calls = calls; prev_steps = steps; prev_veh = veh;
             prev_native = native; prev_bail = bail;

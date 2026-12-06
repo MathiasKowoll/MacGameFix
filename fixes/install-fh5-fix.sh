@@ -6,6 +6,7 @@
 #   MGVF_BOTTLE=/path/to/pfx install-fh5-fix.sh <game folder>
 #   MGVF_BOTTLE=/path/to/pfx install-fh5-fix.sh <game folder> --status
 #   MGVF_BOTTLE=/path/to/pfx install-fh5-fix.sh <game folder> --restore
+#   ... --install --plugin | --folder    the way: NotProton's plugins, or the prefix (below)
 #
 # The shipped d3d12-fh5.dll is built from fh5-d3d12/, not copied from a release.
 # The real apd12.dll carrier is made at install time from this runner's own
@@ -20,13 +21,16 @@
 # NotProton row that keeps the Xbox sign-in page from closing it (below).
 #
 # MGVF-SCOPE: prefix
+# MGVF-WAYS: folder plugin
+# MGVF-WAY-FIRST: folder
 # MGVF-GAME: Forza Horizon 5 | ForzaHorizon5.exe |
-# MGVF-WHY: After Xbox sign-in it never leaves the blurred loading screen: a source-built D3D12 proxy translates the NVIDIA-style descriptor layout Forza expects to D3DMetal and fills the D3D12 gaps it reaches; the Xbox UDP proxy keeps online play's socket open. On NotProton's CrossOver Preview 41303 runner it also keeps the Xbox sign-in page from closing the game.
+# MGVF-WHY: After Xbox sign-in it never leaves the blurred loading screen: a source-built D3D12 proxy translates the NVIDIA-style descriptor layout Forza expects to D3DMetal and fills the D3D12 gaps it reaches; the Xbox UDP proxy keeps online play's socket open. On NotProton's CrossOver Preview 41303 runner it also keeps the Xbox sign-in page from closing the game. By NotProton's plugins the same fixes are one DLL its Game fix row loads into the game, with nothing in the game's folder or the runner.
 # MGVF-LOG: fh5-netfix.log
 # MGVF-CREDIT: xvferxedd, fh5-d3dmetal-fix (github.com/xvferxedd/fh5-d3dmetal-fix, no longer online) | https://github.com/Andytizer/fh5-crossover-steam-fix/tree/main/upstream/source
 # MGVF-CREDIT: Andytizer, who preserved it (fh5-crossover-steam-fix) | https://github.com/Andytizer/fh5-crossover-steam-fix
 # MGVF-CREDIT: Gauthier Piarrette (Highball tsshim) | https://github.com/gauthierpiarrette/highball
 # MGVF-CREDIT: MACxus (FH5 profile: the NVIDIA identity)
+# MGVF-CREDIT: NotProtonNot (the hooks that load the fix as a NotProton plugin) | https://github.com/NotProtonNot/NotProton
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
 # SPDX-License-Identifier: GPL-3.0-only
@@ -37,9 +41,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 GAME="${1:-}"
 MODE="${2:---install}"
+WAY="${3:-}"
 if [ "${MGVF_STATUS_ONLY:-0}" = 1 ]; then MODE=--status; fi
 
-usage() { sed -n '3,11p' "$0" >&2; exit 1; }
+usage() { sed -n '3,12p' "$0" >&2; exit 1; }
 [ -n "$GAME" ] || usage
 [ -f "$GAME/ForzaHorizon5.exe" ] || {
   echo "error: no ForzaHorizon5.exe in $GAME" >&2
@@ -155,11 +160,32 @@ SIGNIN_STATE="$PFX/.mgf-fh5-signin"
 # memory, for this game alone. Only where NotProton has its plugin host and
 # every NotProton in Steam reads "patch"; elsewhere nothing changes.
 # With the row, the sign-in completed on 2026-11-26.
-ROWS_ON=0; ROWS_KNOWN=0
+# Without the plugin host (no NotProton release has it yet) nothing carries the
+# fix on that runner, and taking MacGameFix's win32u.so instead would drop
+# NotProton's own: so the fix reads half there and says why (ROWS_NO_HOST), as
+# F1 25 does, rather than installed.
+#
+# BY NOTPROTON'S PLUGINS. The D3D12 fixes and the Xbox UDP fix are also built as one DLL that
+# NotProton loads into the game (fh5-plugin.dll, build-fh5-plugin.sh; its hooks are by
+# NotProton's author, fh5-d3d12/inject.h), by the "Game fix" row the other games' fixes use
+# (game-fix-row.sh). In that way nothing of them is in the game's folder or the runner: no
+# d3d12.dll in front of D3DMetal's, no apd12 carrier, no ws2_32 proxy, no override. What stays
+# in the prefix either way is the two WebView2 values for the sign-in page (registry values,
+# which no DLL loaded into the game can set in time), and the sign-in window's row is the
+# game's own in both. The way is named after the mode, --plugin or --folder, or by
+# MGVF_FIX_WAY (the app). With none an install keeps the way in place, and takes the prefix's
+# where there is none: the one played so far. By the row it has not been played yet
+# (2026-12-06).
+FH5_APP="${MGVF_GAME_APPID:-1551360}"
+FH5_PLUGIN="$HERE/fh5-plugin.dll"
+GFR_PARTS=("$HERE/np-plugin-game-fix.conf" "$HERE/mgf-game-fixes.dll" "$HERE/fh5-plugin.dll")
+. "$HERE/game-fix-row.sh"
+# Bundled dependencies used by game-fix-row.sh: $HERE/notproton-plugins.sh $HERE/steam-launch-options.pl
+FH5_GROUP=""
+ROWS_ON=0; ROWS_KNOWN=0; ROWS_NO_HOST=0
 if [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$HOME/Library/Application Support/notproton" ] \
    && [ -f "$HERE/notproton-plugins.sh" ] && [ -f "$HERE/np-plugin-fh5.conf" ] && [ -f "$HERE/steam-launch-options.pl" ]; then
-  . "$HERE/notproton-plugins.sh"
-  np_plugins_setup 1551360 "$PFX" "$HERE/np-plugin-fh5.conf"
+  np_plugins_setup "$FH5_APP" "$PFX" "$HERE/np-plugin-fh5.conf"
   ROWS_KNOWN=1
   FH5_STEAM="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"
   fh5_runs=0; fh5_patch=1
@@ -171,17 +197,46 @@ if [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$HOME/Library/Application
     LC_ALL=C /usr/bin/grep -qF 'names[i] == "group"' "$run" && NP_SHARED_GROUP="MacGameFix"
   done
   case "${MGVF_NOTPROTON_GROUPS:-}" in 0) NP_SHARED_GROUP="" ;; 1) NP_SHARED_GROUP="MacGameFix" ;; esac
+  FH5_GROUP="$NP_SHARED_GROUP"
   # notproton-build: the runner's build, then what it runs on ("... - Rosetta" or "... - FEX").
   fh5_build=""; fh5_side=""
   { IFS= read -r fh5_build || true; IFS= read -r fh5_side || true; } < "$(dirname "$PFX")/notproton-build"
   case "$fh5_build" in 27.0.0.41303|27.0.0.41303-fex)
     case "$fh5_side" in *Rosetta*)
-      [ -f "$NP_SUPPORT/plugin-host.dylib" ] && [ "$fh5_runs" = 1 ] && [ "$fh5_patch" = 1 ] && ROWS_ON=1 ;;
+      if [ -f "$NP_SUPPORT/plugin-host.dylib" ]; then
+        [ "$fh5_runs" = 1 ] && [ "$fh5_patch" = 1 ] && ROWS_ON=1
+      else
+        ROWS_NO_HOST=1
+      fi ;;
     esac ;;
   esac
 fi
+# The rows as each way keeps them: the game's own record (the sign-in window's row) either way,
+# and by the row's way the Game fix row and its library beside it.
+fh5_rows_folder() {
+  [ "$ROWS_KNOWN" = 1 ] || return 0
+  np_plugins_setup "$FH5_APP" "$PFX" "$HERE/np-plugin-fh5.conf"
+  NP_SHARED_TEMPLATE=""; NP_SHARED_LIBRARY=""; NP_SHARED_LIBRARIES=(); NP_SHARED_USES=""
+  NP_SHARED_GROUP="$FH5_GROUP"
+}
+fh5_rows_plugin() {
+  MGVF_GAME_APPID="$FH5_APP" gfr_setup "$GAME" ForzaHorizon5.exe "$FH5_PLUGIN"
+  # gfr_setup keeps a note for a game with no record of its own: this one has the sign-in row.
+  np_plugins_setup "$FH5_APP" "$PFX" "$HERE/np-plugin-fh5.conf"
+}
+# The DLL's folder is what says the fix is in by the row.
+fh5_plugin_here() { [ -e "$NP_PLUGINS/mgf-game-fixes/$FH5_APP" ]; }
+# Whether the row's way can be used here, with the reason in GFR_WHY.
+fh5_plugin_can() {
+  local rc=0
+  fh5_rows_plugin
+  gfr_can || rc=1
+  fh5_rows_folder
+  return "$rc"
+}
 # The row's files and its first switch only: a row the player switched off is not a broken fix.
 rows_ok() { [ "$ROWS_ON" = 0 ] || [ "$(np_plugins_status 2>/dev/null | tail -1)" = installed ]; }
+FH5_NO_HOST_WHY="NotProton's plugin host is not installed, so NotProton's Xbox Live sign in row cannot be offered, and the game closes while you sign in to Xbox: ${NP_HOST_NEEDED:-no NotProton release has the plugin host yet}"
 
 [ -f "$PROXY" ] || { echo "error: d3d12-fh5.dll is not beside this installer" >&2; exit 1; }
 [ -x "$NET_INSTALLER" ] && [ -f "$NET_PROXY" ] || {
@@ -199,10 +254,13 @@ perl "$HERE/pe.pl" rename-export "$EXPECTED" apd12.dll >/dev/null
 # Refuse a proxy built with a different D3D12 export table.
 perl "$HERE/pe.pl" exports "$REAL" --ordinals > "$WORK/real.exports"
 perl "$HERE/pe.pl" exports "$PROXY" --ordinals > "$WORK/proxy.exports"
-cmp -s "$WORK/real.exports" "$WORK/proxy.exports" || {
+EXPORTS_OK=1
+cmp -s "$WORK/real.exports" "$WORK/proxy.exports" || EXPORTS_OK=0
+exports_ok() {
+  [ "$EXPORTS_OK" = 1 ] && return 0
   echo "error: d3d12-fh5.dll does not match this D3DMetal export table." >&2
   echo "       Nothing was changed." >&2
-  exit 1
+  return 1
 }
 
 # NotProton launches through a per-game runner clone. Install the same private
@@ -227,6 +285,12 @@ if [ -n "$CLONE" ]; then
 fi
 
 is_proxy() { [ -f "$1" ] && cmp -s "$1" "$PROXY"; }
+# Any build of this fix's d3d12.dll, not only the one this installer carries: it is the module
+# that asks for C:\windows\system32\apd12.dll, a wide string in the file (as install-fh6-fix.sh).
+is_ours() {
+  [ -f "$1" ] && /usr/bin/perl -e 'local $/; open my $f, "<:raw", $ARGV[0] or exit 1; my $d = <$f>;
+    exit(index($d, join("", map { "$_\0" } split //, "apd12.dll")) >= 0 ? 0 : 1)' "$1"
+}
 is_alias() { [ -f "$1" ] && cmp -s "$1" "$EXPECTED"; }
 override_present() { user_reg_has_value "$PFX" "$KEY" "$VALUE"; }
 
@@ -337,15 +401,52 @@ d3d_parts() {
   printf '%s %s\n' "$pieces" "$total"
 }
 
+# What of the prefix's way is in this prefix and the game's folder: the proxy, the prefix's
+# carrier, the override and the network fix. Not the runner's carrier, which Forza Horizon 6
+# may own, nor the WebView2 values, which both ways keep.
+own_here() {
+  local n=0 net
+  is_ours "$LIVE" && n=$((n + 1))
+  is_alias "$P_ALIAS" && n=$((n + 1))
+  override_present && n=$((n + 1)) || true
+  net="$(net_status || true)"
+  case "$net" in installed|half) n=$((n + 1)) ;; esac
+  echo "$n"
+}
+
 status() {
-  local pieces total net
+  local pieces total net row
+  # Whether the fix can go in by NotProton's row here, for the app's choice of way.
+  if fh5_plugin_can; then echo "plugin: yes"; else echo "plugin: no: $GFR_WHY"; fi
+  gfr_say_tool
+  if fh5_plugin_here; then
+    echo "looking at $PFX and NotProton's plugins folder"
+    if [ "$(own_here)" -gt 0 ]; then
+      echo "Why: the fix is in place both ways, in the prefix and in NotProton's plugins folder: install again to keep one" >&2
+      echo half; return
+    fi
+    echo "way: plugin"
+    fh5_rows_plugin
+    row="$(gfr_status)"
+    fh5_rows_folder
+    if [ "$row" = installed ] && signin_present; then echo installed
+    elif [ "$row" = installed ]; then
+      echo "Why: the WebView2 values the Xbox sign-in page needs are not in the prefix: install again" >&2
+      echo half
+    else echo half; fi
+    return
+  fi
   read -r pieces total < <(d3d_parts)
   net="$(net_status || true)"
   echo "looking at $PFX and $RUNNER"
-  if [ "$pieces" -eq "$total" ] && [ "$net" = installed ] && rows_ok; then
+  [ "$pieces" -eq 0 ] && [ "${net:-absent}" = absent ] || echo "way: folder"
+  if [ "$pieces" -eq "$total" ] && [ "$net" = installed ] && [ "$ROWS_NO_HOST" = 1 ]; then
+    echo "Why: everything else is in place, but $FH5_NO_HOST_WHY" >&2
+    echo half
+  elif [ "$pieces" -eq "$total" ] && [ "$net" = installed ] && rows_ok; then
     echo installed
   elif [ "$pieces" -eq "$total" ] && [ "$net" = installed ]; then
-    echo "Why: NotProton's Xbox sign-in window row is not in place, or was never switched on: quit Steam and install again" >&2
+    echo "Why: NotProton's Xbox Live sign in row is not in place, or was never switched on: quit Steam and install again" >&2
     echo half
   elif [ "$pieces" -gt 0 ] || [ "$net" = installed ] || [ "$net" = half ]; then
     echo "Why: $pieces of $total D3D parts are in place; network fix is ${net:-absent}" >&2
@@ -399,29 +500,58 @@ place_pair() {
   pair_ok "$root" "$backend"
 }
 
+# The prefix's way out of the game's folder, the prefix and the runner: the network fix, the
+# proxy, its carrier and override. Each line does nothing where its piece is not in place.
+# The WebView2 values stay: both ways use them.
+folder_out() {
+  local rc=0
+  MGVF_CX="$RUNNER" MGVF_BOTTLE="$PFX" "$NET_INSTALLER" "$GAME" --restore || rc=$?
+  if is_ours "$LIVE"; then
+    if [ -f "$KEPT" ] && ! is_ours "$KEPT"; then mv -f "$KEPT" "$LIVE"
+    else rm -f "$LIVE" "$KEPT"; fi
+  else
+    [ ! -f "$LIVE" ] || echo "the game's d3d12.dll is not ours; it stays"
+  fi
+  if is_ours "$KEPT"; then rm -f "$KEPT"; fi
+  if is_alias "$P_ALIAS"; then rm -f "$P_ALIAS"; fi
+  if [ ! -e "$P_ALIAS" ] && [ -f "$P_KEPT" ]; then mv -f "$P_KEPT" "$P_ALIAS"; fi
+  user_reg_edit "$PFX" delete "$KEY" "$VALUE" || true
+  if [ -n "$CLONE" ]; then
+    local cw="$CLONE/lib/wine/x86_64-windows/apd12.dll" cu="$CLONE/lib/wine/x86_64-unix/apd12.so"
+    is_alias "$cw" && rm -f "$cw"
+    [ -L "$cu" ] && [ "$(readlink "$cu")" = "../../$CLONE_BACKEND/wine/x86_64-unix/d3d12.so" ] && rm -f "$cu"
+  fi
+  drop_owner
+  return "$rc"
+}
+
+# D3DMetal reads the GPU identity with the native getenv, inside D3DMetal.framework,
+# so no registry value reaches it: it has to come from the launch environment.
+say_identity() {
+  if [ -f "$(dirname "$PFX")/notproton-build" ]; then
+    echo "For NotProton, keep these Steam launch variables until MacGameFix can set them per game:"
+    echo "  NOTPROTON_ENV_D3DM_VENDOR_ID=4318 NOTPROTON_ENV_D3DM_DEVICE_ID=10118"
+    echo "  NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION=\"NVIDIA GeForce RTX 4070\""
+  else
+    echo "Keep these environment variables on the CrossOver bottle:"
+    echo "  D3DM_VENDOR_ID=4318 D3DM_DEVICE_ID=10118"
+    echo "  D3DM_DEVICE_DESCRIPTION=\"NVIDIA GeForce RTX 4070\""
+  fi
+}
+
 case "$MODE" in
   --status) status; exit 0 ;;
   --restore)
     stopped || exit 1
     net_rc=0
-    MGVF_CX="$RUNNER" MGVF_BOTTLE="$PFX" "$NET_INSTALLER" "$GAME" --restore || net_rc=$?
-    if is_proxy "$LIVE"; then
-      if [ -f "$KEPT" ] && ! is_proxy "$KEPT"; then mv -f "$KEPT" "$LIVE"
-      else rm -f "$LIVE" "$KEPT"; fi
-    else
-      [ -f "$LIVE" ] && echo "the game's d3d12.dll is not ours; it stays"
+    # By the row: the DLL's folder, the game's rows and their switches.
+    if fh5_plugin_here; then
+      fh5_rows_plugin
+      gfr_restore || exit 1
+      fh5_rows_folder
     fi
-    if is_alias "$P_ALIAS"; then rm -f "$P_ALIAS"; fi
-    if [ ! -e "$P_ALIAS" ] && [ -f "$P_KEPT" ]; then mv -f "$P_KEPT" "$P_ALIAS"; fi
-    user_reg_edit "$PFX" delete "$KEY" "$VALUE" || true
+    folder_out || net_rc=$?
     signin_restore || echo "the WebView2 sign-in values could not be put back; .mgf-fh5-signin in the prefix says what they were" >&2
-    if [ -n "$CLONE" ]; then
-      cw="$CLONE/lib/wine/x86_64-windows/apd12.dll"
-      cu="$CLONE/lib/wine/x86_64-unix/apd12.so"
-      is_alias "$cw" && rm -f "$cw"
-      [ -L "$cu" ] && [ "$(readlink "$cu")" = "../../$CLONE_BACKEND/wine/x86_64-unix/d3d12.so" ] && rm -f "$cu"
-    fi
-    drop_owner
     if [ "$ROWS_KNOWN" = 1 ] && { [ -f "$NP_CONF" ] || [ -f "$NP_SWITCHED" ] || [ -f "$NP_JOURNAL" ]; }; then
       np_plugins_restore || net_rc=1
     fi
@@ -433,15 +563,51 @@ case "$MODE" in
   *) usage ;;
 esac
 
+case "$WAY" in --plugin) WAY=plugin ;; --folder) WAY=folder ;; "") WAY="${MGVF_FIX_WAY:-}" ;; *) echo "error: unknown option $WAY" >&2; exit 1 ;; esac
+case "$WAY" in plugin|folder|"") ;; *) echo "error: MGVF_FIX_WAY is plugin or folder" >&2; exit 1 ;; esac
+# With no way named the one in place is kept: the agent installs again after a new catalog,
+# and must not move the fix from one way to the other.
+if [ -z "$WAY" ]; then if fh5_plugin_here; then WAY=plugin; else WAY=folder; fi; fi
+
 stopped || exit 1
+
+if [ "$WAY" = plugin ]; then
+  fh5_plugin_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
+                      echo "       Nothing was changed. With --folder it goes into the prefix." >&2; exit 1; }
+  fh5_rows_plugin
+  np_plugins_preflight || exit 1
+  # What the prefix's way left goes first, or the fix would be in the game twice; then the
+  # DLL and the rows, and the WebView2 values.
+  folder_out || { echo "error: the fix in the prefix could not be taken out; install again" >&2; exit 1; }
+  gfr_install || exit 1
+  signin_install || {
+    echo "error: the fix is in NotProton's plugins folder, but the Xbox sign-in values could not be written" >&2
+    exit 1
+  }
+  echo "installed Forza Horizon 5's fixes in NotProton's plugins folder, and the Xbox sign-in values"
+  echo "  NotProton puts them into the game at each start; switch them in the game's Compatibility page"
+  say_identity
+  echo installed
+  exit 0
+fi
+
+exports_ok || exit 1
+# Into the prefix: the row's way goes first, or the fix would be in the game twice.
+if fh5_plugin_here; then
+  fh5_rows_plugin
+  gfr_restore || exit 1
+  fh5_rows_folder
+fi
 if [ "$ROWS_ON" = 1 ]; then np_plugins_preflight || exit 1; fi
 
 # Refuse ambiguous files before changing anything.
-if [ -f "$KEPT" ] && is_proxy "$KEPT"; then
-  echo "error: the kept game d3d12.dll is another proxy, not an original." >&2
-  exit 1
+# A kept "original" that is a build of this fix's own DLL holds no original: the game ships no
+# d3d12.dll of its own (as install-fh6-fix.sh).
+if is_ours "$KEPT"; then
+  rm -f "$KEPT"
+  echo "the kept game d3d12.dll was this fix's own DLL, not an original; it was removed"
 fi
-if [ -f "$LIVE" ] && ! is_proxy "$LIVE" && [ -f "$KEPT" ]; then
+if [ -f "$LIVE" ] && ! is_ours "$LIVE" && [ -f "$KEPT" ]; then
   echo "error: both a different game d3d12.dll and a kept original exist." >&2
   exit 1
 fi
@@ -464,7 +630,7 @@ if [ -n "$CLONE" ]; then place_pair "$CLONE" "$CLONE_BACKEND"; fi
 if [ -f "$P_ALIAS" ] && ! is_alias "$P_ALIAS"; then mv -f "$P_ALIAS" "$P_KEPT"; fi
 cp -p "$EXPECTED" "$P_ALIAS.mgf-new" && mv -f "$P_ALIAS.mgf-new" "$P_ALIAS"
 
-if [ -f "$LIVE" ] && ! is_proxy "$LIVE"; then mv -f "$LIVE" "$KEPT"; fi
+if [ -f "$LIVE" ] && ! is_ours "$LIVE"; then mv -f "$LIVE" "$KEPT"; fi
 cp -p "$PROXY" "$LIVE.mgf-new" && mv -f "$LIVE.mgf-new" "$LIVE"
 
 signin_install || {
@@ -491,21 +657,12 @@ MGVF_CX="$RUNNER" MGVF_BOTTLE="$PFX" "$NET_INSTALLER" "$GAME" --install || {
 
 if [ "$ROWS_ON" = 1 ]; then
   np_plugins_install || {
-    echo "error: the fixes are installed, but NotProton's Xbox sign-in window row could not be written." >&2
+    echo "error: the fixes are installed, but NotProton's Xbox Live sign in row could not be written." >&2
     exit 1
   }
 fi
 
 echo "installed the source-built FH5 D3DMetal and Xbox UDP fixes, and the Xbox sign-in values"
-# D3DMetal reads the GPU identity with the native getenv, inside D3DMetal.framework,
-# so no registry value reaches it: it has to come from the launch environment.
-if [ -f "$(dirname "$PFX")/notproton-build" ]; then
-  echo "For NotProton, keep these Steam launch variables until MacGameFix can set them per game:"
-  echo "  NOTPROTON_ENV_D3DM_VENDOR_ID=4318 NOTPROTON_ENV_D3DM_DEVICE_ID=10118"
-  echo "  NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION=\"NVIDIA GeForce RTX 4070\""
-else
-  echo "Keep these environment variables on the CrossOver bottle:"
-  echo "  D3DM_VENDOR_ID=4318 D3DM_DEVICE_ID=10118"
-  echo "  D3DM_DEVICE_DESCRIPTION=\"NVIDIA GeForce RTX 4070\""
-fi
+[ "$ROWS_NO_HOST" = 1 ] && echo "note: not complete: $FH5_NO_HOST_WHY."
+say_identity
 echo installed

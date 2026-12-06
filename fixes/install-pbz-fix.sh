@@ -145,7 +145,7 @@ if [ -n "$PFX" ] && [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$NP_SUPP
 # game is added to its apps. On NotProton's runner for CrossOver Preview 41303 on Rosetta, with
 # its plugin host, only. That runner keeps NotProton's own ntdll.so, so there the row is what
 # shows the game the CPU (played on 2026-11-25), and the CPUID value below goes unread.
-ROWS_ON=0
+ROWS_ON=0; ROWS_NO_HOST=0
 if [ "$NOTPROTON" = 1 ]; then
   . "$HERE/notproton-plugins.sh"
   PBZ_STEAM="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"
@@ -161,10 +161,15 @@ if [ "$NOTPROTON" = 1 ]; then
   { IFS= read -r pbz_build || true; IFS= read -r pbz_side || true; } < "$(dirname "$PFX")/notproton-build"
   case "$pbz_build" in 27.0.0.41303|27.0.0.41303-fex)
     case "$pbz_side" in *Rosetta*)
-      [ -f "$NP_SUPPORT/plugin-host.dylib" ] && [ -f "$NP_SHARED_LIBRARY" ] && [ -f "$NP_SHARED_TEMPLATE" ] && ROWS_ON=1 ;;
+      # Without the plugin host the row's library loads and arms nothing, and nothing else on this runner
+      # shows the game the CPU: the rest of the fix goes in, and the status reads half and says why.
+      if [ -f "$NP_SHARED_LIBRARY" ] && [ -f "$NP_SHARED_TEMPLATE" ]; then
+        if [ -f "$NP_SUPPORT/plugin-host.dylib" ]; then ROWS_ON=1; else ROWS_NO_HOST=1; fi
+      fi ;;
     esac ;;
   esac
 fi
+PBZ_NO_HOST_WHY="NotProton's plugin host is not installed, so its Engine fixes row cannot show the game's copy protection the CPU it checks for (CPUID leaf 7, CLWB, RDPID), and nothing else does on this runner. ${NP_HOST_NEEDED:-}"
 
 # bottles.sh answers from user.reg without starting wine, and edits a prefix's.
 [ -f "$HERE/bottles.sh" ] && . "$HERE/bottles.sh"
@@ -291,8 +296,10 @@ cache_any() { cache_options status >/dev/null 2>&1; }
 # that does not refuses the row (notproton-plugins.sh, "THE GAMES A ROW IS FOR").
 cache_conf_text() {
   printf '[%s]\nlabel = Rosetta pipeline cache\n' "$CACHE_ID"
+  [ "${2:-0}" != 1 ] || printf 'group = MacGameFix / Performance\n'
   printf "description = Keeps the GPU code of the pipelines D3DMetal compiles in a Rosetta game, beyond Metal's 1.1 GB cache\n"
-  [ "$1" != 1 ] || printf 'improves = %s The game compiles far fewer shaders at each start.\n' "$APPID"
+  if [ "$1" = 1 ] && [ "${3:-}" = old ]; then printf 'improves = %s The game compiles far fewer shaders at each start.\n' "$APPID"
+  elif [ "$1" = 1 ]; then printf 'improves = %s The game recompiles its shaders each time it is launched.\n' "$APPID"; fi
   printf 'section = dev\non = 1\ninject = 1\n'
   printf 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib\n'
 }
@@ -309,11 +316,14 @@ cache_install() {
   fi
   # One the user wrote stays: NotProton refuses a second descriptor for the same id. Ours, as
   # this installer writes it with the game's line or without, is brought to what NotProton reads.
-  local named=0 text have
+  local named=0 grouped=0 text have
   np_knows_field improves && named=1
-  text="$(cache_conf_text "$named")"; have="$(cat "$CACHE_CONF" 2>/dev/null || true)"
+  np_knows_field group && grouped=1
+  text="$(cache_conf_text "$named" "$grouped")"; have="$(cat "$CACHE_CONF" 2>/dev/null || true)"
   if ! /usr/bin/grep -lqx "\[$CACHE_ID\]" "$PLUGINS"/*.conf 2>/dev/null \
-     || { [ "$have" != "$text" ] && { [ "$have" = "$(cache_conf_text 0)" ] || [ "$have" = "$(cache_conf_text 1)" ]; }; }; then
+     || { [ "$have" != "$text" ] && { [ "$have" = "$(cache_conf_text 0 0)" ] || [ "$have" = "$(cache_conf_text 1 0)" ] \
+          || [ "$have" = "$(cache_conf_text 0 1)" ] || [ "$have" = "$(cache_conf_text 1 1)" ] \
+          || [ "$have" = "$(cache_conf_text 1 0 old)" ]; }; }; then
     printf '%s\n' "$text" > "$CACHE_CONF.mgf-new" && mv -f "$CACHE_CONF.mgf-new" "$CACHE_CONF"
   fi
   cache_options install >/dev/null
@@ -342,10 +352,11 @@ rows_ok() { [ "$ROWS_ON" = 0 ] || [ "$(np_plugins_status | tail -1)" = installed
 status() {
   local n
   n="$(present)"
-  if [ "$n" -eq "$COUNT" ] && decoder_placed && { [ "$NOTPROTON" = 0 ] || cache_on; } && rows_ok; then echo installed
+  if [ "$n" -eq "$COUNT" ] && decoder_placed && { [ "$NOTPROTON" = 0 ] || cache_on; } && rows_ok && [ "$ROWS_NO_HOST" = 0 ]; then echo installed
   elif [ "$n" -gt 0 ] || decoder_placed || { [ "$NOTPROTON" = 1 ] && cache_any; }; then
     if [ "$n" -eq "$COUNT" ] && decoder_placed; then
       if [ "$NOTPROTON" = 1 ] && ! cache_on; then echo "Why: the pipeline cache is not on in NotProton" >&2
+      elif [ "$ROWS_NO_HOST" = 1 ]; then echo "Why: everything else is in place, but $PBZ_NO_HOST_WHY" >&2
       else echo "Why: NotProton's Engine fixes row is not in place for the game" >&2; fi
     fi
     echo half
@@ -417,6 +428,7 @@ if [ -n "$PFX" ]; then
   echo "  $COUNT values written for $EXE only, into the prefix's user.reg"
   [ "$NOTPROTON" = 0 ] || cache_install || exit 1
   if [ "$ROWS_ON" = 1 ]; then np_plugins_install || exit 1
+  elif [ "$ROWS_NO_HOST" = 1 ]; then echo "note: not complete: $PBZ_NO_HOST_WHY"
   elif [ "$NOTPROTON" = 1 ]; then
     # Without the row, only the Rosetta improvement's ntdll.so reads the value.
     pbz_ntdll="$NP_SUPPORT/runners/crossover-$pbz_build/CrossOver/lib/wine/x86_64-unix/ntdll.so"

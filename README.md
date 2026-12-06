@@ -409,8 +409,8 @@ The libraries are files of the fixes catalog, built and signed in `fixes/`
 (`fixes/build-plugins.sh`, `tools/sign-payload.sh`): a newer catalog brings a
 newer library with no new app, and `fixes/check-builds.sh` builds them again
 and compares their code, so a source changed without them does not pass. They
-need NotProton's plugin host, which NotProton's own Update
-installs, and the Unreal row a NotProton that reads `patch`. Where one cannot
+need NotProton's plugin host, which no NotProton release has yet (1.2.9
+is the latest; it comes with NotProton's plugin-pt3 branch), and the Unreal row a NotProton that reads `patch`. Where one cannot
 work its row is taken out again. A row another plugin file already declares is
 left alone, with its library, so a NotProton that ships the same plugins keeps
 its own.
@@ -433,6 +433,22 @@ through the row. The two write through one journal and one record, so a row
 turned off in Game Feel is not switched on again, and neither switches a row
 on for a game that runs on a tool the row is not for. Removing the plugin
 gives every game its launch options back.
+
+One brings decoders instead of a library of its own:
+
+- **Opus, VP8 and VP9 videos** (`45-opus-vp9.conf`, `libgstopus.dylib` and
+  `libgstvpx.dylib` in the folder `mgf-gstreamer`, the Preview tools):
+  CrossOver's GStreamer has no Opus and no VP8 decoder, so a video that uses
+  them does not play. The row points GStreamer (`GST_PLUGIN_PATH`) at a folder
+  with GStreamer's own two plugins for them, libopus and libvpx inside, which
+  `fixes/build-gst-codecs.sh` builds from published sources. The row and the
+  two games it names are NotProton's creator's, made with his own build of the
+  plugins. Ours decode VP8, VP9 and Opus in the Preview 41303 runner's
+  GStreamer on both architectures (`fixes/gst-codecs/check.sh`, 2026-12-06);
+  no game has been played with them here. The same way serves any other
+  decoder CrossOver leaves out: `fixes/gst-codecs/README.md` says what has to
+  match and how to add one, and `fixes/gst-codecs-LICENCES.md` holds the
+  sources, hashes and licences.
 
 And one is for every game:
 

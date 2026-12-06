@@ -128,7 +128,7 @@ for dll in "$HERE"/*.dll; do
   # the D3D12 exports dynamically. Rebuild all three translation units under
   # the runtime name d3d12.dll, then apply the same semantic comparison as the
   # ordinary proxies (linker timestamps and build ids are intentionally free).
-  if [ "$name" = d3d12-fh5.dll ] || [ "$name" = d3d12-fh6.dll ] || [ "$name" = fh6-plugin.dll ]; then
+  if [ "$name" = d3d12-fh5.dll ] || [ "$name" = d3d12-fh6.dll ] || [ "$name" = fh6-plugin.dll ] || [ "$name" = fh5-plugin.dll ]; then
     out="$TMP/$name.d"; mkdir -p "$out"
     src="$HERE/fh5-d3d12"
     profile=""; def="d3d12.def"; extra_src=""
@@ -136,6 +136,8 @@ for dll in "$HERE"/*.dll; do
     # ntdll's own exports (build-fh6-d3d12.sh).
     [ "$name" != d3d12-fh6.dll ] || { profile="-DMGF_FH6_PROFILE=1 -lntdll"; src="$HERE/fh6-d3d12"; extra_src="$HERE/engine/rosetta-interp/mgf-x64-interp.c"; }
     # The same source as the DLL NotProton's row loads: no exports, and so no DEF (build-fh6-plugin.sh).
+    # FH5's, the same way (build-fh5-plugin.sh): its source is the proxy's, with MGF_FH5_INJECT.
+    [ "$name" != fh5-plugin.dll ] || { profile="-DMGF_FH5_INJECT=1 -Wl,--exclude-all-symbols -lntdll"; def=""; }
     [ "$name" != fh6-plugin.dll ] || { profile="-DMGF_FH6_PROFILE=1 -DMGF_FH6_INJECT=1 -Wl,--exclude-all-symbols -lntdll"; src="$HERE/fh6-d3d12"; def=""; extra_src="$HERE/engine/rosetta-interp/mgf-x64-interp.c"; }
     if ! "$CC" -shared -O2 -Wall -static-libgcc $profile -o "$out/d3d12.dll" \
           "$src/d3d12.c" "$src/dxil_shadingrate.c" "$src/inspect.c" ${extra_src:+"$extra_src"} ${def:+"$src/$def"} \
@@ -417,6 +419,28 @@ if not bad:
 sys.exit(1 if bad else 0)
 PY
 then :; else log_drift=1; fi
+
+# The GStreamer decoders (libgst*.dylib) are GStreamer's own plugins with libopus and libvpx
+# inside, built by build-gst-codecs.sh from sources outside this repository (minutes, and a
+# runner to link against). Not built again here: each is checked against the sha256
+# gst-codecs-LICENCES.md records, and one with no record there counts as unattributed.
+# gst-codecs/check.sh is what shows they decode.
+echo
+for lib in "$HERE"/libgst*.dylib; do
+  [ -f "$lib" ] || continue
+  name="$(basename "$lib")"
+  want="$(grep -E "\`$name\`" "$HERE/gst-codecs-LICENCES.md" 2>/dev/null | grep -oE '[0-9a-f]{64}' | tail -1)"
+  have="$(shasum -a256 "$lib" | cut -d' ' -f1)"
+  if [ -z "$want" ]; then
+    printf '  %-32s ?  a decoder with no sha256 in gst-codecs-LICENCES.md\n' "$name"
+    missing_source=$((missing_source + 1))
+  elif [ "$want" = "$have" ]; then
+    printf '  %-32s ok   decoder, matches its recorded sha256\n' "$name"
+  else
+    printf '  %-32s DRIFTED  decoder, does not match its recorded sha256\n' "$name"
+    drifted=$((drifted + 1))
+  fi
+done
 
 # The other copy of every one of these: the app runs the copies in its bundle
 # (or in a newer signed catalog), not these. A copy that differs from fixes/
