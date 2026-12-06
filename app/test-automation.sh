@@ -1243,6 +1243,7 @@ rm -rf "$CT"
 echo "== The NotProton plugins MacGameFix carries"
 NPU="$NPP/40-unreal-video.conf"; NPZ="$NPP/50-d3dmetal-freeze.conf"; NPN="$NPP/55-d3dmetal-notifier.conf"; NPT="$NPP/60-red-dead-online.conf"; NPC="$NPP/mgf-controls.conf"; NPH="$NPP/mgf-shaders.conf"
 NPLIB="$HERE/MacGameFix.app/Contents/Resources"; NPHOST="$SUPPORT/notproton/plugin-host.dylib"
+NPO="$NPP/45-opus-vp9.conf"; NPG="$NPP/mgf-gstreamer"; rm -rf "$NPO" "$NPG"
 export MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240
 rm -f "$NPU" "$NPZ" "$NPN" "$NPT" "$NPC" "$NPH" "$NPP"/d3dmetal-freeze.dylib "$NPP"/d3dmetal-notifier.dylib "$NPP"/tcp-noopt.dylib "$NPP"/mgf-controls.dylib "$NPP"/mgf-shaders.dylib
 mkdir -p "$CT/notproton-a"
@@ -1270,6 +1271,17 @@ check 'has "$U" "[NOTPROTON_UNREAL_VIDEO]" && has "$U" "group = MacGameFix / Gam
 printf '    if (mod ~ /\\/(x86_64|arm64|i386)$/) sub(/\\/[a-z0-9_]+$/, "", mod)\n' >> "$CT/notproton-a/run"
 "$BIN" --rows-keep >/dev/null
 check '[ "$(/usr/bin/grep -c "^patch = winegstreamer.dll/x86_64: " "$NPU")" = 2 ] && [ "$(/usr/bin/grep -c "^patch = winegstreamer.dll/arm64: " "$NPU")" = 2 ] && [ "$(/usr/bin/grep -c "^patch = " "$NPU")" = 4 ] && has "$("$BIN" --plugins-report)" "Unreal Engine videos: in place"' "where NotProton reads a patch's architecture, the Unreal row names it and brings the two arm64 patches"
+# The decoders CrossOver does not ship: GStreamer plugins in a folder of their own, and a row
+# that points GStreamer at it. Nothing is injected, so they go in without the plugin host.
+O=$(cat "$NPO" 2>/dev/null)
+check '[ -f "$NPLIB/libgstopus.dylib" ] && has "$(lipo -archs "$NPLIB/libgstvpx.dylib")" arm64 && has "$(lipo -archs "$NPLIB/libgstvpx.dylib")" x86_64 && cmp -s "$NPLIB/libgstopus.dylib" "$NPG/libgstopus.dylib" && cmp -s "$NPLIB/libgstvpx.dylib" "$NPG/libgstvpx.dylib" && cmp -s "$NPLIB/gst-codecs-LICENCES.md" "$NPG/gst-codecs-LICENCES.md" && [ ! -e "$NPHOST" ]' "the Opus and VP8/VP9 decoders the app carries go into one folder of NotProton's plugins, with no plugin host"
+check 'has "$O" "[NOTPROTON_OPUS_VP9]" && has "$O" "tools = notproton-fex*" && has "$O" "tools = notproton-preview*" && has "$O" "env = GST_PLUGIN_PATH=~/Library/Application Support/notproton/plugins/mgf-gstreamer" && has "$O" "apps = 631510" && has "$O" "apps = 3960600" && has "$O" "requires = Library/Application Support/notproton/plugins/mgf-gstreamer/libgstopus.dylib" && has "$O" "requires = Library/Application Support/notproton/plugins/mgf-gstreamer/libgstvpx.dylib" && ! has "$O" "inject" && has "$("$BIN" --plugins-report)" "Opus, VP8 and VP9 videos: in place"' "their row points GStreamer at that folder for the two games it names, and injects nothing"
+printf 'an older build' > "$NPG/libgstvpx.dylib"
+check 'has "$("$BIN" --plugins-report)" "Opus, VP8 and VP9 videos: not in place yet" && has "$("$BIN" --rows-keep)" "Opus and VP8/VP9 videos decoders: put in place" && cmp -s "$NPLIB/libgstvpx.dylib" "$NPG/libgstvpx.dylib"' "a decoder that differs from the carried one is replaced"
+OUT=$("$BIN" --plugins-remove NOTPROTON_OPUS_VP9)
+check 'has "$OUT" "Opus and VP8/VP9 videos row: removed" && has "$OUT" "Opus and VP8/VP9 videos decoders: removed" && [ ! -e "$NPO" ] && [ ! -e "$NPG" ] && [ -f "$NPU" ]' "removing it takes the row, the decoders and their folder, and leaves the other plugins"
+"$BIN" --plugins-install NOTPROTON_OPUS_VP9 >/dev/null
+check '[ -f "$NPO" ] && [ -f "$NPG/libgstopus.dylib" ]' "and installing it again brings them back"
 : > "$NPHOST"
 OUT=$("$BIN" --rows-keep)
 check 'has "$OUT" "D3DMetal freeze library: put in place" && has "$OUT" "D3DMetal freeze row: written" && has "$OUT" "D3DMetal video crash row: written" && has "$OUT" "Red Dead Online row: written" && has "$OUT" "DualSense controllers library: put in place" && has "$OUT" "DualSense controllers row: written"' "with the plugin host, the four rows and their libraries go in"
@@ -1318,7 +1330,7 @@ printf 12345678901234567890 > "$SD/functions3.data"; printf abcd > "$SD/function
 printf 123456789012 > "$SD/functions2.data"; printf abc > "$SD/functions2.list"
 HOME="$T" MGF_SHADERS_CACHE_DIR="$SC" MGF_SHADERS_BUNDLE=$SB "$T/load" "$NPLIB/mgf-shaders.dylib" 2>/dev/null
 check '( for k in "" 1 3; do [ "$(cat "$SD/functions$k.data")" = 123456789012 ] && [ "$(cat "$SD/functions$k.list")" = abc ] || exit 1; done )' "and the file written last wins over a larger one written before it"
-check '[ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 6 ]' "with the plugin host, the window shows all six in place"
+check '[ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 7 ]' "with the plugin host, the window shows all seven in place"
 check '[ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "plugins already right are left as they are"
 check 'has "$T6" "improves = 1174180 Red Dead Online can'"'"'t connect to Rockstar'"'"'s servers." && has "$T6" "improves = 1404210 Red Dead Online can'"'"'t connect to Rockstar'"'"'s servers." && ! has "$T6" "needed_for"' "a NotProton that reads improves is told the Red Dead Online row is for Red Dead Redemption 2 and Red Dead Online"
 check '! /usr/bin/grep -Eq "^(improves|needed_for)" "$NPU" "$NPZ" "$NPN" "$NPC"' "the rows whose games this repository does not name by Steam app name none"
@@ -1329,7 +1341,7 @@ printf '      split("label description description_on section on off depends req
 printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs without one"\n' >> "$CT/notproton-a/run"
 printf '    if (mod ~ /\\/(x86_64|arm64|i386)$/) sub(/\\/[a-z0-9_]+$/, "", mod)\n' >> "$CT/notproton-a/run"
 OUT=$("$BIN" --rows-keep)
-check 'has "$OUT" "Red Dead Online row: written" && ! has "$OUT" "Unreal" && ! has "$OUT" "D3DMetal freeze" && ! has "$OUT" "video crash" && has "$OUT" "Shaders kept whole row: written" && ! /usr/bin/grep -q "^improves" "$NPH" && ! has "$OUT" "DualSense" && ! has "$OUT" "library" && [ "$(cat "$NPT")" = "$RDO0" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 6 ]' "a NotProton that does not read improves gets the Red Dead Online and shaders rows without the field, and no other carried plugin changes"
+check 'has "$OUT" "Red Dead Online row: written" && ! has "$OUT" "Unreal" && ! has "$OUT" "D3DMetal freeze" && ! has "$OUT" "video crash" && has "$OUT" "Shaders kept whole row: written" && ! /usr/bin/grep -q "^improves" "$NPH" && has "$OUT" "Opus and VP8/VP9 videos row: written" && ! /usr/bin/grep -q "^improves" "$NPO" && ! has "$OUT" "decoders" && ! has "$OUT" "DualSense" && ! has "$OUT" "library" && [ "$(cat "$NPT")" = "$RDO0" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 7 ]' "a NotProton that does not read improves gets the Red Dead Online, decoders and shaders rows without the field, and no other carried plugin changes"
 cp "$T/run-with-fields" "$CT/notproton-a/run"
 OUT=$("$BIN" --rows-keep)
 check 'has "$OUT" "Red Dead Online row: written" && [ "$(/usr/bin/grep -v "^improves = " "$NPT")" = "$RDO0" ] && [ "$(/usr/bin/grep -c "^improves = " "$NPT")" = 2 ] && [ "$(/usr/bin/grep -c "^improves = " "$NPH")" = 3 ] && [ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "and one that reads it again gets the two lines back, and nothing else"
@@ -1358,7 +1370,7 @@ check '[ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] 
 "$BIN" --plugins-remove NOTPROTON_TCP_NOOPT >/dev/null
 OUT=$("$BIN" --plugins-install NOTPROTON_MGF_CONTROLS)
 check 'has "$OUT" "DualSense controllers row: written" && has "$OUT" "DualSense controllers variant: written" && [ -f "$NPC" ] && [ -f "$NPV" ] && [ -f "$NPX" ] && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib" && [ ! -e "$NPT" ] && has "$("$BIN" --plugins-report)" "Red Dead Online: not installed"' "installed by its id, that plugin alone comes back: another one removed stays out"
-check '! MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ ! -e "$NPT" ] && "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 6 ]' "one plugin's install waits for NotProton to close too, and with it back all six are in place"
+check '! MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ ! -e "$NPT" ] && "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 7 ]' "one plugin's install waits for NotProton to close too, and with it back all seven are in place"
 OUT=$("$BIN" --plugins-remove NOTPROTON_NO_SUCH_PLUGIN) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "is no plugin of MacGameFix"' "an id that is no plugin of MacGameFix's is refused"
 cp "$NPZ" "$T/freeze-row"; printf '[NOTPROTON_D3DMETAL_NODEGUARD]\nlabel = Written by hand\non = 1\n' > "$NPZ"
@@ -1449,7 +1461,7 @@ rm -f "$NPP/mgf-every-game.uses"
 rm -f "$NPNOTE"
 printf '# MacGameFix writes this file for app 4080220 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE\n' > "$NPP/mgf-4080220.uses"
 ( HOME="$MACGAMEFIX_HOME"; . "$NPRES/notproton-plugins.sh"; NP_SHARED_TEMPLATE="$NPRES/np-plugin-shared.conf"; NP_SHARED_GROUP=""; np_shared_write ); cp "$NPRES/mgf-engine.dylib" "$NPE"
-check 'has "$("$BIN" --plugins-report)" "Engine fixes: not installed" && [ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] && [ -f "$NPP/mgf-every-game.uses" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 7 ]' "on a Mac from before the notes, what is already there is taken as installed: Engine fixes a game's fix put in, and the six plugins"
+check 'has "$("$BIN" --plugins-report)" "Engine fixes: not installed" && [ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] && [ -f "$NPP/mgf-every-game.uses" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 8 ]' "on a Mac from before the notes, what is already there is taken as installed: Engine fixes a game's fix put in, and the seven plugins"
 rm -f "$NPP/mgf-4080220.uses" "$NPP/mgf-every-game.uses" "$NPS" "$NPE"
 mv "$T/catalog-aside" "$SUPPORT/MacGameFix/catalog"
 rm -f "$NPHOST"

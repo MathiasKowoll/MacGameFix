@@ -243,6 +243,9 @@ PAYLOAD+=("d3dmetal-freeze.dylib" "d3dmetal-notifier.dylib" "tcp-noopt.dylib" "m
 # The winedevice.exe the DualSense controllers plugin brings to a game on the FEX tool, as a runner
 # variant (fixes/controls/fex, build-controls.sh): a Windows program, so nothing signs it.
 PAYLOAD+=("mgf-winedevice-fex.exe")
+# The GStreamer decoders CrossOver does not ship (fixes/build-gst-codecs.sh), for the row that
+# points GStreamer at them, and their licences, which go beside them.
+PAYLOAD+=("libgstopus.dylib" "libgstvpx.dylib" "gst-codecs-LICENCES.md")
 PAYLOAD=($(printf '%s\n' "${PAYLOAD[@]}" | sort -u))
 
 missing=0
