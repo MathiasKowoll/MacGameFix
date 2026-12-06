@@ -246,6 +246,9 @@ fi
 # one played so far. By the row it has not been played yet (2026-12-05).
 FH6_APP="${MGVF_GAME_APPID:-2483190}"
 FH6_PLUGIN="$HERE/fh6-plugin.dll"
+# The pacer's row in NotProton's panel (np-plugin-shared.conf), in both ways: a choice, so no
+# switch of ours goes into the launch options for it.
+FH6_PACER_ROW="NOTPROTON_ENV_MGF_FH6_ROSETTA_PACER"
 GFR_PARTS=("$HERE/np-plugin-game-fix.conf" "$HERE/mgf-game-fixes.dll" "$HERE/mgf-engine.dylib" "$HERE/fh6-plugin.dll")
 . "$HERE/game-fix-row.sh"
 # Bundled dependencies used by game-fix-row.sh: $HERE/notproton-plugins.sh $HERE/steam-launch-options.pl
@@ -255,13 +258,13 @@ FH6_STEAM="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"
 fh6_rows_folder() {
   np_plugins_setup "$FH6_APP" "$PFX" "$HERE/np-plugin-fh6.conf"
   NP_SHARED_TEMPLATE="$HERE/np-plugin-shared.conf"; NP_SHARED_LIBRARY="$HERE/mgf-engine.dylib"; NP_SHARED_LIBRARIES=()
-  NP_SHARED_USES="NOTPROTON_MGF_ENGINE"
+  NP_SHARED_USES="NOTPROTON_MGF_ENGINE $FH6_PACER_ROW"
   NP_SHARED_GROUP=""
   if fh6_np_knows_groups; then NP_SHARED_GROUP="MacGameFix"; fi
 }
 fh6_rows_plugin() {
   MGVF_GAME_APPID="$FH6_APP" gfr_setup "$GAME" forzahorizon6.exe "$FH6_PLUGIN"
-  NP_SHARED_USES="NOTPROTON_MGF_ENGINE $GFR_ROW"
+  NP_SHARED_USES="NOTPROTON_MGF_ENGINE $FH6_PACER_ROW $GFR_ROW"
   NP_SHARED_LIBRARIES=("$HERE/mgf-engine.dylib")
 }
 # The DLL's folder is what says the fix is in by the row: the game's note and its switches
@@ -286,6 +289,17 @@ if [ "$FH6_BUILD" = 27.0.0.41303 ] && np_plugins_ready && fh6_rosetta \
 fi
 
 is_proxy() { [ -f "$1" ] && cmp -s "$1" "$PROXY"; }
+# Any build of this fix's d3d12.dll, not only the one this installer carries: it is the one
+# module that asks for C:\windows\system32\apd12.dll, a wide string in the file. The game ships
+# no d3d12.dll of its own, so such a file beside it is never an original to keep or to put back.
+# (2026-12-05: a diagnostic build of 2026-11-16 had been kept as the game's "original" by an
+# install that compared byte for byte; moving the fix to NotProton's plugins put it back beside
+# the game, with no apd12.dll left for it to load, and the game died at start:
+# "d3d12.dll failed to initialize", status c0000142.)
+is_ours() {
+  [ -f "$1" ] && /usr/bin/perl -e 'local $/; open my $f, "<:raw", $ARGV[0] or exit 1; my $d = <$f>;
+    exit(index($d, join("", map { "$_\0" } split //, "apd12.dll")) >= 0 ? 0 : 1)' "$1"
+}
 is_alias() { [ -f "$1" ] && cmp -s "$1" "$EXPECTED"; }
 override_present() { user_reg_has_value "$PFX" "$KEY" "$VALUE"; }
 pair_ok() {
@@ -300,7 +314,7 @@ pair_ok() {
 # carrier, the override and advapi32. Not the runner's carrier, which Forza Horizon 5 may own.
 own_here() {
   local n=0 sp st
-  is_proxy "$LIVE" && n=$((n + 1))
+  is_ours "$LIVE" && n=$((n + 1))
   is_alias "$P_ALIAS" && n=$((n + 1))
   override_present && n=$((n + 1)) || true
   read -r sp st < <(signin_parts)
@@ -391,10 +405,11 @@ status() {
 # The prefix's way out of the game's folder, the prefix and the runner: the proxy, its carrier
 # and override, and advapi32. Each line does nothing where its piece is not in place.
 own_out() {
-  if is_proxy "$LIVE"; then
-    if [ -f "$KEPT" ] && ! is_proxy "$KEPT"; then mv -f "$KEPT" "$LIVE"
+  if is_ours "$LIVE"; then
+    if [ -f "$KEPT" ] && ! is_ours "$KEPT"; then mv -f "$KEPT" "$LIVE"
     else rm -f "$LIVE" "$KEPT"; fi
   else [ ! -f "$LIVE" ] || echo "the game's d3d12.dll is not ours; it stays"; fi
+  if is_ours "$KEPT"; then rm -f "$KEPT"; fi
   signin_restore
   if is_alias "$P_ALIAS"; then rm -f "$P_ALIAS"; fi
   if [ ! -e "$P_ALIAS" ] && [ -f "$P_KEPT" ]; then mv -f "$P_KEPT" "$P_ALIAS"; fi
@@ -472,7 +487,7 @@ case "$MODE" in
       gfr_restore || exit 1
       fh6_rows_folder
     else
-      is_proxy "$LIVE" || { echo "error: D3D12 changed outside MacGameFix; removal refused." >&2; exit 1; }
+      is_ours "$LIVE" || { echo "error: D3D12 changed outside MacGameFix; removal refused." >&2; exit 1; }
       if [ -f "$NP_CONF" ] || [ -f "$NP_SWITCHED" ] || [ -f "$NP_JOURNAL" ]; then np_plugins_restore || exit 1; fi
     fi
     fh6_options restore
@@ -520,12 +535,12 @@ if fh6_plugin_here; then
 fi
 if [ "$ROWS_ON" = 1 ]; then np_plugins_preflight || exit 1; fi
 
-# A kept "original" byte for byte this fix's own DLL holds no original: the game ships its
+# A kept "original" that is a build of this fix's own DLL holds no original: the game ships its
 # D3D12 runtime in D3D12/ and no d3d12.dll of its own. It was seen on 2026-11-19, beside the
 # same DLL in place (a copy made on 2026-11-16, by a build or a hand before this check), and
 # stopped every install. --restore already took such a copy for no original, so it goes here
 # too, and the install carries on.
-if [ -f "$KEPT" ] && is_proxy "$KEPT"; then
+if is_ours "$KEPT"; then
   rm -f "$KEPT"
   echo "the kept game d3d12.dll was this fix's own DLL, not an original; it was removed"
 fi
@@ -533,7 +548,7 @@ if [ -f "$P_KEPT" ] && is_alias "$P_KEPT"; then
   rm -f "$P_KEPT"
   echo "the kept system32 apd12.dll was this fix's own alias, not an original; it was removed"
 fi
-if [ -f "$LIVE" ] && ! is_proxy "$LIVE" && [ -f "$KEPT" ]; then
+if [ -f "$LIVE" ] && ! is_ours "$LIVE" && [ -f "$KEPT" ]; then
   echo "error: both a different game d3d12.dll and a kept original exist." >&2
   exit 1
 fi
@@ -558,7 +573,7 @@ if [ -n "$CLONE" ]; then place_pair "$CLONE" "$CLONE_BACKEND"; fi
 if [ -f "$P_ALIAS" ] && ! is_alias "$P_ALIAS"; then mv -f "$P_ALIAS" "$P_KEPT"; fi
 cp -p "$EXPECTED" "$P_ALIAS.mgf-new" && mv -f "$P_ALIAS.mgf-new" "$P_ALIAS"
 
-if [ -f "$LIVE" ] && ! is_proxy "$LIVE"; then mv -f "$LIVE" "$KEPT"; fi
+if [ -f "$LIVE" ] && ! is_ours "$LIVE"; then mv -f "$LIVE" "$KEPT"; fi
 cp -p "$PROXY" "$LIVE.mgf-new" && mv -f "$LIVE.mgf-new" "$LIVE"
 
 user_reg_edit "$PFX" set "$KEY" "$VALUE" native || {

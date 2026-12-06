@@ -1566,12 +1566,13 @@ f6ropts() { /usr/bin/perl -ne 'print "$1\n" if /"LaunchOptions" "([^"]*)"/' "$f6
 [ "$(f6rst)" = absent ] && say ok "fh6 on 41303 with the plugin host: absent before" || say FAIL "fh6 rows: absent before ($(f6rst))"
 f6rdo --install > "$f6r/install.log" 2>&1 && [ "$(f6rst)" = installed ] \
   && cmp -s "$f6rplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" \
-  && [ -f "$f6rplug/mgf-2483190.uses" ] && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE$' "$f6rplug/mgf-2483190.uses" \
-  && [ "$(/usr/bin/grep -c '^\[' "$f6rplug/mgf-shared.conf")" = 1 ] \
+  && [ -f "$f6rplug/mgf-2483190.uses" ] && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_ENV_MGF_FH6_ROSETTA_PACER$' "$f6rplug/mgf-2483190.uses" \
+  && [ "$(/usr/bin/grep -c '^\[' "$f6rplug/mgf-shared.conf")" = 2 ] && /usr/bin/grep -qxF '[NOTPROTON_ENV_MGF_FH6_ROSETTA_PACER]' "$f6rplug/mgf-shared.conf" \
   && /usr/bin/grep -q '^\[NOTPROTON_MGF_ENGINE\]$' "$f6rplug/mgf-shared.conf" \
-  && /usr/bin/grep -qxF '[NOTPROTON_MGF_ENGINE]' "$f6rplug/mgf-shared.conf" && ! /usr/bin/grep -q '^apps' "$f6rplug/mgf-shared.conf" \
-  && f6ropts | /usr/bin/grep -q '^NOTPROTON_MGF_ENGINE=1 .*NOTPROTON_ROSETTA_TRAP_BOOST=1 .*PERSONAL=keep %command%$' \
-  && say ok "fh6 on 41303 with the plugin host: the shared Engine fixes row, its library and its switch go in with the fix" \
+  && /usr/bin/grep -qxF '[NOTPROTON_MGF_ENGINE]' "$f6rplug/mgf-shared.conf" \
+  && [ "$(/usr/bin/grep -c '^apps' "$f6rplug/mgf-shared.conf")" = 1 ] && [ "$(tail -1 "$f6rplug/mgf-shared.conf")" = "apps = 2483190" ] \
+  && f6ropts | /usr/bin/grep -q '^NOTPROTON_MGF_ENGINE=1 .*NOTPROTON_ROSETTA_TRAP_BOOST=1 .*PERSONAL=keep %command%$' && ! f6ropts | /usr/bin/grep -q ROSETTA_PACER \
+  && say ok "fh6 on 41303 with the plugin host: the shared Engine fixes row, its library and its switch go in with the fix, and the pacer's choice row for this game alone" \
   || say FAIL "fh6 rows: install ($(f6rst), $(f6ropts), $(tail -3 "$f6r/install.log" | tr '\n' ' '))"
 [ "$(cat "$f6rrun/lib/wine/aarch64-unix/ntdll.so")" = "CodeWeavers' aarch64-unix/ntdll.so wine-11.21" ] \
   && [ -z "$(ls -A "$f6rrun/lib/wine/aarch64-windows")" ] \
@@ -1631,19 +1632,22 @@ f6pclean() { [ ! -e "$f6r/game/d3d12.dll" ] && [ "$(cat "$f6psys/apd12.dll" 2>/d
   && say ok "fh6 by the row: offered on 41303 with the plugin host, and absent before" || say FAIL "fh6 by the row: before ($(f6pdo --status 2>&1 | tr '\n' ' '))"
 f6pdo --install --plugin > "$f6r/plugin1.log" 2>&1 && [ "$(f6pst)" = installed ] && [ "$(f6pway)" = plugin ] \
   && cmp -s "$f6pdir/mgf-fh6-plugin.dll" "$FIX/fh6-plugin.dll" && /usr/bin/grep -qx 'forzahorizon6.exe|mgf-fh6-plugin.dll' "$f6pdir/fix.txt" \
-  && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX$' "$f6rplug/mgf-2483190.uses" \
+  && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_ENV_MGF_FH6_ROSETTA_PACER NOTPROTON_MGF_GAME_FIX$' "$f6rplug/mgf-2483190.uses" \
+  && [ "$(/usr/bin/sed -n '/^\[NOTPROTON_ENV_MGF_FH6_ROSETTA_PACER\]$/,/^\[/p' "$f6rplug/mgf-shared.conf" | /usr/bin/grep -c -x -e 'type = choice' -e 'default = 0' -e 'choice = 0 = Off' -e 'choice = 60 = 60 (recommended)')" = 4 ] \
+  && ! f6ropts | /usr/bin/grep -q ROSETTA_PACER \
   && /usr/bin/grep -qxF '[NOTPROTON_MGF_ENGINE]' "$f6rplug/mgf-shared.conf" && /usr/bin/grep -qxF '[NOTPROTON_MGF_GAME_FIX]' "$f6rplug/mgf-shared.conf" \
   && cmp -s "$f6rplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" && cmp -s "$f6rplug/mgf-game-fixes.dll" "$FIX/mgf-game-fixes.dll" \
   && f6ropts | /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 ' && f6ropts | /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 ' && f6ropts | /usr/bin/grep -q 'PERSONAL=keep %command%$' \
   && f6pclean \
-  && say ok "fh6 by the row: the DLL under its app id, both rows and both libraries, both switches, and nothing in the game's folder or the prefix" \
+  && say ok "fh6 by the row: the DLL under its app id, both rows and both libraries, both switches, the pacer as a choice with no switch of ours, and nothing in the game's folder or the prefix" \
   || say FAIL "fh6 by the row: install ($(f6pst) $(f6pway), $(f6ropts), $(tail -3 "$f6r/plugin1.log" | tr '\n' ' '))"
 f6pdo --install > "$f6r/plugin2.log" 2>&1 && [ "$(f6pst)" = installed ] && [ "$(f6pway)" = plugin ] && f6pclean \
   && [ "$(f6ropts | /usr/bin/grep -o 'NOTPROTON_MGF_GAME_FIX=1' | /usr/bin/grep -c .)" = 1 ] \
   && say ok "fh6 by the row: installing again with no way named keeps it there, the switches once" || say FAIL "fh6 by the row: reinstall ($(f6pst) $(f6pway), $(f6ropts))"
 f6pdo --install --folder > "$f6r/plugin3.log" 2>&1 && [ "$(f6pst)" = installed ] && [ "$(f6pway)" = folder ] \
   && cmp -s "$f6r/game/d3d12.dll" "$FIX/d3d12-fh6.dll" && [ ! -e "$f6pdir" ] && [ ! -e "$f6rplug/mgf-game-fixes.dll" ] \
-  && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE$' "$f6rplug/mgf-2483190.uses" && ! /usr/bin/grep -qxF '[NOTPROTON_MGF_GAME_FIX]' "$f6rplug/mgf-shared.conf" \
+  && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_ENV_MGF_FH6_ROSETTA_PACER$' "$f6rplug/mgf-2483190.uses" && ! /usr/bin/grep -qxF '[NOTPROTON_MGF_GAME_FIX]' "$f6rplug/mgf-shared.conf" \
+  && /usr/bin/grep -qxF '[NOTPROTON_ENV_MGF_FH6_ROSETTA_PACER]' "$f6rplug/mgf-shared.conf" \
   && f6ropts | /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 ' && ! f6ropts | /usr/bin/grep -q NOTPROTON_MGF_GAME_FIX \
   && say ok "fh6 by the row: into the prefix takes the row's way out first, and the Engine fixes row stays on" \
   || say FAIL "fh6 by the row: to the prefix ($(f6pst) $(f6pway), $(f6ropts), $(tail -3 "$f6r/plugin3.log" | tr '\n' ' '))"
@@ -1659,6 +1663,20 @@ f6pwhy="$(f6pdo --status 2>&1 >/dev/null)"
 rm -f "$f6pdir/mgf-fh6-plugin.dll"
 [ "$(f6pst)" = half ] && f6pdo --install > "$f6r/plugin6.log" 2>&1 && [ "$(f6pst)" = installed ] && [ "$(f6pway)" = plugin ] \
   && say ok "fh6 by the row: its DLL missing reads half, and installing again brings it" || say FAIL "fh6 by the row: missing DLL ($(f6pst))"
+# An earlier build of this fix's own d3d12.dll is no original of the game's, which ships none.
+# (2026-12-05, on the user's Mac: a diagnostic build of 2026-11-16 had been kept as the "original",
+# was put back beside the game when the fix moved to the row, and the game died at start.)
+f6pold="$f6r/older-proxy.dll"; cat "$FIX/d3d12-fh6.dll" > "$f6pold"; printf 'x' >> "$f6pold"
+f6pdo --install --folder > "$f6r/plugin8.log" 2>&1; cp "$f6pold" "$f6r/game/d3d12.dll.mgf-original"
+f6pdo --install --plugin > "$f6r/plugin9.log" 2>&1 && [ "$(f6pst)" = installed ] && [ "$(f6pway)" = plugin ] && f6pclean && [ ! -e "$f6r/game/d3d12.dll.mgf-original" ] \
+  && say ok "fh6 by the row: an earlier build of the fix's d3d12.dll kept as an original is not put back beside the game" \
+  || say FAIL "fh6 by the row: kept earlier build ($(f6pst) $(f6pway), $(ls "$f6r/game" | tr '\n' ' '), $(tail -2 "$f6r/plugin9.log" | tr '\n' ' '))"
+cp "$f6pold" "$f6r/game/d3d12.dll"
+[ "$(f6pst)" = half ] && f6pdo --install --folder > "$f6r/plugin10.log" 2>&1 && [ "$(f6pst)" = installed ] && [ "$(f6pway)" = folder ] \
+  && cmp -s "$f6r/game/d3d12.dll" "$FIX/d3d12-fh6.dll" && [ ! -e "$f6r/game/d3d12.dll.mgf-original" ] \
+  && f6pdo --install --plugin > "$f6r/plugin11.log" 2>&1 && [ "$(f6pst)" = installed ] && [ "$(f6pway)" = plugin ] && f6pclean \
+  && say ok "fh6 by the row: an earlier build beside the game reads half, and an install replaces it without keeping it" \
+  || say FAIL "fh6 by the row: earlier build beside the game ($(f6pst) $(f6pway), $(ls "$f6r/game" | tr '\n' ' '), $(tail -2 "$f6r/plugin10.log" | tr '\n' ' '))"
 f6pdo --restore > "$f6r/plugin7.log" 2>&1 && [ "$(f6pst)" = absent ] && [ ! -e "$f6rplug/mgf-game-fixes" ] && [ ! -e "$f6rplug/mgf-2483190.uses" ] \
   && [ ! -e "$f6rplug/mgf-shared.conf" ] && [ ! -e "$f6rplug/mgf-engine.dylib" ] && [ ! -e "$f6rplug/mgf-game-fixes.dll" ] \
   && [ "$(f6ropts)" = "$f6popts0" ] && f6pclean \
