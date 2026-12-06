@@ -160,6 +160,10 @@ struct Game: Decodable, Identifiable, Hashable {
     /// NotProton's "Game fix" row can load with nothing put in the game's folder; absent for a
     /// fix with one way and from catalogs older than the field.
     let ways: [String]?
+    /// The way to start from where none is chosen and none in place (MGVF-WAY-FIRST): "folder"
+    /// for a fix whose row's way has not been played yet. Absent for the rest: the row's way
+    /// wherever the row can load the fix.
+    var wayFirst: String? = nil
     /// "notproton" for a fix whose installer refuses a CrossOver bottle (MGVF-ONLY); absent
     /// for the rest and from catalogs older than the field.
     let only: String?

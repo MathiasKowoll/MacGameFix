@@ -27,3 +27,11 @@ header says what was measured.
 descriptor-handle translation, its unwind guard or its dual-source blend
 workaround. It keeps the generic `tsshim` paths and the FH6-specific
 `SV_ShadingRate` and unused-blend fixes already present in this source.
+
+`inject.h` is by NotProton's author (NotProtonNot), sent to MacGameFix on
+2026-12-05 as a patch to this source. With `MGF_FH6_INJECT=1` the same files build
+a DLL with no exports that NotProton's plugin host loads into the game, in place
+of a `d3d12.dll` beside it: it hooks D3DMetal's `D3D12CreateDevice` and
+`D3D12GetInterface` where they are, and the `DeviceIoControl` import of
+`advapi32.dll` for the Xbox sign-in (what `fh6-advapi32/` does by replacing the
+file). `build-fh6-plugin.sh` builds `fh6-plugin.dll` that way.

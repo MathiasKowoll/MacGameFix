@@ -101,6 +101,10 @@ NP_SHARED_MARK="# shared rows:"
 NP_EVERY_NOTE="$NP_PLUGINS/mgf-every-game.uses"
 NP_SHARED_TEMPLATE=""
 NP_SHARED_LIBRARY=""
+# More of them, for a game that uses shared rows of two libraries: Forza Horizon 6 by
+# NotProton's plugins has the Engine fixes row (mgf-engine.dylib) and the Game fix row
+# (mgf-game-fixes.dll). Each as "<folder>/<file>", like the one above.
+NP_SHARED_LIBRARIES=()
 NP_SHARED_USES=""
 NP_SHARED_GROUP=""
 NP_SHARED_CHOICES=""
@@ -397,6 +401,7 @@ np_libraries() {
     while IFS= read -r l; do [ -n "$l" ] && printf '%s/%s\n' "$(dirname "$t")" "$l"; done < <(np_meta "$t" library)
   done
   [ -z "$NP_SHARED_LIBRARY" ] || printf '%s\n' "$NP_SHARED_LIBRARY"
+  for l in ${NP_SHARED_LIBRARIES[@]+"${NP_SHARED_LIBRARIES[@]}"}; do printf '%s\n' "$l"; done
 }
 
 # A library in the folder is ours: the one we ship, or an earlier build a template names (the
