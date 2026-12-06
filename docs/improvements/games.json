@@ -1,6 +1,6 @@
 {
   "about": "The games that run because of an improvement: one of the Wine modules MacGameFix installs into a CrossOver app or a NotProton runner, not a fix in the game's folder or prefix. A game is added after it was played, by us or by someone who reported it, never from what it should do. A report from someone else stays 'reported' until we play it, and a game we tried that does not run yet is 'in-progress'. A game that also needs a fix of its own names it in 'fix' (docs/fixes/games/<fix>.json).",
-  "updated": "2026-12-03",
+  "updated": "2026-12-06",
   "improvements": {
     "rosetta-copy-protection": {
       "name": "Copy protection under Rosetta",
@@ -168,6 +168,27 @@
           "crossover": "Preview 27.0.0.41303",
           "runner": "NotProton, Intel side",
           "notes": "Direct3D 9, so it draws through wined3d. With the fix armed through a launch option it reached its main menu in four of five starts; the other one ended with a stack overflow in the main thread about 3 s in and has not been explained. Played no further than the menu."
+        }
+      ]
+    },
+    {
+      "name": "Forza Horizon 6",
+      "steamAppId": "2483190",
+      "improvement": "rosetta-copy-protection",
+      "fix": "forza-horizon-6",
+      "status": "played",
+      "description": "Plays on NotProton (CrossOver Preview 41303, Rosetta) with NotProton's Engine fixes row (timer thread, online sockets and suspend-signal replay) and the FH6 D3D12 proxy (exception chain, guarded sound-loader interpreter, SV_ShadingRate, dual-source blend, and macOS 27 narrow sparse BC texture fixes).",
+      "tests": [
+        {
+          "date": "2026-12-06",
+          "status": "played",
+          "by": "prsloan",
+          "mac": "M5 Pro",
+          "macos": "27.3",
+          "crossover": "Preview 27.0.0.41303",
+          "gptk": "4.0b3",
+          "runner": "NotProton, Intel side",
+          "notes": "Tokyo Ultra at 1920x1200 with NVIDIA RTX 4070 identity. Promoting 1-block-wide sparse BC textures (4x4x1 mips=3 BC7_UNORM_SRGB via CreateReservedResource2) to ordinary committed storage fixed black/glossy near-LOD building walls; re-enabling fix_dual_source eliminated 8 ShaderIncompatibleWithDualSourceBlending no-op PSOs. Turning off in-game Controller Vibration (removing ~50 Hz synchronous corehaptics stalls), disabling VSync (120 Hz cap), clearing STEAM_DYLD_INSERT_LIBRARIES and using a fan curve raised Tokyo Ultra from 44.7 fps (56% GPU) to 52-65 fps (90-91% GPU)."
         }
       ]
     }

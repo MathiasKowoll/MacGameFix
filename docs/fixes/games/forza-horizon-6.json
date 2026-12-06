@@ -1,0 +1,81 @@
+{
+  "title": "Forza Horizon 6",
+  "installer": "install-fh6-fix.sh",
+  "scope": "prefix",
+  "executable": "forzahorizon6.exe",
+  "carrierDirectory": null,
+  "alsoRuns": [],
+  "summary": "Played at a steady 60 frames a second on a MacBook Pro M4 Max, open world, races and online, with the launch options in its instructions. The game starts on D3DMetal 4, but its shaders hit unsupported SV_ShadingRate and dual-source blend paths, several pipelines use D3D12 layouts D3DMetal translates incorrectly, and on macOS 27 Metal misreads 1-block-wide sparse BC textures so painted building walls turn glossy pitch-black up close; a source-built game-specific proxy fixes those paths without FH5's descriptor-stride translation.",
+  "page": "legacy/wiki/Forza-Horizon-6.md",
+  "installs": [
+    "d3d12-fh6.dll",
+    "fh6-plugin.dll",
+    "fh6-runtime.sh",
+    "fh6-signin.sh",
+    "fh6-launch-options.pl",
+    "fh6-instructions.md",
+    "fh5-THIRD-PARTY-LICENCES.md",
+    "pe.pl",
+    "bottles.sh",
+    "np-plugin-fh6.conf",
+    "notproton-plugins.sh",
+    "steam-launch-options.pl"
+  ],
+  "builtFrom": [
+    "fh6-d3d12/d3d12.c",
+    "fh6-d3d12/narrow_sparse.h",
+    "fh6-d3d12/dxil_shadingrate.c",
+    "fh6-d3d12/inspect.c",
+    "fh6-d3d12/memfix.h",
+    "fh6-d3d12/pacer.h",
+    "fh6-d3d12/exception_chain.h",
+    "fh6-d3d12/guarded_interp.h",
+    "fh6-d3d12/inject.h",
+    "engine/rosetta-interp/mgf-x64-interp.c"
+  ],
+  "license": "GPL-3.0-only",
+  "credits": [
+    {
+      "name": "Gauthier Piarrette (Highball)",
+      "url": "https://github.com/gauthierpiarrette/highball",
+      "note": "The tsshim base of the D3D12 proxy, FH6 D3DMetal measurements and native-concrt140 crash diagnosis."
+    },
+    {
+      "name": "ineshd",
+      "url": "https://gethighball.com",
+      "note": "Root-cause diagnosis of the macOS 27 Metal narrow sparse block-compressed texture mip bug affecting near-LOD building walls (highball-engine#35)."
+    },
+    {
+      "name": "NotProtonNot",
+      "url": "https://github.com/NotProtonNot/NotProton",
+      "note": "The injection hooks (inject.h) that load the fix as a NotProton plugin."
+    },
+    {
+      "name": "xvferxedd",
+      "url": null,
+      "note": "FH6 D3DMetal extensions preserved with fh5-d3dmetal-fix (GPL-3.0), originally at github.com/xvferxedd/fh5-d3dmetal-fix, now offline."
+    },
+    {
+      "name": "Andytizer",
+      "url": "https://github.com/Andytizer/fh5-crossover-steam-fix",
+      "note": "Preserved xvferxedd's source in fh5-crossover-steam-fix v1.0.1 (upstream/source), which this fix derives from."
+    }
+  ],
+  "excerpts": [
+    {
+      "file": "fh6-d3d12/narrow_sparse.h",
+      "symbol": "hook_CreateReservedResource2",
+      "note": "Promotes narrow (<= 4 px) sparse BC1-BC7 textures such as FH6's 4x4 BC7 wall-shading maps to ordinary committed DEFAULT storage to avoid the macOS 27 Metal sparse-mip bug."
+    },
+    {
+      "file": "fh6-d3d12/narrow_sparse.h",
+      "symbol": "hook_narrow_sparse_UpdateTileMappings",
+      "note": "Drops tile mapping updates for promoted narrow BC textures since they already have ordinary committed storage."
+    },
+    {
+      "file": "fh6-d3d12/d3d12.c",
+      "symbol": "fix_dual_source",
+      "note": "Rewrites SRC1 blend factors to single-source when a pixel shader does not output both SV_Target0 and SV_Target1, eliminating 8 no-op PSO failures on D3DMetal 4.0b3."
+    }
+  ]
+}

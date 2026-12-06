@@ -24,9 +24,10 @@ header says what was measured.
 `build-fh5-d3d12.sh` builds the shipped `d3d12-fh5.dll` from these files.
 `build-fh6-d3d12.sh` builds `d3d12-fh6.dll` from the same audited source with
 `MGF_FH6_PROFILE=1`. That profile does not install FH5's 24-to-32-byte
-descriptor-handle translation, its unwind guard or its dual-source blend
-workaround. It keeps the generic `tsshim` paths and the FH6-specific
-`SV_ShadingRate` and unused-blend fixes already present in this source.
+descriptor-handle translation or its unwind guard. It keeps the generic `tsshim`
+paths, the dual-source blend fix, the FH6-specific `SV_ShadingRate` and
+unused-blend fixes, and the narrow sparse BC texture workaround (promoting
+1-block-wide sparse BC1-BC7 textures to committed storage for macOS 27 Metal).
 
 `inject.h` is by NotProton's author (NotProtonNot), sent to MacGameFix on
 2026-12-05 as a patch to this source. With `MGF_FH6_INJECT=1` the same files build

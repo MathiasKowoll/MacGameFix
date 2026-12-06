@@ -709,6 +709,114 @@
       "notNeededFromGptk": null
     },
     {
+      "title": "Forza Horizon 6",
+      "installer": "install-fh6-fix.sh",
+      "scope": "prefix",
+      "executable": "forzahorizon6.exe",
+      "carrierDirectory": null,
+      "alsoRuns": [],
+      "summary": "Played at a steady 60 frames a second on a MacBook Pro M4 Max, open world, races and online, with the launch options in its instructions. The game starts on D3DMetal 4, but its shaders hit unsupported SV_ShadingRate and dual-source blend paths, several pipelines use D3D12 layouts D3DMetal translates incorrectly, and on macOS 27 Metal misreads 1-block-wide sparse BC textures so painted building walls turn glossy pitch-black up close; a source-built game-specific proxy fixes those paths without FH5's descriptor-stride translation.",
+      "page": "legacy/wiki/Forza-Horizon-6.md",
+      "installs": [
+        "d3d12-fh6.dll",
+        "fh6-plugin.dll",
+        "fh6-runtime.sh",
+        "fh6-signin.sh",
+        "fh6-launch-options.pl",
+        "fh6-instructions.md",
+        "fh5-THIRD-PARTY-LICENCES.md",
+        "pe.pl",
+        "bottles.sh",
+        "np-plugin-fh6.conf",
+        "notproton-plugins.sh",
+        "steam-launch-options.pl"
+      ],
+      "builtFrom": [
+        "fh6-d3d12/d3d12.c",
+        "fh6-d3d12/narrow_sparse.h",
+        "fh6-d3d12/dxil_shadingrate.c",
+        "fh6-d3d12/inspect.c",
+        "fh6-d3d12/memfix.h",
+        "fh6-d3d12/pacer.h",
+        "fh6-d3d12/exception_chain.h",
+        "fh6-d3d12/guarded_interp.h",
+        "fh6-d3d12/inject.h",
+        "engine/rosetta-interp/mgf-x64-interp.c"
+      ],
+      "license": "GPL-3.0-only",
+      "credits": [
+        {
+          "name": "Gauthier Piarrette (Highball)",
+          "url": "https://github.com/gauthierpiarrette/highball",
+          "note": "The tsshim base of the D3D12 proxy, FH6 D3DMetal measurements and native-concrt140 crash diagnosis."
+        },
+        {
+          "name": "ineshd",
+          "url": "https://gethighball.com",
+          "note": "Root-cause diagnosis of the macOS 27 Metal narrow sparse block-compressed texture mip bug affecting near-LOD building walls (highball-engine#35)."
+        },
+        {
+          "name": "NotProtonNot",
+          "url": "https://github.com/NotProtonNot/NotProton",
+          "note": "The injection hooks (inject.h) that load the fix as a NotProton plugin."
+        },
+        {
+          "name": "xvferxedd",
+          "url": null,
+          "note": "FH6 D3DMetal extensions preserved with fh5-d3dmetal-fix (GPL-3.0), originally at github.com/xvferxedd/fh5-d3dmetal-fix, now offline."
+        },
+        {
+          "name": "Andytizer",
+          "url": "https://github.com/Andytizer/fh5-crossover-steam-fix",
+          "note": "Preserved xvferxedd's source in fh5-crossover-steam-fix v1.0.1 (upstream/source), which this fix derives from."
+        }
+      ],
+      "excerpts": [
+        {
+          "file": "fixes/fh6-d3d12/narrow_sparse.h",
+          "symbol": "hook_CreateReservedResource2",
+          "note": "Promotes narrow (<= 4 px) sparse BC1-BC7 textures such as FH6's 4x4 BC7 wall-shading maps to ordinary committed DEFAULT storage to avoid the macOS 27 Metal sparse-mip bug.",
+          "language": "c",
+          "startLine": 411,
+          "endLine": 444,
+          "commit": "1f2701bdbb92e61f5a1d299a0a9c8b23d9acd928",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/1f2701bdbb92e61f5a1d299a0a9c8b23d9acd928/fixes/fh6-d3d12/narrow_sparse.h#L411-L444",
+          "code": "static HRESULT STDMETHODCALLTYPE hook_CreateReservedResource2(\n    ID3D12Device10 *dev, const D3D12_RESOURCE_DESC *desc, D3D12_BARRIER_LAYOUT initial_layout,\n    const D3D12_CLEAR_VALUE *clear_value, ID3D12ProtectedResourceSession *protected_session,\n    UINT32 num_castable_formats, DXGI_FORMAT *castable_formats, REFIID riid, void **out_resource)\n{\n    HRESULT hr;\n    if (dbg >= 2) log_resource(\"CreateReservedResource2 begin\", desc, 0);\n    if (narrow_sparse_should_promote(desc)) {\n        D3D12_HEAP_PROPERTIES heap_props = narrow_sparse_default_heap_properties();\n        D3D12_RESOURCE_DESC1 committed_desc = narrow_sparse_committed_desc1(desc);\n        hr = dev->lpVtbl->CreateCommittedResource3(dev, &heap_props, D3D12_HEAP_FLAG_NONE, &committed_desc,\n                                                   initial_layout, clear_value, protected_session,\n                                                   num_castable_formats, castable_formats, riid, out_resource);\n        if (SUCCEEDED(hr)) {\n            if (out_resource && *out_resource)\n                narrow_sparse_track_promoted(*out_resource, desc, \"CreateReservedResource2\");\n            if (dbg >= 2) {\n                log_resource(\"CreateReservedResource2 promoted\", desc, hr);\n                LOG(\"  -> res=%p\", out_resource ? *out_resource : NULL);\n            }\n            return hr;\n        }\n        if (dbg) LOG(\"narrow sparse BC promotion via CreateReservedResource2 failed (hr=0x%08lx), falling back to sparse\", (unsigned long)hr);\n    }\n    hr = real_CreateReservedResource2(dev, desc, initial_layout, clear_value, protected_session,\n                                      num_castable_formats, castable_formats, riid, out_resource);\n    if (SUCCEEDED(hr) && out_resource && *out_resource) narrow_sparse_evict_stale(*out_resource);\n    if (dbg >= 2) {\n        log_resource(\"CreateReservedResource2 done\", desc, hr);\n        if (desc && desc->Dimension != D3D12_RESOURCE_DIMENSION_BUFFER)\n            LOG(\"  -> res=%p\", out_resource ? *out_resource : NULL);\n    }\n    return hr;\n}"
+        },
+        {
+          "file": "fixes/fh6-d3d12/narrow_sparse.h",
+          "symbol": "hook_narrow_sparse_UpdateTileMappings",
+          "note": "Drops tile mapping updates for promoted narrow BC textures since they already have ordinary committed storage.",
+          "language": "c",
+          "startLine": 305,
+          "endLine": 319,
+          "commit": "1f2701bdbb92e61f5a1d299a0a9c8b23d9acd928",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/1f2701bdbb92e61f5a1d299a0a9c8b23d9acd928/fixes/fh6-d3d12/narrow_sparse.h#L305-L319",
+          "code": "static void STDMETHODCALLTYPE hook_narrow_sparse_UpdateTileMappings(\n    ID3D12CommandQueue *queue, ID3D12Resource *resource, UINT num_regions,\n    const D3D12_TILED_RESOURCE_COORDINATE *region_coords, const D3D12_TILE_REGION_SIZE *region_sizes,\n    ID3D12Heap *heap, UINT num_ranges, const D3D12_TILE_RANGE_FLAGS *range_flags,\n    const UINT *heap_offsets, const UINT *tile_counts, D3D12_TILE_MAPPING_FLAGS flags)\n{\n    if (resource && narrow_sparse_set_contains(&narrow_sparse_set, resource)) {\n        LONG skipped = InterlockedIncrement(&narrow_sparse_update_tile_skipped);\n        if (dbg && (skipped <= 10 || !(skipped % 500)))\n            LOG(\"UpdateTileMappings skipped for promoted narrow BC res=%p (%ld total)\", (void *)resource, (long)skipped);\n        return;\n    }\n    real_narrow_sparse_UpdateTileMappings(queue, resource, num_regions, region_coords, region_sizes,\n                                          heap, num_ranges, range_flags, heap_offsets, tile_counts, flags);\n}"
+        },
+        {
+          "file": "fixes/fh6-d3d12/d3d12.c",
+          "symbol": "fix_dual_source",
+          "note": "Rewrites SRC1 blend factors to single-source when a pixel shader does not output both SV_Target0 and SV_Target1, eliminating 8 no-op PSO failures on D3DMetal 4.0b3.",
+          "language": "c",
+          "startLine": 618,
+          "endLine": 637,
+          "commit": "1f2701bdbb92e61f5a1d299a0a9c8b23d9acd928",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/1f2701bdbb92e61f5a1d299a0a9c8b23d9acd928/fixes/fh6-d3d12/d3d12.c#L618-L637",
+          "code": "static BOOL fix_dual_source(D3D12_BLEND_DESC *b, UINT targets, const DXGI_FORMAT formats[8], D3D12_SHADER_BYTECODE ps)\n{\n    D3D12_RENDER_TARGET_BLEND_DESC *t = &b->RenderTarget[0], old = *t; int mask, i; BOOL independent_used = FALSE;\n    if (keep_dualsrc || !t->BlendEnable) return FALSE;\n    if (!is_src1(t->SrcBlend) && !is_src1(t->DestBlend) && !is_src1(t->SrcBlendAlpha) && !is_src1(t->DestBlendAlpha)) return FALSE;\n    mask = ps.pShaderBytecode ? dxil_ps_target_mask(ps.pShaderBytecode, ps.BytecodeLength) : -1;\n    if (mask < 0) { if (hb_debug) InterlockedIncrement(&ds_unparsed); ds_record(\"unparsed\", mask, targets, formats, &old, &old, ps); return FALSE; }\n    if (mask == 3) { if (hb_debug) InterlockedIncrement(&ds_genuine); ds_record(\"genuine\", mask, targets, formats, &old, &old, ps); return FALSE; }\n    for (i = 0; i < (b->IndependentBlendEnable ? 8 : 1); i++) {\n        D3D12_RENDER_TARGET_BLEND_DESC *r = &b->RenderTarget[i];\n        if (i && !is_src1(r->SrcBlend) && !is_src1(r->DestBlend) && !is_src1(r->SrcBlendAlpha) && !is_src1(r->DestBlendAlpha)) continue;\n        r->SrcBlend = single_src(r->SrcBlend); r->DestBlend = single_src(r->DestBlend);\n        r->SrcBlendAlpha = single_src(r->SrcBlendAlpha); r->DestBlendAlpha = single_src(r->DestBlendAlpha);\n        if (i) independent_used = TRUE;\n    }\n    (void)independent_used;\n    if (hb_debug) InterlockedIncrement(&ds_fixed);\n    ds_record(\"fixed\", mask, targets, formats, &old, t, ps);\n    return TRUE;\n}"
+        }
+      ],
+      "symptom": "The game starts on D3DMetal 4, but shader conversion reports unsupported shading-rate and dual-source blend paths, and on macOS 27 painted building walls turn glossy pitch-black up close",
+      "cause": "FH6 emits `SV_ShadingRate` and non-dual-source `SRC1` blend pipelines D3DMetal rejects as no-ops, uses `APPEND_ALIGNED_ELEMENT` layouts D3DMetal misplaces, and on macOS 27 Metal misreads smaller mip levels of 1-block-wide sparse BC textures (`4x4` BC7 via `CreateReservedResource2`) as zero",
+      "fix": "A source-built FH6 profile of the Highball-derived D3D12 proxy rewrites those shaders and layouts, fixes dual-source blends, and promotes narrow (`<= 4 px`) sparse BC textures to ordinary committed storage",
+      "backend": "**D3DMetal** 4, D3D12",
+      "crossover": "NotProton's `crossover-27.0.0.41073-fex` runner, Steam Play prefix",
+      "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Forza-Horizon-6.md",
+      "graphicsBackend": "d3dmetal",
+      "gptk": "4",
+      "notNeededFromGptk": null
+    },
+    {
       "title": "God of War Ragnarök",
       "installer": "install-gowr-triggers.sh",
       "scope": "folder",
