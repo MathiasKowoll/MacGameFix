@@ -50,7 +50,11 @@
 #
 # THE GAMES A ROW IS FOR. A template's record says them with NotProton's own fields, one line a
 # game: "needed_for = <appid> <one short sentence>" where the game does not run or crashes
-# without the row, "improves = <appid> <one short sentence>" for the rest. NotProton's
+# without the row, "improves = <appid> <one short sentence>" for the rest. The sentence says
+# what goes wrong in the game without the row ("The game crashes at the first cutscene."), not
+# what the row does: it is read on the game's page before the row is on, by someone who has
+# the problem. A row's description, where it has one, says the problem too. (The wording is
+# NotProton's author's, who rewrote the panel's texts on 2026-12-05.) NotProton's
 # Compatibility page then offers a row that is off on that game's page, in a box "Fixes for This
 # Game" with Apply and Dismiss, with the sentence under the row's name. The lines are written
 # only where every NotProton in Steam reads the field (np_knows_field): one that does not refuses

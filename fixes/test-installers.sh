@@ -194,7 +194,7 @@ last="$(ng3 --restore 2>/dev/null | tail -1)"
   && ! /usr/bin/grep -q "NINJA GAIDEN" "$pfx/user.reg" \
   && say ok "ng3 in a Steam Play prefix: restored, the overrides gone" || say FAIL "ng3 prefix: restore ($last, $(ng3st))"
 
-# Red Dead Online's fix switches on NotProton's Red Dead Online fix row (NOTPROTON_TCP_NOOPT=1 in
+# Red Dead Online's fix switches on NotProton's Red Dead Online row (NOTPROTON_TCP_NOOPT=1 in
 # the game's launch options), on 41303's runner on Rosetta, where MacGameFix keeps that row, and
 # gives the Rockstar Games Launcher's window 0033's win32u.so as a runner variant the options ask for.
 rh="$W/rdohome"; rc="$W/rdo/compatdata/1174180"; rp="$rc/pfx"; rg="$W/rdo/game"; rfix="$W/rdo/fixes"
@@ -210,10 +210,10 @@ rvdf0="$(cat "$rvdf")"
 rdo() { HOME="$rh" MGVF_BOTTLE="$rp" /bin/bash "$rfix/install-rdo-tcp.sh" "$rg" "$@"; }
 rdost() { rdo --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half|norecipe)$' | tail -1; }
 [ "$(rdost)" = absent ] && say ok "rdo: absent before" || say FAIL "rdo: absent before ($(rdost))"
-! rdo > "$W/rdo1.log" 2>&1 && [ "$(cat "$rvdf")" = "$rvdf0" ] && /usr/bin/grep -q 'Red Dead Online fix row is not' "$W/rdo1.log" \
+! rdo > "$W/rdo1.log" 2>&1 && [ "$(cat "$rvdf")" = "$rvdf0" ] && /usr/bin/grep -q 'Red Dead Online row is not' "$W/rdo1.log" \
   && say ok "rdo: refused while NotProton has no Red Dead Online row, nothing written" || say FAIL "rdo: refused without the row"
 : > "$rnp/plugin-host.dylib"; : > "$rnp/plugins/tcp-noopt.dylib"
-printf '[NOTPROTON_TCP_NOOPT]\nlabel = Red Dead Online fix\ninject = 1\nrequires = Library/Application Support/notproton/plugins/tcp-noopt.dylib\n' > "$rnp/plugins/60-red-dead-online.conf"
+printf '[NOTPROTON_TCP_NOOPT]\nlabel = Red Dead Online\ninject = 1\nrequires = Library/Application Support/notproton/plugins/tcp-noopt.dylib\n' > "$rnp/plugins/60-red-dead-online.conf"
 : > "$rc/notproton-tcp-noopt"
 [ "$(rdost)" = half ] && say ok "rdo: the switch file of the 0037 version alone is half" || say FAIL "rdo: old switch ($(rdost))"
 MGVF_STATUS_ONLY=1 rdo > /dev/null 2>&1; [ "$(cat "$rvdf")" = "$rvdf0" ] \
@@ -355,11 +355,14 @@ mv "$nphost.away" "$nphost"
 # they were before the fields existed: it refuses a row with a field it does not know.
 nshared0="$(printf '%s\n' '# MacGameFix writes this file for the games whose fixes use its rows, and removes it with the last of them; edits do not last.' \
   '[NOTPROTON_MGF_ENGINE]' 'label = Engine fixes (MacGameFix)' \
-  'description = Each game gets only its own fixes. Leave it on; turn it on for a game with Denuvo' \
+  "description = Denuvo games released in October 2026 or later don't run under Rosetta CrossOver." \
   'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/mgf-engine.dylib' 'tools = notproton-fex-rosetta*')"
 ncache0="$(printf '%s\n' '[NOTPROTON_ROSETTA_PIPELINE_CACHE]' 'label = Rosetta pipeline cache' \
   "description = Keeps the GPU code of the pipelines D3DMetal compiles in a Rosetta game, beyond Metal's 1.1 GB cache" \
   'section = dev' 'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib')"
+ncache0g="$(printf '%s\n' "$ncache0" | /usr/bin/sed '2a\
+group = MacGameFix / Performance
+')"
 ncache="$nplug/rosetta-pipeline-cache.conf"; nshared="$nplug/mgf-shared.conf"
 [ "$(cat "$nshared")" = "$nshared0" ] && [ "$(cat "$ncache")" = "$ncache0" ] \
   && say ok "pbz in NotProton: with no NotProton that reads needed_for and improves, the rows are written as before the fields" \
@@ -371,16 +374,16 @@ nrun notproton-a " group improves needed_for"
   && /usr/bin/grep -qx 'needed_for = 4115450 The game never opens a window.' "$nshared" && /usr/bin/grep -qx 'needed_for = 3059520 The game crashes about a minute after it starts.' "$nshared" \
   && /usr/bin/grep -qx 'needed_for = 4315530 The game closes a few seconds after it starts.' "$nshared" \
   && [ "$(/usr/bin/grep -c '^needed_for = ' "$nshared")" = 6 ] && [ "$(/usr/bin/grep -c '^improves = ' "$nshared")" = 1 ] \
-  && /usr/bin/grep -qx 'improves = 2483190 Online sessions connect, and an idle timer thread stops using the processor.' "$nshared" \
+  && /usr/bin/grep -qx 'improves = 2483190 Online sessions do not connect, and an idle timer thread keeps a processor busy.' "$nshared" \
   && [ "$(/usr/bin/grep -vE '^(needed_for|improves) = ' "$nshared")" = "$nshared0" ] \
-  && /usr/bin/grep -qx 'improves = 4115450 The game compiles far fewer shaders at each start.' "$ncache" && [ "$(/usr/bin/grep -v '^improves = ' "$ncache")" = "$ncache0" ] \
+  && /usr/bin/grep -qx 'improves = 4115450 The game recompiles its shaders each time it is launched.' "$ncache" && [ "$(/usr/bin/grep -v '^improves = ' "$ncache")" = "$ncache0g" ] \
   && say ok "pbz in NotProton: a NotProton that reads the fields gets the games each row is for, Engine fixes for every game it has a fix for, and nothing else changes" \
   || say FAIL "pbz rows: the games a row is for ($(npstr), $(cat "$nshared" "$ncache" | tr '\n' '|'))"
 ! /usr/bin/awk '/^\[/ { delete seen } /^(needed_for|improves) = / { if ($3 in seen) bad = 1; seen[$3] = 1; if (length($0) - index($0, $3) - length($3) > 200) bad = 1 } /^type = / { typed = 1 } END { exit !(bad || typed) }' "$nshared" \
   && say ok "pbz in NotProton: no game is named twice in a row, no sentence is past NotProton's 200 characters, and no such row has a type" \
   || say FAIL "pbz rows: a row NotProton would refuse ($(cat "$nshared" | tr '\n' '|'))"
 mkdir -p "$ntool/notproton-b"; nrun notproton-b " group"
-[ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$nshared0" ] && [ "$(cat "$ncache")" = "$ncache0" ] \
+[ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$nshared0" ] && [ "$(cat "$ncache")" = "$ncache0g" ] \
   && say ok "pbz in NotProton: one NotProton in Steam that does not read the fields, and the rows are as before them again" \
   || say FAIL "pbz rows: one NotProton without the fields ($(npstr), $(cat "$nshared" "$ncache" | tr '\n' '|'))"
 nrun notproton-b " group improves"
@@ -1238,17 +1241,17 @@ fnst() { fnp --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half)$'
 fnrun_with " patch"
 # Nothing else carries the sign-in fix on that runner, so the fix reads half and says why.
 fnp --install > "$fn/install0.log" 2>&1 && [ "$(fnst)" = half ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
-  && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed, so NotProton's Xbox sign-in window row cannot be offered" "$fn/install0.log" \
+  && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed, so NotProton's Xbox Live sign in row cannot be offered" "$fn/install0.log" \
   && fnp --status 2>&1 | /usr/bin/grep -q "^Why: everything else is in place, but NotProton's plugin host is not installed.*no NotProton release has the plugin host yet" \
   && say ok "fh5 in NotProton: without NotProton's plugin host the fix installs, writes no row, reads half and says why" || say FAIL "fh5 NotProton: no host ($(fnst), $(tail -2 "$fn/install0.log" | tr '\n' ' '))"
 : > "$fnnp/plugin-host.dylib"; fnrun_with ""
 [ "$(fnst)" = installed ] && fnp --install > /dev/null 2>&1 && [ ! -e "$fnconf" ] \
   && say ok "fh5 in NotProton: a NotProton that does not read patch gets no row either" || say FAIL "fh5 NotProton: no patch field ($(fnst))"
 fnrun_with " patch"
-[ "$(fnst)" = half ] && fnp --status 2>&1 | /usr/bin/grep -q "Xbox sign-in window row is not in place" \
+[ "$(fnst)" = half ] && fnp --status 2>&1 | /usr/bin/grep -q "Xbox Live sign in row is not in place" \
   && say ok "fh5 in NotProton: with the plugin host and patch, a fix without its row reads half and says why" || say FAIL "fh5 NotProton: half before the row ($(fnst))"
 fnp --install > "$fn/install.log" 2>&1 && [ "$(fnst)" = installed ] \
-  && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" && /usr/bin/grep -qx 'label = Xbox sign-in window' "$fnconf" \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" && /usr/bin/grep -qx 'label = Xbox Live sign in' "$fnconf" \
   && /usr/bin/grep -qx 'group = MacGameFix / Game fixes' "$fnconf" && ! /usr/bin/grep -q '^subgroup' "$fnconf" && /usr/bin/grep -qx 'apps = 1551360' "$fnconf" && /usr/bin/grep -qx 'tools = notproton-fex-rosetta\*' "$fnconf" \
   && [ "$(/usr/bin/grep -c '^patch = win32u.so/x86_64: .* e9=c3 ?? ?? ?? ??$' "$fnconf")" = 1 ] && [ "$(/usr/bin/grep -c 'MacGameFix' "$fnconf")" = 2 ] \
   && /usr/bin/grep -qF '"NOTPROTON_MGF_FH5_SIGNIN_1551360=1 NOTPROTON_ENV_D3DM_VENDOR_ID=4318 %command%"' "$fnvdf" \
@@ -1257,7 +1260,7 @@ fnp --install > "$fn/install.log" 2>&1 && [ "$(fnst)" = installed ] \
 sed -i '' 's/NOTPROTON_MGF_FH5_SIGNIN_1551360=1 //' "$fnvdf"
 [ "$(fnst)" = installed ] && fnp --install > /dev/null 2>&1 && ! /usr/bin/grep -q 'NOTPROTON_MGF_FH5_SIGNIN' "$fnvdf" \
   && say ok "fh5 in NotProton: a row the player switched off stays off, and the fix still reads installed" || say FAIL "fh5 NotProton: the player's switch ($(fnst))"
-MGVF_NOTPROTON_GROUPS=0 fnp --install > /dev/null 2>&1 && /usr/bin/grep -qx 'label = Xbox sign-in window (MacGameFix)' "$fnconf" && ! /usr/bin/grep -q -E '^(sub)?group' "$fnconf" \
+MGVF_NOTPROTON_GROUPS=0 fnp --install > /dev/null 2>&1 && /usr/bin/grep -qx 'label = Xbox Live sign in (MacGameFix)' "$fnconf" && ! /usr/bin/grep -q -E '^(sub)?group' "$fnconf" \
   && [ "$(MGVF_NOTPROTON_GROUPS=0 fnp --status 2>/dev/null | tail -1)" = installed ] \
   && say ok "fh5 in NotProton: where NotProton knows no groups, the row's label names MacGameFix" || say FAIL "fh5 NotProton: ungrouped row"
 fnp --install > /dev/null 2>&1
@@ -1265,14 +1268,14 @@ fnp --install > /dev/null 2>&1
 # field: NotProton then offers the row on the game's page when it is off. For one that does not
 # read it, the descriptor is what it was before the field existed.
 fnconf0="$(printf '%s\n' '# MacGameFix writes this file for app 1551360 and removes it with the fix; edits do not last.' \
-  '[NOTPROTON_MGF_FH5_SIGNIN_1551360]' 'label = Xbox sign-in window' 'group = MacGameFix / Game fixes' \
-  'description = Keeps the Xbox sign-in page from closing the game. Leave it on' 'on = 1' 'tools = notproton-fex-rosetta*' \
+  '[NOTPROTON_MGF_FH5_SIGNIN_1551360]' 'label = Xbox Live sign in' 'group = MacGameFix / Game fixes' \
+  'on = 1' 'tools = notproton-fex-rosetta*' \
   'patch = win32u.so/x86_64: 48 8d 7b 38 e8 ?? ?? ?? ?? 48 89 df 48 83 c4 08 5b 41 5e 41 5f 5d e9=c3 ?? ?? ?? ??' 'apps = 1551360')"
 [ "$(cat "$fnconf")" = "$fnconf0" ] && say ok "fh5 in NotProton: a NotProton that does not read needed_for gets the row as before the field" \
   || say FAIL "fh5 NotProton: the row without needed_for ($(cat "$fnconf" | tr '\n' '|'))"
 fnrun_with " patch improves needed_for"
 [ "$(fnst)" = half ] && fnp --install > /dev/null 2>&1 && [ "$(fnst)" = installed ] \
-  && /usr/bin/grep -qx 'needed_for = 1551360 The Xbox sign-in page closes the game.' "$fnconf" && ! /usr/bin/grep -q '^improves' "$fnconf" \
+  && /usr/bin/grep -qx 'needed_for = 1551360 The game closes when the Xbox Live sign in page opens.' "$fnconf" && ! /usr/bin/grep -q '^improves' "$fnconf" \
   && [ "$(/usr/bin/grep -v '^needed_for = ' "$fnconf")" = "$fnconf0" ] && ! /usr/bin/grep -q 'NOTPROTON_MGF_FH5_SIGNIN' "$fnvdf" \
   && say ok "fh5 in NotProton: a NotProton that reads needed_for is told the game needs the row; the row the player switched off stays off" \
   || say FAIL "fh5 NotProton: needed_for ($(fnst), $(cat "$fnconf" | tr '\n' '|'))"
@@ -1453,14 +1456,14 @@ f6do --install > "$f6/plugin2.log" 2>&1 && [ "$(cat "$f6pl/notproton-rosetta-tra
 # NotProton that reads the field; the installer's own descriptor follows what NotProton reads,
 # and one that is not its own stays.
 f6boost="$f6pl/rosetta-trap-boost.conf"; f6ct="$f6home/Library/Application Support/Steam/compatibilitytools.d/notproton-a"
-f6boost0="$(printf '%s\n' '[NOTPROTON_ROSETTA_TRAP_BOOST]' 'label = Rosetta exception priority' 'description = Raises Rosetta exception delivery priority for the FH6 profile' \
+f6boost0="$(printf '%s\n' '[NOTPROTON_ROSETTA_TRAP_BOOST]' 'label = Rosetta exception priority' 'description = The game hitches (similar to stuttering, but worse).' \
   'section = dev' 'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-trap-boost.dylib')"
 rm -f "$f6boost"
 f6do --install > /dev/null 2>&1 && [ "$(cat "$f6boost")" = "$f6boost0" ] \
   && say ok "fh6 on a fake prefix: with no NotProton that reads improves, the priority plugin's descriptor is as before the field" \
   || say FAIL "fh6: descriptor without improves ($(cat "$f6boost" | tr '\n' '|'))"
 mkdir -p "$f6ct"; printf '      split("label description section on off depends requires inject env tools type choice default apps patch improves needed_for", f, " ")\n' > "$f6ct/run"
-f6do --install > /dev/null 2>&1 && /usr/bin/grep -qx "improves = 2483190 Cuts the waits while Rosetta handles the game's exceptions." "$f6boost" \
+f6do --install > /dev/null 2>&1 && /usr/bin/grep -qx "improves = 2483190 The game hitches because Rosetta cannot handle the game's exceptions fast enough." "$f6boost" \
   && [ "$(/usr/bin/grep -v '^improves = ' "$f6boost")" = "$f6boost0" ] \
   && say ok "fh6 on a fake prefix: a NotProton that reads improves is told the priority plugin is for this game" \
   || say FAIL "fh6: descriptor with improves ($(cat "$f6boost" | tr '\n' '|'))"

@@ -2023,11 +2023,11 @@ struct EngineView: View {
                     get: { model.fansState != .absent }, set: { model.setFans($0) }))
                     .disabled(model.busy)
                     .help("Installs a small helper that turns both fans to their maximum when a game that asks for it "
-                          + "starts, and hands them back to macOS when it closes. A game asks with \"Fans at full speed\" "
+                          + "starts, and hands them back to macOS when it closes. A game asks with \"Max fan speed\" "
                           + "switched on in its NotProton options (MGF_FANS=max in its Steam launch options does the same). "
                           + "macOS asks for your password, because only an administrator can set "
                           + "the fans. It can only raise them.")
-                Text("Needed for the Fans at full speed option in NotProton: without it, the option is not offered. "
+                Text("Needed for the Max fan speed option in NotProton: without it, the option is not offered. "
                      + "It installs a helper that runs as administrator from the Mac's start, in "
                      + "/Library/PrivilegedHelperTools with its LaunchDaemon, and the option in NotProton. "
                      + "macOS asks for your password. Off removes them.")
@@ -2049,7 +2049,7 @@ struct EngineView: View {
                                   summary: "macOS raises the fans about a minute late; by then it has cut the processor to less than half its speed. With the fans already turning, it does not.",
                                   count: model.fansState == .absent ? "Off" : "On")
             } footer: {
-                Text("Once enabled, turn it on for each game in NotProton's options for that game, under MacGameFix / Performance: Fans at full speed. A game that runs hot can also be shown fewer processors there. For the games NotProton runs. Apple silicon only.")
+                Text("Once enabled, turn it on for each game in NotProton's options for that game, under MacGameFix / Performance: Max fan speed. A game that runs hot can also be shown fewer processors there. For the games NotProton runs. Apple silicon only.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -3734,7 +3734,7 @@ enum Entry {
             exit(0)
         }
         if args.contains("--cpu-row-keep") {
-            // NotProton's "Processors the game sees" row (ProcessorsRow.swift), as the agent keeps it.
+            // NotProton's "CPU cores" row (ProcessorsRow.swift), as the agent keeps it.
             print(ProcessorsRow.keep() ?? "processors row: nothing to do")
             exit(0)
         }

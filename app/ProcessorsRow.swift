@@ -1,4 +1,4 @@
-// The "Processors the game sees" row in NotProton's panel, made for this Mac.
+// The "CPU cores" row in NotProton's panel, made for this Mac.
 //
 // CrossOver's ntdll shows a game WINENCPU processors when it is set, and NotProton sets it
 // from a game's NOTPROTON_ENV_WINENCPU launch option. Fewer processors make some engines
@@ -55,11 +55,10 @@ enum ProcessorsRow {
     static func text(all: Int, performance: Int, grouped: Bool) -> String {
         var lines = [
             "[\(id)]",
-            NotProtonRow.label("Processors the game sees", grouped: grouped),
+            NotProtonRow.label("CPU cores", grouped: grouped),
         ]
         if grouped { lines.append("group = MacGameFix / Performance") }
         lines += [
-            "description = All by default. Some games run cooler or steadier with fewer",
             "section = dev",
             "type = choice",
             "default = 0",

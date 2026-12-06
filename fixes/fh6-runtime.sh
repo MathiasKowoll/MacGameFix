@@ -134,8 +134,14 @@ fh6_put() {
 # The priority plugin's descriptor; with 1 it names Forza Horizon 6 as the game it improves.
 fh6_boost_conf() {
   printf '[NOTPROTON_ROSETTA_TRAP_BOOST]\nlabel = Rosetta exception priority\n'
-  printf 'description = Raises Rosetta exception delivery priority for the FH6 profile\n'
-  [ "$1" != 1 ] || printf "improves = 2483190 Cuts the waits while Rosetta handles the game's exceptions.\n"
+  [ "${2:-0}" != 1 ] || printf 'group = MacGameFix / Performance\n'
+  if [ "${3:-0}" = 1 ]; then
+    printf 'description = Raises Rosetta exception delivery priority for the FH6 profile\n'
+    [ "$1" != 1 ] || printf "improves = 2483190 Cuts the waits while Rosetta handles the game's exceptions.\n"
+  else
+    printf 'description = The game hitches (similar to stuttering, but worse).\n'
+    [ "$1" != 1 ] || printf "improves = 2483190 The game hitches because Rosetta cannot handle the game's exceptions fast enough.\n"
+  fi
   printf 'section = dev\non = 1\ninject = 1\n'
   printf 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-trap-boost.dylib\n'
 }
@@ -182,13 +188,16 @@ fh6_install_runtime() {
   # FH6's Compatibility page when it is off (notproton-plugins.sh, "THE GAMES A ROW IS FOR");
   # one that does not read the field refuses a row that carries it. A descriptor that is this
   # installer's own, with the line or without, is brought to what NotProton reads.
-  local named=0 text have
+  local named=0 grouped=0 text have
   if type np_knows_field >/dev/null 2>&1 && np_knows_field improves; then named=1; fi
-  text="$(fh6_boost_conf "$named")"; have="$(cat "$plugins/rosetta-trap-boost.conf" 2>/dev/null || true)"
+  if type np_knows_field >/dev/null 2>&1 && np_knows_field group; then grouped=1; fi
+  text="$(fh6_boost_conf "$named" "$grouped")"; have="$(cat "$plugins/rosetta-trap-boost.conf" 2>/dev/null || true)"
   if [ ! -f "$plugins/rosetta-trap-boost.conf" ]; then
     cp -p "$HERE/notproton-rosetta-trap-boost.dylib" "$plugins/notproton-rosetta-trap-boost.dylib"
     printf '%s\n' "$text" > "$plugins/rosetta-trap-boost.conf"
-  elif [ "$have" != "$text" ] && { [ "$have" = "$(fh6_boost_conf 0)" ] || [ "$have" = "$(fh6_boost_conf 1)" ]; }; then
+  elif [ "$have" != "$text" ] && { [ "$have" = "$(fh6_boost_conf 0 0)" ] || [ "$have" = "$(fh6_boost_conf 1 0)" ] \
+       || [ "$have" = "$(fh6_boost_conf 0 1)" ] || [ "$have" = "$(fh6_boost_conf 1 1)" ] \
+       || [ "$have" = "$(fh6_boost_conf 0 0 1)" ] || [ "$have" = "$(fh6_boost_conf 1 0 1)" ]; }; then
     printf '%s\n' "$text" > "$plugins/rosetta-trap-boost.conf.mgf-new" && mv -f "$plugins/rosetta-trap-boost.conf.mgf-new" "$plugins/rosetta-trap-boost.conf"
   fi
   fh6_options install

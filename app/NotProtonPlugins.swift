@@ -2,15 +2,15 @@
 // ported to NotProton's plugins (notproton-plugins/ORIGIN.md), kept in NotProton's plugins folder
 // for every game, each off until it is switched on for one.
 //
-//   40-unreal-video.conf       Unreal video fix          patches winegstreamer.dll in memory
+//   40-unreal-video.conf       Unreal Engine videos      patches winegstreamer.dll in memory
 //   50-d3dmetal-freeze.conf    D3DMetal freeze fix       d3dmetal-freeze.dylib
 //   55-d3dmetal-notifier.conf  D3DMetal video crash fix  d3dmetal-notifier.dylib
-//   60-red-dead-online.conf    Red Dead Online fix       tcp-noopt.dylib, RDR2 and RDO only
+//   60-red-dead-online.conf    Red Dead Online           tcp-noopt.dylib, RDR2 and RDO only
 //
 // and two of MacGameFix's own, kept the same way:
 //
 //   mgf-controls.conf          DualSense controllers     mgf-controls.dylib (fixes/controls)
-//   mgf-shaders.conf           Shaders kept whole        mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
+//   mgf-shaders.conf           Shader cache              mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
 //
 // They carry NotProton's own file names, so a NotProton that installs the same plugins writes
 // the same files rather than a second copy: NotProton refuses an id two files declare, and
@@ -150,8 +150,8 @@ enum NotProtonPlugins {
     static let all: [Plugin] = [
         Plugin(
             name: "Unreal video", file: "40-unreal-video.conf", id: "NOTPROTON_UNREAL_VIDEO",
-            group: "MacGameFix / Video", label: "Unreal video fix",
-            description: "For Unreal Engine videos that stay black. Not for every game: Town to City crashes with it",
+            group: "MacGameFix / Game fixes", label: "Unreal Engine videos",
+            description: "Some Unreal Engine 4 and 5 games show a black screen with sound where their videos should be.",
             library: nil, fields: ["patch"],
             rest: [
                 "on = 1",
@@ -160,26 +160,26 @@ enum NotProtonPlugins {
             ]),
         Plugin(
             name: "D3DMetal freeze", file: "50-d3dmetal-freeze.conf", id: "NOTPROTON_D3DMETAL_NODEGUARD",
-            group: "MacGameFix / D3DMetal", label: "D3DMetal freeze fix",
-            description: "For a game that freezes on an older D3DMetal: Town to City, Life is Strange, FATAL FURY. Does nothing on Preview 41303",
+            group: "MacGameFix / Graphics", label: "D3DMetal freeze fix",
+            description: "Some games freeze on versions of D3DMetal that are older than 4.0 Beta 3. Titles include Town to City, Life is Strange and FATAL FURY: City of the Wolves.",
             library: "d3dmetal-freeze.dylib", fields: [], rest: ["on = 1", "inject = 1"]),
         Plugin(
             name: "D3DMetal video crash", file: "55-d3dmetal-notifier.conf", id: "NOTPROTON_D3DMETAL_NOTIFIER",
-            group: "MacGameFix / D3DMetal", label: "D3DMetal video crash fix",
-            description: "For a game that crashes playing a video on an older D3DMetal. Not needed on Preview 41303",
+            group: "MacGameFix / Graphics", label: "D3DMetal video crash fix",
+            description: "Some games crash when a video starts on versions of D3DMetal that are older than 4.0 Beta 3.",
             library: "d3dmetal-notifier.dylib", fields: [], rest: ["on = 1", "inject = 1"]),
         Plugin(
             name: "Red Dead Online", file: "60-red-dead-online.conf", id: "NOTPROTON_TCP_NOOPT",
-            group: "MacGameFix / Game fixes", label: "Red Dead Online fix",
-            description: "Lets Red Dead Online connect. Played online on NotProton 41303",
+            group: "MacGameFix / Game fixes", label: "Red Dead Online",
+            description: "Red Dead Online can't connect to Rockstar's servers.",
             library: "tcp-noopt.dylib", fields: ["apps"],
             rest: ["on = 1", "inject = 1", "apps = 1174180", "apps = 1404210"],
-            improves: ["1174180 Red Dead Online connects to its servers.",
-                       "1404210 Red Dead Online connects to its servers."]),
+            improves: ["1174180 Red Dead Online can't connect to Rockstar's servers.",
+                       "1404210 Red Dead Online can't connect to Rockstar's servers."]),
         Plugin(
             name: "DualSense controllers", file: "mgf-controls.conf", id: "NOTPROTON_MGF_CONTROLS",
             group: "MacGameFix / Controllers", label: "DualSense controllers",
-            description: "The DualSense in this game: Bluetooth as a cable, haptics, XInput, triggers. Set it up in MacGameFix's Game Feel",
+            description: "DualSense haptics and adaptive triggers do not work properly.",
             library: "mgf-controls.dylib", fields: [],
             rest: ["on = 1", "inject = 1", "tools = notproton-fex-rosetta*", "tools = notproton-fex-41303"],
             companion: Companion(
@@ -188,13 +188,13 @@ enum NotProtonPlugins {
                 program: "mgf-winedevice-fex.exe", folder: "controls-fex", lands: "aarch64-windows/winedevice.exe")),
         Plugin(
             name: "Shaders kept whole", file: "mgf-shaders.conf", id: "NOTPROTON_MGF_SHADERS",
-            group: "MacGameFix / Performance", label: "Shaders kept whole",
-            description: "The game starts from all the shaders it compiled before, not from a part of them",
+            group: "MacGameFix / Performance", label: "Shader cache",
+            description: "The game compiles shaders again at every start, which makes it slow to load and stutter.",
             library: "mgf-shaders.dylib", fields: [],
             rest: ["on = 1", "inject = 1"],
-            improves: ["387290 Ori and the Blind Forest starts without compiling its shaders again.",
-                       "1057090 Ori and the Will of the Wisps does not hitch again where it already was.",
-                       "4115450 Phantom Blade Zero starts from all the shaders it compiled before."]),
+            improves: ["387290 The game recompiles its shaders each time it is launched.",
+                       "1057090 The game stutters.",
+                       "4115450 The game recompiles its shaders each time it is launched."]),
     ]
 
     /// `alone` leaves the plugin's variant out: a package's row, which has no variant with it.
