@@ -118,6 +118,14 @@ enum NotProtonPlugins {
     /// - Unreal video: CrossOver's winegstreamer hides the NV12 output Unreal's player
     ///   (Electra) asks for, and the patches offer it. x86_64 games, CrossOver 26.3 and
     ///   Preview 41303. Town to City crashes on a menu video with real NV12.
+    ///   On Preview 41303's FEX tool the game's winegstreamer.dll is the arm64 one, where the
+    ///   x86_64 bytes are not found, so the row carries the same two changes for arm64, from
+    ///   NotProton's creator. Read against that runner's file on 2026-12-06: each pattern is
+    ///   found once; the first makes the NV12 compare behind the "Darwin" check never match
+    ///   (x86_64 jumps past it instead, to the same place), the second passes 0 where 1 was
+    ///   in the same two attribute calls, with the same two GUIDs. Not played on FEX here yet.
+    ///   A NotProton that does not read an architecture on a patch gets the x86_64 ones alone,
+    ///   untagged (`untagged`).
     /// - D3DMetal freeze: answers a D3D12 video memory question about a GPU node other than
     ///   the first with an error, where D3DMetal froze. Acts on D3DMetal 3.0 and 4.0b2; on
     ///   Preview 41303's 4.0b3 it loads and does nothing.
@@ -155,8 +163,10 @@ enum NotProtonPlugins {
             library: nil, fields: ["patch"],
             rest: [
                 "on = 1",
-                "patch = winegstreamer.dll: 31 d2 e8 ?? ?? ?? ?? 48 8b 4c 24 ?? 48 8d 15 ?? ?? ?? ?? ff 15 ?? ?? ?? ?? 85 c0 75=eb | 31 d2 e8 ?? ?? ?? ?? 48 8d 15 ?? ?? ?? ?? 48 8b 4c 24 ?? ff 15 ?? ?? ?? ?? 48 8b ?? ?? 85 c0 89 ?? 48 8b ?? ?? 75=eb | 31 d2 e8 ?? ?? ?? ?? 48 8d 15 ?? ?? ?? ?? 48 8b 4c 24 ?? ff 15 ?? ?? ?? ?? 89 c2 89 ?? 85 d2 48 8b ?? ?? 48 8b ?? ?? 75=eb",
-                "patch = winegstreamer.dll: 48 8b 0b 48 8b 01 48 8b 15 ?? ?? ?? ?? 41 b8 01=00 00 00 00 ff 90 a8 00 00 00 85 c0 0f 88 ?? ?? ?? ?? 48 8b 0b 48 8b 01 48 8b 15 ?? ?? ?? ?? 41 b8 01=00 00 00 00 ff 90 a8 00 00 00 | 48 8b ?? ?? 41 b8 01=00 00 00 00 48 8d 15 ?? ?? ?? ?? 48 8b 01 ff 90 a8 00 00 00 85 c0 89 ?? 0f 88 ?? ?? ?? ?? 48 8b ?? ?? 41 b8 01=00 00 00 00 48 8d 15 ?? ?? ?? ?? 48 8b 01 ff 90 a8 00 00 00",
+                "patch = winegstreamer.dll/x86_64: 31 d2 e8 ?? ?? ?? ?? 48 8b 4c 24 ?? 48 8d 15 ?? ?? ?? ?? ff 15 ?? ?? ?? ?? 85 c0 75=eb | 31 d2 e8 ?? ?? ?? ?? 48 8d 15 ?? ?? ?? ?? 48 8b 4c 24 ?? ff 15 ?? ?? ?? ?? 48 8b ?? ?? 85 c0 89 ?? 48 8b ?? ?? 75=eb | 31 d2 e8 ?? ?? ?? ?? 48 8d 15 ?? ?? ?? ?? 48 8b 4c 24 ?? ff 15 ?? ?? ?? ?? 89 c2 89 ?? 85 d2 48 8b ?? ?? 48 8b ?? ?? 75=eb",
+                "patch = winegstreamer.dll/x86_64: 48 8b 0b 48 8b 01 48 8b 15 ?? ?? ?? ?? 41 b8 01=00 00 00 00 ff 90 a8 00 00 00 85 c0 0f 88 ?? ?? ?? ?? 48 8b 0b 48 8b 01 48 8b 15 ?? ?? ?? ?? 41 b8 01=00 00 00 00 ff 90 a8 00 00 00 | 48 8b ?? ?? 41 b8 01=00 00 00 00 48 8d 15 ?? ?? ?? ?? 48 8b 01 ff 90 a8 00 00 00 85 c0 89 ?? 0f 88 ?? ?? ?? ?? 48 8b ?? ?? 41 b8 01=00 00 00 00 48 8d 15 ?? ?? ?? ?? 48 8b 01 ff 90 a8 00 00 00",
+                "patch = winegstreamer.dll/arm64: 7f=ff 01=07 0a=00 eb=f1 00 01 49 fa ?? ?? ?? 54 ?? ?? ?? 39 ?? ?? ?? 36 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 40 00 80 52 e4 03 00 91 e5 03 1f aa",
+                "patch = winegstreamer.dll/arm64: 22=02 00 80 52 60 01 3f d6 ?? ?? ?? 37 ?? ?? ?? f8 ?? ?? ?? ?? ?? ?? ?? ?? 08 00 40 f9 0b 55 40 f9 ?? ?? ?? f9 00 01 3f d6 ?? ?? ?? ?? ?? ?? ?? ?? 22=02 00 80 52 60 01 3f d6",
             ]),
         Plugin(
             name: "D3DMetal freeze", file: "50-d3dmetal-freeze.conf", id: "NOTPROTON_D3DMETAL_NODEGUARD",
@@ -197,13 +207,23 @@ enum NotProtonPlugins {
                        "4115450 The game recompiles its shaders each time it is launched."]),
     ]
 
+    /// A row's lines for a NotProton that does not read a patch's architecture: the x86_64
+    /// patches without their tag, as they were written before the tag existed, and no others.
+    static func untagged(_ rest: [String]) -> [String] {
+        rest.compactMap { line in
+            guard line.hasPrefix("patch = "), let colon = line.firstIndex(of: ":"),
+                  let slash = line[..<colon].firstIndex(of: "/") else { return line }
+            return line[slash..<colon] == "/x86_64" ? String(line[..<slash] + line[colon...]) : nil
+        }
+    }
+
     /// `alone` leaves the plugin's variant out: a package's row, which has no variant with it.
     static func text(_ p: Plugin, grouped: Bool, alone: Bool = false) -> String {
         var lines = ["[\(p.id)]", NotProtonRow.label(p.label, grouped: grouped)]
         if grouped { lines.append("group = \(p.group)") }
         lines.append("description = \(p.description)")
         lines += NotProtonRow.games(neededFor: p.neededFor, improves: p.improves)
-        lines += p.rest
+        lines += NotProtonRow.readsPatchArchitectures() ? p.rest : untagged(p.rest)
         if let library = p.library {
             lines.append("requires = Library/Application Support/notproton/plugins/\(library)")
         }
