@@ -420,6 +420,28 @@ sys.exit(1 if bad else 0)
 PY
 then :; else log_drift=1; fi
 
+# The GStreamer decoders (libgst*.dylib) are GStreamer's own plugins with libopus and libvpx
+# inside, built by build-gst-codecs.sh from sources outside this repository (minutes, and a
+# runner to link against). Not built again here: each is checked against the sha256
+# gst-codecs-LICENCES.md records, and one with no record there counts as unattributed.
+# gst-codecs/check.sh is what shows they decode.
+echo
+for lib in "$HERE"/libgst*.dylib; do
+  [ -f "$lib" ] || continue
+  name="$(basename "$lib")"
+  want="$(grep -E "\`$name\`" "$HERE/gst-codecs-LICENCES.md" 2>/dev/null | grep -oE '[0-9a-f]{64}' | tail -1)"
+  have="$(shasum -a256 "$lib" | cut -d' ' -f1)"
+  if [ -z "$want" ]; then
+    printf '  %-32s ?  a decoder with no sha256 in gst-codecs-LICENCES.md\n' "$name"
+    missing_source=$((missing_source + 1))
+  elif [ "$want" = "$have" ]; then
+    printf '  %-32s ok   decoder, matches its recorded sha256\n' "$name"
+  else
+    printf '  %-32s DRIFTED  decoder, does not match its recorded sha256\n' "$name"
+    drifted=$((drifted + 1))
+  fi
+done
+
 # The other copy of every one of these: the app runs the copies in its bundle
 # (or in a newer signed catalog), not these. A copy that differs from fixes/
 # is an app built before the last change here.

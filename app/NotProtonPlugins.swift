@@ -81,6 +81,26 @@ enum NotProtonPlugins {
         var neededFor: [String] = []
         var improves: [String] = []
         var companion: Companion? = nil
+        var codecs: Codecs? = nil
+    }
+
+    /// GStreamer plugins a row brings: decoders CrossOver does not ship, built by
+    /// fixes/build-gst-codecs.sh and carried in the catalog under these names. They land in one
+    /// folder of NotProton's plugins folder that every such row shares, and the row's `env`
+    /// points GStreamer at it (GST_PLUGIN_PATH). Nothing is injected, so the row needs no plugin
+    /// host. One folder for all of them because a game with two such rows on gets one
+    /// GST_PLUGIN_PATH, and it has to hold both rows' files. Adding a decoder is a line in
+    /// build-gst-codecs.sh and a file name here: fixes/gst-codecs/README.md says how.
+    struct Codecs {
+        static let folder = "mgf-gstreamer"
+        static let env = "env = GST_PLUGIN_PATH=~/Library/Application Support/notproton/plugins/\(folder)"
+        /// The decoders' licences and sources, put beside them: libopus's and libvpx's ask for
+        /// their notices to go with the binaries.
+        static let notices = "gst-codecs-LICENCES.md"
+        let files: [String]
+        func lands(_ file: String) -> URL {
+            NotProtonRow.folder.appendingPathComponent(Codecs.folder).appendingPathComponent(file)
+        }
     }
 
     /// A runner variant a plugin's row brings: a file of MacGameFix's laid over a copy of the
@@ -149,6 +169,16 @@ enum NotProtonPlugins {
     ///   Wine's winedevice.exe that first asks for NotProton's plugin loader. NotProton applies it
     ///   on the FEX tool and runs the row without it on the others. Played that way, with NotProton's files as they are,
     ///   2026-12-01: Crysis 3 Remastered over Bluetooth, control and vibration.
+    /// - Opus and VP8/VP9 videos: CrossOver's GStreamer has no Opus and no VP8 decoder (VP9 it
+    ///   decodes itself, with VideoToolbox), so winegstreamer finds none for a video that uses
+    ///   them. The row brings GStreamer's own two plugins (libgstopus, libgstvpx, built from
+    ///   GStreamer 1.28.4's sources with libopus and libvpx inside, fixes/build-gst-codecs.sh)
+    ///   and points GStreamer at their folder. The row and the two games it names are NotProton's
+    ///   creator's (his file 45-opus-vp9.conf, 2026-12-05), made with his own build of the two
+    ///   plugins. Ours decode VP8, VP9, 10-bit VP9 and Opus in the Preview 41303 runner's
+    ///   GStreamer, both architectures (fixes/gst-codecs/check.sh, 2026-12-06); no game was
+    ///   played with them here. For the Preview tools only: CrossOver 26.3's GStreamer is 1.24.4,
+    ///   which does not load a 1.28 plugin and has no WebM reader either.
     /// - Shaders kept whole: ShaderCache.swift's work, done by the game as it starts (mgf-shaders.c):
     ///   the first process of a start clones the latest full Metal cache file over the others while
     ///   none is held, so the game gets them all whatever file it takes. The agent still does it
@@ -205,6 +235,16 @@ enum NotProtonPlugins {
             improves: ["387290 The game recompiles its shaders each time it is launched.",
                        "1057090 The game stutters.",
                        "4115450 The game recompiles its shaders each time it is launched."]),
+        Plugin(
+            name: "Opus and VP8/VP9 videos", file: "45-opus-vp9.conf", id: "NOTPROTON_OPUS_VP9",
+            group: "MacGameFix / Game fixes", label: "Opus, VP8 and VP9 videos",
+            description: "Videos with Opus sound or VP8 or VP9 picture do not play.",
+            library: nil, fields: ["apps"],
+            rest: [Codecs.env, "tools = notproton-fex*", "tools = notproton-preview*",
+                   "apps = 631510", "apps = 3960600"],
+            improves: ["631510 The game's videos do not play.",
+                       "3960600 The game's videos do not play."],
+            codecs: Codecs(files: ["libgstopus.dylib", "libgstvpx.dylib"])),
     ]
 
     /// A row's lines for a NotProton that does not read a patch's architecture: the x86_64
@@ -226,6 +266,9 @@ enum NotProtonPlugins {
         lines += NotProtonRow.readsPatchArchitectures() ? p.rest : untagged(p.rest)
         if let library = p.library {
             lines.append("requires = Library/Application Support/notproton/plugins/\(library)")
+        }
+        for file in p.codecs?.files ?? [] {
+            lines.append("requires = Library/Application Support/notproton/plugins/\(Codecs.folder)/\(file)")
         }
         if !alone, let c = companion(p) { lines.append("variants = \(c.variant)") }
         return lines.joined(separator: "\n") + "\n"
@@ -375,6 +418,11 @@ enum NotProtonPlugins {
                   fm.contents(atPath: NotProtonRow.folder.appendingPathComponent(library).path) == carried
             else { return .behind }
         }
+        for file in p.codecs?.files ?? [] {
+            guard let source = carried(file), let carried = fm.contents(atPath: source.path),
+                  fm.contents(atPath: p.codecs!.lands(file).path) == carried
+            else { return .behind }
+        }
         if let c = companion(p), !variantInPlace(c) { return .behind }
         return .inPlace
     }
@@ -471,6 +519,25 @@ enum NotProtonPlugins {
                 said.append("\(p.name) library: removed")
             }
         }
+        if let codecs = p.codecs {
+            // A file another row of MacGameFix's still brings stays; the folder goes when empty.
+            let others = Set(all.filter { $0.id != p.id && mine($0) && fm.fileExists(atPath: NotProtonRow.folder.appendingPathComponent($0.file).path) }
+                .flatMap { $0.codecs?.files ?? [] })
+            var removed = false
+            for file in codecs.files where !others.contains(file) && fm.fileExists(atPath: codecs.lands(file).path) {
+                try? fm.removeItem(at: codecs.lands(file))
+                removed = true
+            }
+            if removed { said.append("\(p.name) decoders: removed") }
+            // The notices go with the last decoder, and the folder once nothing is left in it.
+            let folder = NotProtonRow.folder.appendingPathComponent(Codecs.folder)
+            var left = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? ["?"]
+            if !left.contains(where: { $0.hasSuffix(".dylib") || $0 == "?" }) {
+                try? fm.removeItem(at: folder.appendingPathComponent(Codecs.notices))
+                left.removeAll { $0 == Codecs.notices }
+            }
+            if left.isEmpty { try? fm.removeItem(at: folder) }
+        }
         if let c = p.companion { said += removeVariant(c, name: p.name) }
         said += RowsByGame.retired.flatMap(RowsByGame.undo)
         // Each game it was switched on for gets its launch options back as they were.
@@ -523,6 +590,27 @@ enum NotProtonPlugins {
                     said.append("\(p.name) library: \(error.localizedDescription)")
                     continue
                 case .none: break
+                }
+            }
+            if let codecs = p.codecs {
+                guard codecs.files.allSatisfy({ carried($0) != nil }) else {
+                    said.append("\(p.name) row: this build of MacGameFix carries no \(codecs.files.first { carried($0) == nil } ?? "decoder")")
+                    continue
+                }
+                var placed = false, failed = false
+                for file in codecs.files {
+                    switch place(carried(file)!, as: codecs.lands(file)) {
+                    case .some(.success): placed = true
+                    case .some(.failure(let error)):
+                        said.append("\(p.name) decoders: \(error.localizedDescription)")
+                        failed = true
+                    case .none: break
+                    }
+                }
+                if failed { continue }
+                if placed { said.append("\(p.name) decoders: put in place") }
+                if let notices = carried(Codecs.notices) {
+                    _ = place(notices, as: NotProtonRow.folder.appendingPathComponent(Codecs.folder).appendingPathComponent(Codecs.notices))
                 }
             }
             // The variant before the row that names it; one NotProton cannot offer goes out.
