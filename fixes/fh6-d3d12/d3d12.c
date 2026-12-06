@@ -376,7 +376,17 @@ static void STDMETHODCALLTYPE hook_CreateDepthStencilView(ID3D12Device *dev, ID3
 // ran the Onimusha demo through its benchmark at 32 fps, so the game does not need the feature to
 // draw. HB_TSSHIM_ATOMIC64=1, set only by such a game's fix, makes the shim answer yes; nothing
 // else changes, and without the variable the answer is D3DMetal's.
+// OPTIONS5, raytracing tier (Forza Horizon 6 on D3DMetal 4, 2026-12-05): D3DMetal 4 advertises
+// D3D12_RAYTRACING_TIER_1_1, which unlocks the Ray Tracing toggles in FH6's Video menu. Turning
+// Ray Tracing on saves RTReflectionQuality=1 into UserConfigSelections; on that session and every
+// subsequent launch, FH6 builds >1,350 RT state objects (hitting "AGX: exceeded compiled variants
+// footprint limit") and crashes with FHE21 (ACCESS_VIOLATION_READ at 0x0 / 0x1e0 right after
+// GetRaytracingAccelerationStructurePrebuildInfo), soft-locking the game until UserConfigSelections
+// is edited or deleted. Under MGF_FH6_PROFILE, report D3D12_RAYTRACING_TIER_NOT_SUPPORTED so FH6
+// hides Ray Tracing in the menu and safely ignores any previously saved RT option at startup
+// (HB_TSSHIM_RAYTRACING=1 passes D3DMetal's tier through for future D3DMetal testing).
 static int claim_atomic64;
+static int pass_raytracing;
 static HRESULT (STDMETHODCALLTYPE *real_CheckFeatureSupport)(ID3D12Device *, D3D12_FEATURE, void *, UINT);
 static HRESULT STDMETHODCALLTYPE hook_CheckFeatureSupport(ID3D12Device *dev, D3D12_FEATURE feature, void *data, UINT size)
 {
@@ -395,6 +405,15 @@ static HRESULT STDMETHODCALLTYPE hook_CheckFeatureSupport(ID3D12Device *dev, D3D
         D3D12_FEATURE_DATA_D3D12_OPTIONS11 *o = data;
         if (!o->AtomicInt64OnDescriptorHeapResourceSupported) LOG("OPTIONS11: answering yes to 64-bit atomics on descriptor heap resources (HB_TSSHIM_ATOMIC64)");
         o->AtomicInt64OnDescriptorHeapResourceSupported = TRUE;
+    } else if (feature == D3D12_FEATURE_D3D12_OPTIONS5 && !pass_raytracing && SUCCEEDED(hr) && data
+               && size >= sizeof(D3D12_FEATURE_DATA_D3D12_OPTIONS5)) {
+        D3D12_FEATURE_DATA_D3D12_OPTIONS5 *o = data;
+        if (o->RaytracingTier != D3D12_RAYTRACING_TIER_NOT_SUPPORTED) {
+            static LONG told;
+            if (!InterlockedExchange(&told, 1))
+                LOG("OPTIONS5: reporting RaytracingTier=0 (was %u; HB_TSSHIM_RAYTRACING=1 lets it through)", (unsigned)o->RaytracingTier);
+            o->RaytracingTier = D3D12_RAYTRACING_TIER_NOT_SUPPORTED;
+        }
     } else if (dbg) LOG("CheckFeatureSupport feature=%d size=%u hr=0x%08lx", (int)feature, size, (unsigned long)hr);
     return hr;
 }
@@ -1253,6 +1272,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
         { char v[8]; idle = GetEnvironmentVariableA("HB_D3D12_TSSHIM", v, sizeof v) == 1 && v[0] == '0'; }   // kill switch
         { char v[8]; pass_depth_resolve = GetEnvironmentVariableA("HB_TSSHIM_DEPTHRESOLVE", v, sizeof v) == 1 && v[0] == '1'; }
         { char v[8]; claim_atomic64 = GetEnvironmentVariableA("HB_TSSHIM_ATOMIC64", v, sizeof v) == 1 && v[0] == '1'; }
+        { char v[8]; pass_raytracing = !MGF_FH6_PROFILE || (GetEnvironmentVariableA("HB_TSSHIM_RAYTRACING", v, sizeof v) == 1 && v[0] == '1'); }
         { char v[8]; keep_append_offsets = GetEnvironmentVariableA("HB_TSSHIM_APPEND_OFFSETS", v, sizeof v) == 1 && v[0] == '0'; }
         { char v[8]; keep_shadingrate = GetEnvironmentVariableA("HB_TSSHIM_SHADINGRATE", v, sizeof v) == 1 && v[0] == '0'; }
         { char v[8]; keep_unused_blend = GetEnvironmentVariableA("HB_TSSHIM_UNUSED_BLEND", v, sizeof v) == 1 && v[0] == '0'; }

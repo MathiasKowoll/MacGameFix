@@ -109,6 +109,7 @@ Add these yourself if you want them; none is needed to play.
 | `NOTPROTON_ENV_WINE_DIRECT_SYSCALL_DEFERRAL=0` | On the 41073 runner, turns the improvement's `ntdll` handling of system calls and exceptions that come during a suspend off. Only to compare. On 41303 it does nothing: the Engine fixes row does it. |
 | `MTL_HUD_ENABLED=1` | Shows the Metal HUD. |
 | `MTL_HUD_LOG_ENABLED=1` | Asks for the HUD's text log. That log can be missing; `metalperftrace` is used beside it for now. |
+| `HB_TSSHIM_RAYTRACING=1` | Lets D3DMetal's ray-tracing support through to the game. By default the FH6 fix reports no ray tracing (`D3D12_RAYTRACING_TIER_NOT_SUPPORTED`), because turning Ray Tracing on in Video settings saved it to `UserConfigSelections` and crashed with **FHE21** on that session and every start after (observed on Apple M5 Pro with the RTX 4070 GPU identity on D3DMetal 4). With the default, Ray Tracing is hidden and any previously saved RT setting is safely ignored. |
 
 # After an update
 
