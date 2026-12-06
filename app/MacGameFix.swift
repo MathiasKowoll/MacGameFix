@@ -2170,7 +2170,7 @@ struct NotProtonPluginsSection: View {
                  + "Each one is off until you turn it on for a game, in NotProton's options for that game, under "
                  + "MacGameFix: Controllers, D3DMetal, Game fixes or Video. "
                  + "DualSense controllers goes on for every game by itself, once Steam is closed; Game Feel turns it off for one. "
-                 + "All but the Unreal one need NotProton's plugin host, which NotProton's Update installs.")
+                 + "All but the Unreal one need NotProton's plugin host, which no NotProton release has yet.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

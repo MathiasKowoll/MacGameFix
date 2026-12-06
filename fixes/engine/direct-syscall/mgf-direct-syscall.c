@@ -147,8 +147,11 @@ static int on_sys(int sig, siginfo_t *info, ucontext_t *uc) {
 
 // A signal at the top of the signal stack, with nothing on it yet: it came on top of another handler.
 static struct thread *ahead(ucontext_t *uc) {
-    uintptr_t lo, hi, sp = uc->uc_mcontext->__ss.__rsp;
-    if (!signal_stack(&lo, &hi) || sp >= hi || sp < hi - 0x80) return NULL;
+    volatile int anchor = 0;
+    uintptr_t frame_sp = (uintptr_t)&anchor, lo, hi, interrupted_sp = uc->uc_mcontext->__ss.__rsp;
+    /* Skip sigaltstack on normal traps: a nested signal's rsp sits just above this SA_ONSTACK frame. */
+    if (interrupted_sp <= frame_sp || interrupted_sp - frame_sp > 0x100000) return NULL;
+    if (!signal_stack(&lo, &hi) || interrupted_sp >= hi || interrupted_sp < hi - 0x80) return NULL;
     return mine(lo);
 }
 

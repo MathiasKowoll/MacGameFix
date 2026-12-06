@@ -69,6 +69,7 @@
 
 // The x86 trap numbers Rosetta puts in the exception state, as Wine reads them (TRAP_sig).
 #define TRAP_PRIVINFLT 6
+#define TRAP_DNA 7       /* Wine's TRAP_x86_DNA maps straight to EXCEPTION_ILLEGAL_INSTRUCTION */
 #define TRAP_PROTFLT 13
 #define TRAP_PAGEFLT 14
 
@@ -79,6 +80,9 @@ static const struct np_plugin_api *api;
 static unsigned (*processor_number)(void);  // NtGetCurrentProcessorNumber, host ABI
 static unsigned cpuid7_ebx, cpuid7_ecx;     // the bits this process's leaf 7 got
 static unsigned clwbs, rdpids;
+static int fast_sigill;  // Forza Horizon 6 alone, unless MGF_ROSETTA_FAST_SIGILL says otherwise (arm)
+static uintptr_t exe_lo, exe_hi;
+static int exe_checked;  /* 0 = uninitialized, 1 = reading, 2 = ready */
 
 // Reads up to `len` bytes at `at` without faulting: what is readable from the start.
 static unsigned read_code(uintptr_t at, unsigned char *buf, unsigned len) {
@@ -196,6 +200,7 @@ static int lock;
 static unsigned raised, stepped;
 static void (*wine_trap)(int, siginfo_t *, void *);  // Wine's SIGTRAP handler, installed after arm
 static int breakpoints_on;
+static unsigned breakpoints_ever_used;
 static long (*query_memory)(void *, const void *, unsigned, void *, size_t, size_t *);  // NtQueryVirtualMemory
 static uintptr_t old_continue, old_continue_ex, old_set_context;
 
@@ -254,7 +259,10 @@ static void sync(uintptr_t resume, int in_signal) {
             any = 1;
             if (d->dr[i] != resume) want[i] = d->dr[i];
         }
-    if (any) d->dr7 |= 0x400;  // bit 10 reads as set, as on hardware
+    if (any) {
+        d->dr7 |= 0x400;  // bit 10 reads as set, as on hardware
+        __atomic_store_n(&breakpoints_ever_used, 1, __ATOMIC_RELEASE);
+    }
     remember(dr_threads, 64, teb, any);
     if (in_signal) {
         if (!__atomic_compare_exchange_n(&lock, &unlocked, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return;
@@ -321,7 +329,7 @@ static void raise_breakpoint(siginfo_t *info, ucontext_t *uc, uintptr_t teb, uin
 // A fault (SIGSEGV, SIGBUS, SIGILL) of a thread with a breakpoint enabled, or in a guarded page.
 static int breakpoint_fault(siginfo_t *info, ucontext_t *uc) {
     uintptr_t rip = uc->uc_mcontext->__ss.__rip, teb;
-    if (!breakpoints_on) return 0;
+    if (!breakpoints_on || !__atomic_load_n(&breakpoints_ever_used, __ATOMIC_ACQUIRE)) return 0;
     if (!wine_trap && !(wine_trap = mgf_signal_wine(SIGTRAP))) return 0;
     teb = current_teb();
     // At an armed breakpoint: the debug exception comes before the instruction's own fault.
@@ -453,14 +461,81 @@ static void arm_breakpoints(const struct mach_header_64 *mh, intptr_t slide) {
     api->log(TAG, "execution breakpoints (Dr0-3) are emulated");
 }
 
+/* Cache the main PE image range once so on_ill can read faulting opcodes without a Mach VM call. */
+static void cache_exe_range(void) {
+    int expected = 0;
+    uintptr_t teb, peb = 0, image_base = 0;
+    unsigned char dos_hdr[0x40], nt_hdr[0x58];
+    uint32_t pe_offset = 0, image_size = 0;
+
+    if (!__atomic_compare_exchange_n(&exe_checked, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
+    teb = current_teb();
+    /* Walk TEB->Peb (0x60) -> PEB->ImageBaseAddress (0x10) -> e_lfanew (0x3c) -> SizeOfImage (0x50). */
+    if (teb && read_code(teb + 0x60, (unsigned char *)&peb, sizeof(peb)) == sizeof(peb) && peb &&
+        read_code(peb + 0x10, (unsigned char *)&image_base, sizeof(image_base)) == sizeof(image_base) && image_base &&
+        read_code(image_base, dos_hdr, sizeof(dos_hdr)) == sizeof(dos_hdr) && dos_hdr[0] == 'M' && dos_hdr[1] == 'Z') {
+        memcpy(&pe_offset, dos_hdr + 0x3c, sizeof(pe_offset));
+        if (pe_offset <= 0x1000 && read_code(image_base + pe_offset, nt_hdr, sizeof(nt_hdr)) == sizeof(nt_hdr) &&
+            !memcmp(nt_hdr, "PE\0\0", 4)) {
+            memcpy(&image_size, nt_hdr + 0x18 + 0x38, sizeof(image_size));
+            if (image_size >= 0x1000 && image_size <= 0x80000000u) {
+                __atomic_store_n(&exe_lo, image_base, __ATOMIC_RELAXED);
+                __atomic_store_n(&exe_hi, image_base + image_size, __ATOMIC_RELAXED);
+            }
+        }
+    }
+    __atomic_store_n(&exe_checked, 2, __ATOMIC_RELEASE);
+}
+
+/* A byte an instruction Wine emulates (xgetbv, a multi-byte nop) or this library does (rdpid,
+ * clwb) can begin with: the 0f escape, a legacy prefix or a REX prefix. Any of these may stand
+ * before the 0f, so only an opcode byte that is none of them rules the emulations out. */
+static int prefix_or_escape(unsigned char byte) {
+    switch (byte) {
+    case 0x0f: case 0x26: case 0x2e: case 0x36: case 0x3e: case 0x64: case 0x65: case 0x66: case 0x67:
+    case 0xf0: case 0xf2: case 0xf3:
+        return 1;
+    default:
+        return (byte & 0xf0) == 0x40;
+    }
+}
+
+/* Bypass Wine's xgetbv/nop emulation (and its global virtual_mutex lock) when the faulting byte cannot match. */
 static int on_ill(int sig, siginfo_t *info, ucontext_t *uc) {
-    unsigned char b[12];
+    uintptr_t rip;
+    unsigned char insn[12];
     unsigned len;
     (void)sig;
     if (breakpoint_fault(info, uc)) return 1;
     if (uc->uc_mcontext->__es.__trapno != TRAP_PRIVINFLT) return 0;
-    len = read_code(uc->uc_mcontext->__ss.__rip, b, sizeof(b));
-    return rdpid(uc, b, len) || clwb(uc, b, len);
+    rip = uc->uc_mcontext->__ss.__rip;
+    if (fast_sigill) {
+        int range_state = __atomic_load_n(&exe_checked, __ATOMIC_ACQUIRE);
+        if (range_state == 0) {
+            cache_exe_range();
+            range_state = __atomic_load_n(&exe_checked, __ATOMIC_ACQUIRE);
+        }
+        if (range_state == 2) {
+            uintptr_t image_lo = __atomic_load_n(&exe_lo, __ATOMIC_RELAXED);
+            uintptr_t image_hi = __atomic_load_n(&exe_hi, __ATOMIC_RELAXED);
+            if (image_lo && rip >= image_lo && rip < image_hi) {
+                unsigned char opcode = *(const unsigned char *)rip;
+                if (!prefix_or_escape(opcode)) {
+                    uc->uc_mcontext->__es.__trapno = TRAP_DNA;
+                    return 0;
+                }
+            }
+        }
+    }
+    len = read_code(rip, insn, sizeof(insn));
+    if (rdpid(uc, insn, len) || clwb(uc, insn, len)) return 1;
+    if (fast_sigill) {
+        unsigned at = 0;
+        while (at < len && insn[at] != 0x0f && prefix_or_escape(insn[at])) at++;
+        /* Past the prefixes: only an opcode that is not the 0f escape leaves Wine nothing to emulate. */
+        if (at < len && insn[at] != 0x0f) uc->uc_mcontext->__es.__trapno = TRAP_DNA;
+    }
+    return 0;
 }
 
 // The CPUID Rosetta skipped after self-modifying code (0019).
@@ -556,6 +631,17 @@ static void arm(const struct mach_header_64 *mh, intptr_t slide) {
         !mgf_signal_first(api, mh, slide, SIGBUS, on_fault)) {
         api->log(TAG, "cannot put handlers before Wine's, not armed");
         return;
+    }
+    {
+        // The fast SIGILL path is for Forza Horizon 6, whose copy protection raises an invalid
+        // opcode about 120,000 times for each car sound it loads (PR #277). This library arms in
+        // every game, so the others keep Wine's own path until one is played with it.
+        // MGF_ROSETTA_FAST_SIGILL=1 or =0 decides it for any game.
+        const char *env_val = getenv("MGF_ROSETTA_FAST_SIGILL"), *app = getenv("STEAM_COMPAT_APP_ID");
+        if (!app || !*app) app = getenv("SteamAppId");
+        if (!app || !*app) app = getenv("SteamGameId");
+        fast_sigill = app && strtoul(app, NULL, 10) == 2483190;
+        if (env_val && (env_val[0] == '0' || env_val[0] == '1') && !env_val[1]) fast_sigill = env_val[0] == '1';
     }
     arm_breakpoints(mh, slide);
     if ((tables = extend_cpuid(CLFLUSHOPT_CLWB, RDPID))) {

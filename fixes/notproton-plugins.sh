@@ -96,6 +96,12 @@ NP_CONF_OTHER=""
 NP_TEMPLATES=()
 NP_SUPPORT="$HOME/Library/Application Support/notproton"
 NP_PLUGINS="$NP_SUPPORT/plugins"
+# NotProton's plugin host (plugin-host.dylib), through which a row's library hooks Wine (without it
+# mgf-engine.dylib loads and says its Wine fixes are not armed), is in no
+# NotProton release yet: 1.2.9 (2026-11-30) has none, and NotProton's Update does not bring it.
+# It comes with a NotProton built from its plugin-pt3 branch. What every message about a missing
+# host says, in one place, to change when a release has it.
+NP_HOST_NEEDED="no NotProton release has the plugin host yet (1.2.9 is the latest); a NotProton built from its plugin-pt3 branch does"
 NP_REQUIRES_BASE="Library/Application Support/notproton/plugins"
 # NotProton reads at most this many records from the folder (NP_CONF_RECORDS_MAX).
 NP_RECORDS_MAX=32
@@ -619,7 +625,7 @@ np_every_table() {
 # unavailable (no NotProton, or one that cannot load a library), installed, half or absent.
 np_every_status() {
   [ -d "$NP_SUPPORT" ] || { echo "Why: NotProton is not installed" >&2; echo unavailable; return; }
-  [ -f "$NP_SUPPORT/plugin-host.dylib" ] || { echo "Why: NotProton's plugin host is not installed: its Update installs it" >&2; echo unavailable; return; }
+  [ -f "$NP_SUPPORT/plugin-host.dylib" ] || { echo "Why: NotProton's plugin host is not installed: $NP_HOST_NEEDED" >&2; echo unavailable; return; }
   # Without the note they were never installed; without the file they were deleted in NotProton.
   [ -f "$NP_EVERY_NOTE" ] && [ -f "$NP_SHARED_CONF" ] || { echo absent; return; }
   [ "$(cat "$NP_EVERY_NOTE")" = "$(np_every_note)" ] || { echo "Why: plugins/$(basename "$NP_EVERY_NOTE") is not what MacGameFix writes" >&2; echo half; return; }
@@ -632,7 +638,7 @@ np_every_status() {
 np_every_preflight() {
   local id taken live
   [ -d "$NP_SUPPORT" ] || { echo "error: NotProton is not installed." >&2; return 1; }
-  [ -f "$NP_SUPPORT/plugin-host.dylib" ] || { echo "error: NotProton's plugin host is not installed. Run NotProton's Update, then install again." >&2; return 1; }
+  [ -f "$NP_SUPPORT/plugin-host.dylib" ] || { echo "error: NotProton's plugin host is not installed: $NP_HOST_NEEDED. Install such a NotProton, then install again." >&2; return 1; }
   # Putting the rows in wants both closed; keeping installed ones current does not.
   if [ ! -f "$NP_EVERY_NOTE" ] || [ ! -f "$NP_SHARED_CONF" ]; then
     if np_steam_running; then echo "error: Steam is open. Quit Steam, then install again; nothing was changed." >&2; return 1; fi
