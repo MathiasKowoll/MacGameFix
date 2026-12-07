@@ -1,0 +1,408 @@
+# NotProton: fans, rows and plugins
+
+What MacGameFix does for the games NotProton runs: the fans, the rows it keeps for every game, its plugins, the shaders, a mod installer in a game's prefix, and Game Mode.
+
+## Fans at full speed for the games that ask
+
+macOS raises the fans about a minute after a game starts to load its world. By
+then the chip is at 73-78 °C, and the kernel's power manager sets a thermal power
+budget for the processor and the graphics together: it falls from about 48 W to
+15-20 W in a minute, and the performance cores are held at 1.8 GHz of 4.5 for
+some three minutes, then near 2 GHz for as long as the game runs. The kernel
+logs it once a second
+(`log show --predicate 'process == "kernel" AND eventMessage CONTAINS "Thermal Budget"'`).
+
+With **Improvements › Fans › Enable Fans at full speed** on, MacGameFix installs a
+small helper that turns both fans to their maximum when a game that asks for it
+starts, and hands them back to macOS when it closes. The switch turns the
+function on, and each game is switched in NotProton: its *Fans at full speed*
+option needs the helper, and is not offered without. What it puts on the Mac, with your password: the helper in
+`/Library/PrivilegedHelperTools/io.github.macgamefix.fans`, which runs as
+administrator; `/Library/LaunchDaemons/io.github.macgamefix.fans.plist`, which
+starts it with the Mac; and the option's row in NotProton's plugins folder. Off
+removes the three; the helper's log, `/var/log/io.github.macgamefix.fans.log`,
+stays. Measured on 2026-11-14 with Forza Horizon 6 on a MacBook
+Pro M4 Max, under NotProton:
+
+| | Fans as macOS runs them | Fans at full speed from launch |
+| --- | --- | --- |
+| Chip, a minute into the world | 73-78 °C | 64 °C |
+| Chip, later | 60-65 °C, with the processor cut | 66-69 °C |
+| Performance cores | 1.8-2.3 GHz | 4.5 GHz throughout |
+| Thermal power budget | 15-20 W, then about 44 W | never set |
+| Frame rate, capped at 60 | 27-50 | 59-60 |
+| Seconds with a frame over 60 ms, a minute | 27-59 | 0-1 |
+
+Both columns had the game's upscaler on and the game shown 8 processors; one
+run each, standing still. The fans are loud at their maximum.
+
+The helper is a LaunchDaemon, `/Library/PrivilegedHelperTools/io.github.macgamefix.fans`,
+because only root can set the fans; macOS asks for your password when the switch
+installs or removes it. It can only raise the fans, and puts them back to
+automatic when no such game is running, when it is stopped, and when it is
+removed. Apple silicon only.
+
+A game asks for the fans with the row **Fans at full speed** switched on in its
+NotProton options, under MacGameFix / Performance; this is for the games
+NotProton runs. MacGameFix puts the row into NotProton's plugins folder
+(`mgf-fans.conf`); switched on for a game it writes `NOTPROTON_MGF_FANS=1` into
+that game's launch options, which the helper (version 2 or later) reads. The
+fans start within a few seconds of the game's launch. In a NotProton whose
+panel does not list such rows, `MGF_FANS=max` in the game's launch options in
+Steam, before `%command%`, asks the same. The Improvements tab no longer shows
+the variables to type: both it and the processor count are NotProton rows.
+
+Either works for any game NotProton starts, also when the launch options put a
+script of their own before `%command%` and that script starts something else in
+the game's place, as a mod launcher's does. That takes the helper at version 3:
+an earlier one looked for the program being run in the line NotProton logged,
+found another name there, and left the fans alone. **Improvements › Fans**
+offers the update when the installed helper is older.
+
+The fans raise what the Mac can shed; they do not lower what a game draws. A
+game that drew about 96 W uncapped was cut all the same after 2 min 40 s. With
+it, cap the frame rate (NotProton's **Frame rate cap** row, below), turn the
+game's upscaler to a performance mode, and show the game 8 processors
+(**Processors the game sees**, which needs no helper).
+
+Every game sees all of the Mac's processors unless it is given a count.
+MacGameFix keeps a row, **Processors the game sees**, in NotProton's plugins
+folder (`mgf-ncpu.conf`), written for the Mac it runs on: All by default, and
+only counts below the Mac's own (with its performance cores named), so a game
+is never shown processors that are not there. Picking a count for one game in
+its NotProton options sets `NOTPROTON_ENV_WINENCPU` for that game alone.
+
+Three more rows MacGameFix keeps for every game, each off until it is picked
+for one:
+
+- **Frame rate cap** (`mgf-fps.conf`, the Preview tools only: `D3DM_MAX_FPS`
+  exists in D3DMetal 4 alone). D3DMetal 4 presents each frame no sooner than
+  1/cap after the one before, and a Mac's display shows frames only at its own
+  steps (240/n on a 120 Hz MacBook Pro: 120, 80, 60, 48, 40...). A cap of
+  exactly 60 then ends at 48 fps: any cap from 48 to 60 held 48, and 70 held
+  60.00 (measured on 2026-09-26 with the Metal HUD). So the row is made from
+  the Mac's display, offers the rates it can hold, and each writes the cap
+  halfway to the next faster step: **60 fps** writes 70. Only 60 was measured;
+  the other rates follow the same rule.
+- **Ray tracing off** (`mgf-dxr.conf`, in Graphics, out of the developer
+  section): `D3DM_SUPPORT_DXR=0`, so D3DMetal says it has no ray tracing. For a
+  game that closes where D3DMetal offers ray tracing it cannot do, as Phantom
+  Blade Zero does with DLSS on, or once ray tracing is turned on, as Forza
+  Horizon 6 does (FHE21 at every start). FH6's fix switches it on for FH6.
+- **NVIDIA driver version** (`mgf-nvidia-driver.conf`, the Rosetta tools):
+  D3DMetal tells a game its NVIDIA driver is 576.02 (561.09 in D3DMetal 3), and
+  a game that wants a newer one asks for a driver update at every start. The
+  row patches that version to 999.99 in memory. EA SPORTS FC 27 1.0.143, which
+  wants 610.62, started with no dialog (2026-11-26).
+
+MacGameFix also carries four of its fixes as NotProton plugins, which
+NotProton's creator ported and NotProton has not released yet
+(`app/notproton-plugins/ORIGIN.md`). They go into NotProton's plugins folder
+under NotProton's own file names, each off until it is switched on for a game:
+
+- **Unreal video fix** (`40-unreal-video.conf`): patches `winegstreamer.dll`
+  in memory to offer the NV12 output Unreal's video player asks for, where its
+  videos stay black. Not for every game: Town to City crashes on a menu video
+  with it.
+- **D3DMetal freeze fix** (`50-d3dmetal-freeze.conf`, `d3dmetal-freeze.dylib`):
+  D3DMetal 3.0 and 4.0b2 froze on a video memory question about a second GPU
+  node (Town to City, Life is Strange, FATAL FURY).
+- **D3DMetal video crash fix** (`55-d3dmetal-notifier.conf`,
+  `d3dmetal-notifier.dylib`): the `ID3DDestructionNotifier` older D3DMetal
+  lacked, where some games crashed playing a video.
+- **Red Dead Online fix** (`60-red-dead-online.conf`, `tcp-noopt.dylib`), on
+  Red Dead Redemption 2 and Red Dead Online's pages only: `TCP_NOOPT` on the
+  game's sockets. Red Dead Redemption 2's fix switches it on for the game.
+
+One more is MacGameFix's own:
+
+- **DualSense controllers** (`mgf-controls.conf`, `mgf-controls.dylib`, Preview
+  41303's Rosetta and FEX tools): the DualSense in a game whose runner keeps CodeWeavers' own
+  `winebus.so` and `winecoreaudio.so`. The library takes those two files' calls
+  to macOS and does what the Wine modules do inside their own: the Bluetooth
+  pad as a wired one, haptics, XInput, trigger effects and DualShock 4 mode,
+  by the game's settings in Game Feel. Where the two files are MacGameFix's
+  own it leaves them alone. The Windows side is done from the library too, on
+  CodeWeavers' own files: what the Wine modules change in `setupapi.dll`,
+  `winebus.sys`, `mmdevapi.dll`, `xaudio2_9.dll`, `hidclass.sys` and the
+  `xinput` DLLs is done in memory in the game's processes
+  (`fixes/controls/mgf-controls.c` lists each part). Five of the seven parts
+  have a check that fails without them; the two for XInput (`hidclass.sys`,
+  `xinput`) can only be checked with a pad in a game. None of the seven has
+  been played yet with CodeWeavers' file in a runner. The macOS side was
+  played on 2026-11-26 with Marvel's Spider-Man 2 (Bluetooth and a cable),
+  Crysis 3 Remastered and Crash Bandicoot 4.
+  On the FEX tool NotProton loads a plugin's library into x64 programs only,
+  and the pad's drivers run in `winedevice.exe`, which is arm64 there. So the
+  row also brings a NotProton runner variant: `mgf-winedevice-fex.exe`
+  (`fixes/controls/fex/`), Wine's `winedevice.exe` that first asks for
+  NotProton's plugin loader. NotProton lays it over a copy of the runner for a
+  game with the row on, on the FEX tool only; its own runner and its
+  `ntdll.dll` stay as they are.
+  Played that way on 2026-12-01: Crysis 3 Remastered over Bluetooth, control
+  and vibration.
+
+The libraries are files of the fixes catalog, built and signed in `fixes/`
+(`fixes/build-plugins.sh`, `tools/sign-payload.sh`): a newer catalog brings a
+newer library with no new app, and `fixes/check-builds.sh` builds them again
+and compares their code, so a source changed without them does not pass. They
+need NotProton's plugin host, which no NotProton release has yet (1.2.9
+is the latest; it comes with NotProton's plugin-pt3 branch), and the Unreal row a NotProton that reads `patch`. Where one cannot
+work its row is taken out again. A row another plugin file already declares is
+left alone, with its library, so a NotProton that ships the same plugins keeps
+its own.
+
+The row is switched on game by game. Game Feel does it from the game's own
+sheet, **DualSense controllers in this game**: Turn On writes the row's
+variable into the game's launch options in Steam, with Steam closed, and keeps
+what each account had so that Turn Off gives it back
+(`fixes/steam-launch-options.pl`, as a game's fix switches its rows on). A row
+switched on in Steam's own page reads On and is switched off there. So does
+one that stands in front of another fix's program in the game's launch options
+(a mod tool's play script, as EA SPORTS FC 27's): Game Feel reads the row
+there, and leaves writing such options to the fix that put the program in. It
+is offered for a Steam game on one of the tools the row is for, with the plugin
+installed. MacGameFix also switches the row on by itself, once, for every
+Steam game that runs on a tool the row is for (`app/RowsByGame.swift`), while
+Steam is closed: the pad's settings are every game's unless a game has its
+own, and on a runner that keeps CodeWeavers' files they reach a game only
+through the row. The two write through one journal and one record, so a row
+turned off in Game Feel is not switched on again, and neither switches a row
+on for a game that runs on a tool the row is not for. Removing the plugin
+gives every game its launch options back.
+
+One brings decoders instead of a library of its own:
+
+- **Opus, VP8 and VP9 videos** (`45-opus-vp9.conf`, `libgstopus.dylib` and
+  `libgstvpx.dylib` in the folder `mgf-gstreamer`, the Preview tools):
+  CrossOver's GStreamer has no Opus and no VP8 decoder, so a video that uses
+  them does not play. The row points GStreamer (`GST_PLUGIN_PATH`) at a folder
+  with GStreamer's own two plugins for them, libopus and libvpx inside, which
+  `fixes/build-gst-codecs.sh` builds from published sources. The row and the
+  two games it names are NotProton's creator's, made with his own build of the
+  plugins. Ours decode VP8, VP9 and Opus in the Preview 41303 runner's
+  GStreamer on both architectures (`fixes/gst-codecs/check.sh`, 2026-12-06);
+  no game has been played with them here. The same way serves any other
+  decoder CrossOver leaves out: `fixes/gst-codecs/README.md` says what has to
+  match and how to add one, and `fixes/gst-codecs-LICENCES.md` holds the
+  sources, hashes and licences.
+
+And one is for every game:
+
+- **Engine fixes** (`mgf-shared.conf`, `mgf-engine.dylib`, the Rosetta tools):
+  each game gets its own fixes from the library, and a game no fix knows gets
+  Rosetta's CPU as its copy protection expects it, which a game with Denuvo
+  needs to start. It used to arrive only with the fix of one of five games.
+  The games' installers write the same row into the same file, so here the
+  app runs the catalog's `fixes/notproton-every-game.sh` rather than write it
+  itself.
+
+**Installing them.** Improvements, NotProton plugins, **Install**, with Steam
+and NotProton closed: Steam reads the plugins folder each time a game's page
+opens, and NotProton's app lists it and deletes from it. With either open the
+install says which and changes nothing. From then on the menu bar item and the
+window keep what was installed current on their own, with Steam open or not: a
+row that changed, a library a newer MacGameFix carries. A plugin deleted in
+NotProton's Plugins page stays out until it is installed again; until
+2026-11-28 every pass wrote whatever was missing, so it came back.
+
+Each plugin has its own button too: **Install** puts in that one alone, and
+**Remove** takes it out, its row and its library, and it stays out. Both want
+Steam and NotProton closed. A game that had the row switched on keeps the
+variable in its launch options, which then names no row. Engine fixes removed
+while a game's fix uses it stays for that game, and the removal says so. The
+section also counts the rows in NotProton's folder, everyone's, of the 32
+NotProton reads. `--plugins-install [<id>]` and `--plugins-remove <id>` do the
+same from the command line. On a Mac
+that had them before that, the ones already there count as installed. The tab
+shows how each one stands: in place, not in place yet, not installed, or why it
+is not offered.
+
+**As packages, for someone without MacGameFix.** Not published yet. A plugin
+that is MacGameFix's alone can also be handed over as a zip: **DualSense
+controllers**, **Shaders kept whole** and **Engine fixes**. The four NotProton's
+creator took into NotProton are his to publish, and the rows made for each Mac
+or brought by a game's fix stay with the app. A package is flat, the files as
+they lie in NotProton's plugins folder (the `.conf` and the library it
+requires), so unzipped there it is installed, and NotProton's Delete takes the
+row and its library together. Its `.conf` starts with a line that says what it
+is and which catalog of fixes it was cut from:
+`# MacGameFix plugin package: DualSense controllers, fixes catalog <number>`.
+
+The app writes a package itself, as it installs the plugin, so no second copy
+of a row's text exists: `--plugin-packages` lists them and
+`--plugin-package <id> <folder>` writes one into an empty folder (Engine fixes
+by its own installer, run against an empty NotProton folder). A package
+carries every field, `needed_for` and `improves` among them, whatever the
+NotProton on the Mac it is made on reads: it is for a NotProton that can load
+its library. A Mac that gets MacGameFix later finds the same files under the
+same names and takes them for its own; a second file with the same id would
+make NotProton refuse both.
+
+`app/package-plugins.sh [--notarize] [<app>] [<folder>]` makes the zips,
+`notproton-plugin-<name>.zip` with a `.sha256` each, into `app/dist/plugins`.
+It runs the app with a home of its own, so the files come from the catalog the
+app was built with; checks that every library a `.conf` requires is in the
+package and that every Mach-O is signed as MacGameFix signs what it ships;
+zips each flat and unpacks it again to compare. With `--notarize` each zip is
+sent to Apple with the credentials `app/notarize.sh` uses and has to be
+accepted; a zip cannot carry a ticket, so macOS asks Apple about the library
+the first time it loads one that came from the Internet. Without it nothing
+is sent. The zips reach the folder only when every package passed.
+
+Why not yet: the released NotProton (1.2.8) has no plugin host and loads none
+of these libraries, and how its app will take a plugin is not decided
+(NotProton issue 323; today it says to put the `.conf` in the plugins folder).
+The files inside will not change with that; the zip around them may. Not
+measured either: whether a signed library that is not notarised loads once it
+carries the quarantine a browser download gives it.
+
+**Offered on the game's page.** NotProton's plugin branch reads two more fields
+in a row, `needed_for` and `improves`, each a Steam app and one sentence. While
+such a row is off for that game, the game's Compatibility page shows a box,
+**Fixes for This Game**, that lists it with the sentence: **Apply** switches it
+on, with the rows it depends on, and **Dismiss** stops offering it. So a row
+MacGameFix keeps for a game no longer has to be found in the list, or typed
+into the launch options. `needed_for` is for a row the game does not start or
+crashes without, `improves` for the rest. MacGameFix writes the lines where
+this repository names the game by its Steam app:
+
+| Row | Game | Field | The sentence |
+| --- | --- | --- | --- |
+| Xbox sign-in window | Forza Horizon 5 | `needed_for` | The Xbox sign-in page closes the game. |
+| Engine fixes | F1 25 | `needed_for` | The game crashes about a minute after it starts. |
+| Engine fixes | EA SPORTS FC 27 | `needed_for` | The game stops at start with a setup error. |
+| Engine fixes | Phantom Blade Zero | `needed_for` | The game never opens a window. |
+| Engine fixes | Persona 4 Golden | `needed_for` | The game crashes about 12 seconds after it starts. |
+| Engine fixes | STAR WARS: Galactic Racer | `needed_for` | The game closes before its first frame. |
+| Engine fixes | Rayman Origins Enhanced Edition | `needed_for` | The game closes a few seconds after it starts. |
+| Engine fixes | Forza Horizon 6 | `improves` | Online sessions connect, and an idle timer thread stops using the processor. |
+| Rosetta exception priority | Forza Horizon 6 | `improves` | Cuts the waits while Rosetta handles the game's exceptions. |
+| Rosetta pipeline cache | Phantom Blade Zero | `improves` | The game compiles far fewer shaders at each start. |
+| Ray tracing off | Phantom Blade Zero | `improves` | With DLSS on, the game no longer closes as a level loads. |
+| Ray tracing off | Forza Horizon 6 | `improves` | With ray tracing turned on, the game no longer closes with FHE21 at every start. |
+| NVIDIA driver version | EA SPORTS FC 27 | `improves` | The game stops asking for a driver update at every start. |
+| Red Dead Online fix | Red Dead Redemption 2, Red Dead Online | `improves` | Red Dead Online connects to its servers. |
+
+The other rows name no game. NotProton allows neither field on a row with a
+type, which **Processors the game sees**, **Frame rate cap**, **Play opens**
+and **Mod profile** have. **Start through the mod tool** is a way to start a
+game, not a fix, and **Fans at full speed** is for whichever game runs hot. The
+**Unreal video**, **D3DMetal freeze** and **D3DMetal video crash** rows are for
+games this repository names by title only, or does not name: no Steam app was
+guessed for them. Engine fixes, Xbox sign-in window and the two Rosetta rows
+are there only once a game's fix has put them in place.
+
+A NotProton from before the fields refuses a row that carries one, so the lines
+are written only when every NotProton in Steam reads the field, which each
+tool's run script says; otherwise the rows are written as before. The box
+itself has not been looked at with these rows: that takes Steam open on a
+game's Compatibility page.
+
+**A row a game does not start the same without.** NotProton's plugin branch
+gained a third field on 2026-11-29, `steam_client = wine`: the row starts the
+game through a Windows Steam inside Wine, for a game that talks only to Valve's
+own client, and macOS Steam leaves that game out of what it reports as played.
+No row of MacGameFix carries it. The installers know it all the same, because
+it is not a line a row can do without: where one NotProton in Steam does not
+read the field, a row that carries it is left out whole, with its switch, and
+the install names the row; where they all read it, the row is written as its
+template has it. A package carries it always. Tried with made-up rows in the
+installers' tests, not with a game: the NotProton on the Mac this was written
+on is from before the field.
+
+## Each game's compiled shaders, kept whole
+
+A game compiles each shader the first time it draws with it, and Metal keeps the
+result so that the next start does not compile it again. It keeps it under the
+identifier of the app the game runs from, in one of four files
+(`functions.data`, `functions1.data`, `functions2.data`, `functions3.data` in
+`<user cache>/<bundle id>/com.apple.metal/<GPU and macOS>/`): a process takes
+one that no other process holds, reads that one alone and adds to it. NotProton
+starts each game from an app of its own (`com.notproton.launcher.<app id>`), and
+Steam's launcher for the game runs from the same one, so two processes take a
+file each, and which of them the game gets changes from one start to the next.
+When it gets an empty one it compiles everything again. Metal makes a fifth file
+(`functions4.data`), and more, when more processes use the app at once: Phantom
+Blade Zero's had five on 2026-11-20, held by Wine's `explorer.exe`, Steam, the
+game's launcher, the game and its crash handler, and the game had an empty one
+while Steam held the full one. Every numbered file there is is copied over.
+The copy is made on the agent's next look, within two minutes of the game
+closing: a game started again sooner may still be handed an empty file.
+
+Measured on 2026-11-18 with Ori and the Blind Forest: Definitive Edition on a
+MacBook Pro M4 Max, under NotProton (CrossOver Preview's Wine, D3DMetal 4). The
+game draws with every shader it has before it shows its menu:
+
+| Start | Compiled | Taken from the cache | Before the first frame |
+| --- | --- | --- | --- |
+| First, nothing kept yet | all of them | 0 | about three minutes |
+| Second, as macOS left the files | 3,650 | 1 | about half a minute |
+| Third, the fullest file copied over the other three | 0 | 3,510 | under a second |
+
+With **Improvements › Shaders** on, which it is unless you turn it off,
+MacGameFix's agent does that copy for every game NotProton runs, once the game
+and its launcher are closed: Metal keeps a lock on the file a process took, and
+nothing is copied while any of the four is held. A copy is an APFS clone and
+takes no space of its own until a game writes to it. What only a smaller file
+held is compiled once more the next time the game draws it. Nothing is compiled
+by MacGameFix, and no game file is changed.
+
+CrossOver's own games are left alone: every game in every bottle shares one
+folder (`com.codeweavers.CrossOver.wineloader`), each of its four files holds a
+different mix of games, and copying one over the others would throw away what
+the others hold.
+
+This does nothing for the first time a game draws something; that compilation
+still happens once. A game that compiles as it goes, such as Ori and the Will of
+the Wisps, gets the other half of it: places already seen stop hitching again.
+
+## A mod installer in a game's prefix
+
+A mod installer or a mod manager made for Windows has to run inside the game's
+prefix, with the same Wine the game runs on, to put its files where the game
+looks. In the Games tab, select a game NotProton runs and open **Prefix** under
+the table (or right-click its row): **Run a Program in This Game's Prefix…**
+picks an exe, msi, bat or cmd file, starting in the game's folder, and runs it
+with the game's own runner: the CrossOver build and FEX or Rosetta that the
+game's Steam Play tool names, as NotProton's Prefixes › Run Program… does.
+MacGameFix remembers the program for the game, so **Run <name> Again** starts
+it next time in one click.
+
+Quit the game first: nothing starts while the game, or anything else, runs in
+its prefix, or while NotProton is setting the prefix up. What the program
+printed is in `~/Library/Application Support/MacGameFix/prefix-runs/`. A mod
+manager that starts the game itself starts it outside Steam, so the game then
+runs without its launch options and NotProton's plugins; start the game from
+Steam instead. CrossOver bottles are not offered: there, CrossOver's own Run
+Command does this.
+
+## Game Mode
+
+macOS turns Game Mode on for a game in front, in full screen, whose app says it
+is a game. NotProton does that for the games it runs, by itself: each runs from
+an app of its own that says so, and `NOTPROTON_GAME_MODE=0` in a game's launch
+options leaves that game out. MacGameFix has no switch for it.
+
+Play in full screen: the green button, or Control-Command-F. Measured on
+2026-10-19 and 20 with a DualSense Edge over Bluetooth:
+
+- Game Mode doubles what the pad's Bluetooth link carries: 4.9 KB/s without it,
+  9.5 KB/s with it, written back to back from a bench tool. The haptics need
+  6.7 KB/s, and without Game Mode Spider-Man 2 (under NotProton) lost 27 % of them.
+- With Game Mode on by itself, Spider-Man 2 and F1 23 in full screen lost none
+  of their haptics.
+
+Until 2026-11-28 MacGameFix had a switch, **Game Mode for CrossOver's games**,
+for the games started from CrossOver's own bottles, which are in no app and so
+never get Game Mode: it kept a small app that says it is a game for each
+CrossOver it knew, and pointed each game's start at it. It is gone: NotProton
+covers the games it runs, and the switch knew CrossOver 26.1, 26.3 and two
+Previews, not the current one. A game started from a CrossOver bottle gets no
+Game Mode; the same game in NotProton does. On a Mac where the switch was on,
+what it left (the links in the temporary folder, the helper apps under
+`Application Support/MacGameFix/GameMode`) is taken away by the agent's next
+pass, or when the window next opens (`app/GameMode.swift`).
+
+Game Feel's options are read when a bottle starts, so in CrossOver change them
+before you open Steam there (engine/README.md, "The options").

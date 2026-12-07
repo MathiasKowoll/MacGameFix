@@ -10,7 +10,7 @@
 // It was taken out because NotProton does this for the games it runs, by itself and for every
 // one of them, with NOTPROTON_GAME_MODE=0 to leave a game out; the switch reached only games
 // started from CrossOver's own bottles, and knew CrossOver 26.1, 26.3 and two Previews, not the
-// current one (27.0.0.41303). What it measured is still true and is in the README: Game Mode
+// current one (27.0.0.41303). What it measured is still true and is in docs/notproton.md: Game Mode
 // doubles what a DualSense's Bluetooth link carries.
 //
 // What is kept here is the way out: on a Mac where the switch was on, the links and the bundles

@@ -1,0 +1,279 @@
+# The app: what it shows, keeps and updates
+
+What the window shows, what each fix requires, how fixes are kept applied and updated, and fixes being tested.
+
+## What it does
+
+- **Finds the games.** It reads the libraries of the native macOS Steam (where a
+  Steam Play tool installs Windows games), the libraries of the Steam inside
+  each CrossOver bottle, and any folder you add. Only the supported games below
+  are ever shown; nothing else in your libraries is named.
+- **Says what is installed**, for each game, by asking that game's installer.
+- **Installs or removes** the fix for one game or several at once. Removing puts
+  the game's own files back.
+
+Quit a game before installing or removing its fix.
+
+The window has four tabs, and a fifth once the Wine modules are in a CrossOver:
+**Games**, the fixes above, in a table: each game's symptom, what its fix requires, its state, *Keep*
+and where a fix that writes registry keys goes, shown *All* (every supported game on this Mac),
+*Fixed*, *Not fixed*, or *All fixes*, which adds the fixes for games that are not on this Mac; under
+the table, **It Works…** and **Works Without the Fix…** report a game you played, one selected at a
+time (see [Reporting a problem](reporting.md));
+**Improvements**, the one part that changes CrossOver
+itself (from 2.0.0 its Wine modules for a CrossOver app are no longer kept up: what is installed keeps
+working and can be turned off, a later version takes them out, and on CrossOver the fixes that go
+beside a game are the ones maintained; under NotProton a game gets them from NotProton's plugins),
+one section each: *DualSense controllers* (patched Wine modules for a DualSense's haptics on a
+cable and over Bluetooth, the pad on Bluetooth as if on a cable, XInput, trigger effects for a game
+that sets none, the pad's audio output through SetupAPI and XAudio2, and the Edge or the pad shown to a
+game as another pad) and *Copy protection under Rosetta* (the Intel side's `ntdll.so`, for
+Denuvo-protected games such as Phantom Blade Zero, Persona 4 Golden and
+STAR WARS: Galactic Racer; the games played, reported or in progress are in
+[`docs/improvements`](improvements); in NotProton's runner for CrossOver Preview 41303 the
+Intel side keeps CodeWeavers' and NotProton's files, and those games get the same from the
+**Engine fixes** row on their Compatibility page), see
+[`engine/README.md`](../engine/README.md), each with a switch and an Update button for every CrossOver
+app and NotProton runner (the stable CrossOver and the latest Preview are maintained; an older
+Preview's modules are kept as they were last built, without support, and the tab says "No longer
+maintained" under it); then *Fans* and *Shaders* (see
+[Each game's compiled shaders, kept whole](notproton.md#each-games-compiled-shaders-kept-whole)), which change
+nothing in CrossOver, and the modules' own updates; **Game Feel**, the DualSense's options for every game
+and, in a table of the Steam games on this Mac, for each one, with what the
+modules saw each game do; **Report**, for a game that does not work (see
+[Reporting a problem](reporting.md)); and **Settings**, with the background agent, the game
+fixes' updates, the folders searched and the log.
+
+## What each fix requires
+
+A fix goes into the game's own folder, and the same folder serves every
+place that runs the game: a NotProton runner, a CrossOver bottle, or both.
+Where you run it is yours to check. The app says beside each game what its fix
+requires: the graphics backend it was made for (D3DMetal or DXMT; God of War's
+works on both and names neither), and for some games a CrossOver or D3DMetal
+version.
+
+Some fixes are not needed from a D3DMetal version on (CONTROL Resonant,
+Mortal Shell 2, Resonance: A Plague Tale Legacy and both Life is Strange titles
+from 4.0b3). The game says so. It is only a notice: the fix still installs.
+
+The exception is a fix that also writes registry keys: Forza Horizon 5, Forza
+Horizon 6, the Kingdom Hearts titles and NieR Replicant; NINJA GAIDEN 3:
+Razor's Edge, whose
+DLLs go there too and nothing into its folder; and Phantom Blade Zero, whose
+H.264 decoder goes there with its registry values. Those keys go into the game's prefix, a
+Steam Play prefix (`compatdata/<appid>/pfx`) or a CrossOver bottle, so the game
+needs to have run there once. The prefix is shown in the game's *Goes into* column. When there is
+more than one, that column is a menu where any number of them can be checked, and the fix goes into
+every prefix checked: the installer runs once for each. Two bottles of the same name are told apart by
+their folder. Unchecking a prefix does not take the fix out
+of it; removing the fix with it checked does.
+
+Cyberpunk 2077's is the one fix for a macOS game. No Wine runs the game, and
+nothing goes into its folder: the fix changes the game's own app, and it needs
+an M3 or later. Its *Requires* column says "macOS app; changes its executable",
+and *Goes into* says "Its app". See
+[its section](games.md#cyberpunk-2077-changes-four-bytes-of-its-app).
+
+`MacGameFix --games-report` prints the same in a terminal.
+
+`MacGameFix --games-report-json` is its machine-readable companion. It uses the
+same game discovery and writes one JSON object with `schemaVersion` (currently
+`1`), `appVersion`, and a `games` array. Each entry has `name`, `executable`,
+`requirement`, `manualInstall`, `needsPrefix`, and `prefixCount` (the number of
+chosen prefixes). An empty library is `"games": []`. Game and prefix paths,
+account details, and raw logs are not included. This is a discovery report;
+it does not check whether a fix is installed or whether gameplay works.
+The app advertises this interface with the integer Info.plist key
+`MacGameFixGamesReportSchemaVersion = 1`, so clients need not probe an unknown
+command-line flag on older versions.
+
+`app/test-games-report-json.sh` checks the serialization; add `--integration`
+after building the app to check empty and populated libraries in a throwaway home.
+
+Forza Horizon 5's fix is made from source in this repository. It puts the
+D3D12 proxy in the game folder, makes `apd12.dll` from the runner's own
+D3DMetal DLL, adds that private alias to the runner and prefix, and applies the
+override only to `ForzaHorizon5.exe`. It also installs the Xbox UDP proxy used
+for Horizon Life, and the two prefix values the Xbox sign-in window needs. The
+GPU identity cannot go into the prefix, because D3DMetal reads it from the
+native environment, so NotProton still needs these variables in the game's
+Steam launch options:
+
+```text
+NOTPROTON_ENV_D3DM_VENDOR_ID=4318 NOTPROTON_ENV_D3DM_DEVICE_ID=10118 NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION="NVIDIA GeForce RTX 4070"
+```
+
+The first successful run may spend several minutes at **Optimizing for your
+PC**. The exact diagnosis, the files and the reversible layout are in
+[Forza Horizon 5](../legacy/wiki/Forza-Horizon-5.md).
+
+Forza Horizon 6 uses a separate build from the same audited GPL source. Its
+profile keeps the general D3DMetal compatibility fixes, the shader-model and
+input-layout fallbacks, the `SV_ShadingRate` rewrite, and the real-memory
+report. It deliberately leaves out FH5's descriptor-handle translation,
+unwind guard and Xbox UDP proxy. The installer makes the same private
+`apd12.dll` alias from the selected runner and applies the override only to
+`forzahorizon6.exe`. NotProton's native Visual C++ runtime override remains
+responsible for the concurrent-vector crash fixed by Highball's FH6 recipe.
+The measured result and remaining validation are in
+[Forza Horizon 6](../legacy/wiki/Forza-Horizon-6.md).
+
+## Keeping fixes applied, and new fixes
+
+From version 1.4.0 the app can look after the fixes by itself. All of it is off
+until you turn it on, and the fixes stay in the games' own folders as before.
+
+- **Keep it applied.** Ori and the Will of the Wisps' fix cannot be kept: it
+  compiles for minutes with the Mac working hard, so it runs only when you
+  press Install. Every other game can be.
+
+  Mark a game with *Keep it applied*, and turn on *Run in
+  the background, from the menu bar*. That starts a small agent (a LaunchAgent,
+  `io.github.macgamefix.agent`) that starts when you log in and looks at the
+  marked games every two minutes. When Steam updates or verifies a game and its
+  fix is gone, the agent installs it again. It waits until the game is closed
+  and Steam has finished writing it. A fix made for each build of the game,
+  Cyberpunk 2077's, waits after an update for a catalog that carries a recipe
+  for the new build, and is installed when one arrives. When its installer
+  will not install it, on an app changed outside MacGameFix or a Mac it is not
+  for, the agent says why once for that build, runs nothing, and reports no
+  failure.
+- **The menu bar.** The agent lives there as a raccoon. Its menu is a summary,
+  however many games are marked: how many fixes are in place, to review,
+  waiting for a recipe, or not looked at yet. A count you can act
+  on opens the window on those games; the window has the detail. The menu also
+  looks at every game or for new fixes on demand.
+  - A dot by the raccoon's ear means something new to look at: new fixes or a
+    fix that failed. It goes away when you open the window.
+  - With a controller connected, its battery shows beside the raccoon (the
+    lowest of several), and the menu lists each one. Settings chooses what
+    stands beside it: the raccoon and a gamepad, a gamepad, or nothing.
+  - *Quit MacGameFix* stops the agent, and closes the window if it is open,
+    until you log in again or open the app. If it crashes, it starts again by
+    itself.
+- **Updates: one for everything.** A release brings three things: MacGameFix
+  itself, the game fixes (the installers and every file they use) and the Wine
+  modules. The fixes and the modules are two catalogs, each signed and
+  versioned on its own, so new modules for a new CrossOver build come without
+  touching the fixes and neither needs a new app. To you they are one update,
+  with one choice in Settings, *Updates*, and one *Check Now*:
+  - *Automatic*: the agent looks once an hour and takes the fixes and the
+    modules as they come. A new MacGameFix is downloaded and checked while the
+    window is open, and starts when you choose *Relaunch*.
+  - *Ask first*: the agent checks what is new and tells you, and takes
+    nothing. *Update*, above the tabs, or *Install the Update* in the menu bar
+    takes it.
+  - *Off*: nothing is looked for.
+
+  What waits shows above the tabs as one notice with one button, and the menu
+  bar has one line and one command for it. The notice and the agent's
+  notification say what the update brings, in a few short lines: a catalog
+  carries them under its signature (`fixes/WHATS-NEW.txt` and
+  `engine/WHATS-NEW.txt` when it was built), and a new MacGameFix's come from
+  its release notes.
+
+  Improvements lists, under each improvement, every CrossOver app and NotProton
+  runner by its release ("CrossOver Preview 20261015"), with a switch, and *All*
+  and *None*. The switch is the action: on installs that improvement there, off
+  puts CrossOver's own files back, and the other improvement is left as it is.
+  *Copy protection under Rosetta* is on wherever the controllers are, unless it
+  is turned off there. A game whose fix needs an improvement that is in no
+  CrossOver says so in Games, beside the fix, with an *Install…* button. Only a CrossOver of a build and Wine the modules were built for can be
+  turned on; the others say so. Turning on a CrossOver app asks first. With the
+  Wine modules on automatic, the agent keeps them in the CrossOver installs that
+  are on: it puts them back after a CrossOver or NotProton update put CrossOver's
+  own files back, and updates them when newer ones come. With *New CrossOver
+  builds too*, it also installs them into a runner NotProton adds for a new
+  CrossOver build, once a runner that is on has them. It waits until that
+  CrossOver's games are closed. A CrossOver app is only ever reported, since
+  changing one asks for App Management and signs the app again.
+  - The catalog is signed. The app takes it only when the signature matches the
+    key built into the app, and every file matches its hash. Anything else is
+    refused and the catalog in use stays.
+  - A new game in the catalog shows up as a notification, but nothing is
+    installed for it until you mark it.
+  - A newer build of a fix already in a marked game replaces the older one.
+    The installers compare the files they put in place with the catalog's, and
+    the window shows *Older build: install to update*; the agent installs it
+    again once the game is closed. Spider-Man 2's says *Needs repair* instead,
+    since its shaders are rebuilt for each game build as well.
+  - A newer build of a fix in a game that is not marked is not installed by
+    itself. The agent names the game in a notification, and the window shows
+    *A newer fix is ready for: …* above the tabs, with *Install*. A game on
+    this Mac that gets its first fix is named in a notification too.
+- **A new MacGameFix.** A new tab, an option or a fix an older app cannot
+  install needs a new app, and it comes with the same update. The agent says so
+  in a notification, the menu bar carries *Update to MacGameFix …*, and the
+  window shows it above the tabs:
+  - *What's New* opens the release's page.
+  - *Update* downloads the new app and checks it; nothing is replaced yet.
+    *Relaunch* then puts it where this one is and opens it, and the menu bar
+    item starts again from the new one. On *Automatic* it is downloaded
+    already, and only *Relaunch* is left.
+  - The download is taken only when it is signed with the same Developer ID
+    and identifier as the MacGameFix asking, every file in it is what the
+    signature sealed, and its version is the one offered and newer than this
+    one. Anything else is refused and the app stays as it was.
+  - A copy that cannot replace itself says why and sends you to the release's
+    page: one macOS runs from a read-only place (move it to Applications), one
+    in a folder your account cannot change, and a build signed ad hoc.
+  - The question goes to MacGameFix's service, which keeps a table of the
+    versions and where each one's zip is on GitHub, and to GitHub's own API when
+    the service does not answer. The app sends its version and nothing about
+    you or your Mac. A build of your own asks GitHub only.
+- **Reporting.** When a fix fails to install, the agent says so in a
+  notification with a *Report on GitHub* button. It opens a new issue, already
+  filled in with the game, the versions and the installer's last lines. Your
+  home folder, account name and the Mac's serial number are taken out. Nothing
+  is sent until you read it and press *Submit*. The window lists what the
+  agent did, with the same button.
+
+Turning the option off removes the agent. Its settings and what it did are in
+`~/Library/Application Support/MacGameFix`, and its log is in
+`~/Library/Logs/MacGameFix-agent.log`.
+
+## Fixes being tested
+
+A fix someone else made, for a game MacGameFix has not played, comes first as a
+fix being tested. **Settings > Testing > Show fixes being tested** lists those in
+Games beside the others, marked *Testing*, with who is testing them in the game's
+help. They install and remove like any fix. Say how one went with **It Works…** or
+**Report**. Once it has been played, it loses the mark and is listed for everyone.
+
+The switch is off by default, so a fix nobody has validated reaches only someone
+who turned it on. In the repository, an installer marks it with
+`# MGVF-TESTING: <who is testing it>`, and `build-app.sh` puts its game into
+`games.json`'s `testing` table, which apps before 1.6.0 never read. Its
+`# MGVF-CREDIT: <name> | <url>` lines name whose work it is, in the app and in
+[Credits](credits.md).
+
+### A fix that takes minutes
+
+An installer that works for minutes says how far it is. The app runs every
+installer with `MGVF_PROGRESS=1`, and one that prints lines of
+`MGVF-PROGRESS <done> <total>` then gets a bar in the window's status line,
+with the percentage, instead of those lines in the log. An install that took
+30 seconds or more ends with a notification: the fix is installed and the game
+is ready, or it did not finish. Closing the window does not stop it: the app
+quits once the install is done. Ori and the Will of the Wisps' is the first.
+
+Such a fix is installed from the window only. Its installer says so with
+`# MGVF-BY-HAND: <why>`; `build-app.sh` puts it into `games.json`'s `byHand`
+table, which apps before this field never read, so no app that could keep it
+lists it. Its Keep box is off and cannot be checked, its tooltip gives the
+reason, and the agent skips it even if an older setting kept it.
+Without `MGVF_PROGRESS`, as from a terminal, the installer prints its progress
+in words.
+
+## Opening it the first time
+
+A release is notarised by Apple and Gatekeeper accepts it, so it opens as any
+app from the internet does: macOS asks once, and *Open* opens it. An app that
+is not notarised is blocked on its first launch: the old releases signed ad
+hoc, before the Developer ID, and an app built without one
+([Building it](building.md#building-it)). For those, on macOS 14, **Right
+click > Open** once, and confirm. On macOS 15 and later Apple's notes say that
+no longer opens it: open it once, then click **Open Anyway** in System Settings
+› Privacy & Security, and confirm. That is Apple's word; it has not been tried
+with MacGameFix.

@@ -388,7 +388,7 @@ if [ "$SIGN_ID" != - ]; then
   }
   tail -1 "$STAGE/signatures"
 else
-  echo "==> signing ad hoc: $SIGN_WHY. A download of this build is blocked on its first launch (README: Opening it the first time), and app/notarize.sh refuses it"
+  echo "==> signing ad hoc: $SIGN_WHY. A download of this build is blocked on its first launch (docs/app.md: Opening it the first time), and app/notarize.sh refuses it"
   codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || \
     echo "    note: ad-hoc signing failed"
 fi
