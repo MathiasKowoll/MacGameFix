@@ -1312,7 +1312,8 @@ extension Model {
 
     /// On, and behind: newer modules came, or something put CrossOver's own files back.
     func engineBehind(_ row: EngineRow) -> Bool {
-        engineKept(row) && [.outdated, .absent, .half].contains(row.state)
+        // Only an improvement still offered: Update All must not put Rosetta's CPU back in.
+        EnginePart.offered.contains(row.part) && engineKept(row) && [.outdated, .absent, .half].contains(row.state)
     }
 
     /// Finds the CrossOver apps and runners and asks the installer about each.
@@ -2016,11 +2017,9 @@ struct EngineView: View {
                 }
             }
 
+            // An improvement that is no longer offered (EnginePart.offered) has nothing here, also
+            // where a CrossOver still has it from an earlier version (the user, 2026-12-06).
             ForEach(EnginePart.offered) { part in ImprovementSection(part: part, model: model) }
-            // An improvement that is no longer offered: listed only where a CrossOver still has it.
-            ForEach(EnginePart.allCases.filter { !EnginePart.offered.contains($0) }) { part in
-                EngineLeftSection(part: part, model: model)
-            }
 
             Section {
                 // The switch turns the function on, which is the helper installed; a game is switched in
@@ -2246,48 +2245,6 @@ struct ImprovementSection: View {
             }
             .controlSize(.small)
             .disabled(model.busy || available.isEmpty)
-        }
-    }
-}
-
-/// An improvement MacGameFix no longer puts into a CrossOver (Copy protection under Rosetta, from
-/// 2.0.0). It has no switches: a CrossOver that still has it, from an earlier version, is listed
-/// with a button that puts CrossOver's own files back, and with none there is no section at all.
-struct EngineLeftSection: View {
-    let part: EnginePart
-    @ObservedObject var model: Model
-
-    var body: some View {
-        let rows = model.engineRows(part).filter { [.installed, .outdated, .half].contains($0.state) }
-        if !rows.isEmpty {
-            Section {
-                ForEach(rows) { row in
-                    HStack(alignment: .center, spacing: 10) {
-                        EngineTargetIcon(target: row.target)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(row.target.name).lineLimit(1).truncationMode(.middle)
-                            HStack(spacing: 5) {
-                                Text("\(row.target.build) · \(row.state == .half ? "Partly installed" : "Still installed")")
-                                    .foregroundStyle(.secondary)
-                                if let o = row.outcome { Text(o).foregroundStyle(.orange) }
-                            }
-                            .font(.caption)
-                        }
-                        Spacer()
-                        Button("Remove") { model.setEngineOn(row, false) }
-                            .controlSize(.small)
-                            .disabled(model.busy)
-                            .help("Puts CrossOver's own files back. Quit this CrossOver's games first.")
-                    }
-                    .help(row.target.root.path)
-                }
-            } header: {
-                ImprovementHeader(symbol: part.symbol, title: part.title,
-                                  summary: "No longer put into CrossOver. Still there from an earlier version:", count: "")
-            } footer: {
-                Text("Remove puts CrossOver's own files back. Under NotProton a game gets this from the Engine fixes row.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 }

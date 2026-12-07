@@ -255,8 +255,9 @@ winebus counterpart.
 > From MacGameFix 2.0.0 this improvement is no longer put into a CrossOver: Improvements has
 > no section for it, and the agent neither installs it nor puts it back. NotProton's runners
 > did not use it: there a game gets the same from the **Engine fixes** row. A CrossOver that
-> still has it from an earlier version is listed in Improvements with a *Remove* button. What
-> follows is what the patches do, which is also what that row does.
+> still has it from an earlier version keeps those files until CrossOver is updated or
+> installed again; `engine-modules.sh <CrossOver> --restore --part=rosetta` takes them out by
+> hand. What follows is what the patches do, which is also what that row does.
 
 Under Rosetta, Phantom Blade Zero's Denuvo spins one core at 100% and never opens
 a window. Rosetta's x86 CPU lacks what the protection checks for, and two of its
