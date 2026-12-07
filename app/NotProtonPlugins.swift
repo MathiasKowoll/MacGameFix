@@ -480,7 +480,8 @@ enum NotProtonPlugins {
 
     /// The plugins not installed yet put in, every one or the one with this id, and the installed
     /// ones kept. Refused, with nothing changed, while Steam or NotProton is open and there is one
-    /// to put in. What was done, and whether it was refused.
+    /// to put in, and where NotProton is older than the first version the plugins are for
+    /// (NotProtonVersion.tooOld). What was done, and whether it was refused.
     static func install(only id: String? = nil) -> (said: [String], refused: Bool) {
         guard FileManager.default.fileExists(atPath: Engine.notproton.path) else { return ([], false) }
         if let id, id != EveryGameRows.id, !all.contains(where: { $0.id == id }) {
@@ -492,6 +493,8 @@ enum NotProtonPlugins {
         }
         let rows: State = id == nil || id == EveryGameRows.id ? EveryGameRows.state() : .inPlace
         if !fresh.isEmpty || rows == .notInstalled {
+            // A plugin goes into a NotProton the plugins are for; the installed ones are still kept.
+            if let refusal = NotProtonVersion.tooOld() { return ([refusal], true) }
             if let refusal = closedFirst("install") { return ([refusal], true) }
         }
         // Noted as installed and out for now: the pass below puts each one in.
@@ -1018,6 +1021,8 @@ enum PluginPackages {
         let (status, said) = NotProtonPlugins.command("/bin/bash", [EveryGameRows.script.path], [
             "HOME": home.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "MGVF_STEAM_ROOT": home.appendingPathComponent("no-steam").path,
             "MGVF_NOTPROTON_GROUPS": "1", "MGVF_NOTPROTON_FIELDS": "all", "MGVF_STEAM_RUNNING": "0", "MGVF_NOTPROTON_RUNNING": "0",
+            // A package is not an install into this Mac's NotProton: its version is not asked.
+            "MGVF_NOTPROTON_MINIMUM": "",
         ])
         guard status == 0 else { throw Refusal(text: "Engine fixes' installer failed: " + said) }
         let plugins = notproton.appendingPathComponent("plugins")

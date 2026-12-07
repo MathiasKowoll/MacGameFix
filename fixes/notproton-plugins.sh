@@ -157,6 +157,34 @@ np_version() {
   done
 }
 
+# The first NotProton MacGameFix's plugins are for: "oldest" in the catalog's table beside this
+# file (notproton-versions.json, app/NotProtonVersion.swift), or MGVF_NOTPROTON_MINIMUM for a
+# test. Nothing where the table is not there, as in a catalog from before it.
+np_minimum() {
+  if [ -n "${MGVF_NOTPROTON_MINIMUM+x}" ]; then printf '%s' "$MGVF_NOTPROTON_MINIMUM"; return; fi
+  /usr/bin/sed -n 's/^[[:space:]]*"oldest"[[:space:]]*:[[:space:]]*"\([0-9.]*\)".*/\1/p' \
+    "$(dirname "${BASH_SOURCE[0]}")/notproton-versions.json" 2>/dev/null | /usr/bin/head -1
+}
+# Whether version $1 is older than $2, number by number; a build of one's own counts by the
+# numbers before its suffix ("1.2.9.4-plugins.1" is 1.2.9.4).
+np_older() {
+  /usr/bin/awk -v a="${1%%[!0-9.]*}" -v b="${2%%[!0-9.]*}" 'BEGIN {
+    n = split(a, x, "."); m = split(b, y, ".")
+    for (i = 1; i <= (n > m ? n : m); i++) { p = x[i] + 0; q = y[i] + 0; if (p != q) exit !(p < q) }
+    exit 1 }'
+}
+# A first install on a NotProton older than that is refused, and this says so. Only a first
+# install: what is installed already is kept up as before, so an update of MacGameFix takes
+# nothing away from a game that works. A NotProton that says no version is not refused: what
+# it reads still decides, field by field.
+np_too_old() {
+  local v min
+  v="$(np_version)"; min="$(np_minimum)"
+  [ -n "$v" ] && [ -n "$min" ] && np_older "$v" "$min" || return 1
+  echo "error: NotProton $v is older than $min, the first one MacGameFix's plugins work with." >&2
+  echo "       Update NotProton, then install again; nothing was changed." >&2
+}
+
 # 1.2.7 brought "apps"; an older NotProton refuses a record that carries it.
 np_knows_apps() {
   local v a b c
@@ -449,6 +477,8 @@ np_options() {
 np_plugins_preflight() {
   local id taken mine
   [ -f "$NP_OPTIONS" ] || { echo "error: steam-launch-options.pl is not beside the installer" >&2; return 1; }
+  # A game whose rows are not in NotProton yet: its NotProton has to be one the plugins are for.
+  if [ ! -f "$NP_CONF" ] && [ ! -f "$NP_CONF_OTHER" ] && np_too_old; then return 1; fi
   while IFS= read -r l; do
     [ -f "$l" ] || { echo "error: $(basename "$l") is not beside the installer" >&2; return 1; }
     if [ -f "$NP_PLUGINS/$(basename "$l")" ] && ! np_lib_ours "$l"; then
@@ -641,6 +671,7 @@ np_every_preflight() {
   [ -f "$NP_SUPPORT/plugin-host.dylib" ] || { echo "error: NotProton's plugin host is not installed: $NP_HOST_NEEDED. Install such a NotProton, then install again." >&2; return 1; }
   # Putting the rows in wants both closed; keeping installed ones current does not.
   if [ ! -f "$NP_EVERY_NOTE" ] || [ ! -f "$NP_SHARED_CONF" ]; then
+    if np_too_old; then return 1; fi
     if np_steam_running; then echo "error: Steam is open. Quit Steam, then install again; nothing was changed." >&2; return 1; fi
     if np_notproton_running; then echo "error: NotProton is open. Quit NotProton, then install again; nothing was changed." >&2; return 1; fi
   fi
