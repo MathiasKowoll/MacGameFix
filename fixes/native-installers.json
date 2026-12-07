@@ -21,6 +21,26 @@
       "page": "https://github.com/NightSightProductions/DOOM-Recomp"
     },
     {
+      "id": "doom-eternal",
+      "title": "DOOM Eternal, native",
+      "summary": "DOOM Eternal never had a Mac version. NightSightProductions' port builds an Apple silicon app from your own Windows copy, with no Wine, and draws with Metal.",
+      "by": "NightSightProductions",
+      "steamApp": "782330",
+      "gameExecutable": "DOOMEternalx64vk.exe",
+      "app": "DOOM Eternal.app",
+      "bundle": "recomp",
+      "bundleID": "com.nightsightproductions.doom-eternal-recomp",
+      "installer": "Install DOOM Eternal Recomp.app",
+      "repo": "NightSightProductions/DOOM-Eternal-Recomp",
+      "asset": "DOOM-Eternal-Recomp-macOS.dmg",
+      "version": "1.0.0",
+      "buildTime": "10 to 25 minutes",
+      "url": "https://github.com/NightSightProductions/DOOM-Eternal-Recomp/releases/download/v1.0.0/DOOM-Eternal-Recomp-macOS.dmg",
+      "sha256": "d00cc5f0967973a93033da8c1d166dbc661edf831d9e74b009cb2b4ed4bb9103",
+      "size": 5314131,
+      "page": "https://github.com/NightSightProductions/DOOM-Eternal-Recomp"
+    },
+    {
       "id": "wolfenstein-youngblood",
       "title": "Wolfenstein: Youngblood, native",
       "summary": "NightSightProductions' port builds an Apple silicon app from your own Windows copy, with no Wine.",

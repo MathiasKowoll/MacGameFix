@@ -377,7 +377,7 @@ final class NativePort: ObservableObject {
     }
 }
 
-/// The port's section in the Native tab: where the game and the sources are, the build, and Play.
+/// The port's section in the Recomp tab: where the game and the sources are, the build, and Play.
 struct NativePortSection: View {
     @ObservedObject var port: NativePort
     let extra: [URL]
