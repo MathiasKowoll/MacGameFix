@@ -1298,10 +1298,11 @@ do it.
 Two are: the stable CrossOver (26.3 now) and the latest Preview (20261111, build
 27.0.0.41303, now). New patches are built for those two, and what is played is played on them.
 
-How they get them differs by where a game runs. Both CrossOver apps, the stable one and the
-latest Preview, get the whole engine as Wine modules, copied over CodeWeavers' files in place
-with CodeWeavers' own kept in the backup folder: 26.3 built from that release's own sources
-(`wine-11.0`), 41303 from `wine-11.21`. NotProton's runners get a game's fix in memory, from
+How they get them differs by where a game runs. For both CrossOver apps, the stable one and
+the latest Preview, the whole engine is built as Wine modules, copied over CodeWeavers' files
+in place with CodeWeavers' own kept in the backup folder: 26.3 built from that release's own
+sources (`wine-11.0`), 41303 from `wine-11.21`. From MacGameFix 2.0.0 the app puts only the
+controllers' modules there (see "Rosetta's CPU, for copy protection"). NotProton's runners get a game's fix in memory, from
 NotProton's rows (`fixes/engine/mgf-engine.c` and the game's own rows), and keep CodeWeavers'
 `ntdll.so`, `win32u.so`, `kernel32.dll`, `kernelbase.dll`, `user32.dll`, `dwrite.dll` and
 `directmanipulation.dll` (`LEAVE` in `engine-modules.sh`, for 41303 and 26.3). The controls'
