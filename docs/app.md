@@ -24,15 +24,16 @@ time (see [Reporting a problem](reporting.md));
 itself (from 2.0.0 its Wine modules for a CrossOver app are no longer kept up: what is installed keeps
 working and can be turned off, a later version takes them out, and on CrossOver the fixes that go
 beside a game are the ones maintained; under NotProton a game gets them from NotProton's plugins),
-one section each: *DualSense controllers* (patched Wine modules for a DualSense's haptics on a
+with one section, *DualSense controllers* (patched Wine modules for a DualSense's haptics on a
 cable and over Bluetooth, the pad on Bluetooth as if on a cable, XInput, trigger effects for a game
 that sets none, the pad's audio output through SetupAPI and XAudio2, and the Edge or the pad shown to a
-game as another pad) and *Copy protection under Rosetta* (the Intel side's `ntdll.so`, for
+game as another pad; *Copy protection under Rosetta*, the Intel side's `ntdll.so` for
 Denuvo-protected games such as Phantom Blade Zero, Persona 4 Golden and
-STAR WARS: Galactic Racer; the games played, reported or in progress are in
-[`docs/improvements`](improvements); in NotProton's runner for CrossOver Preview 41303 the
-Intel side keeps CodeWeavers' and NotProton's files, and those games get the same from the
-**Engine fixes** row on their Compatibility page), see
+STAR WARS: Galactic Racer, is no longer put into CrossOver and has no section: NotProton's
+runners keep CodeWeavers' and NotProton's files, and those games get the same from the
+**Engine fixes** row on their Compatibility page; a CrossOver that still has it from an
+earlier version is listed with a *Remove* button, which puts CrossOver's own files back; the
+games played, reported or in progress are in [`docs/improvements`](improvements)), see
 [`engine/README.md`](../engine/README.md), each with a switch and an Update button for every CrossOver
 app and NotProton runner (the stable CrossOver and the latest Preview are maintained; an older
 Preview's modules are kept as they were last built, without support, and the tab says "No longer
@@ -177,8 +178,8 @@ until you turn it on, and the fixes stay in the games' own folders as before.
   runner by its release ("CrossOver Preview 20261015"), with a switch, and *All*
   and *None*. The switch is the action: on installs that improvement there, off
   puts CrossOver's own files back, and the other improvement is left as it is.
-  *Copy protection under Rosetta* is on wherever the controllers are, unless it
-  is turned off there. A game whose fix needs an improvement that is in no
+  *Copy protection under Rosetta* is no longer installed, kept or put back; where
+  it is still in a CrossOver, *Remove* takes it out. A game whose fix needs an improvement that is in no
   CrossOver says so in Games, beside the fix, with an *Install…* button. Only a CrossOver of a build and Wine the modules were built for can be
   turned on; the others say so. Turning on a CrossOver app asks first. With the
   Wine modules on automatic, the agent keeps them in the CrossOver installs that

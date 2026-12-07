@@ -1,9 +1,10 @@
 // The Wine modules: the one part of MacGameFix that changes CrossOver itself.
 //
 // Patched Wine files (engine/README.md) go into a CrossOver app or a NotProton
-// runner. They are two improvements, each turned on and off on its own in the
-// Improvements tab: the DualSense's controls, and Rosetta's CPU for copy
-// protection. As with the game fixes, the app decides nothing: engine-modules.sh,
+// runner. They are two improvements, each installed and removed on its own: the
+// DualSense's controls, turned on and off in the Improvements tab, and Rosetta's
+// CPU for copy protection, which is no longer put into a CrossOver and can only be
+// taken out of one that has it (EnginePart.offered). As with the game fixes, the app decides nothing: engine-modules.sh,
 // carried in the catalog with the modules, answers --status, installs on a plain
 // run and undoes with --restore, for one improvement with --part. This file finds
 // the places they can go and runs it.
@@ -42,6 +43,15 @@ enum EnginePart: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     var argument: String { "--part=\(rawValue)" }
+
+    /// The improvements MacGameFix still puts into a CrossOver. Rosetta's CPU for copy protection
+    /// is no longer one (the user, 2026-12-06: it is no longer for CrossOver; under NotProton a
+    /// game gets the same from the Engine fixes row). So Improvements has no section for it, the
+    /// agent neither installs it nor puts it back, and a CrossOver that still has it from an
+    /// earlier version is listed with a button that takes it out (EngineLeftSection). The
+    /// installer still knows the part, which is how it is taken out, and the command line still
+    /// takes --part=rosetta.
+    static let offered: [EnginePart] = [.controls]
 
     var title: String {
         switch self {
@@ -304,7 +314,11 @@ enum Engine {
             state.engineNoted[key] = message
             events.append(AgentEvent(date: now, game: "", message: message, failed: failed))
         }
-        for part in EnginePart.allCases {
+        // What was noted for an improvement that is no longer offered is not owed any more.
+        for part in EnginePart.allCases where !EnginePart.offered.contains(part) {
+            state.engineNoted = state.engineNoted.filter { !$0.key.hasSuffix("#\(part.rawValue)") }
+        }
+        for part in EnginePart.offered {
             let runnerKept = targets.contains { $0.app == nil && settings.kept(part, $0.key) }
             for target in targets {
                 let path = target.key

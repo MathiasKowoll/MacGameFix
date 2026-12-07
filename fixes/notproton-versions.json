@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "note": "The NotProton versions MacGameFix was tested with (app/NotProtonVersion.swift). oldest is the first NotProton MacGameFix's plugins are for; newest is the last one tested, raised here when a NotProton release was tried; notes holds, for the versions from..to (to left out: every later one), a sentence the window shows instead, for a version known to break something.",
+  "oldest": "1.2.7",
+  "newest": "1.2.9.4",
+  "notes": []
+}

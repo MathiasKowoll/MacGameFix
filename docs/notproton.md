@@ -152,6 +152,17 @@ work its row is taken out again. A row another plugin file already declares is
 left alone, with its library, so a NotProton that ships the same plugins keeps
 its own.
 
+A new NotProton can change what the plugins lean on, and then one stops
+working until MacGameFix is updated. So the fixes catalog names the NotProton
+versions MacGameFix was tested with (`fixes/notproton-versions.json`,
+`app/NotProtonVersion.swift`): the first one the plugins are for, the last one
+tested, and a sentence for a version known to break something. Under the
+plugins the window says how the installed NotProton stands to that: tested,
+older than the first, or newer than the last, in which case a plugin that
+stops working wants an update of MacGameFix. It only says so, and holds no
+plugin back; being in the catalog, the last tested version is raised without a
+new app.
+
 The row is switched on game by game. Game Feel does it from the game's own
 sheet, **DualSense controllers in this game**: Turn On writes the row's
 variable into the game's launch options in Steam, with Steam closed, and keeps
@@ -180,7 +191,9 @@ One brings decoders instead of a library of its own:
   with GStreamer's own two plugins for them, libopus and libvpx inside, which
   `fixes/build-gst-codecs.sh` builds from published sources. The row and the
   two games it names are NotProton's creator's, made with his own build of the
-  plugins. Ours decode VP8, VP9 and Opus in the Preview 41303 runner's
+  plugins; his was for those two games alone, and ours is in every game's
+  options, off until you turn it on, with the two named as the games it is
+  known to help. Ours decode VP8, VP9 and Opus in the Preview 41303 runner's
   GStreamer on both architectures (`fixes/gst-codecs/check.sh`, 2026-12-06);
   no game has been played with them here. The same way serves any other
   decoder CrossOver leaves out: `fixes/gst-codecs/README.md` says what has to

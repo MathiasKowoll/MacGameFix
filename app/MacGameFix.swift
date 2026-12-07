@@ -100,6 +100,8 @@ final class Model: ObservableObject {
     /// when there is no NotProton, and what the last "Put in Place" did.
     @Published var plugins: [(id: String, label: String, state: NotProtonPlugins.State)]? = nil
     @Published var pluginsLine = ""
+    /// How the installed NotProton stands to the versions MacGameFix was tested with (NotProtonVersion.swift).
+    @Published var notProtonVersion: (text: String, warns: Bool)? = nil
     /// The rows in NotProton's folder, of the 32 it reads.
     @Published var pluginRows = 0
     @Published var agentOn = LaunchAgent.enabled
@@ -295,6 +297,7 @@ final class Model: ObservableObject {
         Task {
             plugins = await Task.detached { NotProtonPlugins.states() }.value
             pluginRows = await Task.detached { NotProtonPlugins.rows() }.value
+            notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
         }
     }
 
@@ -615,6 +618,7 @@ final class Model: ObservableObject {
             // written when they differ.
             await Task.detached { _ = NotProtonRow.keepAll(); Fans.keepNotProtonRow() }.value
             plugins = await Task.detached { NotProtonPlugins.states() }.value
+            notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
             let (libs, found) = await Task.detached { Libraries.find(games, extra: extra) }.value
             libraries = libs
             hits = found
@@ -969,7 +973,7 @@ extension Model {
     func missingImprovements(_ game: Game) -> [EnginePart] {
         guard !engineRows.isEmpty else { return [] }
         return game.neededParts.filter { part in
-            !engineRows(part).contains { [.installed, .outdated].contains($0.state) }
+            EnginePart.offered.contains(part) && !engineRows(part).contains { [.installed, .outdated].contains($0.state) }
         }
     }
 
@@ -2003,7 +2007,7 @@ struct EngineView: View {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("No longer kept up for CrossOver from MacGameFix 2.0.0", systemImage: "clock.badge.exclamationmark")
-                    Text("The patched Wine modules below, DualSense controllers and Copy protection under Rosetta, go into a "
+                    Text("The patched Wine modules below, DualSense controllers, go into a "
                          + "CrossOver app itself. From 2.0.0 they get no new work there: what is installed keeps working and "
                          + "can be turned off here, and a later version takes these switches out. On CrossOver, the fixes "
                          + "that go beside a game, in Games, are the ones kept up. Under NotProton nothing changes: a game "
@@ -2012,7 +2016,11 @@ struct EngineView: View {
                 }
             }
 
-            ForEach(EnginePart.allCases) { part in ImprovementSection(part: part, model: model) }
+            ForEach(EnginePart.offered) { part in ImprovementSection(part: part, model: model) }
+            // An improvement that is no longer offered: listed only where a CrossOver still has it.
+            ForEach(EnginePart.allCases.filter { !EnginePart.offered.contains($0) }) { part in
+                EngineLeftSection(part: part, model: model)
+            }
 
             Section {
                 // The switch turns the function on, which is the helper installed; a game is switched in
@@ -2153,6 +2161,10 @@ struct NotProtonPluginsSection: View {
                         .help("Puts every plugin that is not installed into NotProton: quit Steam and NotProton first. "
                               + "The installed ones are then kept up to date on their own.")
                 }
+                if let version = model.notProtonVersion {
+                    Text(version.text).font(.caption).foregroundStyle(version.warns ? .orange : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !model.pluginsLine.isEmpty {
                     Text(model.pluginsLine).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2234,6 +2246,48 @@ struct ImprovementSection: View {
             }
             .controlSize(.small)
             .disabled(model.busy || available.isEmpty)
+        }
+    }
+}
+
+/// An improvement MacGameFix no longer puts into a CrossOver (Copy protection under Rosetta, from
+/// 2.0.0). It has no switches: a CrossOver that still has it, from an earlier version, is listed
+/// with a button that puts CrossOver's own files back, and with none there is no section at all.
+struct EngineLeftSection: View {
+    let part: EnginePart
+    @ObservedObject var model: Model
+
+    var body: some View {
+        let rows = model.engineRows(part).filter { [.installed, .outdated, .half].contains($0.state) }
+        if !rows.isEmpty {
+            Section {
+                ForEach(rows) { row in
+                    HStack(alignment: .center, spacing: 10) {
+                        EngineTargetIcon(target: row.target)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.target.name).lineLimit(1).truncationMode(.middle)
+                            HStack(spacing: 5) {
+                                Text("\(row.target.build) · \(row.state == .half ? "Partly installed" : "Still installed")")
+                                    .foregroundStyle(.secondary)
+                                if let o = row.outcome { Text(o).foregroundStyle(.orange) }
+                            }
+                            .font(.caption)
+                        }
+                        Spacer()
+                        Button("Remove") { model.setEngineOn(row, false) }
+                            .controlSize(.small)
+                            .disabled(model.busy)
+                            .help("Puts CrossOver's own files back. Quit this CrossOver's games first.")
+                    }
+                    .help(row.target.root.path)
+                }
+            } header: {
+                ImprovementHeader(symbol: part.symbol, title: part.title,
+                                  summary: "No longer put into CrossOver. Still there from an earlier version:", count: "")
+            } footer: {
+                Text("Remove puts CrossOver's own files back. Under NotProton a game gets this from the Engine fixes row.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
