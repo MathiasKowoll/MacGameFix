@@ -983,10 +983,19 @@ for f in $MODS; do   # as an earlier version left it: ours in place and on the l
 done
 cw26() { local f; for f in $MODS; do [ "$(cat "$R26/lib/wine/$f")" = "CodeWeavers' $f" ] || return 1; done; }
 engine26() { "$BIN" --engine-report 2>&1 | grep -F "runner · CrossOver 26.3 |" || true; }
-printf '{"kept":[],"updates":false,"modulesUpdates":true,"modulesAskFirst":false,"modulesKept":["%s","%s"],"modulesDeclined":[]}' "$R1" "$R26" \
+# The catalog is taken first, with the 26.3 runner not kept, so nothing is changed in it yet.
+printf '{"kept":[],"updates":false,"modulesUpdates":true,"modulesAskFirst":false,"modulesKept":["%s"],"modulesDeclined":[],"modulesNewBuilds":false}' "$R1" \
   > "$SUPPORT/MacGameFix/automatic.json"; mdue
+modagent3 >/dev/null
+# Asked first, the agent's note says what the update does: it takes the improvement out.
+printf '{"kept":[],"updates":false,"modulesUpdates":true,"modulesAskFirst":true,"modulesKept":["%s","%s"],"modulesDeclined":[]}' "$R1" "$R26" \
+  > "$SUPPORT/MacGameFix/automatic.json"
 OUT="$(modagent3)"
-check '[ "$(readlink "$SUPPORT/MacGameFix/modules/current")" = 4000000012 ] && has "$OUT" "DualSense controllers taken out of NotProton runner · CrossOver 26.3" && ! has "$OUT" "could not go into" && cw26' "NotProton's runner for CrossOver 26.3 that still has the controls: the agent takes them out, CodeWeavers' own back, and does not call it a failure"
+check '[ "$(readlink "$SUPPORT/MacGameFix/modules/current")" = 4000000012 ] && has "$OUT" "DualSense controllers is no longer put into NotProton runner · CrossOver 26.3. Update it in MacGameFix'"'"'s Improvements tab to put CrossOver'"'"'s own files back." && ! has "$OUT" "CrossOver 26.3 needs a newer" && ! cw26 && has "$(engine26)" "| controls outdated"' "asked first, a 26.3 runner that still has the controls: the note says the update takes them out, not that newer ones are needed, and nothing is changed"
+printf '{"kept":[],"updates":false,"modulesUpdates":true,"modulesAskFirst":false,"modulesKept":["%s","%s"],"modulesDeclined":[]}' "$R1" "$R26" \
+  > "$SUPPORT/MacGameFix/automatic.json"
+OUT="$(modagent3)"
+check 'has "$OUT" "DualSense controllers taken out of NotProton runner · CrossOver 26.3" && ! has "$OUT" "could not go into" && cw26' "NotProton's runner for CrossOver 26.3 that still has the controls: the agent takes them out, CodeWeavers' own back, and does not call it a failure"
 check 'has "$(engine26)" "| controls noModules" && ! grep -q "crossover-26.3.0.39832" "$SUPPORT/MacGameFix/automatic.json" && grep -q "crossover-27.0.0.41069-fex" "$SUPPORT/MacGameFix/automatic.json" && ours "$R1"' "then there is nothing of the controls for that runner, it is no longer kept, and the other runner keeps its own"
 OUT="$(modagent3)"
 check '! has "$OUT" "CrossOver 26.3" && cw26' "and the next pass leaves it alone"

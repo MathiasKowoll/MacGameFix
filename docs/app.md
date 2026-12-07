@@ -35,7 +35,7 @@ earlier version keeps those files until it is updated or installed again; the
 games played, reported or in progress are in [`docs/improvements`](improvements)), see
 [`engine/README.md`](../engine/README.md), each with a switch and an Update button for every CrossOver
 app (the stable CrossOver and the latest Preview are maintained; a NotProton runner is listed only
-while it still has modules of an earlier version, which its Update takes out; an older
+while it still has modules of an earlier version, which *Take Out* removes; an older
 Preview's modules are kept as they were last built, without support, and the tab says "No longer
 maintained" under it); then *Fans* and *Shaders* (see
 [Each game's compiled shaders, kept whole](notproton.md#each-games-compiled-shaders-kept-whole)), which change
@@ -177,7 +177,7 @@ until you turn it on, and the fixes stay in the games' own folders as before.
   Improvements lists, under each improvement, every CrossOver app by its release
   ("CrossOver Preview 20261015"), with a switch, and *All* and *None*. NotProton's
   runners keep CodeWeavers' files and are not listed; one that still has modules
-  of an earlier version shows *Update*, which takes them out. The switch is the action: on installs that improvement there, off
+  of an earlier version reads "No longer put here" and shows *Take Out*. The switch is the action: on installs that improvement there, off
   puts CrossOver's own files back, and the other improvement is left as it is.
   *Copy protection under Rosetta* is no longer installed, kept or put back, and
   is not listed. A game whose fix needs an improvement that is in no

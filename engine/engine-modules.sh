@@ -2,6 +2,8 @@
 # Puts the Wine modules into one CrossOver, or takes them out.
 #
 #   engine-modules.sh <CrossOver folder> --status    installed, outdated, half, absent or nomodules
+#                                                    ("leaving" on the line before "outdated" when
+#                                                    an update only takes the modules out)
 #   engine-modules.sh <CrossOver folder>             install
 #   engine-modules.sh <CrossOver folder> --restore   put CrossOver's own files back
 #   engine-modules.sh <CrossOver folder> --retire    only put back what this build retired (LEAVE)
@@ -230,6 +232,10 @@ fi
 
 if [ "$MODE" = --status ]; then
   [ -n "$FILES" ] || [ -n "$(retired)" ] || { say "There is nothing of this improvement for CrossOver $BUILD yet."; say nomodules; exit 0; }
+  # Nothing of the improvement goes into this CrossOver any more, and what an earlier install put
+  # there is still in it: an update only takes that out. Said on a line of its own before the
+  # state, which stays "outdated" for an app that does not know this word.
+  [ -n "$FILES" ] || say leaving
   s="$(state)"
   if [ "$s" = absent ]; then
     for f in $FILES; do

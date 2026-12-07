@@ -253,17 +253,25 @@ enum Engine {
     }
 
     static func status(_ target: EngineTarget, part: EnginePart? = nil, catalog: URL) async -> EngineState {
+        await statusDetail(target, part: part, catalog: catalog).state
+    }
+
+    /// The state, and whether an update would only take the improvement out: the modules no
+    /// longer go into this CrossOver (a NotProton runner left to CodeWeavers' files) and ones an
+    /// earlier install put there are still in it. The installer says "leaving" before "outdated".
+    static func statusDetail(_ target: EngineTarget, part: EnginePart? = nil,
+                             catalog: URL) async -> (state: EngineState, leaving: Bool) {
         let out = Collected()
         let code = await run(target, part: part, catalog: catalog, ["--status"]) { out.add($0) }
-        let word = out.all.map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { ["installed", "outdated", "half", "absent", "nomodules"].contains($0) }
-        guard code == 0, let word else { return .unknown }
+        let lines = out.all.map { $0.trimmingCharacters(in: .whitespaces) }
+        let word = lines.first { ["installed", "outdated", "half", "absent", "nomodules"].contains($0) }
+        guard code == 0, let word else { return (.unknown, false) }
         switch word {
-        case "installed": return .installed
-        case "outdated": return .outdated
-        case "half": return .half
-        case "nomodules": return .noModules
-        default: return .absent
+        case "installed": return (.installed, false)
+        case "outdated": return (.outdated, lines.contains("leaving"))
+        case "half": return (.half, false)
+        case "nomodules": return (.noModules, false)
+        default: return (.absent, false)
         }
     }
 
@@ -331,9 +339,14 @@ enum Engine {
                 let kept = settings.kept(part, path)
                 let fresh = !firstLook && !seen.contains(path) && target.app == nil && runnerKept && settings.modulesNewBuilds
                 guard kept || fresh else { continue }
-                let before = await status(target, part: part, catalog: catalog)
+                let (before, leaving) = await statusDetail(target, part: part, catalog: catalog)
                 let needs: String
-                if before == .outdated {
+                if leaving, target.app != nil || settings.modulesAskFirst {
+                    // Not "needs a newer improvement": the update only takes it out.
+                    once(noted, "\(part.title) is no longer put into \(target.name). Update it in MacGameFix's "
+                         + "Improvements tab to put CrossOver's own files back.", failed: false)
+                    continue
+                } else if before == .outdated {
                     needs = "a newer \(part.title) improvement"
                 } else if before == .absent || before == .half {
                     needs = kept ? "the \(part.title) improvement again: something replaced it, such as a CrossOver or NotProton update"
