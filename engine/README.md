@@ -1304,10 +1304,14 @@ with CodeWeavers' own kept in the backup folder: 26.3 built from that release's 
 (`wine-11.0`), 41303 from `wine-11.21`. NotProton's runners get a game's fix in memory, from
 NotProton's rows (`fixes/engine/mgf-engine.c` and the game's own rows), and keep CodeWeavers'
 `ntdll.so`, `win32u.so`, `kernel32.dll`, `kernelbase.dll`, `user32.dll`, `dwrite.dll` and
-`directmanipulation.dll` (`LEAVE` in `engine-modules.sh`, for 41303 and 26.3); the controls'
-modules still go into the 26.3 runner and 41303's FEX side. The Engine fixes row is for 41303's
-Rosetta tool alone so far, so NotProton's 26.3 runner has none of the Rosetta fixes until a row
-of it supports that runner.
+`directmanipulation.dll` (`LEAVE` in `engine-modules.sh`, for 41303 and 26.3). The controls'
+modules go into no runner either: on 41303, both sides, a game gets them from NotProton's
+DualSense controllers row, and from 2026-12-07 the 26.3 runner leaves them too, since the
+controls are not made for NotProton's CrossOver 26 tool (`fixes/controls-checked.json` leaves 26
+out); a game on that tool has CodeWeavers' controls. Modules an earlier install put into the
+26.3 runner go back to CodeWeavers' with the next install, as on 41303. The Engine fixes row is
+for 41303's Rosetta tool alone so far, so NotProton's 26.3 runner has none of the Rosetta fixes
+until a row of it supports that runner.
 
 `"appsKept"` in `support.json` can name a build whose CrossOver app is only kept while its
 NotProton runner is maintained: the app still installs and removes that app's modules as they

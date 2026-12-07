@@ -349,11 +349,19 @@ enum Engine {
                 if running(target) { continue }
                 let out = Collected()
                 let code = await run(target, part: part, catalog: catalog, []) { out.add($0) }
-                if code == 0, await status(target, part: part, catalog: catalog) == .installed {
+                let after = await status(target, part: part, catalog: catalog)
+                if code == 0, after == .installed {
                     if !kept { settings.setKept(part, path, true) }
                     state.engineNoted[noted] = nil
                     let did = before == .outdated ? "updated in" : kept ? "put back in" : "installed in the new"
                     events.append(AgentEvent(date: now, game: "", message: "\(part.title) \(did) \(target.name).", failed: false))
+                } else if code == 0, after == .noModules, target.app == nil {
+                    // The modules no longer go into this runner (LEAVE in engine-modules.sh): the
+                    // install took out what an earlier one put there, and nothing is kept here now.
+                    settings.forget(part, path)
+                    state.engineNoted[noted] = nil
+                    events.append(AgentEvent(date: now, game: "", message: "\(part.title) taken out of \(target.name): "
+                        + "it is no longer put into this runner, which has CrossOver's own files again.", failed: false))
                 } else {
                     once(noted, "\(part.title) could not go into \(target.name): \(out.all.last ?? "see the log").",
                          failed: true)

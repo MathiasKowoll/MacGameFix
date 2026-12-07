@@ -10,7 +10,8 @@
 # The modules are two improvements, each installed and removed on its own:
 #   controls  the DualSense's haptics, triggers, Bluetooth and XInput: every module but ntdll.so
 #             (a NotProton runner of 41303 keeps CodeWeavers', and the DualSense controllers
-#             row does this in memory for a game: see LEAVE below)
+#             row does this in memory for a game; one of 26.3 keeps CodeWeavers' too, and the
+#             controls are not made for it: see LEAVE below)
 #   rosetta   Rosetta's CPU for copy protection: ntdll.so, which also carries the
 #             timer thread's fix (0021), on the FEX side too where a build has one; and
 #             where a build carries them, kernelbase.dll, user32.dll and win32u.so, which
@@ -147,7 +148,8 @@ done
 # from 2026-11-26 the modules that change Wine for a game go into the CrossOver 26.3 app alone, and
 # a NotProton runner gets a game's fixes in memory, from NotProton's rows, where a row supports
 # that runner (the Engine fixes row is for 41303's Rosetta tool only, so far). Its ntdll.so of
-# 0017-0020, which earlier modules put in, goes back to CodeWeavers'. Its controls stay.
+# 0017-0020, which earlier modules put in, goes back to CodeWeavers'. Its controls stayed until
+# 2026-12-07 (see below).
 # 41303's Intel side leaves the controls too, from 2026-11-27: all thirteen modules (winebus.so,
 # winecoreaudio.so, winebus.sys, mmdevapi.dll, hidclass.sys, setupapi.dll, xaudio2_9.dll and the six
 # xinput DLLs). What they did comes to a game from NotProton's DualSense controllers row
@@ -160,11 +162,17 @@ done
 # runs its Windows side for the game as x64 code (fixes/controls/winside.h). That needs a NotProton
 # whose ntdll.dll loads plugin libraries into arm64 programs: winedevice.exe is one, and holds
 # winebus and hidclass.
+# NotProton's runner for 26.3 leaves its thirteen controls too, from 2026-12-07 (the user's
+# decision): the controls are not made for NotProton's CrossOver 26 tool (fixes/controls-checked.json
+# leaves 26 out, and Game Feel says so for a game on that tool), so the runner is no place for
+# them either. The modules an earlier install put there go back to CodeWeavers' with the next
+# install, and the runner then has nothing of ours. No row brings the controls to that tool: a
+# game on it has CodeWeavers' controls. The CrossOver 26.3 app keeps every module, as before.
 LEAVE=""
 if [ -z "$APP" ]; then case "$BUILD" in 27.0.0.41303|26.3.0.39832)
-  LEAVE="x86_64-windows/ntdll.dll x86_64-unix/ntdll.so x86_64-windows/kernel32.dll x86_64-windows/kernelbase.dll x86_64-windows/user32.dll x86_64-unix/win32u.so x86_64-windows/dwrite.dll x86_64-windows/directmanipulation.dll" ;; esac
+  LEAVE="x86_64-windows/ntdll.dll x86_64-unix/ntdll.so x86_64-windows/kernel32.dll x86_64-windows/kernelbase.dll x86_64-windows/user32.dll x86_64-unix/win32u.so x86_64-windows/dwrite.dll x86_64-windows/directmanipulation.dll"
+  LEAVE="$LEAVE x86_64-unix/winebus.so x86_64-unix/winecoreaudio.so x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-windows/hidclass.sys x86_64-windows/setupapi.dll x86_64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'x86_64-windows/%s ' "$x"; done)" ;; esac
   case "$BUILD" in 27.0.0.41303)
-  LEAVE="$LEAVE x86_64-unix/winebus.so x86_64-unix/winecoreaudio.so x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-windows/hidclass.sys x86_64-windows/setupapi.dll x86_64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'x86_64-windows/%s ' "$x"; done)"
   LEAVE="$LEAVE aarch64-unix/ntdll.so aarch64-windows/kernel32.dll aarch64-windows/kernelbase.dll aarch64-windows/user32.dll aarch64-unix/win32u.so aarch64-windows/dwrite.dll aarch64-windows/directmanipulation.dll"
   LEAVE="$LEAVE aarch64-unix/winebus.so aarch64-unix/winecoreaudio.so aarch64-windows/winebus.sys aarch64-windows/mmdevapi.dll aarch64-windows/hidclass.sys aarch64-windows/setupapi.dll aarch64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'aarch64-windows/%s ' "$x"; done)" ;; esac; fi
 leaves() { case " $LEAVE " in *" $1 "*) return 0 ;; esac; return 1; }

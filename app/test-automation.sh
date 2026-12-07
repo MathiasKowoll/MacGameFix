@@ -948,6 +948,49 @@ check '[ "$(r1ntdll)" = "x wine-11.17-8909 x" ] && ! has "$OUT" "Copy protection
 "$BIN" --engine-install "$R1" --part rosetta >/dev/null 2>&1 || true
 "$BIN" --engine-remove "$R1" --part rosetta >/dev/null 2>&1 || true
 check '[ "$(r1ntdll)" = "x wine-11.17-8909 x" ] && ours "$R1" && has "$(engine 20261006)" "| rosetta absent"' "taking it out puts CrossOver's own file back and leaves the controls in"
+# NotProton's runner for CrossOver 26.3 no longer gets the controls (LEAVE in engine-modules.sh,
+# 2026-12-07: the controls are not made for NotProton's CrossOver 26 tool). One that has them
+# from an earlier version reads outdated; the agent's update takes them out, CodeWeavers' own
+# back, says so without calling it a failure, and no longer keeps the runner. A modules' catalog
+# that also carries modules for 26.3 stands in.
+RESM3="$T/resm3"; mkdir -p "$RESM3"; cp "$RESM2"/engine-27* "$RESM2"/engine-modules.sh "$RESM3/"
+for f in $MODS; do echo "module $f" > "$RESM3/engine-26.3.0.39832-$(printf '%s' "$f" | tr / -)"; done
+/usr/bin/python3 - "$RESM3" <<'PY'
+import hashlib, json, os, sys
+res = sys.argv[1]
+def files(build):
+    pre = "engine-%s-" % build
+    return {n[len(pre):].replace("-windows-", "-windows/").replace("-unix-", "-unix/"):
+            hashlib.sha256(open(os.path.join(res, n), "rb").read()).hexdigest()
+            for n in sorted(os.listdir(res)) if n.startswith(pre)}
+json.dump({"builds": [{"build": "27.0.0.41069", "crossover": "Test", "wine": "11.17", "files": files("27.0.0.41069")},
+                      {"build": "26.3.0.39832", "crossover": "Test stable", "wine": "11.0", "files": files("26.3.0.39832")}]},
+          open(os.path.join(res, "engine-modules.json"), "w"))
+names = sorted(n for n in os.listdir(res) if n.startswith("engine-"))
+json.dump({"version": 4000000012, "minimumApp": "1.5.0",
+           "files": {n: hashlib.sha256(open(os.path.join(res, n), "rb").read()).hexdigest() for n in names}},
+          open(os.path.join(res, "modules.json"), "w"))
+PY
+"$BIN" --make-catalog "$T/mrelease3" --key "$T/test.key" --from "$RESM3" >/dev/null
+cp "$T/release2/"catalog.* "$T/mrelease3/"
+modagent3() { MACGAMEFIX_CATALOG_SOURCE="$T/mrelease3" MACGAMEFIX_CATALOG_PUBKEY="$PUB" "$BIN" --agent-once 2>&1; }
+R26="$SUPPORT/notproton/runners/crossover-26.3.0.39832/CrossOver"; B26="$SUPPORT/MacGameFix/engine-backup/crossover-26.3.0.39832"
+mkdir -p "$R26/lib/wine/x86_64-unix" "$R26/lib/wine/x86_64-windows"
+printf 'x wine-11.0-8726 x' > "$R26/lib/wine/x86_64-unix/ntdll.so"
+for f in $MODS; do   # as an earlier version left it: ours in place and on the list, CodeWeavers' kept
+  mkdir -p "$B26/$(dirname "$f")"; echo "CodeWeavers' $f" > "$B26/$f"; echo "module $f" > "$R26/lib/wine/$f"
+  printf '%s  %s\n' "$(shasum -a 256 "$R26/lib/wine/$f" | cut -d' ' -f1)" "$f" >> "$B26/installed.list"
+done
+cw26() { local f; for f in $MODS; do [ "$(cat "$R26/lib/wine/$f")" = "CodeWeavers' $f" ] || return 1; done; }
+engine26() { "$BIN" --engine-report 2>&1 | grep -F "runner · CrossOver 26.3 |" || true; }
+printf '{"kept":[],"updates":false,"modulesUpdates":true,"modulesAskFirst":false,"modulesKept":["%s","%s"],"modulesDeclined":[]}' "$R1" "$R26" \
+  > "$SUPPORT/MacGameFix/automatic.json"; mdue
+OUT="$(modagent3)"
+check '[ "$(readlink "$SUPPORT/MacGameFix/modules/current")" = 4000000012 ] && has "$OUT" "DualSense controllers taken out of NotProton runner · CrossOver 26.3" && ! has "$OUT" "could not go into" && cw26' "NotProton's runner for CrossOver 26.3 that still has the controls: the agent takes them out, CodeWeavers' own back, and does not call it a failure"
+check 'has "$(engine26)" "| controls noModules" && ! grep -q "crossover-26.3.0.39832" "$SUPPORT/MacGameFix/automatic.json" && grep -q "crossover-27.0.0.41069-fex" "$SUPPORT/MacGameFix/automatic.json" && ours "$R1"' "then there is nothing of the controls for that runner, it is no longer kept, and the other runner keeps its own"
+OUT="$(modagent3)"
+check '! has "$OUT" "CrossOver 26.3" && cw26' "and the next pass leaves it alone"
+rm -rf "$SUPPORT/notproton/runners/crossover-26.3.0.39832" "$B26"
 printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 
 echo "== the games on this Mac that new fixes touch"
