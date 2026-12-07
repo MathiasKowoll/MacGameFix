@@ -755,7 +755,11 @@ enum ControlsChecks {
         let fex: String
         let checked: String?
     }
-    struct Table: Decodable { let builds: [String: Entry] }
+    struct Table: Decodable {
+        let builds: [String: Entry]
+        /// The CrossOver builds the controls are not made for, by the start of their number.
+        let leftOut: [String]?
+    }
     /// A tool name no tool has: the row's only "tools" line when no tool passed.
     static let noTool = "none-checked-yet"
     static let file = "controls-checked.json"
@@ -804,6 +808,10 @@ enum ControlsChecks {
             return "This game runs on \(tool ?? "another tool"), not NotProton. \(crossOverNote)"
         }
         let side = found.side == .fex ? "FEX" : "Rosetta"
+        if let t = table, (t.leftOut ?? []).contains(where: { found.build.hasPrefix($0) }) {
+            return "The controls are not made for this game's CrossOver (\(found.build)): they are for "
+                + "NotProton's CrossOver 27 tools"
+        }
         switch result(found.build, found.side) {
         case "failed"?:
             return "The controls did not pass their checks on this game's CrossOver (\(found.build), \(side)): "

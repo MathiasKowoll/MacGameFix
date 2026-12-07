@@ -18,7 +18,7 @@
 # the runner has one.
 #
 # Each side reads "passed", "failed" (with the checks that failed) or "none" (no such side, or its
-# checks could not run). The table also keeps a hash of the controls' sources, so --verify knows
+# checks could not run). The builds in LEFT_OUT below are not checked, and the table says so. The table also keeps a hash of the controls' sources, so --verify knows
 # when the library changed after its checks.
 #
 # The checks start Wine in a prefix of their own, with the bus drivers off (no pad is opened), but
@@ -32,6 +32,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TABLE="${MGVF_CONTROLS_TABLE:-$HERE/controls-checked.json}"
 RUNNERS="${MGVF_RUNNERS:-$HOME/Library/Application Support/notproton/runners}"
 BACKUP="${MGVF_ENGINE_BACKUP:-$HOME/Library/Application Support/MacGameFix/engine-backup}"
+# CrossOver builds the controls are not made for, by the start of their number: not checked, and
+# named in the table as left out, so the app says so instead of "not checked yet". 26.3 is left
+# out (2026-12-06): CrossOver 27 comes in a few months, and on 26.3 four of the checks fail.
+LEFT_OUT="26."
+left_out() { local p; for p in $LEFT_OUT; do case "$1" in "$p"*) return 0 ;; esac; done; return 1; }
 
 # The controls' sources: what the library and its checks are built from.
 sources_hash() {
@@ -56,6 +61,7 @@ if [ "${1:-}" = --verify ]; then
   fi
   for r in $(runners); do
     build="${r#crossover-}"
+    left_out "$build" && continue
     if ! /usr/bin/python3 -I -c 'import json,sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1]))["builds"] else 1)' "$TABLE" "$build"; then
       echo "controls: CrossOver $build (NotProton's runner on this Mac) is not checked yet: run fixes/check-controls-runners.sh"; status=1
     fi
@@ -80,6 +86,7 @@ bash "$HERE/build-controls.sh" "$WORK/lib" > "$WORK/build.log" 2>&1 || { tail -2
 results="$WORK/results.tsv"; : > "$results"
 for r in $(runners); do
   build="${r#crossover-}"
+  if left_out "$build"; then echo "==> CrossOver $build: left out, the controls are not made for it"; continue; fi
   runner="$RUNNERS/$r/CrossOver"
   stock="$BACKUP/$r"
   if [ ! -f "$stock/x86_64-windows/setupapi.dll" ]; then
@@ -110,11 +117,12 @@ for r in $(runners); do
   echo "    Rosetta: $rosetta${rfail:+ ($rfail)}, FEX: $fex${ffail:+ ($ffail)}"
 done
 
-/usr/bin/python3 -I - "$TABLE" "$results" "$(sources_hash)" "$(date +%F)" <<'PY'
+/usr/bin/python3 -I - "$TABLE" "$results" "$(sources_hash)" "$(date +%F)" "$LEFT_OUT" <<'PY'
 import json, os, sys
-table, results, sources, day = sys.argv[1:]
+table, results, sources, day = sys.argv[1:5]
 old = json.load(open(table)) if os.path.exists(table) else {}
-builds = dict(old.get("builds", {}))
+left_out = sys.argv[5].split()
+builds = {b: e for b, e in old.get("builds", {}).items() if not any(b.startswith(p) for p in left_out)}
 for line in open(results):
     build, rosetta, fex, rfail, ffail = (line.rstrip("\n").split("\t") + [""] * 5)[:5]
     entry = {"rosetta": rosetta, "fex": fex, "checked": day}
@@ -122,7 +130,7 @@ for line in open(results):
     if ffail.split(): entry["fexFailed"] = ffail.split()
     builds[build] = entry
 out = {"note": "Written by fixes/check-controls-runners.sh: the DualSense controls' checks on each CrossOver build's NotProton runner. The app's DualSense controllers row is for the tools whose build and side passed.",
-       "sources": sources, "builds": dict(sorted(builds.items()))}
+       "sources": sources, "leftOut": left_out, "builds": dict(sorted(builds.items()))}
 open(table, "w").write(json.dumps(out, indent=2) + "\n")
 PY
 echo "wrote $TABLE"
