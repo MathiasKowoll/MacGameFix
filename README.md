@@ -3,8 +3,8 @@
 Fixes for Windows games on a Mac, and the small macOS app that installs, checks
 and removes them. It works with [CrossOver](https://www.codeweavers.com/crossover)
 through [NotProton](https://github.com/NotProtonNot/NotProton), the Steam Play
-tool for macOS. Some Games will work only through Notproton because his per game function
-and its the recommended way to use MacGameFix.
+tool for macOS. NotProton is the recommended way to use MacGameFix: it sets
+things up for each game, and some games work only through it.
 
 **[Download the latest release](https://github.com/MathiasKowoll/MacGameFix/releases/latest)**
 · [Guide](https://macgamefix.app/docs) · [Report a problem](docs/reporting.md)
