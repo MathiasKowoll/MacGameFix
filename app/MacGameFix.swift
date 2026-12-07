@@ -841,8 +841,8 @@ final class Model: ObservableObject {
                     // The list may have changed while the installer was asked: found again by its id.
                     guard let j = hits.firstIndex(where: { $0.id == hit.id }) else { continue }
                     // The re-probe is the authority, not the exit code.
-                    let took = install ? h.state == .installed
-                        : h.state == .absent || (hit.state == .noRecipe && h.state == .noRecipe)
+                    let took = h.state == .notNeeded || (install ? h.state == .installed
+                        : h.state == .absent || (hit.state == .noRecipe && h.state == .noRecipe))
                     if code != 0 { failed += 1; h.outcome = "Failed — see the log" }
                     else if !took { failed += 1; h.outcome = "Did not take — see the log" }
                     // A success is already in the state beside it, and in the status line.
@@ -1656,12 +1656,13 @@ struct GamesView: View {
         var id: String { hit?.id ?? "fix|" + game.name }
     }
 
-    /// Fixed counts a fix of an older build, a half one and one that needs repair: each is on disk.
+    /// Fixed counts a fix of an older build, a half one and one that needs repair: each is on disk;
+    /// and a game whose fix is not needed where it runs now.
     private func shows(_ hit: Hit) -> Bool {
         if model.onlyReview && model.keptLine(hit)?.needsUser != true { return false }
         switch filter {
         case .all, .allFixes: return true
-        case .fixed: return [.installed, .outdated, .half, .broken].contains(hit.state)
+        case .fixed: return [.installed, .outdated, .half, .broken, .notNeeded].contains(hit.state)
         case .notFixed: return [.absent, .noCarrier, .noRecipe, .blocked].contains(hit.state)
         }
     }
@@ -1896,8 +1897,8 @@ struct GameStatusCell: View {
                 Text(o).font(.caption).foregroundStyle(.orange).lineLimit(2).help(o)
             }
             if let b = hit.blocker {
-                // Waiting for a recipe is not a fault: a catalog update ends it.
-                Text(b).font(.caption).foregroundStyle(hit.state == .noRecipe ? Color.secondary : Color.red).lineLimit(2).help(b)
+                // Waiting for a recipe is not a fault: a catalog update ends it. Nor is a fix not needed.
+                Text(b).font(.caption).foregroundStyle([.noRecipe, .notNeeded].contains(hit.state) ? Color.secondary : Color.red).lineLimit(2).help(b)
             }
             // What the installer says of a fix it finds half in place (its "Why:" line): a fix in
             // NotProton's plugins for a game moved to the FEX tool, where it is not loaded.

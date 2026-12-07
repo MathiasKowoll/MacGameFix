@@ -254,7 +254,12 @@ One brings decoders instead of a library of its own:
   NINJA GAIDEN 3's own videos among them. The games with Windows Media videos
   are being played with it one at a time, without MacGameFix's own reader:
   NieR Replicant's first video opened through Media Foundation with the row on
-  (2026-12-07), with no reader asked. The same way serves any other
+  (2026-12-07), with no reader asked. RESIDENT EVIL 2 and 3 and Devil May Cry 5
+  played their VC-1 videos with the row on and the Game fix row off the same
+  day: their fix was only a decoder for those videos, so where the row is on for
+  them MacGameFix calls it not needed and takes it out (it stays for CrossOver
+  and NotProton's CrossOver 26 tool, whose GStreamer the row cannot reach).
+  The same way serves any other
   decoder CrossOver leaves out: `fixes/gst-codecs/README.md` says what has to
   match and how to add one, and `fixes/gst-codecs-LICENCES.md` holds the
   sources, hashes and licences.

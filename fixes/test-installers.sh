@@ -2214,6 +2214,31 @@ nc --install > /dev/null 2>&1; cmp -s "$ncd/mgvf-asf-reader.dll" "$FIX/mgvf-asf-
   && say ok "nier: a Video codecs row without the Windows Media decoders (an older MacGameFix's) leaves the reader in" || say FAIL "nier: older codecs row"
 nc --restore > "$W/nier-codecs3.log" 2>&1; ncoff; [ ! -e "$ncd" ] && [ "$(cat "$gvdf")" = "$ncbefore" ] \
   && say ok "nier: restore takes the fix out and leaves the launch options as they were" || say FAIL "nier: codecs restore ($(tail -2 "$W/nier-codecs3.log"))"
+# Devil May Cry 5 (and RESIDENT EVIL 2 and 3, the same installer) where the Video codecs row plays its videos: the fix
+# was only a decoder for them, so it is not needed at all, by either way; where the row does not play them it goes in.
+printf 'requires = Library/Application Support/notproton/plugins/mgf-gstreamer/libgstlibav.dylib\n' >> "$gplug/45-opus-vp9.conf"
+dmg="$gl/common/Devil May Cry 5"; dmd="$gplug/mgf-game-fixes/990009"; dmbefore="$(cat "$gvdf")"; dmown="$(cat "$dmg/amd_ags_x64.dll")"
+dm() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0 /bin/bash "$gfix/install-re-vc1-fix.sh" "$dmg" "$@"; }
+dmw() { dm --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken|notneeded)$' | tail -1; }
+dmon() { /usr/bin/perl -0pi -e 's/("990009"\s*\{\s*"LaunchOptions"\s*")/${1}NOTPROTON_OPUS_VP9=1 /' "$gvdf"; }
+dmok() { [ ! -e "$dmd" ] && [ "$(cat "$dmg/amd_ags_x64.dll")" = "$dmown" ] && [ ! -e "$dmg/amd_ags_x64_real.dll" ] && [ ! -e "$dmg/mgvf-asf-reader.dll" ]; }
+g="$dmg"; gmap ""
+dm --install --plugin > /dev/null 2>&1 && [ "$(dmw)" = installed ] && dmon && [ "$(dmw)" = outdated ] \
+  && dm --status 2>&1 | /usr/bin/grep -q "^Why: MacGameFix's Video codecs row plays this game's videos, so the fix is not needed; installing again takes it out$" \
+  && dm --install > "$W/dmc5-codecs1.log" 2>&1 && /usr/bin/grep -q '^notneeded -- ' "$W/dmc5-codecs1.log" && [ "$(dmw)" = notneeded ] && dmok \
+  && [ "$(ncoff; cat "$gvdf")" = "$dmbefore" ] \
+  && say ok "dmc5 by the row, then the Video codecs row on for the game: outdated, and the next install takes the fix and its switch out (notneeded)" \
+  || say FAIL "dmc5 with the codecs row, by the row ($(dmw), $(tail -2 "$W/dmc5-codecs1.log"))"
+[ "$(dmw)" = absent ] && dm --install --folder > /dev/null 2>&1 && [ "$(dmw)" = installed ] && dmon && [ "$(dmw)" = outdated ] \
+  && dm --install --plugin > "$W/dmc5-codecs2.log" 2>&1 && [ "$(dmw)" = notneeded ] && dmok \
+  && say ok "dmc5 beside the game, then the codecs row on: the next install, whatever way it names, takes it out" \
+  || say FAIL "dmc5 with the codecs row, beside the game ($(dmw), $(tail -2 "$W/dmc5-codecs2.log"))"
+gmap "$(printf '\t\t\t"990009"\n\t\t\t{\n\t\t\t\t"name"\t\t"notproton-26.3"\n\t\t\t\t"config"\t\t""\n\t\t\t\t"priority"\t\t"250"\n\t\t\t}\n')"
+[ "$(dmw)" = absent ] && dm --install > "$W/dmc5-codecs3.log" 2>&1 && [ "$(dmw)" = installed ] && [ -f "$dmg/mgvf-asf-reader.dll" ] \
+  && say ok "dmc5 moved to NotProton's CrossOver 26 tool, the codecs row still switched on: absent, and the fix goes in with its reader" \
+  || say FAIL "dmc5 on the 26 tool ($(dmw), $(tail -2 "$W/dmc5-codecs3.log"))"
+gmap ""; dm --restore > /dev/null 2>&1; dm --restore > "$W/dmc5-codecs4.log" 2>&1 && [ "$(dmw)" = notneeded ] && dmok && ncoff && [ "$(cat "$gvdf")" = "$dmbefore" ] \
+  && say ok "dmc5: restore with the codecs row on leaves nothing and changes nothing" || say FAIL "dmc5: codecs restore ($(dmw), $(tail -2 "$W/dmc5-codecs4.log"))"
 rm -rf "$gplug/mgf-gstreamer" "$gplug/45-opus-vp9.conf"; printf '%s\n' "$nccfg" > "$gcfg"
 # God of War's settings go with the fix, either way round, and a value someone chose is kept.
 gowg="$gl/common/GodOfWar"; gowini="$gplug/mgf-game-fixes/1593500/gow-depth-fix.ini"

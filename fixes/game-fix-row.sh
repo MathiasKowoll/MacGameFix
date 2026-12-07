@@ -234,6 +234,43 @@ gfr_codecs_drop() {
   GFR_FILES=(${keep[@]+"${keep[@]}"})
 }
 
+# A fix that was only ever a decoder for the game's videos is not needed at all where the row
+# plays them: RESIDENT EVIL 2 and 3 and Devil May Cry 5 played their VC-1 videos on NotProton's
+# Preview 41303 Rosetta tool with the row on and the Game fix row off (2026-12-07). There, by
+# either way, the fix is taken out and its installer answers "notneeded"; a fix still in place
+# reads "outdated", so the agent's next install takes it out. Restore is untouched. Where the
+# row does not play them (as for gfr_codecs_drop) the installer goes on as before, and a game
+# that moves there reads absent and the fix goes back in.
+#
+#   gfr_codecs_cover <library> <this script> <mode> <the installer's own arguments>...
+#                  after gfr_setup and before gfr_main; returns when the installer is to go on
+gfr_codecs_cover() {
+  local lib="$1" script="$2" mode="$3" folder; shift 3
+  [ "${GFR_INNER:-0}" = 1 ] && return 0
+  gfr_codecs_on "$lib" || return 0
+  local why="MacGameFix's Video codecs row plays this game's videos, so the fix is not needed"
+  case "$mode" in
+  --status|status)
+    gfr_say_tool
+    folder="$(gfr_folder_word "$script" "$@")"
+    if gfr_present || { [ -n "$folder" ] && [ "$folder" != absent ]; }; then
+      echo "Why: $why; installing again takes it out" >&2; echo outdated
+    else
+      echo "Why: $why" >&2; echo notneeded
+    fi
+    exit 0 ;;
+  --install|install)
+    gfr_restore || exit 1
+    folder="$(gfr_folder_word "$script" "$@")"
+    if [ -n "$folder" ] && [ "$folder" != absent ]; then
+      GFR_INNER=1 /bin/bash "$script" "$@" --restore || exit 1
+    fi
+    echo "notneeded -- $why; nothing of it is in place"
+    exit 0 ;;
+  esac
+  return 0
+}
+
 gfr_can() {
   GFR_WHY=""
   if [ -z "$GFR_APPID" ]; then GFR_WHY="the game is not in a Steam library, so NotProton has no page for it"

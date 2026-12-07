@@ -27,7 +27,8 @@ struct KeptLine: Equatable {
 
     var condition: Condition {
         switch word {
-        case "In place": return .inPlace
+        // A game that needs no fix where it runs now is as well off as one with it in place.
+        case "In place", "Not needed here": return .inPlace
         case "Failed", "Folder not found", "Cannot be installed here": return .review
         case "Waiting for a recipe": return .recipe
         default: return .waiting
@@ -49,6 +50,10 @@ struct KeptLine: Equatable {
             // A fix made for each build of the game, with none for this build
             // yet: nothing for the user to do, and a catalog update ends it.
             case "norecipe": return line("Waiting for a recipe")
+            // A fix the installer says the game does not need where it runs now.
+            case "notneeded":
+                let last = state.events.last { $0.game == kept.name && !$0.failed }
+                return line("Not needed here", last?.message)
             // A fix for a macOS game's app its installer will not install here:
             // the user has to act (Steam's verify, or Keep off), so it is to
             // review, with the installer's reason, but nothing failed.
