@@ -1916,8 +1916,8 @@ last="$(ori --restore 2>/dev/null | head -1)"
 # NotProton's plugins folder under the game's app id, the loader and the shared row, the row's switch
 # in the launch options, and nothing in the game's folder. One way at a time, either way round.
 # The game has Denuvo and does not start in NotProton without the Engine fixes row, so this
-# installer brings that row with the Game fix row: its record for this game, mgf-engine.dylib
-# and its switch.
+# installer brings that row with the Game fix row: its record (the row is one kept on every
+# game's page, so it names no app), mgf-engine.dylib and its switch.
 gh="$W/gfrhome"; gl="$W/gfr/steamapps"; gg="$gl/common/Rayman Legends Retold"; gc="$gl/compatdata/4084710"; gfix="$W/gfr/fixes"
 gnp="$gh/Library/Application Support/notproton"; gplug="$gnp/plugins"; gsteam="$gh/Library/Application Support/Steam"
 gvdf="$gsteam/userdata/1/config/localconfig.vdf"; grun="$gsteam/compatibilitytools.d/notproton-fex-rosetta-41303/run"
@@ -1948,10 +1948,10 @@ gfr --install --plugin > "$W/gfr3.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "
   && /usr/bin/grep -qx 'RaymanLegendsRetold_steam.exe|mgf-amd_ags_x64-rayman.dll' "$gplug/mgf-game-fixes/4084710/fix.txt" \
   && /usr/bin/grep -qx '\[NOTPROTON_MGF_GAME_FIX\]' "$gplug/mgf-shared.conf" && /usr/bin/grep -qx 'apps = 4084710' "$gplug/mgf-shared.conf" \
   && /usr/bin/grep -qx 'group = MacGameFix / Game fixes' "$gplug/mgf-shared.conf" \
-  && [ "$(/usr/bin/grep -c '^improves\|^needed_for' "$gplug/mgf-shared.conf")" = 2 ] && /usr/bin/grep -q '^improves = 4084710 ' "$gplug/mgf-shared.conf" \
+  && [ "$(/usr/bin/sed -n '/^\[NOTPROTON_MGF_GAME_FIX\]/,$p' "$gplug/mgf-shared.conf" | /usr/bin/grep -c '^improves\|^needed_for')" = 1 ] && /usr/bin/grep -q '^improves = 4084710 ' "$gplug/mgf-shared.conf" \
   && /usr/bin/grep -qx 'requires = Library/Application Support/notproton/plugins/mgf-game-fixes.dll' "$gplug/mgf-shared.conf" \
   && /usr/bin/grep -qx '\[NOTPROTON_MGF_ENGINE\]' "$gplug/mgf-shared.conf" && /usr/bin/grep -qx 'needed_for = 4084710 The game does not start.' "$gplug/mgf-shared.conf" \
-  && [ "$(/usr/bin/grep -cx 'apps = 4084710' "$gplug/mgf-shared.conf")" = 2 ] && cmp -s "$gplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" \
+  && /usr/bin/grep -qx 'requires = Library/Application Support/notproton/plugins/mgf-engine.dylib' "$gplug/mgf-shared.conf" && cmp -s "$gplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" \
   && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX' "$gplug/mgf-4084710.uses" \
   && /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 MTL_HUD_ENABLED=1 %command%' "$gvdf" \
   && /usr/bin/grep -q 'The Engine fixes row, which the game needs to start, comes with it' "$W/gfr3.log" \
