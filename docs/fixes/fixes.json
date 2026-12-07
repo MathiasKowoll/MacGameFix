@@ -1892,7 +1892,7 @@
       "executable": "RaymanLegendsRetold_steam.exe",
       "carrierDirectory": null,
       "alsoRuns": [],
-      "summary": "Glows and sparks burst into large bright shapes that flicker. The fix hands the game's three-float particle buffers to D3DMetal as four-float ones, which it reads correctly.",
+      "summary": "Glows and sparks burst into large bright shapes that flicker. The fix hands the game's three-float particle buffers to D3DMetal as four-float ones, which it reads correctly. The game has Denuvo: in NotProton it starts with the Engine fixes row on.",
       "page": "legacy/wiki/Rayman-Legends-Retold.md",
       "installs": [
         "amd_ags_x64-rayman.dll",
@@ -1930,7 +1930,7 @@
       "cause": "The vertex shaders fetch each particle's position and direction from `DXGI_FORMAT_R32G32B32_FLOAT` buffer views, and D3DMetal serves those as two floats an element with z = 0",
       "fix": "Each buffer the game makes such a view of is copied into a four-float one as the view is made, and the view is made there; no shader is changed",
       "backend": "**D3DMetal** with D3D12 (`RaymanLegendsRetold_steam.exe -dx12`), through Streamline",
-      "crossover": "Preview 27 through NotProton (Rosetta), Game Porting Toolkit 4.0b3, M4 Max, Steam build 26720422 (2026-12-03)",
+      "crossover": "Preview 27 through NotProton (Rosetta), Game Porting Toolkit 4.0b3, M4 Max, Steam builds 26720422 (2026-12-03) and 26941194 (2026-12-07)",
       "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Rayman-Legends-Retold.md",
       "graphicsBackend": "d3dmetal",
       "gptk": null,

@@ -75,7 +75,7 @@ CrossOver or D3DMetal version.
 | Ori and the Will of the Wisps | Hitches whenever something new comes on screen | NotProton with a Rosetta runner, D3DMetal |
 | Persona 5 Strikers | Video never starts; sound only | DXMT |
 | Phantom Blade Zero | Never opens a window under Rosetta (Denuvo); black menu video | D3DMetal 4, the Wine modules on, a prefix |
-| Rayman Legends Retold | Glows and sparks burst into large bright shapes that flicker | D3DMetal |
+| Rayman Legends Retold | Glows and sparks burst into large bright shapes that flicker | D3DMetal; it has Denuvo, so in NotProton the Engine fixes row on |
 | RESIDENT EVIL 2 | Crashes when a video plays | D3DMetal |
 | RESIDENT EVIL 3 | Crashes when a video plays | D3DMetal |
 | RESONANCE: A Plague Tale Legacy | "Shader Model 6.7 is not supported" | D3DMetal |

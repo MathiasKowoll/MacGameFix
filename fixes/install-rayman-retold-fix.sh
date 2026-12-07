@@ -39,7 +39,7 @@
 #
 # MGVF-SCOPE: folder
 # MGVF-GAME: Rayman Legends Retold | RaymanLegendsRetold_steam.exe |
-# MGVF-WHY: Glows and sparks burst into large bright shapes that flicker. The fix hands the game's three-float particle buffers to D3DMetal as four-float ones, which it reads correctly.
+# MGVF-WHY: Glows and sparks burst into large bright shapes that flicker. The fix hands the game's three-float particle buffers to D3DMetal as four-float ones, which it reads correctly. The game has Denuvo: in NotProton it starts with the Engine fixes row on.
 # MGVF-WAYS: folder plugin
 # MGVF-LOG: rayman-retold-fix.log
 
