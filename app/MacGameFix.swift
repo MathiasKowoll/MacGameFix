@@ -56,7 +56,7 @@ final class WindowLog: ObservableObject {
 
     /// For the tests: the empty line, and three things done as the Log lists them.
     nonisolated static func report() -> String {
-        var lines = appended([], "BioShock Infinite, native", "Build started.")
+        var lines = appended([], "BioShock Infinite, recomp", "Build started.")
         lines = appended(lines, "Game Feel — options for every game saved")
         lines = appended(lines, "Game Feel — options for every game saved")
         lines = appended(lines, "NotProton plugins — install Shaders kept whole", "installed\n1 row")
