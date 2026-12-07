@@ -3,5 +3,4 @@
 # catalog.json as "notes"; the app shows them with the update and the agent in its
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
-Rayman Legends Retold: after the game's update of 7 December (Steam build 26941194) the fix could not be installed beside the game. It can again: install the fix again to get it.
-Rayman Legends Retold has Denuvo and does not start in NotProton without the Engine fixes row. NotProton now offers that row for the game.
+Rayman Legends Retold: installed by NotProton's plugins, the fix now brings the Engine fixes row, which the game needs to start, and switches it on. A fix already installed that way asks to be installed again, with Steam closed.
