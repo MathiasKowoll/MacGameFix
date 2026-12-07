@@ -1,6 +1,6 @@
 {
   "about": "The games that run because of an improvement: one of the Wine modules MacGameFix installs into a CrossOver app or a NotProton runner, not a fix in the game's folder or prefix. A game is added after it was played, by us or by someone who reported it, never from what it should do. A report from someone else stays 'reported' until we play it, and a game we tried that does not run yet is 'in-progress'. A game that also needs a fix of its own names it in 'fix' (docs/fixes/games/<fix>.json).",
-  "updated": "2026-12-06",
+  "updated": "2026-12-07",
   "improvements": {
     "rosetta-copy-protection": {
       "name": "Copy protection under Rosetta",
@@ -168,6 +168,27 @@
           "crossover": "Preview 27.0.0.41303",
           "runner": "NotProton, Intel side",
           "notes": "Direct3D 9, so it draws through wined3d. With the fix armed through a launch option it reached its main menu in four of five starts; the other one ended with a stack overflow in the main thread about 3 s in and has not been explained. Played no further than the menu."
+        }
+      ]
+    },
+    {
+      "name": "Rayman Legends Retold",
+      "steamAppId": "4084710",
+      "improvement": "rosetta-copy-protection",
+      "fix": "rayman-legends-retold",
+      "status": "played",
+      "description": "Has Denuvo: it does not start under Rosetta without the improvement, which in NotProton is the Engine fixes row. Its own fix is for the particles alone.",
+      "tests": [
+        {
+          "date": "2026-12-07",
+          "status": "played",
+          "by": "MacGameFix",
+          "mac": "M4 Max",
+          "macos": "27.2",
+          "crossover": "Preview 27.0.0.41303",
+          "gptk": "4.0b3",
+          "runner": "NotProton, Intel side",
+          "notes": "Played on Steam build 26941194 with the Engine fixes row on. Here it was only ever started with the improvement in place; that it does not start without it is the author's word."
         }
       ]
     },

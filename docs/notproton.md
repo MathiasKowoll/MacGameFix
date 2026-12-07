@@ -293,6 +293,7 @@ this repository names the game by its Steam app:
 | Engine fixes | Persona 4 Golden | `needed_for` | The game crashes about 12 seconds after it starts. |
 | Engine fixes | STAR WARS: Galactic Racer | `needed_for` | The game closes before its first frame. |
 | Engine fixes | Rayman Origins Enhanced Edition | `needed_for` | The game closes a few seconds after it starts. |
+| Engine fixes | Rayman Legends Retold | `needed_for` | The game does not start. |
 | Engine fixes | Forza Horizon 6 | `improves` | Online sessions connect, and an idle timer thread stops using the processor. |
 | Rosetta exception priority | Forza Horizon 6 | `improves` | Cuts the waits while Rosetta handles the game's exceptions. |
 | Rosetta pipeline cache | Phantom Blade Zero | `improves` | The game compiles far fewer shaders at each start. |
