@@ -384,7 +384,7 @@ enum NativeInstallers {
     }
 }
 
-/// What the Native tab shows of the ports with their own installer, and what its buttons do.
+/// What the Recomp tab shows of the ports with their own installer, and what its buttons do.
 @MainActor
 final class NativeInstallersModel: ObservableObject {
     @Published var ports: [NativeInstallers.Port] = []

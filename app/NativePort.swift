@@ -57,7 +57,7 @@ final class NativePort: ObservableObject {
     }
 
     static let batman = NativePort(Config(
-        title: "Batman: Arkham Asylum, native",
+        title: "Batman: Arkham Asylum, recomp",
         summary: "The Mac version is a 32-bit Intel program that macOS no longer runs. This builds an Apple silicon program from your own copy.",
         gameFolder: "Batman Arkham Asylum GOTY",
         gameApp: "Batman Arkham Asylum GOTY.app",
@@ -80,7 +80,7 @@ final class NativePort: ObservableObject {
         footer: "Built on this Mac from the game Steam installed; MacGameFix carries nothing of the game. The build needs Apple's command line tools and FFmpeg (brew install ffmpeg pkg-config)."))
 
     static let bioshock = NativePort(Config(
-        title: "BioShock Infinite, native",
+        title: "BioShock Infinite, recomp",
         summary: "The Mac version is a 32-bit Intel program that macOS no longer runs. This builds an Apple silicon app from your own copy.",
         gameFolder: "BioShock Infinite",
         gameApp: "BioShock3.app",
@@ -377,7 +377,7 @@ final class NativePort: ObservableObject {
     }
 }
 
-/// The port's section in the Native tab: where the game and the sources are, the build, and Play.
+/// The port's section in the Recomp tab: where the game and the sources are, the build, and Play.
 struct NativePortSection: View {
     @ObservedObject var port: NativePort
     let extra: [URL]

@@ -1614,8 +1614,8 @@ check '/usr/bin/python3 -c "
 import json, re, sys
 t = json.load(open(sys.argv[1]))
 ns = [p for p in t[\"ports\"] if p[\"by\"] == \"NightSightProductions\"]; own = [p for p in t[\"ports\"] if p[\"by\"] == \"MathiasKowoll\"]
-ok = t[\"schema\"] == 1 and len(ns) == 5 and len(own) == 2 and len(t[\"ports\"]) == 7 and all(p[\"bundle\"] == \"recomp\" and p[\"url\"].startswith(\"https://github.com/NightSightProductions/\") for p in ns) and all(p[\"bundle\"].endswith(\"-recomp\") and p[\"bundleID\"].endswith(\".\" + p[\"bundle\"]) and p[\"url\"].startswith(\"https://github.com/MathiasKowoll/\") and p[\"buildTime\"] for p in own) and all(re.fullmatch(\"[0-9a-f]{64}\", p[\"sha256\"]) and p[\"size\"] > 0 and p[\"url\"].endswith(\".dmg\") and \"/v\" + p[\"version\"] + \"/\" in p[\"url\"] for p in t[\"ports\"])
-sys.exit(0 if ok else 1)" "$NIRES/native-installers.json"' "the app carries the table of seven ports (five of NightSightProductions', two Ori ports), each with one release's file by its address, size and SHA-256"
+ok = t[\"schema\"] == 1 and len(ns) == 6 and len(own) == 2 and len(t[\"ports\"]) == 8 and all(p[\"bundle\"] == \"recomp\" and p[\"url\"].startswith(\"https://github.com/NightSightProductions/\") for p in ns) and all(p[\"bundle\"].endswith(\"-recomp\") and p[\"bundleID\"].endswith(\".\" + p[\"bundle\"]) and p[\"url\"].startswith(\"https://github.com/MathiasKowoll/\") and p[\"buildTime\"] for p in own) and all(re.fullmatch(\"[0-9a-f]{64}\", p[\"sha256\"]) and p[\"size\"] > 0 and p[\"url\"].endswith(\".dmg\") and \"/v\" + p[\"version\"] + \"/\" in p[\"url\"] for p in t[\"ports\"])
+sys.exit(0 if ok else 1)" "$NIRES/native-installers.json"' "the app carries the table of eight ports (six of NightSightProductions', two Ori ports), each with one release's file by its address, size and SHA-256"
 check '/usr/bin/python3 -c "
 import json, sys
 t = json.load(open(sys.argv[1]))
@@ -1626,7 +1626,7 @@ NI="$T/ni"; mkdir -p "$NI/dmg/Install Fake Recomp.app/Contents/MacOS"
 printf '#include <stdlib.h>\n#include <unistd.h>\nint main(int c, char **v) { sleep(c > 1 ? atoi(v[1]) : 1); return 0; }\n' > "$NI/wait.c" && clang -o "$NI/dmg/Install Fake Recomp.app/Contents/MacOS/Install" "$NI/wait.c"
 /usr/bin/hdiutil create -volname Fake -srcfolder "$NI/dmg" -ov -format UDZO "$NI/Fake.dmg" >/dev/null
 NISHA=$(/usr/bin/shasum -a 256 "$NI/Fake.dmg" | cut -d" " -f1); NISIZE=$(/usr/bin/stat -f %z "$NI/Fake.dmg")
-nitable() { printf '{"schema": %s, "ports": [{"id": "fake-port", "title": "Fake, native", "summary": "s", "by": "Someone", "steamApp": "5151", "gameExecutable": "Fake_x64.exe", "app": "Fake.app", "bundle": "recomp", "installer": "%s", "version": "%s", "url": "file://%s", "sha256": "%s", "size": %s, "page": "https://example.com"}]}\n' "$1" "$2" "$3" "$NI/Fake.dmg" "$4" "$NISIZE" > "$NI/table.json"; }
+nitable() { printf '{"schema": %s, "ports": [{"id": "fake-port", "title": "Fake, recomp", "summary": "s", "by": "Someone", "steamApp": "5151", "gameExecutable": "Fake_x64.exe", "app": "Fake.app", "bundle": "recomp", "installer": "%s", "version": "%s", "url": "file://%s", "sha256": "%s", "size": %s, "page": "https://example.com"}]}\n' "$1" "$2" "$3" "$NI/Fake.dmg" "$4" "$NISIZE" > "$NI/table.json"; }
 export MACGAMEFIX_NATIVE_INSTALLERS="$NI/table.json"
 nitable 1 "Install Fake Recomp.app" 1.2.0 "$NISHA"
 NIDIR="$SUPPORT/MacGameFix/native-installers"
@@ -1667,7 +1667,7 @@ nitable 1 "../Install Fake Recomp.app" 1.2.0 "$NISHA"
 check '[ "$(nirep)" = "native installers: none" ] && ! "$BIN" --native-installer-stage fake-port >/dev/null' "an installer name that is a path is not a port"
 # A port that names its GitHub repository and its file there has that repository's latest release.
 # A folder stands for GitHub: a release as its API writes one, for each repository.
-nirtable() { printf '{"schema": 1, "ports": [{"id": "fake-port", "title": "Fake, native", "summary": "s", "by": "Someone", "steamApp": "5151", "gameExecutable": "Fake_x64.exe", "app": "Fake.app", "bundle": "recomp", "installer": "Install Fake Recomp.app", "repo": "%s", "asset": "Fake.dmg", "version": "1.2.0", "url": "file://%s", "sha256": "%s", "size": %s, "page": "https://example.com"}]}\n' "$1" "$NI/Fake.dmg" "$NISHA" "$NISIZE" > "$NI/table.json"; }
+nirtable() { printf '{"schema": 1, "ports": [{"id": "fake-port", "title": "Fake, recomp", "summary": "s", "by": "Someone", "steamApp": "5151", "gameExecutable": "Fake_x64.exe", "app": "Fake.app", "bundle": "recomp", "installer": "Install Fake Recomp.app", "repo": "%s", "asset": "Fake.dmg", "version": "1.2.0", "url": "file://%s", "sha256": "%s", "size": %s, "page": "https://example.com"}]}\n' "$1" "$NI/Fake.dmg" "$NISHA" "$NISIZE" > "$NI/table.json"; }
 NIREL="$T/ni-releases"; mkdir -p "$NIREL"
 nirel() { printf '{"tag_name": "v%s", "draft": false, "prerelease": %s, "assets": [{"name": "%s", "size": %s, "digest": "sha256:%s", "browser_download_url": "%s"}]}\n' "$1" "$2" "$3" "$NISIZE" "$4" "$5" > "$NIREL/someone_fake.json"; }
 export MACGAMEFIX_NATIVE_RELEASES="$NIREL"
@@ -1745,7 +1745,7 @@ rm -rf "$MACGAMEFIX_HOME/Library/Application Support/Steam/userdata" "$NSB" "$MA
 # header and what was said of it, and the same thing done again at once is listed once.
 R=$("$BIN" --window-log-report)
 check 'has "$R" "Nothing yet. What this window installs, removes or switches is listed here, until it is closed."' "an empty Log says what it lists"
-check '[ "$(printf "%s\n" "$R" | /usr/bin/sed -n "3,4p")" = "$(printf "▸ BioShock Infinite, native\n  Build started.")" ]' "the first thing done is a header and what was said, with no blank line above it"
+check '[ "$(printf "%s\n" "$R" | /usr/bin/sed -n "3,4p")" = "$(printf "▸ BioShock Infinite, recomp\n  Build started.")" ]' "the first thing done is a header and what was said, with no blank line above it"
 check '[ "$(printf "%s\n" "$R" | /usr/bin/grep -c "Game Feel — options for every game saved")" = 1 ]' "the same thing done twice in a row with nothing said is listed once"
 check '[ "$(printf "%s\n" "$R" | /usr/bin/tail -4)" = "$(printf "\n▸ NotProton plugins — install Shaders kept whole\n  installed\n  1 row")" ]' "each line said is indented under its header, a blank line after the one before"
 # The Update button of a port built from sources (NativePort.updateBrings): offered only while it

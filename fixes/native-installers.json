@@ -4,7 +4,7 @@
   "ports": [
     {
       "id": "doom-2016",
-      "title": "DOOM (2016), native",
+      "title": "DOOM (2016), recomp",
       "summary": "DOOM never had a Mac version. NightSightProductions' port builds an Apple silicon app from your own Windows copy, with no Wine.",
       "by": "NightSightProductions",
       "steamApp": "379720",
@@ -21,8 +21,28 @@
       "page": "https://github.com/NightSightProductions/DOOM-Recomp"
     },
     {
+      "id": "doom-eternal",
+      "title": "DOOM Eternal, recomp",
+      "summary": "DOOM Eternal never had a Mac version. NightSightProductions' port builds an Apple silicon app from your own Windows copy, with no Wine, and draws with Metal.",
+      "by": "NightSightProductions",
+      "steamApp": "782330",
+      "gameExecutable": "DOOMEternalx64vk.exe",
+      "app": "DOOM Eternal.app",
+      "bundle": "recomp",
+      "bundleID": "com.nightsightproductions.doom-eternal-recomp",
+      "installer": "Install DOOM Eternal Recomp.app",
+      "repo": "NightSightProductions/DOOM-Eternal-Recomp",
+      "asset": "DOOM-Eternal-Recomp-macOS.dmg",
+      "version": "1.0.0",
+      "buildTime": "10 to 25 minutes",
+      "url": "https://github.com/NightSightProductions/DOOM-Eternal-Recomp/releases/download/v1.0.0/DOOM-Eternal-Recomp-macOS.dmg",
+      "sha256": "d00cc5f0967973a93033da8c1d166dbc661edf831d9e74b009cb2b4ed4bb9103",
+      "size": 5314131,
+      "page": "https://github.com/NightSightProductions/DOOM-Eternal-Recomp"
+    },
+    {
       "id": "wolfenstein-youngblood",
-      "title": "Wolfenstein: Youngblood, native",
+      "title": "Wolfenstein: Youngblood, recomp",
       "summary": "NightSightProductions' port builds an Apple silicon app from your own Windows copy, with no Wine.",
       "by": "NightSightProductions",
       "steamApp": "1056960",
@@ -40,7 +60,7 @@
     },
     {
       "id": "wolfenstein-new-colossus",
-      "title": "Wolfenstein II: The New Colossus, native",
+      "title": "Wolfenstein II: The New Colossus, recomp",
       "summary": "NightSightProductions' port builds an Apple silicon app from your own Windows copy, with no Wine.",
       "by": "NightSightProductions",
       "steamApp": "612880",
@@ -58,7 +78,7 @@
     },
     {
       "id": "wolfenstein-old-blood",
-      "title": "Wolfenstein: The Old Blood, native",
+      "title": "Wolfenstein: The Old Blood, recomp",
       "summary": "NightSightProductions' port builds an Apple silicon app from your own Windows copy, with no Wine.",
       "by": "NightSightProductions",
       "steamApp": "350080",
@@ -76,7 +96,7 @@
     },
     {
       "id": "wolfenstein-new-order",
-      "title": "Wolfenstein: The New Order, native",
+      "title": "Wolfenstein: The New Order, recomp",
       "summary": "NightSightProductions' port builds an Apple silicon app from your own Windows copy, with no Wine.",
       "by": "NightSightProductions",
       "steamApp": "201810",
@@ -94,7 +114,7 @@
     },
     {
       "id": "ori-will-of-the-wisps",
-      "title": "Ori and the Will of the Wisps, native",
+      "title": "Ori and the Will of the Wisps, recomp",
       "summary": "This port builds an Apple silicon app from your own Windows copy, with no Wine. With NotProton, the game's own Steam entry can start it, and saves sync with Windows through Steam Cloud.",
       "by": "MathiasKowoll",
       "steamApp": "1057090",
@@ -114,7 +134,7 @@
     },
     {
       "id": "ori-blind-forest-de",
-      "title": "Ori and the Blind Forest: Definitive Edition, native",
+      "title": "Ori and the Blind Forest: Definitive Edition, recomp",
       "summary": "This port builds an Apple silicon app from your own Windows copy, with no Wine. With NotProton, the game's own Steam entry can start it, and saves sync with Windows through Steam Cloud.",
       "by": "MathiasKowoll",
       "steamApp": "387290",

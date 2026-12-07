@@ -672,11 +672,13 @@ pass, or when the window next opens (`app/GameMode.swift`).
 Game Feel's options are read when a bottle starts, so in CrossOver change them
 before you open Steam there (engine/README.md, "The options").
 
-## Native ports
+## Recomp: native ports
 
-The **Native** tab has the games that run as Apple silicon programs built on
-this Mac from the copy you own, without CrossOver or Wine. MacGameFix carries
-nothing of any game. There are two kinds.
+The **Recomp** tab (called Native until 2026-12-06) has the games that run as
+Apple silicon programs built on this Mac from the copy you own, without
+CrossOver or Wine. Every one of them is a static recompilation: the game's own
+program translated to C and compiled for this Mac, which is what the tab is
+named for. MacGameFix carries nothing of any game. There are two kinds.
 
 **Built from sources** (`app/NativePort.swift`): Batman: Arkham Asylum and
 BioShock Infinite, whose Mac versions are 32-bit Intel programs that macOS no
@@ -686,9 +688,9 @@ author's are taken at one commit, the one that was read; with the downloaded
 sources at that commit there is no Update button, since it could bring nothing.
 
 **With an installer of their own** (`app/NativeInstallers.swift`):
-NightSightProductions' ports of DOOM (2016), Wolfenstein: The New Order,
-The Old Blood, II: The New Colossus and Youngblood, which never had a Mac
-version. Each is released as a disk image with an installer that finds your
+NightSightProductions' ports of DOOM (2016), DOOM Eternal, Wolfenstein: The
+New Order, The Old Blood, II: The New Colossus and Youngblood, which never had
+a Mac version. Each is released as a disk image with an installer that finds your
 Windows copy of the game, builds the port in about a quarter of an hour, and
 leaves the game's app in Applications. Their author agreed to MacGameFix
 getting that installer and running it for the player. MacGameFix's author's
@@ -1637,8 +1639,8 @@ how, is in the game's page under `legacy/wiki/`.
   carries as they wrote them (`app/notproton-plugins/`).
 - **[NightSightProductions](https://github.com/NightSightProductions)**
   (MIT): the Recomp-Framework behind the native ports, and the ports of DOOM
-  (2016) and four Wolfenstein games whose installers the Native tab gets and
-  opens, with their author's agreement.
+  (2016), DOOM Eternal and four Wolfenstein games whose installers the Recomp
+  tab gets and opens, with their author's agreement.
 - **[bioshock-infinite-recomp](https://github.com/bmbowdish/bioshock-infinite-recomp)
   by bmbowdish**: the native port of BioShock Infinite, and the change that
   added it to MacGameFix.

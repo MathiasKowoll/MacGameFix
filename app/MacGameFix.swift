@@ -32,7 +32,7 @@ import UniformTypeIdentifiers
 
 /// What this window changed since it opened, which Settings shows as its Log: one list for every
 /// tab. Until 2026-11-28 it was the Games model's own, so only a fix or a Wine module installed
-/// left a line; the NotProton plugins, the Native tab and Game Feel left none, and an empty Log
+/// left a line; the NotProton plugins, the Recomp tab and Game Feel left none, and an empty Log
 /// read as a log that had failed. It is kept in memory only, and goes with the window.
 @MainActor
 final class WindowLog: ObservableObject {
@@ -56,7 +56,7 @@ final class WindowLog: ObservableObject {
 
     /// For the tests: the empty line, and three things done as the Log lists them.
     nonisolated static func report() -> String {
-        var lines = appended([], "BioShock Infinite, native", "Build started.")
+        var lines = appended([], "BioShock Infinite, recomp", "Build started.")
         lines = appended(lines, "Game Feel — options for every game saved")
         lines = appended(lines, "Game Feel — options for every game saved")
         lines = appended(lines, "NotProton plugins — install Shaders kept whole", "installed\n1 row")
@@ -1386,7 +1386,7 @@ struct ContentView: View {
                 EngineView(model: model).padding(.top, 6)
                     .tabItem { Text("Improvements") }
                 NativeBuildsView(model: model).padding(.top, 6)
-                    .tabItem { Text("Native") }
+                    .tabItem { Text("Recomp") }
                 if model.padAvailable {
                     ControllersView(model: model).padding(.top, 6)
                         .tabItem { Text("Game Feel") }
@@ -3705,7 +3705,7 @@ enum Entry {
             exit(0)
         }
         if let i = args.firstIndex(of: "--native-installer-stage"), i + 1 < args.count {
-            // One port's installer downloaded, checked and taken out of its disk image, as the Native tab's
+            // One port's installer downloaded, checked and taken out of its disk image, as the Recomp tab's
             // Install does before it opens it: where it is, or why not.
             guard let port = NativeInstallers.ports(fresh: true).first(where: { $0.id == args[i + 1] }) else {
                 print("\(args[i + 1]) is no port the catalog names."); exit(1)
