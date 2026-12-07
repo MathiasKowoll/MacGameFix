@@ -32,7 +32,7 @@ Denuvo-protected games such as Phantom Blade Zero, Persona 4 Golden and
 STAR WARS: Galactic Racer, is no longer put into CrossOver and has no section: NotProton's
 runners keep CodeWeavers' and NotProton's files, and those games get the same from the
 **Engine fixes** row on their Compatibility page; a CrossOver that still has it from an
-earlier version is listed with a *Remove* button, which puts CrossOver's own files back; the
+earlier version keeps those files until it is updated or installed again; the
 games played, reported or in progress are in [`docs/improvements`](improvements)), see
 [`engine/README.md`](../engine/README.md), each with a switch and an Update button for every CrossOver
 app and NotProton runner (the stable CrossOver and the latest Preview are maintained; an older
@@ -178,8 +178,8 @@ until you turn it on, and the fixes stay in the games' own folders as before.
   runner by its release ("CrossOver Preview 20261015"), with a switch, and *All*
   and *None*. The switch is the action: on installs that improvement there, off
   puts CrossOver's own files back, and the other improvement is left as it is.
-  *Copy protection under Rosetta* is no longer installed, kept or put back; where
-  it is still in a CrossOver, *Remove* takes it out. A game whose fix needs an improvement that is in no
+  *Copy protection under Rosetta* is no longer installed, kept or put back, and
+  is not listed. A game whose fix needs an improvement that is in no
   CrossOver says so in Games, beside the fix, with an *Install…* button. Only a CrossOver of a build and Wine the modules were built for can be
   turned on; the others say so. Turning on a CrossOver app asks first. With the
   Wine modules on automatic, the agent keeps them in the CrossOver installs that

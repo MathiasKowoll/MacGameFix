@@ -47,10 +47,12 @@ enum EnginePart: String, CaseIterable, Identifiable {
     /// The improvements MacGameFix still puts into a CrossOver. Rosetta's CPU for copy protection
     /// is no longer one (the user, 2026-12-06: it is no longer for CrossOver; under NotProton a
     /// game gets the same from the Engine fixes row). So Improvements has no section for it, the
-    /// agent neither installs it nor puts it back, and a CrossOver that still has it from an
-    /// earlier version is listed with a button that takes it out (EngineLeftSection). The
-    /// installer still knows the part, which is how it is taken out, and the command line still
-    /// takes --part=rosetta.
+    /// agent neither installs it nor puts it back, and Update All leaves it alone. A CrossOver
+    /// that still has it from an earlier version is not listed either (a list with a Remove
+    /// button was there for a day; the user took it out, 2026-12-06): it keeps the files until a
+    /// CrossOver update replaces them, or engine-modules.sh --restore --part=rosetta takes them
+    /// out by hand. The installer and the command line still know the part, and the reports
+    /// still say where it is.
     static let offered: [EnginePart] = [.controls]
 
     var title: String {
