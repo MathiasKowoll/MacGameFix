@@ -1208,7 +1208,7 @@ check 'has "$D" "[NOTPROTON_MGF_DXR_OFF]" && has "$D" "on = 1" && has "$D" "env 
 V=$(cat "$NPV")
 check 'has "$OUT" "NVIDIA driver row: written" && has "$V" "[NOTPROTON_MGF_NVIDIA_DRIVER]" && has "$V" "on = 1" && has "$V" "group = MacGameFix / Graphics" && has "$V" "tools = notproton-fex-rosetta*"' "the NVIDIA driver row is written for every game, for the Rosetta tools it was played on"
 check '[ "$(/usr/bin/grep -c "^patch = D3DMetal/x86_64: " "$NPV")" = 2 ] && [ "$(/usr/bin/grep -o "=9f [a-f0-9]*=86 00=01 00 48 b8" "$NPV" | /usr/bin/grep -c .)" = 4 ] && [ "$(/usr/bin/grep -c "72 36 31 36 5f 34 31 | .* 72 35 36 30 5f 38 38$" "$NPV")" = 2 ]' "its two patches write 99999 over D3DMetal's driver version, one form for D3DMetal 4 and one for D3DMetal 3"
-check 'has "$D" "improves = 4115450 With DLSS on, the game crashes while a level loads." && has "$V" "improves = 4080220 The game asks you to update your graphics driver every time it starts." && ! has "$D$V" "needed_for"' "a NotProton that reads improves is told the game each row is for: ray tracing off for Phantom Blade Zero, the driver version for EA SPORTS FC 27"
+check 'has "$D" "improves = 4115450 With DLSS on, the game crashes while a level loads." && has "$D" "improves = 2483190 With ray tracing turned on, the game closes with FHE21 at every start." && has "$V" "improves = 4080220 The game asks you to update your graphics driver every time it starts." && ! has "$D$V" "needed_for"' "a NotProton that reads improves is told the game each row is for: ray tracing off for Phantom Blade Zero, the driver version for EA SPORTS FC 27"
 check '! /usr/bin/grep -Eq "^(improves|needed_for)" "$NPF" "$NPR"' "the rows with a type name no game: NotProton refuses the fields there"
 MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240 "$BIN" --rows-keep >/dev/null
 check '[ "$(MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240 "$BIN" --rows-keep)" = "rows: nothing to do" ]' "rows already right are left as they are"
@@ -1216,7 +1216,7 @@ cp "$CT/notproton-a/run" "$T/run-with-patch"
 # A NotProton from before needed_for and improves refuses a row that carries them: it gets the
 # rows as they were before the fields.
 DXR0="$(printf '%s\n' '[NOTPROTON_MGF_DXR_OFF]' 'label = Ray tracing off' 'group = MacGameFix / Game fixes' \
-  'description = The game sees no ray tracing. For a game that closes as a level loads: Phantom Blade Zero with DLSS on' 'section = dev' 'on = 1' 'env = D3DM_SUPPORT_DXR=0')"
+  'description = The game sees no ray tracing. For a game that closes when ray tracing is offered or turned on: Phantom Blade Zero with DLSS on, Forza Horizon 6' 'section = dev' 'on = 1' 'env = D3DM_SUPPORT_DXR=0')"
 NVD0="$(printf '%s\n' '[NOTPROTON_MGF_NVIDIA_DRIVER]' 'label = NVIDIA driver version' 'group = MacGameFix / Graphics' \
   'description = The game presents a nag about the NVIDIA driver being out of date.' 'on = 1' 'tools = notproton-fex-rosetta*' \
   'patch = D3DMetal/x86_64: 48 c7 42 04 02=9f e1=86 00=01 00 48 b8 72 36 31 36 5f 34 31 | 48 c7 42 04 2d=9f db=86 00=01 00 48 b8 72 35 36 30 5f 38 38' \

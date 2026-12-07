@@ -1691,6 +1691,14 @@ f6rdo --restore > "$f6r/restore.log" 2>&1 \
   && ! f6ropts | /usr/bin/grep -q NOTPROTON_MGF_ENGINE \
   && say ok "fh6 on 41303: restore takes the row, its library and its switch out" \
   || say FAIL "fh6 rows: restore ($(f6rst), $(f6ropts), $(tail -3 "$f6r/restore.log" | tr '\n' ' '))"
+# The app's "Ray tracing off" row in NotProton's plugins: the install switches it on for FH6, and
+# restore takes the switch out with the rest.
+printf '[NOTPROTON_MGF_DXR_OFF]\nlabel = Ray tracing off\non = 1\nenv = D3DM_SUPPORT_DXR=0\n' > "$f6rplug/mgf-dxr.conf"
+f6rdo --install > "$f6r/install-dxr.log" 2>&1 && f6ropts | /usr/bin/grep -q 'NOTPROTON_MGF_DXR_OFF=1 .*PERSONAL=keep %command%$' \
+  && f6rdo --restore > "$f6r/restore-dxr.log" 2>&1 && ! f6ropts | /usr/bin/grep -q NOTPROTON_MGF_DXR_OFF \
+  && say ok "fh6 on 41303: where the ray tracing row is kept, the install switches it on and restore takes the switch out" \
+  || say FAIL "fh6 ray tracing row ($(f6ropts), $(tail -3 "$f6r/install-dxr.log" | tr '\n' ' '))"
+rm -f "$f6rplug/mgf-dxr.conf"
 
 # BY NOTPROTON'S PLUGINS. The D3D12 fixes and the Xbox sign-in fix as one DLL the Game fix row
 # loads (fh6-plugin.dll, the hooks by NotProton's author): then nothing of them is in the game's

@@ -10,8 +10,8 @@ with tempfile.TemporaryDirectory() as td:
     def vdf(options):
         encoded=json.dumps(options)
         return '// retained comment\n"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "2483190" { "LaunchOptions" '+encoded+' "Other" "{literal}" } "999" { "LaunchOptions" "KEEP=1 %command%" } } } } } }\n'
-    def run(mode,ok=True,chain_in_ntdll=False):
-        r=subprocess.run(['/usr/bin/perl',str(helper),mode,str(pfx)],env=dict(os.environ,HOME=str(root),MGF_FH6_CHAIN_IN_NTDLL='1' if chain_in_ntdll else '0'),text=True,capture_output=True)
+    def run(mode,ok=True,chain_in_ntdll=False,dxr_off=False):
+        r=subprocess.run(['/usr/bin/perl',str(helper),mode,str(pfx)],env=dict(os.environ,HOME=str(root),MGF_FH6_CHAIN_IN_NTDLL='1' if chain_in_ntdll else '0',MGF_FH6_DXR_OFF='1' if dxr_off else '0'),text=True,capture_output=True)
         assert (r.returncode==0)==ok,(mode,r.stdout,r.stderr)
         return r
     original=vdf('PERSONAL="a b" %command% --argument "keep me"');cfg.write_text(original)
@@ -48,4 +48,12 @@ with tempfile.TemporaryDirectory() as td:
     run('install',chain_in_ntdll=True)
     assert '"LaunchOptions" "NOTPROTON_ROSETTA_TRAP_BOOST=1 NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_STATS=1 NOTPROTON_ENV_WINE_SOFTWARE_ALU_BRIDGE=0 %command%"' in cfg.read_text(),cfg.read_text()
     run('diagnostics-off',chain_in_ntdll=True);assert 'NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_STATS=0' in cfg.read_text()
-    print('PASS: status is read-only; Steam refusal; quoted options; unrelated apps; idempotence; diagnostics; exact restore; baseline preservation; wrapper refusal; absent field insertion; chain in ntdll: plugin switch only, our variables removed exactly, user values kept')
+    # The ray tracing row: switched on where it is kept, a 0 the player chose kept, taken out by restore.
+    (pfx/'.mgf-fh6-launch-options.json').unlink(missing_ok=True)
+    original=vdf('PERSONAL=keep %command%');cfg.write_text(original)
+    run('status',False,dxr_off=True);run('install',dxr_off=True)
+    assert '"LaunchOptions" "NOTPROTON_ENV_WINE_SOFTWARE_ALU_BRIDGE=1 NOTPROTON_ENV_WINE_SOFTWARE_BRIDGE_RESUME=0 NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_CHAIN=1 NOTPROTON_ROSETTA_TRAP_BOOST=1 NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_STATS=0 NOTPROTON_MGF_DXR_OFF=1 PERSONAL=keep %command%"' in cfg.read_text(),cfg.read_text()
+    run('status',dxr_off=True);run('restore',dxr_off=True);assert cfg.read_text()==original
+    cfg.write_text(vdf('NOTPROTON_MGF_DXR_OFF=0 %command%'));run('install',dxr_off=True)
+    assert 'NOTPROTON_MGF_DXR_OFF=0 %command%' in cfg.read_text() and 'NOTPROTON_MGF_DXR_OFF=1' not in cfg.read_text()
+    print('PASS: ray tracing row switched on, the player 0 kept; status is read-only; Steam refusal; quoted options; unrelated apps; idempotence; diagnostics; exact restore; baseline preservation; wrapper refusal; absent field insertion; chain in ntdll: plugin switch only, our variables removed exactly, user values kept')
