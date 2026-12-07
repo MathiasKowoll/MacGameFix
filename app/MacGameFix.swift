@@ -1073,7 +1073,12 @@ extension Model {
                 await Task.yield()
                 // As with the games, the state asked afterwards is the authority.
                 let state = await Engine.status(row.target, part: row.part, catalog: modulesDir)
-                let took = install ? state == .installed : state == .absent
+                // An update of a NotProton runner the modules no longer go into takes out what an
+                // earlier install put there: nothing of the improvement is left for it, and that
+                // is the update done, not a failure. The runner then leaves the list.
+                let retired = install && code == 0 && state == .noModules && row.target.app == nil
+                if retired { settings.forget(row.part, row.target.key); settings.save() }
+                let took = install ? state == .installed || retired : state == .absent
                 if let i = engineRows.firstIndex(where: { $0.id == row.id }) {
                     engineRows[i].state = state
                     engineRows[i].outcome = code == 0 && took ? nil : "Failed — see the log in Settings"

@@ -248,8 +248,9 @@ check 'cwca7 && cwfex7 && ! grep -q -e x86_64 -e aarch64 "$S7/installed.list" 2>
 E3 "$X3" --part=controls >/dev/null
 check 'ours3 "$X3" x86_64-unix/winecoreaudio.so && ours3 "$X3" x86_64-windows/winebus.sys && [ "$(st3 "$X3" --part=controls)" = installed ]' "41303, a CrossOver app: the Intel side's controls go in, as before"
 # 26.3 (CrossOver stable): the app gets the whole engine, ntdll.so, win32u.so, kernelbase.dll and
-# the rest; NotProton's runner for 26.3 leaves those to CodeWeavers, as 41303's does, and the
-# ntdll.so earlier modules put in it goes back to CodeWeavers'. The controls go into both.
+# the rest, with the controls; NotProton's runner for 26.3 leaves all of it to CodeWeavers, as
+# 41303's does (its controls too from 2026-12-07: they are not made for NotProton's CrossOver 26
+# tool), and what earlier modules put in it goes back to CodeWeavers'.
 B5=26.3.0.39832
 F5="x86_64-unix/ntdll.so x86_64-unix/win32u.so x86_64-windows/kernelbase.dll x86_64-windows/user32.dll x86_64-unix/winebus.so x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll"
 for f in $F5; do printf 'ours %s wine-11.0-1\n' "$f" >"$CAT/engine-$B5-$(printf '%s' "$f" | tr / -)"; done
@@ -265,14 +266,25 @@ ours5() { cmp -s "$1/lib/wine/$2" "$CAT/engine-$B5-$(printf '%s' "$2" | tr / -)"
 cw5() { [ "$(cat "$1/lib/wine/$2")" = "CodeWeavers' $2 wine-11.0-1" ]; }
 E3 "$X5" >/dev/null
 check 'ours5 "$X5" x86_64-unix/ntdll.so && ours5 "$X5" x86_64-unix/win32u.so && ours5 "$X5" x86_64-windows/kernelbase.dll && ours5 "$X5" x86_64-windows/user32.dll && ours5 "$X5" x86_64-unix/winebus.so && [ "$(st3 "$X5")" = installed ]' "26.3, the CrossOver app: the whole engine goes in"
-# The runner as earlier modules left it: their ntdll.so in place and on the list, CodeWeavers' kept.
-S5="$MGVF_ENGINE_BACKUP/crossover-$B5"; mkdir -p "$S5/x86_64-unix"
-cp "$R5/lib/wine/x86_64-unix/ntdll.so" "$S5/x86_64-unix/ntdll.so"
-printf 'earlier x86_64-unix/ntdll.so wine-11.0-1\n' >"$R5/lib/wine/x86_64-unix/ntdll.so"
-printf '%s  %s\n' "$(shasum -a 256 "$R5/lib/wine/x86_64-unix/ntdll.so" | cut -d' ' -f1)" x86_64-unix/ntdll.so >"$S5/installed.list"
-check '[ "$(st3 "$R5" --part=rosetta)" = outdated ]' "26.3, NotProton's runner with an earlier ntdll.so of ours: outdated"
+# The runner with nothing of ours: nothing goes in, and there is nothing of either improvement for it.
 E3 "$R5" >/dev/null
-check 'cw5 "$R5" x86_64-unix/ntdll.so && cw5 "$R5" x86_64-unix/win32u.so && cw5 "$R5" x86_64-windows/kernelbase.dll && cw5 "$R5" x86_64-windows/user32.dll && ours5 "$R5" x86_64-unix/winebus.so' "an install puts CodeWeavers' ntdll.so back in the runner, leaves its win32u.so, kernelbase.dll and user32.dll, and puts the controls in"
-check '[ "$(st3 "$R5" --part=rosetta)" = nomodules ] && [ "$(st3 "$R5" --part=controls)" = installed ] && ! grep -q ntdll "$S5/installed.list"' "then the runner has nothing of Rosetta's improvement and the controls installed"
+check 'cw5 "$R5" x86_64-unix/ntdll.so && cw5 "$R5" x86_64-unix/winebus.so && cw5 "$R5" x86_64-windows/winebus.sys && cw5 "$R5" x86_64-unix/winecoreaudio.so' "26.3, NotProton's runner: an install puts nothing in"
+check '[ "$(st3 "$R5" --part=rosetta)" = nomodules ] && [ "$(st3 "$R5" --part=controls)" = nomodules ] && [ "$(st3 "$R5")" = nomodules ]' "and there is nothing of either improvement for it"
+# The runner as earlier modules left it: their ntdll.so and their controls in place and on the
+# list, CodeWeavers' kept.
+S5="$MGVF_ENGINE_BACKUP/crossover-$B5"; mkdir -p "$S5/x86_64-unix" "$S5/x86_64-windows"; : >"$S5/installed.list"
+for f in x86_64-unix/ntdll.so x86_64-unix/winebus.so x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-unix/winecoreaudio.so; do
+  cp "$R5/lib/wine/$f" "$S5/$f"
+  printf 'earlier %s wine-11.0-1\n' "$f" >"$R5/lib/wine/$f"
+  printf '%s  %s\n' "$(shasum -a 256 "$R5/lib/wine/$f" | cut -d' ' -f1)" "$f" >>"$S5/installed.list"
+done
+check '[ "$(st3 "$R5" --part=rosetta)" = outdated ] && [ "$(st3 "$R5" --part=controls)" = outdated ]' "26.3, NotProton's runner with an earlier ntdll.so and controls of ours: both outdated"
+E3 "$R5" --part=controls >/dev/null
+check 'cw5 "$R5" x86_64-unix/winebus.so && cw5 "$R5" x86_64-windows/winebus.sys && cw5 "$R5" x86_64-windows/mmdevapi.dll && cw5 "$R5" x86_64-unix/winecoreaudio.so && ! cw5 "$R5" x86_64-unix/ntdll.so' "an install of the controls puts CodeWeavers' controls back in the runner and leaves the other improvement alone"
+check '[ "$(st3 "$R5" --part=controls)" = nomodules ] && [ "$(st3 "$R5" --part=rosetta)" = outdated ] && ! grep -q -e winebus -e mmdevapi -e winecoreaudio "$S5/installed.list"' "then the runner has nothing of the controls, and they are off the list"
+E3 "$R5" >/dev/null
+check 'cw5 "$R5" x86_64-unix/ntdll.so && cw5 "$R5" x86_64-unix/win32u.so && cw5 "$R5" x86_64-windows/kernelbase.dll && cw5 "$R5" x86_64-windows/user32.dll' "a plain install puts CodeWeavers' ntdll.so back as well, and leaves its win32u.so, kernelbase.dll and user32.dll"
+check '[ "$(st3 "$R5")" = nomodules ] && ! grep -q . "$S5/installed.list" 2>/dev/null' "then the runner has nothing of ours"
+check 'ours5 "$X5" x86_64-unix/winebus.so && ours5 "$X5" x86_64-windows/winebus.sys && [ "$(st3 "$X5" --part=controls)" = installed ]' "and the CrossOver 26.3 app keeps its controls"
 echo "==> $fails failed"
 exit $((fails > 0))

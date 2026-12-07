@@ -151,6 +151,20 @@ struct AutoSettings: Codable {
         return (part == .controls ? modulesDeclined : rosettaDeclined).contains { Engine.resolved($0) == key }
     }
 
+    /// Neither kept nor taken out by the user: an improvement that is no longer put into this
+    /// CrossOver folder (a NotProton runner the modules left to CodeWeavers' files).
+    mutating func forget(_ part: EnginePart, _ path: String) {
+        let key = Engine.resolved(path)
+        switch part {
+        case .controls:
+            modulesKept.removeAll { Engine.resolved($0) == key }
+            modulesDeclined.removeAll { Engine.resolved($0) == key }
+        case .rosetta:
+            rosettaKept.removeAll { Engine.resolved($0) == key }
+            rosettaDeclined.removeAll { Engine.resolved($0) == key }
+        }
+    }
+
     /// Kept from now on, or taken out and left alone.
     mutating func setKept(_ part: EnginePart, _ path: String, _ on: Bool) {
         let key = Engine.resolved(path)
