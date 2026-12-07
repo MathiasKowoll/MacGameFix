@@ -387,8 +387,8 @@
           "language": "bash",
           "startLine": 208,
           "endLine": 214,
-          "commit": "5261160a5a2f8dd275ad7aff44ecebc331f1f02a",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/5261160a5a2f8dd275ad7aff44ecebc331f1f02a/fixes/install-fc27-live-editor.sh#L208-L214",
+          "commit": "460e78f9dae2422e071f53791ad8c1207d510317",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/460e78f9dae2422e071f53791ad8c1207d510317/fixes/install-fc27-live-editor.sh#L208-L214",
           "code": "ask_folder() {\n  local prompt=\"Choose your FC 27 Live Editor folder: the one that holds Launcher.exe and FCLiveEditor.DLL.\"\n  editor_ok && prompt=\"$prompt Cancel keeps the Live Editor already in use.\"\n  if [ -n \"${MGVF_CHOOSER:-}\" ]; then \"$MGVF_CHOOSER\" \"$prompt\" 2>/dev/null || true; return 0; fi\n  /usr/bin/osascript -e 'on run argv' -e 'try' -e 'return POSIX path of (choose folder with prompt (item 1 of argv))' \\\n    -e 'on error' -e 'return \"\"' -e 'end try' -e 'end run' \"$prompt\" 2>/dev/null || true\n}"
         },
         {
@@ -488,8 +488,8 @@
           "language": "bash",
           "startLine": 335,
           "endLine": 350,
-          "commit": "5261160a5a2f8dd275ad7aff44ecebc331f1f02a",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/5261160a5a2f8dd275ad7aff44ecebc331f1f02a/fixes/install-f125-swofty.sh#L335-L350",
+          "commit": "460e78f9dae2422e071f53791ad8c1207d510317",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/460e78f9dae2422e071f53791ad8c1207d510317/fixes/install-f125-swofty.sh#L335-L350",
           "code": "launcher_in() {  # <given> <work>\n  local from=\"$1\" work=\"$2\" found\n  case \"$from\" in\n  *.zip|*.ZIP)\n    mkdir -p \"$work/out\"\n    ditto -x -k \"$from\" \"$work/out\" || return 0\n    from=\"$work/out\" ;;\n  *.exe|*.EXE) from=\"$(dirname \"$(dirname \"$from\")\")\" ;;\n  esac\n  [ -d \"$from\" ] || return 0\n  found=\"$(find \"$from\" -maxdepth 3 -type f -path '*/bin/swofty.exe' 2>/dev/null)\"\n  [ \"$(printf '%s' \"$found\" | /usr/bin/grep -c .)\" = 1 ] || return 0\n  found=\"$(dirname \"$(dirname \"$found\")\")\"\n  [ -s \"$found/bin/swofty.exe\" ] && [ -d \"$found/loader\" ] && printf '%s\\n' \"$found\"\n  return 0\n}"
         },
         {
@@ -499,8 +499,8 @@
           "language": "bash",
           "startLine": 240,
           "endLine": 251,
-          "commit": "5261160a5a2f8dd275ad7aff44ecebc331f1f02a",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/5261160a5a2f8dd275ad7aff44ecebc331f1f02a/fixes/install-f125-swofty.sh#L240-L251",
+          "commit": "460e78f9dae2422e071f53791ad8c1207d510317",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/460e78f9dae2422e071f53791ad8c1207d510317/fixes/install-f125-swofty.sh#L240-L251",
           "code": "steam_account() {\n  [ -f \"$STEAM_LOGIN\" ] || return 1\n  /usr/bin/perl -e '\n    use strict; use warnings; local $/; my $s = <STDIN>; my (@ids, $recent);\n    while ($s =~ /\"(7656\\d{13})\"\\s*\\{([^{}]*)\\}/g) {\n      push @ids, $1; $recent = $1 if $2 =~ /\"MostRecent\"\\s+\"1\"/i;\n    }\n    $recent //= $ids[0] if @ids == 1;\n    exit 1 unless defined $recent;\n    print $recent - 76561197960265728, \"\\n\";\n  ' < \"$STEAM_LOGIN\"\n}"
         },
         {
@@ -1966,9 +1966,9 @@
           "language": "bash",
           "startLine": 123,
           "endLine": 134,
-          "commit": "6403516d8c8911b9694b9472d395f3d2bc77fee7",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/6403516d8c8911b9694b9472d395f3d2bc77fee7/fixes/install-rdo-tcp.sh#L123-L134",
-          "code": "options() { /usr/bin/perl \"$HERE/steam-launch-options.pl\" \"$1\" \"$APPID\" \"$JOURNAL\" \"$ID=1\" \"NOTPROTON_RUNNER_VARIANT=$VARIANT_ID\"; }\n# The row MacGameFix keeps in NotProton's plugins folder (NotProtonPlugins.swift), or one\n# NotProton ships under the same id, with the library it names.\nrow_ok() {\n  local conf lib\n  [ -f \"$NP_SUPPORT/plugin-host.dylib\" ] || return 1\n  conf=\"$(/usr/bin/grep -lx \"\\[$ID\\]\" \"$PLUGINS\"/*.conf 2>/dev/null | head -1)\"\n  [ -n \"$conf\" ] || return 1\n  lib=\"$(/usr/bin/sed -n \"/^\\[$ID\\]/,/^\\[/s|^requires = ||p\" \"$conf\" | head -1)\"\n  [ -n \"$lib\" ] && [ -f \"$HOME/$lib\" ]\n}\nNOROW=\"NotProton's Red Dead Online row is not in its plugins folder: it needs NotProton's plugin host (no NotProton release has it yet, 1.2.9 being the latest; a NotProton built from its plugin-pt3 branch does), and MacGameFix puts the row in place (Improvements, Put in Place)\""
+          "commit": "460e78f9dae2422e071f53791ad8c1207d510317",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/460e78f9dae2422e071f53791ad8c1207d510317/fixes/install-rdo-tcp.sh#L123-L134",
+          "code": "options() { /usr/bin/perl \"$HERE/steam-launch-options.pl\" \"$1\" \"$APPID\" \"$JOURNAL\" \"$ID=1\" \"NOTPROTON_RUNNER_VARIANT=$VARIANT_ID\"; }\n# The row MacGameFix keeps in NotProton's plugins folder (NotProtonPlugins.swift), or one\n# NotProton ships under the same id, with the library it names.\nrow_ok() {\n  local conf lib\n  [ -f \"$NP_SUPPORT/plugin-host.dylib\" ] || return 1\n  conf=\"$(/usr/bin/grep -lx \"\\[$ID\\]\" \"$PLUGINS\"/*.conf 2>/dev/null | head -1)\"\n  [ -n \"$conf\" ] || return 1\n  lib=\"$(/usr/bin/sed -n \"/^\\[$ID\\]/,/^\\[/s|^requires = ||p\" \"$conf\" | head -1)\"\n  [ -n \"$lib\" ] && [ -f \"$HOME/$lib\" ]\n}\nNOROW=\"NotProton's Red Dead Online row is not in its plugins folder: it needs NotProton's plugin host (NotProton 1.3.0 and later have it), and MacGameFix puts the row in place (Improvements, Put in Place)\""
         }
       ],
       "symptom": "Red Dead Online never connects to its servers; the story mode plays.",

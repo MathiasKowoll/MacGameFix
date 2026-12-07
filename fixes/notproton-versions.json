@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "note": "The NotProton versions MacGameFix was tested with (app/NotProtonVersion.swift). oldest is the first NotProton MacGameFix's plugins are for: a plugin is not put into an older one (the installers read this line too, notproton-plugins.sh). newest is the last one tested, raised here when a NotProton release was tried: until 1.3.0 is out it is a build of NotProton's plugin branch, which called itself 1.2.9.4. notes holds, for the versions from..to (to left out: every later one), a sentence the window shows instead, for a version known to break something.",
+  "note": "The NotProton versions MacGameFix was tested with (app/NotProtonVersion.swift). oldest is the first NotProton MacGameFix's plugins are for: a plugin is not put into an older one (the installers read this line too, notproton-plugins.sh). newest is the last one tested, raised here when a NotProton release was tried: 1.3.0 since 2026-12-07. notes holds, for the versions from..to (to left out: every later one), a sentence the window shows instead, for a version known to break something.",
   "oldest": "1.3.0",
-  "newest": "1.2.9.4",
+  "newest": "1.3.0",
   "notes": []
 }

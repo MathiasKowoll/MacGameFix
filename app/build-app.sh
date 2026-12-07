@@ -52,7 +52,7 @@ APP="$HERE/MacGameFix.app"
 MACOS="$APP/Contents/MacOS"
 RES="$APP/Contents/Resources"
 CACHE="${TMPDIR:-/tmp}/mgf-swift-cache"
-VERSION="2.0.0"
+VERSION="2.0.1"
 PRERELEASE_TAG=""
 # The oldest app that can use the catalogs this build writes. 2.0.0 for both: from it on a
 # NotProton runner of 41303 keeps its own Wine files, and what the modules and the fixes put

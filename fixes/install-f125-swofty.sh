@@ -80,7 +80,7 @@
 #     on by the install that first brings them. A NotProton row cannot change the program Steam
 #     starts, so the switch is one the play script reads. Whatever a player may set is a row:
 #     nothing is typed into the launch options by hand. The library needs NotProton's plugin
-#     host, which no NotProton release has yet (NP_HOST_NEEDED); the install refuses without it. An earlier
+#     host, which NotProton has from 1.3.0 (NP_HOST_NEEDED); the install refuses without it. An earlier
 #     install's rows of its own and mgf-low-allocations.dylib are taken out.
 # .mgf-f125-swofty in the prefix lists which of these this script added, and --restore
 # removes those. The launcher, its data in the prefix and its saves stay.

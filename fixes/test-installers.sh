@@ -350,10 +350,10 @@ npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && say ok "pbz in NotProton
 # arms nothing, so the fix is not complete and says so, rather than reading installed.
 nphost="$nhome/Library/Application Support/notproton/plugin-host.dylib"; mv "$nphost" "$nphost.away"
 npwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.0 MGVF_STEAM_RUNNING=0 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1)"
-[ "$(npstr)" = half ] && case "$npwhy" in *"Why: everything else is in place, but NotProton's plugin host is not installed"*"no NotProton release has the plugin host yet"*) true ;; *) false ;; esac \
+[ "$(npstr)" = half ] && case "$npwhy" in *"Why: everything else is in place, but NotProton's plugin host is not installed"*"NotProton 1.3.0 and later have the plugin host"*) true ;; *) false ;; esac \
   && npbzr > "$W/pbzrows.nohost.log" 2>&1 && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed" "$W/pbzrows.nohost.log" \
   && ! /usr/bin/grep -q 'put the Rosetta improvement in it' "$W/pbzrows.nohost.log" && [ "$(npstr)" = half ] \
-  && say ok "pbz in NotProton on 41303 Rosetta without the plugin host: half, the status and the install say the host is missing and no release has it" \
+  && say ok "pbz in NotProton on 41303 Rosetta without the plugin host: half, the status and the install say the host is missing and that NotProton has it from 1.3.0" \
   || say FAIL "pbz rows: no host ($(npstr), $(printf '%s' "$npwhy" | tr '\n' ' '), $(tail -2 "$W/pbzrows.nohost.log" | tr '\n' ' '))"
 mv "$nphost.away" "$nphost"
 [ "$(npstr)" = installed ] && say ok "pbz in NotProton on 41303 Rosetta: with the plugin host back, installed" || say FAIL "pbz rows: host back ($(npstr))"
@@ -527,8 +527,8 @@ f1 > "$W/f125.install.log" 2>&1 || say FAIL "f1 25: install failed: $(tail -2 "$
   && say ok "f1 25 in NotProton: Swofty Launcher's window gets the two Wine modules as a runner variant for 41303; the player's launcher, the play script, the two values, the links, no row of its own but four shared rows for it, each saying where it was played, Swofty's profiles offered by name (not one it could not carry, nor vanilla twice), the engine library, both shared switches and the script in the launch options, on a runner without patch 0038" || say FAIL "f1 25: installed ($(f1st)): $(tail -3 "$W/f125.install.log")"
 mv "$fnp/plugin-host.dylib" "$fnp/plugin-host.away"
 fout="$(f1 --status 2>&1)"   # read whole: a reader that leaves early would end the status with a broken pipe
-[ "$(f1st)" = half ] && case "$fout" in *'no NotProton release has the plugin host yet'*) true ;; *) false ;; esac && case "$fout" in *'update NotProton'*) false ;; *) true ;; esac \
-  && say ok "f1 25 in NotProton: without NotProton's plugin host it is half, and says no release has it rather than to update NotProton" || say FAIL "f1 25: no plugin host ($(f1st))"
+[ "$(f1st)" = half ] && case "$fout" in *"NotProton 1.3.0 and later have the plugin host, and NotProton's Update brings it"*) true ;; *) false ;; esac \
+  && say ok "f1 25 in NotProton: without NotProton's plugin host it is half, and says NotProton has it from 1.3.0 and its Update brings it" || say FAIL "f1 25: no plugin host ($(f1st))"
 mv "$fnp/plugin-host.away" "$fnp/plugin-host.dylib"
 echo '# older' >> "$fstore/f125-swofty-play.sh"
 [ "$(f1st)" = outdated ] && f1 > /dev/null 2>&1 && [ "$(f1st)" = installed ] \
@@ -808,9 +808,9 @@ ewin > "$W/fc27.install.log" 2>&1 || say FAIL "fc 27: install failed: $(tail -2 
   && say ok "fc 27 in NotProton: the folder the player chose (the one around Live Editor's) copied without its logs, the play script, no row of its own but the three shared rows for it and the engine library, the two shared switches and the script in the launch options, on a runner without patch 0041, nothing in the game folder, and the warning" || say FAIL "fc 27: installed ($(e1st)): $(tail -3 "$W/fc27.install.log")"
 mv "$enp/plugin-host.dylib" "$enp/plugin-host.away"
 eout="$(e1 --status 2>&1)"
-[ "$(e1st)" = half ] && case "$eout" in *'no NotProton release has the plugin host yet'*) true ;; *) false ;; esac && case "$eout" in *'update NotProton'*) false ;; *) true ;; esac \
+[ "$(e1st)" = half ] && case "$eout" in *"NotProton 1.3.0 and later have the plugin host, and NotProton's Update brings it"*) true ;; *) false ;; esac \
   && ! e1 > "$W/fc27.nohost.log" 2>&1 && /usr/bin/grep -q 'plugin host' "$W/fc27.nohost.log" \
-  && say ok "fc 27 in NotProton: without NotProton's plugin host it is half and says no release has it, and an install stops" || say FAIL "fc 27: no plugin host ($(e1st))"
+  && say ok "fc 27 in NotProton: without NotProton's plugin host it is half and says NotProton has it from 1.3.0, and an install stops" || say FAIL "fc 27: no plugin host ($(e1st))"
 mv "$enp/plugin-host.away" "$enp/plugin-host.dylib"
 # An install from before the activation row: its switch was never put in. It reads half, and the
 # install that brings the row switches it on, once, with the play script already in the options.
@@ -1258,7 +1258,7 @@ fnrun_with " patch"
 # Nothing else carries the sign-in fix on that runner, so the fix reads half and says why.
 fnp --install > "$fn/install0.log" 2>&1 && [ "$(fnst)" = half ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
   && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed, so NotProton's Xbox Live sign in row cannot be offered" "$fn/install0.log" \
-  && fnp --status 2>&1 | /usr/bin/grep -q "^Why: everything else is in place, but NotProton's plugin host is not installed.*no NotProton release has the plugin host yet" \
+  && fnp --status 2>&1 | /usr/bin/grep -q "^Why: everything else is in place, but NotProton's plugin host is not installed.*NotProton 1.3.0 and later have the plugin host" \
   && say ok "fh5 in NotProton: without NotProton's plugin host the fix installs, writes no row, reads half and says why" || say FAIL "fh5 NotProton: no host ($(fnst), $(tail -2 "$fn/install0.log" | tr '\n' ' '))"
 : > "$fnnp/plugin-host.dylib"; fnrun_with ""
 [ "$(fnst)" = installed ] && fnp --install > /dev/null 2>&1 && [ ! -e "$fnconf" ] \
@@ -1693,8 +1693,8 @@ cp "$FIX/mgf-engine.dylib" "$f6rplug/mgf-engine.dylib"
 # exception on signal stack", seen 2026-12-02): the rest goes in, and the fix reads half, saying why.
 mv "$f6rnp/plugin-host.dylib" "$f6rnp/plugin-host.away"
 f6rwhy="$(f6rdo --status 2>&1)"
-[ "$(f6rst)" = half ] && case "$f6rwhy" in *"Why: everything else is in place, but NotProton's plugin host is not installed"*"online"*"nested exception on signal stack"*"no NotProton release has the plugin host yet"*) true ;; *) false ;; esac \
-  && say ok "fh6 on 41303 without the plugin host: half, and the status names the host, what is lost, and that no release has it" \
+[ "$(f6rst)" = half ] && case "$f6rwhy" in *"Why: everything else is in place, but NotProton's plugin host is not installed"*"online"*"nested exception on signal stack"*"NotProton 1.3.0 and later have the plugin host"*) true ;; *) false ;; esac \
+  && say ok "fh6 on 41303 without the plugin host: half, and the status names the host, what is lost, and that NotProton has it from 1.3.0" \
   || say FAIL "fh6 rows: no host ($(f6rst), $(printf '%s' "$f6rwhy" | tr '\n' ' '))"
 f6rdo --install > "$f6r/install-nohost.log" 2>&1 && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed" "$f6r/install-nohost.log" \
   && [ "$(tail -1 "$f6r/install-nohost.log")" = installed ] && [ "$(f6rst)" = half ] \

@@ -75,7 +75,7 @@
 #     reads; and "Play opens", the game, the game with Wine's exception notes for a report, or
 #     Live Editor's launcher window. The two switches go on by the install that first brings
 #     them. Whatever a player may set is a row: nothing is typed into the launch options by hand.
-#     The library needs NotProton's plugin host, which no NotProton release has yet
+#     The library needs NotProton's plugin host, which NotProton has from 1.3.0
 #     (NP_HOST_NEEDED); the install refuses without it. An earlier install's rows of its own, mgf-d3dmetal-hookable.dylib and
 #     mgf-package-family.dylib are taken out.
 # Nothing is written into the prefix. Live Editor's launcher keeps its own settings there

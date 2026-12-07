@@ -97,11 +97,10 @@ NP_TEMPLATES=()
 NP_SUPPORT="$HOME/Library/Application Support/notproton"
 NP_PLUGINS="$NP_SUPPORT/plugins"
 # NotProton's plugin host (plugin-host.dylib), through which a row's library hooks Wine (without it
-# mgf-engine.dylib loads and says its Wine fixes are not armed), is in no
-# NotProton release yet: 1.2.9 (2026-11-30) has none, and NotProton's Update does not bring it.
-# It comes with a NotProton built from its plugin-pt3 branch. What every message about a missing
-# host says, in one place, to change when a release has it.
-NP_HOST_NEEDED="no NotProton release has the plugin host yet (1.2.9 is the latest); a NotProton built from its plugin-pt3 branch does"
+# mgf-engine.dylib loads and says its Wine fixes are not armed), comes with NotProton from
+# 1.3.0 (2026-12-07), whose Update puts it in place; 1.2.9 and older have none. What every
+# message about a missing host says, in one place.
+NP_HOST_NEEDED="NotProton 1.3.0 and later have the plugin host, and NotProton's Update brings it"
 NP_REQUIRES_BASE="Library/Application Support/notproton/plugins"
 # NotProton reads at most this many records from the folder (NP_CONF_RECORDS_MAX).
 NP_RECORDS_MAX=32

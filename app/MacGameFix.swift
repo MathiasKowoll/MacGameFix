@@ -296,6 +296,7 @@ final class Model: ObservableObject {
     func refreshPlugins() {
         Task {
             plugins = await Task.detached { NotProtonPlugins.states() }.value
+            writePadOnce()
             pluginRows = await Task.detached { NotProtonPlugins.rows() }.value
             notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
         }
@@ -315,6 +316,7 @@ final class Model: ObservableObject {
             WindowLog.shared.note("NotProton plugins — " + (name.map { (remove ? "remove " : "install ") + $0 } ?? "install all"), pluginsLine)
             pluginRows = await Task.detached { NotProtonPlugins.rows() }.value
             plugins = await Task.detached { NotProtonPlugins.states() }.value
+            writePadOnce()
             busy = false
         }
     }
@@ -618,6 +620,7 @@ final class Model: ObservableObject {
             // written when they differ.
             await Task.detached { _ = NotProtonRow.keepAll(); Fans.keepNotProtonRow() }.value
             plugins = await Task.detached { NotProtonPlugins.states() }.value
+            writePadOnce()
             notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
             let (libs, found) = await Task.detached { Libraries.find(games, extra: extra) }.value
             libraries = libs
@@ -1096,14 +1099,33 @@ extension Model {
 
     // MARK: The controllers
 
-    /// The Game Feel tab is there while a CrossOver has the Wine modules that
-    /// read its options in: those that carry winebus.so. An older build of them
-    /// reads them too, so a new build of the modules does not hide the tab.
+    /// The Game Feel tab is there while something reads its options: a CrossOver with the Wine
+    /// modules that do, those that carry winebus.so (an older build of them reads them too, so a
+    /// new build of the modules does not hide the tab), or NotProton with the DualSense
+    /// controllers plugin, whose library reads the same files. Until 2.0.1 only the first
+    /// counted, and whoever plays on NotProton alone never saw the tab.
     var padAvailable: Bool {
         engineRows(.controls).contains { row in
             [.installed, .outdated].contains(row.state) && (engineBuilds.first { $0.build == row.target.build }?.files.keys
                 .contains { $0.hasSuffix("unix/winebus.so") } ?? false)
-        }
+        } || Self.padPlugin(plugins)
+    }
+
+    /// Whether NotProton has the DualSense controllers plugin: in place, or installed and waiting
+    /// for the next pass to bring it up to date.
+    nonisolated static func padPlugin(_ plugins: [(id: String, label: String, state: NotProtonPlugins.State)]?) -> Bool {
+        plugins?.contains { $0.id == RowsByGame.controls && [.inPlace, .behind].contains($0.state) } ?? false
+    }
+
+    /// The first time something that reads them is in, the options start as they were
+    /// measured; after that they are written once a launch, so the files carry this version's
+    /// keys and suggested settings. Asked after each look at CrossOver and at the plugins,
+    /// whichever comes first.
+    private func writePadOnce() {
+        guard padAvailable, !padWritten else { return }
+        padWritten = true
+        let fresh = !PadStore.exists
+        setPad { if fresh { $0 = PadStore() } }
     }
 
     /// The Steam games on this Mac, and what the modules logged since the last look.
@@ -1352,14 +1374,7 @@ extension Model {
                     .reduce(into: [EngineRow]()) { kept, row in if !kept.contains(where: { $0.target.id == row.target.id }) { kept.append(row) } }
                 if !apps.isEmpty { _ = allowedToChange(apps) }
             }
-            // The first time the modules that read them are in, the options start
-            // as they were measured; after that they are written once a launch, so
-            // the files carry this version's keys and suggested settings.
-            if padAvailable && !padWritten {
-                padWritten = true
-                let fresh = !PadStore.exists
-                setPad { if fresh { $0 = PadStore() } }
-            }
+            writePadOnce()
         }
     }
 
@@ -2188,10 +2203,10 @@ struct NotProtonPluginsSection: View {
             Text("Installed and removed with Steam and NotProton closed; an installed one is then kept up to date. "
                  + "One you remove, here or in NotProton, stays out until you install it again. "
                  + "Each one is off until you turn it on for a game, in NotProton's options for that game, under "
-                 + "MacGameFix: Controllers, D3DMetal, Game fixes or Video. "
+                 + "MacGameFix: Game fixes, Graphics, Controllers or Performance. "
                  + "DualSense controllers goes on for every game by itself, once Steam is closed; Game Feel turns it off for one. "
                  + (ControlsChecks.summary().map { "Its checks passed on CrossOver \($0); it is for the NotProton tools of those builds. " } ?? "")
-                 + "All but the Unreal one need NotProton's plugin host, which no NotProton release has yet.")
+                 + "All but the Unreal one need NotProton's plugin host, which NotProton has from 1.3.0.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -2399,10 +2414,10 @@ struct ReportSheet: View {
                             Toggle("Diagnose this game", isOn: Binding(
                                 get: { model.pad.games[game.appid]?.diagnose == true },
                                 set: { model.setPadDiagnose(InstalledGame(appid: game.appid, name: game.name), $0) }))
-                                .help("The Wine modules log what this game writes to the pad, from its next start. "
+                                .help("The controls log what this game writes to the pad, from its next start. "
                                       + "Turn it off again afterwards.")
                         } else {
-                            Text("The DualSense controllers improvement is in no CrossOver yet: turn it on in Improvements first.")
+                            Text("DualSense controllers is not installed yet, in NotProton or in a CrossOver: install it in Improvements first.")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -2441,9 +2456,10 @@ struct ReportSheet: View {
     }
 }
 
-/// Game Feel: the DualSense options, for every game and for each one. Only while a CrossOver
-/// has the Wine modules that read them. Every game's are on top; below, the
-/// games in pages, each opening the same form for its own.
+/// Game Feel: the DualSense options, for every game and for each one. Only while something
+/// reads them: NotProton's DualSense controllers plugin, or a CrossOver's Wine modules
+/// (Model.padAvailable). Every game's are on top; below, the games in pages, each opening the
+/// same form for its own.
 struct ControllersView: View {
     @ObservedObject var model: Model
     @State private var search = ""
