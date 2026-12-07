@@ -96,7 +96,14 @@ fh6_gpu_identity() {
     "Apple M"[5-9]*|"Apple M"[1-9][0-9]*) echo 1 ;; *) echo 0 ;;
   esac
 }
-fh6_options() { MGF_FH6_CHAIN_IN_NTDLL="$(fh6_chain_in_ntdll)" MGF_FH6_GPU_IDENTITY="$(fh6_gpu_identity)" /usr/bin/perl "$HERE/fh6-launch-options.pl" "$1" "$PFX"; }
+# NotProton's "Ray tracing off" row (NOTPROTON_MGF_DXR_OFF, D3DM_SUPPORT_DXR=0), kept by the app in
+# NotProton's plugins folder as mgf-dxr.conf, is switched on for FH6 where it is there
+# (fh6-launch-options.pl says why). MGVF_FH6_DXR_OFF=0 or 1 answers for a test.
+fh6_dxr_off() {
+  case "${MGVF_FH6_DXR_OFF:-}" in 0|1) echo "$MGVF_FH6_DXR_OFF"; return ;; esac
+  if /usr/bin/grep -qsF '[NOTPROTON_MGF_DXR_OFF]' "${NP_PLUGINS:-$HOME/Library/Application Support/notproton/plugins}/mgf-dxr.conf"; then echo 1; else echo 0; fi
+}
+fh6_options() { MGF_FH6_CHAIN_IN_NTDLL="$(fh6_chain_in_ntdll)" MGF_FH6_GPU_IDENTITY="$(fh6_gpu_identity)" MGF_FH6_DXR_OFF="$(fh6_dxr_off)" /usr/bin/perl "$HERE/fh6-launch-options.pl" "$1" "$PFX"; }
 fh6_preflight() {
   [ -n "$FH6_BUILD" ] || {
     echo 'error: FH6 requires the standard NotProton runner for CrossOver Preview 27.0.0.41073 or 27.0.0.41303, using Rosetta.' >&2; return 1; }

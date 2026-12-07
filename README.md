@@ -349,9 +349,11 @@ for one:
   the Mac's display, offers the rates it can hold, and each writes the cap
   halfway to the next faster step: **60 fps** writes 70. Only 60 was measured;
   the other rates follow the same rule.
-- **Ray tracing off** (`mgf-dxr.conf`): `D3DM_SUPPORT_DXR=0`, so D3DMetal says
-  it has no ray tracing. For a game that closes as a level loads where D3DMetal
-  offers ray tracing it cannot do, as Phantom Blade Zero does with DLSS on.
+- **Ray tracing off** (`mgf-dxr.conf`, in Graphics, out of the developer
+  section): `D3DM_SUPPORT_DXR=0`, so D3DMetal says it has no ray tracing. For a
+  game that closes where D3DMetal offers ray tracing it cannot do, as Phantom
+  Blade Zero does with DLSS on, or once ray tracing is turned on, as Forza
+  Horizon 6 does (FHE21 at every start). FH6's fix switches it on for FH6.
 - **NVIDIA driver version** (`mgf-nvidia-driver.conf`, the Rosetta tools):
   D3DMetal tells a game its NVIDIA driver is 576.02 (561.09 in D3DMetal 3), and
   a game that wants a newer one asks for a driver update at every start. The
@@ -543,6 +545,7 @@ this repository names the game by its Steam app:
 | Rosetta exception priority | Forza Horizon 6 | `improves` | Cuts the waits while Rosetta handles the game's exceptions. |
 | Rosetta pipeline cache | Phantom Blade Zero | `improves` | The game compiles far fewer shaders at each start. |
 | Ray tracing off | Phantom Blade Zero | `improves` | With DLSS on, the game no longer closes as a level loads. |
+| Ray tracing off | Forza Horizon 6 | `improves` | With ray tracing turned on, the game no longer closes with FHE21 at every start. |
 | NVIDIA driver version | EA SPORTS FC 27 | `improves` | The game stops asking for a driver update at every start. |
 | Red Dead Online fix | Red Dead Redemption 2, Red Dead Online | `improves` | Red Dead Online connects to its servers. |
 

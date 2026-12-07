@@ -22,6 +22,13 @@ my %ours=(NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_CHAIN=>'1',NOTPROTON_ENV_WINE_SO
 # the launch environment. A value the player set for a key is kept: only a missing key is added.
 my $gpu=($ENV{MGF_FH6_GPU_IDENTITY}//'') eq '1';
 my %gpu_identity=(NOTPROTON_ENV_D3DM_VENDOR_ID=>'4318',NOTPROTON_ENV_D3DM_DEVICE_ID=>'10118',NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION=>'"NVIDIA GeForce RTX 4070"');
+# MGF_FH6_DXR_OFF=1: NotProton's "Ray tracing off" row (NOTPROTON_MGF_DXR_OFF, D3DM_SUPPORT_DXR=0)
+# switched on. D3DMetal 4 offers ray tracing; turning it on in FH6's Video settings saved it and
+# the game closed with FHE21 at that start and every start after, until the setting was edited
+# out (prsloan, #282, M5 Pro with the RTX 4070 identity). Without ray tracing the game hides the
+# setting and drops a saved one. As the GPU identity, only a missing key is added: a 0 the
+# player chose in the game's Compatibility page is kept.
+my $dxr_off=($ENV{MGF_FH6_DXR_OFF}//'') eq '1';
 sub readfile { my($f)=@_;open my $h,'<',$f or die "$f: $!\n";local $/;return <$h>; }
 sub decode_vdf { my($s)=@_;$s =~ s/\\([\\"])/$1/g;return $s; }
 sub encode_vdf { my($s)=@_;$s =~ s/([\\"])/\\$1/g;return '"'.$s.'"'; }
@@ -73,6 +80,7 @@ for my $f(sort @files){my $text=readfile($f);my $loc=locate($text);next unless $
   if($mode =~ /^diagnostics-(on|off)$/){my $v=$1 eq 'on'?'1':'0';$set{NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_STATS}=$v;$set{MTL_HUD_ENABLED}=$v;$set{MTL_HUD_LOG_ENABLED}=$v;}
   elsif($mode ne 'status' && !$in_ntdll){$default{NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_STATS}='0';}
   %default=(%default,%gpu_identity) if $gpu && $mode !~ /^diagnostics-/;
+  $default{NOTPROTON_MGF_DXR_OFF}='1' if $dxr_off && $mode !~ /^diagnostics-/;
   my %remove;%remove=%ours if $in_ntdll && $mode ne 'status';
   $new=options($old,\%set,\%default,\%remove);
  }

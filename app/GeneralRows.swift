@@ -3,7 +3,7 @@
 //
 //   ProcessorsRow  "CPU cores"   (ProcessorsRow.swift)
 //   FrameCapRow    "Frame rate cap"              D3DM_MAX_FPS, in the rates this Mac's display holds
-//   RayTracingRow  "Ray tracing off"             D3DM_SUPPORT_DXR=0
+//   RayTracingRow  "Ray tracing off"             D3DM_SUPPORT_DXR=0, in Graphics
 //   DriverVersionRow "NVIDIA driver version"     D3DMetal's driver version, patched in memory
 //
 // and the plugins NotProton's creator ported from MacGameFix's fixes (NotProtonPlugins.swift).
@@ -207,21 +207,25 @@ enum FrameCapRow {
 /// D3DM_SUPPORT_DXR=0 makes D3DMetal say it has no ray tracing. A game that closes, or crashes
 /// as it loads a level, where D3DMetal offers ray tracing it cannot do then starts without it:
 /// Phantom Blade Zero with DLSS on (D3DMetal's NVAPI offers opacity micromaps it cannot build),
-/// played on Preview 41073. The game's own ray tracing settings go away with it. The row names
-/// that game (4115450, install-pbz-fix.sh) as one it improves, so NotProton offers it there.
+/// played on Preview 41073. The game's own ray tracing settings go away with it. Forza Horizon 6
+/// closed with FHE21 at every start once ray tracing was turned on in its Video settings (#282,
+/// M5 Pro); its installer switches the row on (fh6-launch-options.pl). The row names those games
+/// (4115450, install-pbz-fix.sh; 2483190, install-fh6-fix.sh) as ones it improves, so NotProton
+/// offers it there. It is a row for every game, beside the NVIDIA driver row in Graphics and out
+/// of the developer section: any D3DMetal game may need it.
 enum RayTracingRow {
     static let id = "NOTPROTON_MGF_DXR_OFF"
     static let file = "mgf-dxr.conf"
 
     static func text(grouped: Bool) -> String {
         var lines = ["[\(id)]", NotProtonRow.label("Ray tracing off", grouped: grouped)]
-        if grouped { lines.append("group = MacGameFix / Game fixes") }
+        if grouped { lines.append("group = MacGameFix / Graphics") }
         lines += [
-            "description = The game sees no ray tracing. For a game that closes as a level loads: Phantom Blade Zero with DLSS on",
+            "description = The game sees no ray tracing. For a game that closes when ray tracing is offered or turned on: Phantom Blade Zero with DLSS on, Forza Horizon 6",
         ]
-        lines += NotProtonRow.games(improves: ["4115450 With DLSS on, the game crashes while a level loads."])
+        lines += NotProtonRow.games(improves: ["4115450 With DLSS on, the game crashes while a level loads.",
+                                               "2483190 With ray tracing turned on, the game closes with FHE21 at every start."])
         lines += [
-            "section = dev",
             "on = 1",
             "env = D3DM_SUPPORT_DXR=0",
         ]
