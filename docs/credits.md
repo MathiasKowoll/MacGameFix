@@ -1,0 +1,105 @@
+# Credits
+
+Whose work each part of MacGameFix stands on, in detail. The short list is in the [README](../README.md#thanks).
+
+
+- **`fh5-d3dmetal-fix` by xvferxedd** (GPL-3.0), originally at
+  `github.com/xvferxedd/fh5-d3dmetal-fix`, a repository that is no longer
+  online: the Forza Horizon 5 descriptor translation, D3D12 compatibility work
+  and Xbox UDP diagnosis from which both source-built proxies derive.
+- **[fh5-crossover-steam-fix](https://github.com/Andytizer/fh5-crossover-steam-fix)
+  by Andytizer**, whose v1.0.1 preserved that source
+  ([`upstream/source`](https://github.com/Andytizer/fh5-crossover-steam-fix/tree/main/upstream/source)),
+  so it could be built here at all.
+- **[Highball](https://github.com/gauthierpiarrette/highball) by Gauthier
+  Piarrette** (GPL-3.0): the `tsshim` base, FH6 recipe and D3DMetal measurements
+  behind the Forza Horizon proxies.
+- **MACxus**, credited by xvferxedd for the FH5 profile: the NVIDIA identity
+  the launch options still carry.
+- **[witcher3-crossover-fix](https://github.com/tholtman1-del/witcher3-crossover-fix)
+  by tholtman1-del** (MIT): the diagnosis of The Witcher 3's black screen and
+  the rule that refuses the pipeline.
+- **sbhaleraoopen** ([issue 26](https://github.com/MathiasKowoll/MacGameFix/issues/26)):
+  the check that kept The Witcher 3's frame generation off under Wine, and the
+  bytes it is found by; **maple-quartz18** confirmed them on 5.01c.
+- **[SpiderMan2Fix](https://github.com/macprotips/SpiderMan2Fix) by macprotips.**
+  The Spider-Man 2 fix is theirs; this adds a carrier that needs no DLL override,
+  and a barrier after the volumetric fog copy.
+- **[NFSUnboundFix](https://github.com/macprotips/NFSUnboundFix) by macprotips.**
+  Need for Speed Unbound's fix is theirs: the cause in the shader pre-build and
+  the six changes, which the recipe carries byte for byte. It improves on the
+  first fix, by Ariel O in CodeWeavers' compatibility database, spread on Reddit
+  by u/ales_sandr.
+- **[Ori Shader Warmer](https://github.com/macprotips/ori-shader-warmer) by macprotips.**
+  Ori and the Will of the Wisps' fix is theirs: the cause, the recorded list of
+  combinations and the two programs. The installer downloads their release and
+  runs it for a game NotProton starts.
+- **[WolfAmongUsFix](https://github.com/macprotips/WolfAmongUsFix) by macprotips**
+  (public domain): The Wolf Among Us Remastered's diagnosis and the `d3d11.dll`
+  it installs, shipped as published with its source.
+- **The God of War fix** comes from a r/macgaming post, "God Of War 2018 White
+  Dot Fix (through Crossover)", whose author found the depth test behind the
+  white specks.
+- **[tombirdQAQ](https://github.com/tombirdQAQ)** found that God of War writes
+  a stencil reference per kind of object in that pass, and made the fix loosen
+  the test only for the characters' and small objects', so the grass is no
+  longer drawn as solid shapes (#82).
+- **[winevideo](https://github.com/Jfishin/winevideo)'s author** found why
+  NINJA GAIDEN 3's movies never start (Wine's ASF Reader blocks its audio
+  behind the video) and built the patched `qasf`, `quartz` and `winegstreamer`
+  its fix installs (LGPL-2.1-or-later).
+- **[TLin-Y](https://github.com/TLin-Y)** reported WARRIORS OROCHI 3 Ultimate's
+  black videos (#2) with the Media Foundation log that showed where they open.
+- **[d9vk](https://github.com/Sikarugir-App/d9vk) by Sikarugir-App** (zlib):
+  the Direct3D 9 that NINJA GAIDEN 3 runs on.
+- **Hrava** wrote the ntdll patch that makes Rosetta's CPU look like the one
+  Phantom Blade Zero's Denuvo checks for (engine patch `0017`), which reached us
+  in a package for that game with the D3DMetal fallback (`0018`).
+- **[prsloan](https://github.com/prsloan)** found why Forza Horizon 6 never
+  joined an online session on a Mac (two IPv4 options that macOS refuses on the
+  game's dual-stack UDP socket) and wrote the ntdll patch that answers them
+  (engine patch `0026`, #73), with its probes.
+- **[NotProtonNot](https://github.com/NotProtonNot)**, NotProton's creator,
+  wrote the four patches that let 2XKO through its copy protection under Rosetta
+  (engine patches `0032` to `0035`: writecopy page-file views, drawing into
+  another process's top-level window, device paths from GetMappedFileNameW and
+  a GetPointerDevice stub), and handed them to us (#117, #119).
+  They also found what Red Dead Online needs to connect on a Mac (TCP connections
+  without TCP options) and handed us that fix too (engine patch `0037`, #129).
+  They found that FATAL FURY: City of the Wolves needs the Unreal fix with all
+  three halves on, and handed us the change that adds it, and the one that adds
+  Town to City, which keeps the adapter-node guard alone.
+  They ported four of MacGameFix's fixes to NotProton plugins, which MacGameFix
+  carries as they wrote them (`app/notproton-plugins/`).
+- **[NightSightProductions](https://github.com/NightSightProductions)**
+  (MIT): the Recomp-Framework behind the native ports, and the ports of DOOM
+  (2016), DOOM Eternal and four Wolfenstein games whose installers the Recomp
+  tab gets and opens, with their author's agreement.
+- **[bioshock-infinite-recomp](https://github.com/bmbowdish/bioshock-infinite-recomp)
+  by bmbowdish**: the native port of BioShock Infinite, and the change that
+  added it to MacGameFix.
+- **[prsloan](https://github.com/prsloan)** also made Buckshot Roulette's fix
+  (#241), found the FHE21 lock-out after ray tracing is turned on in Forza
+  Horizon 6 (#282) and brought the fix for its black buildings on macOS 27
+  (#286), whose root cause **ineshd** found (highball-engine#35).
+- **[tombirdQAQ](https://github.com/tombirdQAQ)** also made the app find
+  bottles when the Bottles folder is a symlink (#132), and reported Forza
+  Horizon 5's Xbox sign-in from a CrossOver bottle.
+- **[Yxanu](https://github.com/Yxanu)** (Tobias Sauer) wrote the versioned JSON
+  report of the games found, `--games-report-json` (#139).
+- **[xAranaktu](https://github.com/xAranaktu)**: FC 27 Live Editor, the mod
+  tool EA SPORTS FC 27's fix starts and does not include, and
+  FIFASquadFileDownloader (MIT), whose squad unpacker `fc27-squads.pl` ports.
+- **[Swofty Launcher](https://f1.swofty.net)**: the mod launcher and offline
+  play F1 25's fix starts and does not include.
+- **[BUKOWSKIREAL](https://github.com/BUKOWSKIREAL)** reported that an
+  improvement never installed read as outdated (#50).
+- **Everyone who opened an issue**: a report of a game that does not work, of
+  one that does, of settings that felt right, is what the lists here are made
+  from.
+- **The Cyberpunk 2077 patch** comes from a community script published
+  anonymously; its author is not known. MacGameFix writes one of its five
+  words.
+- Everything else, and the findings behind every fix, is in `legacy/` here and
+  in the archived [MacGameVideoFix](https://github.com/MathiasKowoll/MacGameVideoFix)
+  with its full history.

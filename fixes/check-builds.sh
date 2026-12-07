@@ -314,7 +314,7 @@ while IFS= read -r root; do
     n="$(basename "${b%/}")"
     [ ${#n} -gt 5 ] || continue
     case "$n" in Steam|steam) continue ;; esac
-    hits="$(grep -rl -- "$n" "$HERE" "$ROOT/tools" "$ROOT/legacy" "$ROOT/README.md" \
+    hits="$(grep -rl -- "$n" "$HERE" "$ROOT/tools" "$ROOT/legacy" "$ROOT/README.md" "$ROOT/docs" \
               "$ROOT/process-features.json" "$ROOT"/app/*.swift "$ROOT"/app/*.sh 2>/dev/null \
             | grep -v '/check-builds\.sh$' || true)"
     [ -n "$hits" ] || continue

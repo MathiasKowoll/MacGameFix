@@ -1358,7 +1358,7 @@ carries with the modules (flat, as `engine-<build>-<dir>-<file>`, with
 modules for a new CrossOver build come without a new app and without touching
 the fixes. The same tab decides, on its own, whether they are installed
 automatically, asked about first, or not looked for; on automatic the agent keeps
-them in the CrossOver installs that are on (the top-level README says how).
+them in the CrossOver installs that are on ([docs/app.md](../docs/app.md) says how).
 
 `engine-modules.sh`:
 
