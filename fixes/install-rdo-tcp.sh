@@ -131,7 +131,7 @@ row_ok() {
   lib="$(/usr/bin/sed -n "/^\[$ID\]/,/^\[/s|^requires = ||p" "$conf" | head -1)"
   [ -n "$lib" ] && [ -f "$HOME/$lib" ]
 }
-NOROW="NotProton's Red Dead Online row is not in its plugins folder: it needs NotProton's plugin host (no NotProton release has it yet, 1.2.9 being the latest; a NotProton built from its plugin-pt3 branch does), and MacGameFix puts the row in place (Improvements, Put in Place)"
+NOROW="NotProton's Red Dead Online row is not in its plugins folder: it needs NotProton's plugin host (NotProton 1.3.0 and later have it), and MacGameFix puts the row in place (Improvements, Put in Place)"
 
 case "$MODE" in
 --status)

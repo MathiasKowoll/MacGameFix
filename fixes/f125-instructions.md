@@ -10,7 +10,7 @@ It is a fix being tested, played on one Mac. If that is not acceptable to you, d
 
 - Download Swofty Launcher yourself, from [Swofty's site](https://f1.swofty.net): its Windows release, a .zip. It is not part of MacGameFix, and MacGameFix does not download it. You can leave it as it came, or unpacked if your browser unpacked it.
 - Start F1 25 once from Steam, so NotProton makes the game's prefix. The game's own launcher does not open on a Mac; close it and go on.
-- The game must be on NotProton's runner for CrossOver Preview 41303, on Rosetta. The fix loads a library through NotProton's plugin host, which no NotProton release has yet (1.2.9 is the latest): it comes with a NotProton built from its `plugin-pt3` branch, and NotProton's Update does not bring it; without it the install stops.
+- The game must be on NotProton's runner for CrossOver Preview 41303, on Rosetta. The fix loads a library through NotProton's plugin host, which NotProton has from 1.3.0: update NotProton if yours is older; without the plugin host the install stops.
 - Quit Steam before you install: it writes the launch options when it quits.
 
 The first install asks where your Swofty download is: choose the .zip, or, if your browser unpacked it, `swofty.exe` in its `bin` folder. MacGameFix copies it and keeps it; Swofty updates itself from then on, so installing again later asks nothing.
@@ -67,7 +67,7 @@ Swofty's output for the last start is in `~/Library/Application Support/MacGameF
 
 | What you see | What to do |
 |---|---|
-| The game closes about half a minute in, at the main menu | The row **Engine fixes** is off: switch it on. If it is on, the row needs NotProton's plugin host, which no NotProton release has yet: install a NotProton that has it, then the fix again. |
+| The game closes about half a minute in, at the main menu | The row **Engine fixes** is off: switch it on. If it is on, the row needs NotProton's plugin host, which NotProton has from 1.3.0: update NotProton, then install the fix again. |
 | "Steam isn't running" or "not signed in" in the log | Install the fix again, with Steam closed. |
 | Play opens the game's own launcher, which closes | The row **Start through the mod tool** is off. Switch it on in the game's Compatibility page. |
 | The fix reads partial after a NotProton or prefix update | Install it again, with Steam closed. |

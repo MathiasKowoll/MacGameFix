@@ -160,7 +160,7 @@ SIGNIN_STATE="$PFX/.mgf-fh5-signin"
 # memory, for this game alone. Only where NotProton has its plugin host and
 # every NotProton in Steam reads "patch"; elsewhere nothing changes.
 # With the row, the sign-in completed on 2026-11-26.
-# Without the plugin host (no NotProton release has it yet) nothing carries the
+# Without the plugin host (a NotProton older than 1.3.0) nothing carries the
 # fix on that runner, and taking MacGameFix's win32u.so instead would drop
 # NotProton's own: so the fix reads half there and says why (ROWS_NO_HOST), as
 # F1 25 does, rather than installed.
@@ -236,7 +236,7 @@ fh5_plugin_can() {
 }
 # The row's files and its first switch only: a row the player switched off is not a broken fix.
 rows_ok() { [ "$ROWS_ON" = 0 ] || [ "$(np_plugins_status 2>/dev/null | tail -1)" = installed ]; }
-FH5_NO_HOST_WHY="NotProton's plugin host is not installed, so NotProton's Xbox Live sign in row cannot be offered, and the game closes while you sign in to Xbox: ${NP_HOST_NEEDED:-no NotProton release has the plugin host yet}"
+FH5_NO_HOST_WHY="NotProton's plugin host is not installed, so NotProton's Xbox Live sign in row cannot be offered, and the game closes while you sign in to Xbox: ${NP_HOST_NEEDED:-NotProton 1.3.0 and later have the plugin host}"
 
 [ -f "$PROXY" ] || { echo "error: d3d12-fh5.dll is not beside this installer" >&2; exit 1; }
 [ -x "$NET_INSTALLER" ] && [ -f "$NET_PROXY" ] || {

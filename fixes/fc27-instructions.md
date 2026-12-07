@@ -11,7 +11,7 @@ It is a fix being tested, played on one Mac. If that is not acceptable to you, d
 # Before you install
 
 - Start EA SPORTS FC 27 once from Steam, so NotProton makes the game's prefix and the EA app installs in it. No game starts yet; stop it from Steam and go on.
-- The game must be on NotProton's runner for CrossOver Preview 41303, on Rosetta. The fix loads its libraries through NotProton's plugin host, which no NotProton release has yet (1.2.9 is the latest): it comes with a NotProton built from its `plugin-pt3` branch, and NotProton's Update does not bring it; without it the install stops.
+- The game must be on NotProton's runner for CrossOver Preview 41303, on Rosetta. The fix loads its libraries through NotProton's plugin host, which NotProton has from 1.3.0: update NotProton if yours is older; without the plugin host the install stops.
 - Download **FC 27 Live Editor** from its author (xAranaktu), the version made for your version of the game, and unpack it. MacGameFix does not download it or look for it: the install **asks you for that folder**, the one that holds `Launcher.exe` and `FCLiveEditor.DLL`, and copies it.
 - Quit Steam before you install: it writes the launch options when it quits.
 
@@ -75,7 +75,7 @@ The play script's notes for the last start are in `~/Library/Application Support
 
 | What you see | What to do |
 |---|---|
-| "There is a problem with your game's setup. Please reinstall your game." | The row **Engine fixes** is off: switch it on. If it is on, the row needs NotProton's plugin host, which no NotProton release has yet: install a NotProton that has it, then the fix again. |
+| "There is a problem with your game's setup. Please reinstall your game." | The row **Engine fixes** is off: switch it on. If it is on, the row needs NotProton's plugin host, which NotProton has from 1.3.0: update NotProton, then install the fix again. |
 | The launcher stays at "Injecting" with "Starting EA Javelin Anticheat…" for more than half a minute | Stop the game from Steam and press Play again. |
 | The browser opens for a Patreon sign-in and no game starts | Expected at the first Play with a Live Editor version that is out for its patrons first. Sign in, wait for the console window to say it was saved, and press Play again. |
 | The game closes right after the EA SPORTS logo | The row **Engine fixes** is off or lost its library, or Live Editor is not the version for this game. Install the fix again; check Live Editor's version. |

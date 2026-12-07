@@ -896,7 +896,7 @@ being flushed while the USER lock is held.
   `window_surface_flush`, and the row turns that jump into a return (one byte, found once
   in CodeWeavers' file), which leaves the shape to the message loop's flush as well. It
   needs NotProton's plugin host and a NotProton that reads `patch`. Without the plugin host
-  (no NotProton release has it yet) nothing carries the fix on that runner, and MacGameFix
+  (a NotProton older than 1.3.0) nothing carries the fix on that runner, and MacGameFix
   does not put a `win32u.so` of its own in NotProton's runner, which would drop NotProton's:
   the fix reads half there and says why.
 
