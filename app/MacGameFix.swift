@@ -929,6 +929,9 @@ struct EngineRow: Identifiable {
     let target: EngineTarget
     let part: EnginePart
     var state: EngineState = .unknown
+    /// The improvement no longer goes into this CrossOver, and an update only takes out what an
+    /// earlier install put there (Engine.statusDetail).
+    var leaving = false
     /// What the last install or removal left, when it needs the user.
     var outcome: String?
 
@@ -1072,7 +1075,7 @@ extension Model {
                 }
                 await Task.yield()
                 // As with the games, the state asked afterwards is the authority.
-                let state = await Engine.status(row.target, part: row.part, catalog: modulesDir)
+                let (state, leaving) = await Engine.statusDetail(row.target, part: row.part, catalog: modulesDir)
                 // An update of a NotProton runner the modules no longer go into takes out what an
                 // earlier install put there: nothing of the improvement is left for it, and that
                 // is the update done, not a failure. The runner then leaves the list.
@@ -1081,6 +1084,7 @@ extension Model {
                 let took = install ? state == .installed || retired : state == .absent
                 if let i = engineRows.firstIndex(where: { $0.id == row.id }) {
                     engineRows[i].state = state
+                    engineRows[i].leaving = leaving
                     engineRows[i].outcome = code == 0 && took ? nil : "Failed — see the log in Settings"
                 }
                 if code != 0 || !took { failed += 1 }
@@ -1329,7 +1333,9 @@ extension Model {
         Task {
             let found = await Task.detached { Engine.targets() }.value
             var rows = EnginePart.allCases.flatMap { part in found.map { EngineRow(target: $0, part: part) } }
-            for i in rows.indices { rows[i].state = await Engine.status(rows[i].target, part: rows[i].part, catalog: modulesDir) }
+            for i in rows.indices {
+                (rows[i].state, rows[i].leaving) = await Engine.statusDetail(rows[i].target, part: rows[i].part, catalog: modulesDir)
+            }
             engineRows = rows
             busy = false
             status = found.isEmpty ? "No CrossOver or NotProton runner found." : "\(found.count) CrossOver install(s) found."
@@ -3188,7 +3194,9 @@ struct EngineSwitch: View {
                 Text(row.target.name).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 5) {
                     Circle().fill(selectable ? row.state.color : Color.secondary.opacity(0.4)).frame(width: 6, height: 6)
-                    Text(selectable ? "\(row.target.build) · \(row.state.label)" : "\(row.target.build) · \(EngineState.noModules.label)")
+                    Text(!selectable ? "\(row.target.build) · \(EngineState.noModules.label)"
+                         : row.leaving ? "\(row.target.build) · No longer put here"
+                         : "\(row.target.build) · \(row.state.label)")
                         .foregroundStyle(selectable ? row.state.color : .secondary)
                     if let o = row.outcome { Text(o).foregroundStyle(.orange) }
                 }
@@ -3200,7 +3208,7 @@ struct EngineSwitch: View {
             Spacer()
             // On, and something put CrossOver's own files back or newer modules came.
             if model.engineBehind(row) {
-                Button(row.state == .outdated ? "Update" : "Install Again") { model.engineBatch([row], install: true) }
+                Button(row.leaving ? "Take Out" : row.state == .outdated ? "Update" : "Install Again") { model.engineBatch([row], install: true) }
                     .controlSize(.small)
                     .disabled(model.busy)
             }

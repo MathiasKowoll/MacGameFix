@@ -279,6 +279,7 @@ for f in x86_64-unix/ntdll.so x86_64-unix/winebus.so x86_64-windows/winebus.sys 
   printf '%s  %s\n' "$(shasum -a 256 "$R5/lib/wine/$f" | cut -d' ' -f1)" "$f" >>"$S5/installed.list"
 done
 check '[ "$(st3 "$R5" --part=rosetta)" = outdated ] && [ "$(st3 "$R5" --part=controls)" = outdated ]' "26.3, NotProton's runner with an earlier ntdll.so and controls of ours: both outdated"
+check 'E3 "$R5" --status --part=controls | grep -qx leaving && E3 "$R5" --status | grep -qx leaving && ! E3 "$X5" --status --part=controls | grep -qx leaving' "and the status says an update only takes them out (leaving), which it does not say of the CrossOver 26.3 app"
 E3 "$R5" --part=controls >/dev/null
 check 'cw5 "$R5" x86_64-unix/winebus.so && cw5 "$R5" x86_64-windows/winebus.sys && cw5 "$R5" x86_64-windows/mmdevapi.dll && cw5 "$R5" x86_64-unix/winecoreaudio.so && ! cw5 "$R5" x86_64-unix/ntdll.so' "an install of the controls puts CodeWeavers' controls back in the runner and leaves the other improvement alone"
 check '[ "$(st3 "$R5" --part=controls)" = nomodules ] && [ "$(st3 "$R5" --part=rosetta)" = outdated ] && ! grep -q -e winebus -e mmdevapi -e winecoreaudio "$S5/installed.list"' "then the runner has nothing of the controls, and they are off the list"
