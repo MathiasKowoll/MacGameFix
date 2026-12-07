@@ -252,6 +252,12 @@ winebus counterpart.
 
 ## Rosetta's CPU, for copy protection
 
+> From MacGameFix 2.0.0 this improvement is no longer put into a CrossOver: Improvements has
+> no section for it, and the agent neither installs it nor puts it back. NotProton's runners
+> did not use it: there a game gets the same from the **Engine fixes** row. A CrossOver that
+> still has it from an earlier version is listed in Improvements with a *Remove* button. What
+> follows is what the patches do, which is also what that row does.
+
 Under Rosetta, Phantom Blade Zero's Denuvo spins one core at 100% and never opens
 a window. Rosetta's x86 CPU lacks what the protection checks for, and two of its
 answers differ from a real CPU's. Two patches to the Intel side's `ntdll.so` make

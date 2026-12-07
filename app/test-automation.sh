@@ -913,6 +913,42 @@ settings false "[\"$R1\"]" "[]"
 printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 modagent >/dev/null
 check '! ours "$R1"' "with the Wine modules off, nothing is done"
+# Copy protection under Rosetta (the Intel side's ntdll.so) is no longer put into a CrossOver
+# (EnginePart.offered): the agent neither installs it nor puts it back, whatever the settings of
+# an earlier version say, and the command line still takes it out. A modules' catalog that
+# carries the file stands in.
+RESM2="$T/resm2"; mkdir -p "$RESM2"; cp "$RESM"/engine-27* "$RESM"/engine-modules.sh "$RESM2/"
+printf 'module x wine-11.17-8909 x' > "$RESM2/engine-27.0.0.41069-x86_64-unix-ntdll.so"
+/usr/bin/python3 - "$RESM2" <<'PY'
+import hashlib, json, os, sys
+res = sys.argv[1]
+mods = sorted(n for n in os.listdir(res) if n.startswith("engine-27"))
+files = {n[len("engine-27.0.0.41069-"):].replace("-windows-", "-windows/").replace("-unix-", "-unix/"):
+         hashlib.sha256(open(os.path.join(res, n), "rb").read()).hexdigest() for n in mods}
+json.dump({"builds": [{"build": "27.0.0.41069", "crossover": "Test", "wine": "11.17", "files": files}]},
+          open(os.path.join(res, "engine-modules.json"), "w"))
+names = mods + ["engine-modules.sh", "engine-modules.json"]
+json.dump({"version": 4000000011, "minimumApp": "1.5.0",
+           "files": {n: hashlib.sha256(open(os.path.join(res, n), "rb").read()).hexdigest() for n in names}},
+          open(os.path.join(res, "modules.json"), "w"))
+PY
+"$BIN" --make-catalog "$T/mrelease2" --key "$T/test.key" --from "$RESM2" >/dev/null
+cp "$T/release2/"catalog.* "$T/mrelease2/"
+modagent2() { MACGAMEFIX_CATALOG_SOURCE="$T/mrelease2" MACGAMEFIX_CATALOG_PUBKEY="$PUB" "$BIN" --agent-once 2>&1; }
+r1ntdll() { cat "$R1/lib/wine/x86_64-unix/ntdll.so"; }
+printf '{"kept":[],"updates":false,"modulesUpdates":true,"modulesAskFirst":false,"modulesKept":["%s"],"modulesDeclined":[],"rosettaKept":["%s"]}' "$R1" "$R1" \
+  > "$SUPPORT/MacGameFix/automatic.json"; mdue
+OUT="$(modagent2)"
+check '[ "$(readlink "$SUPPORT/MacGameFix/modules/current")" = 4000000011 ] && ours "$R1" && [ "$(r1ntdll)" = "x wine-11.17-8909 x" ] && ! has "$OUT" "Copy protection"' "the agent no longer puts Copy protection under Rosetta into a runner, even one an earlier version kept it in; the controls still go in"
+"$BIN" --engine-install "$R1" --part rosetta >/dev/null 2>&1 || true
+check '[ "$(r1ntdll)" = "module x wine-11.17-8909 x" ] && has "$(engine 20261006)" "| rosetta installed"' "a runner that has it, as an earlier version left it"
+printf 'x wine-11.17-8909 x' > "$R1/lib/wine/x86_64-unix/ntdll.so"
+OUT="$(modagent2)"
+check '[ "$(r1ntdll)" = "x wine-11.17-8909 x" ] && ! has "$OUT" "Copy protection"' "after a CrossOver update replaced it, the agent neither puts it back nor asks for it"
+"$BIN" --engine-install "$R1" --part rosetta >/dev/null 2>&1 || true
+"$BIN" --engine-remove "$R1" --part rosetta >/dev/null 2>&1 || true
+check '[ "$(r1ntdll)" = "x wine-11.17-8909 x" ] && ours "$R1" && has "$(engine 20261006)" "| rosetta absent"' "taking it out puts CrossOver's own file back and leaves the controls in"
+printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 
 echo "== the games on this Mac that new fixes touch"
 # The next catalog carries build 3 of the fake fix and a first fix for a game that is on this
