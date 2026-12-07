@@ -12,7 +12,8 @@
 # TWO WAYS IN. Beside the game, as a proxy of its amd_ags_x64.dll: everywhere, and the only way
 # on CrossOver. Or loaded by NotProton's "Game fix" row, with nothing put in the game's folder
 # (--plugin, or MGVF_FIX_WAY=plugin; game-fix-row.sh says where that can be done): a file
-# verification or a game update in Steam then leaves the fix alone. One way at a time: an
+# verification or a game update in Steam then leaves the fix alone, and the Engine fixes row,
+# which the game needs to start in NotProton, comes with it. One way at a time: an
 # install that names the other way (--folder, MGVF_FIX_WAY=folder) takes this one out first,
 # one that names none keeps the way in place, --status says which that is ("way: ..."), and
 # --restore takes out whichever is.
@@ -39,13 +40,13 @@
 #
 # MGVF-SCOPE: folder
 # MGVF-GAME: Rayman Legends Retold | RaymanLegendsRetold_steam.exe |
-# MGVF-WHY: Glows and sparks burst into large bright shapes that flicker. The fix hands the game's three-float particle buffers to D3DMetal as four-float ones, which it reads correctly. The game has Denuvo: in NotProton it starts with the Engine fixes row on.
+# MGVF-WHY: Glows and sparks burst into large bright shapes that flicker. The fix hands the game's three-float particle buffers to D3DMetal as four-float ones, which it reads correctly. The game has Denuvo: in NotProton it starts with the Engine fixes row on, which the fix brings when NotProton loads it.
 # MGVF-WAYS: folder plugin
 # MGVF-LOG: rayman-retold-fix.log
 
 set -euo pipefail
 
-usage() { sed -n '3,37p' "$0" >&2; exit 1; }
+usage() { sed -n '3,38p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
 GAME="$1"
@@ -90,9 +91,24 @@ looks_like_ours() {
 # What the row's way is made of, each named here: the app carries the files its installers name,
 # and an install by the row refuses when one is not beside this script.
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
-           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+           "$HERE/mgf-game-fixes.dll" "$HERE/mgf-engine.dylib" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
 gfr_setup "$GAME" "RaymanLegendsRetold_steam.exe" "$PROXY"
+# THE ENGINE FIXES ROW COMES WITH THE ROW'S WAY. The game has Denuvo, and in NotProton it does
+# not start without the Engine fixes row (np-plugin-shared.conf, NOTPROTON_MGF_ENGINE; the
+# author's word, 2026-12-07). So where NotProton loads this fix, the install brings that row
+# as well, the way Forza Horizon 6's does: the game is one of the row's games, mgf-engine.dylib
+# is kept in the plugins folder, and the first install switches both rows on. An install from
+# before the row came with it reads half until the next one, which switches the row on, once;
+# from then on the switch is the player's, like the other. A switch the player had put in
+# before is left as it was by a restore (steam-launch-options.pl keeps what was there).
+# Beside the game nothing is written into NotProton: there the row is the one NotProton offers
+# on the game's page. Under NotProton's CrossOver 26 tool the row's record names other tools,
+# so NotProton neither shows nor loads it there; the game was not started under that tool.
+if [ -n "$GFR_APPID" ]; then
+  NP_SHARED_USES="NOTPROTON_MGF_ENGINE $GFR_ROW"
+  NP_SHARED_LIBRARIES=("$HERE/mgf-engine.dylib")
+fi
 # With no way named, an install keeps the way that is in place: the agent installs again after a
 # new catalog, and must not move a fix from NotProton's plugins folder into the game's. With
 # neither in place, beside the game.
@@ -164,6 +180,7 @@ if [ "$WAY" = plugin ]; then
   echo
   echo "installed"
   echo "  NotProton loads the fix into the game; nothing of it is in the game's folder"
+  echo "  The Engine fixes row, which the game needs to start, comes with it"
   exit 0
 fi
 # Beside the game: the row's way goes first, for the same reason.

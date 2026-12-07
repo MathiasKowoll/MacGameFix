@@ -12,7 +12,7 @@ and everything but the particles is drawn right.
 | Fix | Each buffer the game makes such a view of is copied into a four-float one as the view is made, and the view is made there; no shader is changed |
 | Backend | **D3DMetal** with D3D12 (`RaymanLegendsRetold_steam.exe -dx12`), through Streamline |
 | CrossOver | Preview 27 through NotProton (Rosetta), Game Porting Toolkit 4.0b3, M4 Max, Steam builds 26720422 (2026-12-03) and 26941194 (2026-12-07) |
-| To start | The game has Denuvo. Under Rosetta it needs the copy-protection improvement, which in NotProton is the **Engine fixes** row: without it the game does not start, and this fix changes nothing about that |
+| To start | The game has Denuvo. Under Rosetta it needs the copy-protection improvement, which in NotProton is the **Engine fixes** row: without it the game does not start. Installed by NotProton's plugins, this fix brings that row and switches it on; installed beside the game it does not, and the row is switched on in the game's Compatibility page, where NotProton offers it |
 
 ## Where it comes from
 

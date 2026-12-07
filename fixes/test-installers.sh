@@ -1915,6 +1915,9 @@ last="$(ori --restore 2>/dev/null | head -1)"
 # Rayman Legends Retold's fix loaded by NotProton's "Game fix" row (--plugin): the DLL and fix.txt in
 # NotProton's plugins folder under the game's app id, the loader and the shared row, the row's switch
 # in the launch options, and nothing in the game's folder. One way at a time, either way round.
+# The game has Denuvo and does not start in NotProton without the Engine fixes row, so this
+# installer brings that row with the Game fix row: its record for this game, mgf-engine.dylib
+# and its switch.
 gh="$W/gfrhome"; gl="$W/gfr/steamapps"; gg="$gl/common/Rayman Legends Retold"; gc="$gl/compatdata/4084710"; gfix="$W/gfr/fixes"
 gnp="$gh/Library/Application Support/notproton"; gplug="$gnp/plugins"; gsteam="$gh/Library/Application Support/Steam"
 gvdf="$gsteam/userdata/1/config/localconfig.vdf"; grun="$gsteam/compatibilitytools.d/notproton-fex-rosetta-41303/run"
@@ -1923,7 +1926,7 @@ mkdir -p "$gg" "$gc/pfx/drive_c" "$gfix" "$gnp" "$(dirname "$gvdf")" "$(dirname 
 cp "$gg/amd_ags_x64.dll" "$W/gfr/own.dll"
 printf '"AppState"\n{\n\t"appid"\t\t"4084710"\n\t"installdir"\t\t"Rayman Legends Retold"\n}\n' > "$gl/appmanifest_4084710.acf"
 printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$gc/notproton-build"
-for n in install-rayman-retold-fix.sh game-fix-row.sh notproton-plugins.sh np-plugin-shared.conf np-plugin-game-fix.conf mgf-game-fixes.dll amd_ags_x64-rayman.dll pe.pl steam-launch-options.pl; do cp "$FIX/$n" "$gfix/$n"; done
+for n in install-rayman-retold-fix.sh game-fix-row.sh notproton-plugins.sh np-plugin-shared.conf np-plugin-game-fix.conf mgf-game-fixes.dll mgf-engine.dylib amd_ags_x64-rayman.dll pe.pl steam-launch-options.pl; do cp "$FIX/$n" "$gfix/$n"; done
 sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$gfix/steam-launch-options.pl"
 printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"4084710"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"MTL_HUD_ENABLED=1 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$gvdf"
 gvdf0="$(cat "$gvdf")"
@@ -1945,11 +1948,15 @@ gfr --install --plugin > "$W/gfr3.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "
   && /usr/bin/grep -qx 'RaymanLegendsRetold_steam.exe|mgf-amd_ags_x64-rayman.dll' "$gplug/mgf-game-fixes/4084710/fix.txt" \
   && /usr/bin/grep -qx '\[NOTPROTON_MGF_GAME_FIX\]' "$gplug/mgf-shared.conf" && /usr/bin/grep -qx 'apps = 4084710' "$gplug/mgf-shared.conf" \
   && /usr/bin/grep -qx 'group = MacGameFix / Game fixes' "$gplug/mgf-shared.conf" \
-  && [ "$(/usr/bin/grep -c '^improves\|^needed_for' "$gplug/mgf-shared.conf")" = 1 ] && /usr/bin/grep -q '^improves = 4084710 ' "$gplug/mgf-shared.conf" \
+  && [ "$(/usr/bin/grep -c '^improves\|^needed_for' "$gplug/mgf-shared.conf")" = 2 ] && /usr/bin/grep -q '^improves = 4084710 ' "$gplug/mgf-shared.conf" \
   && /usr/bin/grep -qx 'requires = Library/Application Support/notproton/plugins/mgf-game-fixes.dll' "$gplug/mgf-shared.conf" \
-  && /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 MTL_HUD_ENABLED=1 %command%' "$gvdf" \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_ENGINE\]' "$gplug/mgf-shared.conf" && /usr/bin/grep -qx 'needed_for = 4084710 The game does not start.' "$gplug/mgf-shared.conf" \
+  && [ "$(/usr/bin/grep -cx 'apps = 4084710' "$gplug/mgf-shared.conf")" = 2 ] && cmp -s "$gplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" \
+  && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX' "$gplug/mgf-4084710.uses" \
+  && /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 MTL_HUD_ENABLED=1 %command%' "$gvdf" \
+  && /usr/bin/grep -q 'The Engine fixes row, which the game needs to start, comes with it' "$W/gfr3.log" \
   && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ "$(ls -A "$gg" | /usr/bin/grep -c .)" = 2 ] \
-  && say ok "game fix row: installed, the fix and fix.txt under the app id, the loader, the shared row for this game alone, its switch on, nothing in the game's folder" \
+  && say ok "game fix row: installed, the fix and fix.txt under the app id, the loader, the shared row for this game alone, the Engine fixes row with it, both switches on, nothing in the game's folder" \
   || say FAIL "game fix row: install ($(gfrst), $(tail -2 "$W/gfr3.log"))"
 printf 'x' >> "$gplug/mgf-game-fixes/4084710/mgf-amd_ags_x64-rayman.dll"
 [ "$(gfrst)" = half ] && gfr > /dev/null 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = plugin ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" \
@@ -1960,19 +1967,43 @@ gfr > /dev/null 2>&1; [ ! -e "$gplug/mgf-game-fixes/4084710/amd_ags_x64-rayman.d
   && say ok "game fix row: a DLL an earlier install left under another name goes at the next one" || say FAIL "game fix row: stale DLL left"
 gfr --install --folder > "$W/gfr4.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = folder ] && cmp -s "$gg/amd_ags_x64.dll" "$FIX/amd_ags_x64-rayman.dll" \
   && cmp -s "$gg/amd_ags_x64_real.dll" "$W/gfr/own.dll" && [ ! -e "$gplug/mgf-game-fixes" ] && [ ! -e "$gplug/mgf-shared.conf" ] \
-  && [ ! -e "$gplug/mgf-game-fixes.dll" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
-  && say ok "game fix row: installing beside the game takes the row's way out first: folder, row, loader and switch gone" \
+  && [ ! -e "$gplug/mgf-game-fixes.dll" ] && [ ! -e "$gplug/mgf-engine.dylib" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
+  && say ok "game fix row: installing beside the game takes the row's way out first: folder, rows, loader, engine library and switches gone" \
   || say FAIL "game fix row: plugin to folder ($(gfrst) $(gfrway), $(tail -2 "$W/gfr4.log"))"
 gfr --install --plugin > "$W/gfr5.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = plugin ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" \
-  && [ ! -e "$gg/amd_ags_x64_real.dll" ] && [ -f "$gplug/mgf-game-fixes/4084710/fix.txt" ] && /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 ' "$gvdf" \
+  && [ ! -e "$gg/amd_ags_x64_real.dll" ] && [ -f "$gplug/mgf-game-fixes/4084710/fix.txt" ] && /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 ' "$gvdf" \
   && say ok "game fix row: installing by the row takes the proxy beside the game out first: the game has its own DLL back" \
   || say FAIL "game fix row: folder to plugin ($(gfrst) $(gfrway), $(tail -2 "$W/gfr5.log"))"
 cp "$FIX/amd_ags_x64-rayman.dll" "$gg/amd_ags_x64.dll.x" && mv "$gg/amd_ags_x64.dll" "$gg/amd_ags_x64_real.dll" && mv "$gg/amd_ags_x64.dll.x" "$gg/amd_ags_x64.dll"
 [ "$(gfrst)" = half ] && [ "$(gfr --status 2>&1 | /usr/bin/grep -c 'both ways')" = 1 ] \
   && say ok "game fix row: in place both ways is half, and says so" || say FAIL "game fix row: both ways ($(gfrst))"
 gfr --restore > "$W/gfr6.log" 2>&1 && [ "$(gfrst)" = absent ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ ! -e "$gg/amd_ags_x64_real.dll" ] \
-  && [ ! -e "$gplug/mgf-game-fixes" ] && [ ! -e "$gplug/mgf-shared.conf" ] && [ ! -e "$gplug/mgf-game-fixes.dll" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
+  && [ ! -e "$gplug/mgf-game-fixes" ] && [ ! -e "$gplug/mgf-shared.conf" ] && [ ! -e "$gplug/mgf-game-fixes.dll" ] && [ ! -e "$gplug/mgf-engine.dylib" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
   && say ok "game fix row: restore takes both ways out and gives the launch options back" || say FAIL "game fix row: restore ($(gfrst), $(tail -2 "$W/gfr6.log"))"
+# An install from before the Engine fixes row came with the fix: the game's note names the Game fix row
+# alone, and that row's switch is the only one an install put in. It reads half, and the next install
+# brings the row and switches it on, once.
+gfr --install --plugin > /dev/null 2>&1
+sed -i '' 's/^# shared rows: .*/# shared rows: NOTPROTON_MGF_GAME_FIX/' "$gplug/mgf-4084710.uses"
+sed -i '' '/^NOTPROTON_MGF_ENGINE=/d' "$gc/.mgf-notproton-plugins-switched"
+sed -i '' 's/NOTPROTON_MGF_ENGINE=1 //' "$gvdf"
+[ "$(gfrst)" = half ] && gfr > "$W/gfr13.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = plugin ] \
+  && /usr/bin/grep -q 'a row new to this fix, switched on in the game.s launch options: NOTPROTON_MGF_ENGINE=1' "$W/gfr13.log" \
+  && /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 MTL_HUD_ENABLED=1 %command%' "$gvdf" \
+  && say ok "game fix row: an install from before the Engine fixes row came with it is half, and the next one brings the row and switches it on" \
+  || say FAIL "game fix row: Engine fixes row gained ($(gfrst), $(tail -3 "$W/gfr13.log"))"
+sed -i '' 's/NOTPROTON_MGF_ENGINE=1 //' "$gvdf"
+gfr > "$W/gfr14.log" 2>&1; [ "$(gfrst)" = installed ] && ! /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1' "$gvdf" \
+  && say ok "game fix row: the Engine fixes row the player switched off stays off at the next install" || say FAIL "game fix row: switched off row turned on again ($(gfrst))"
+gfr --restore > /dev/null 2>&1; [ "$(cat "$gvdf")" = "$gvdf0" ] || say FAIL "game fix row: launch options after the gained row's restore"
+# The player had switched the Engine fixes row on in NotProton before the fix was installed (the game
+# does not start without it): a restore leaves that switch as it was.
+sed -i '' 's/MTL_HUD_ENABLED=1 %command%/NOTPROTON_MGF_ENGINE=1 MTL_HUD_ENABLED=1 %command%/' "$gvdf"; gvdf1="$(cat "$gvdf")"
+gfr --install --plugin > /dev/null 2>&1 && [ "$(gfrst)" = installed ] && /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 ' "$gvdf" \
+  && gfr --restore > /dev/null 2>&1 && [ "$(gfrst)" = absent ] && [ "$(cat "$gvdf")" = "$gvdf1" ] \
+  && say ok "game fix row: an Engine fixes switch the player had put in before is left as it was by a restore" \
+  || say FAIL "game fix row: the player's own Engine fixes switch ($(gfrst), $(/usr/bin/grep LaunchOptions "$gvdf"))"
+printf '%s\n' "$gvdf0" > "$gvdf"
 # The shared row is for NotProton's Rosetta tools: on its FEX tool the fix would be in place and never loaded.
 printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$gc/notproton-build"
 ! gfr --install --plugin > "$W/gfr8.log" 2>&1 && [ "$(/usr/bin/grep -c 'NotProton FEX tool' "$W/gfr8.log")" = 1 ] && [ ! -e "$gplug/mgf-game-fixes" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
@@ -1997,7 +2028,7 @@ printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$gc/notprot
 gfr --install --plugin > "$W/gfr10.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfr --status 2>/dev/null | /usr/bin/grep -cx 'tool: notproton-fex-rosetta-41303')" = 1 ] \
   && say ok "game fix row: installed for a game on Steam's default, a Rosetta tool, though the prefix's record still says FEX" || say FAIL "game fix row: stale record ($(gfrst), $(tail -2 "$W/gfr10.log"))"
 gmap "$(gown notproton-26.3)"
-[ "$(gfrst)" = installed ] && [ "$(/usr/bin/grep -c '^tools = notproton-26\*$' "$gplug/mgf-shared.conf")" = 1 ] && [ "$(/usr/bin/grep -c '^tools = ' "$gplug/mgf-shared.conf")" = 2 ] \
+[ "$(gfrst)" = installed ] && [ "$(/usr/bin/grep -c '^tools = notproton-26\*$' "$gplug/mgf-shared.conf")" = 1 ] && [ "$(/usr/bin/grep -c '^tools = ' "$gplug/mgf-shared.conf")" = 3 ] \
   && say ok "game fix row: installed under NotProton's CrossOver 26 tool, which the row is for too" || say FAIL "game fix row: CrossOver 26 tool ($(gfrst))"
 gfr --restore > /dev/null 2>&1
 # A game never started: nothing of NotProton beside where its prefix will be. Steam's mapping to a
