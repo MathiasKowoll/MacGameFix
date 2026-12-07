@@ -268,9 +268,9 @@ enum NotProtonPlugins {
     ///   Wine's winedevice.exe that first asks for NotProton's plugin loader. NotProton applies it
     ///   on the FEX tool and runs the row without it on the others. Played that way, with NotProton's files as they are,
     ///   2026-12-01: Crysis 3 Remastered over Bluetooth, control and vibration.
-    /// - Opus and VP8/VP9 videos: CrossOver's GStreamer has no Opus and no VP8 decoder (VP9 it
-    ///   decodes itself, with VideoToolbox), so winegstreamer finds none for a video that uses
-    ///   them. The row brings GStreamer's own two plugins (libgstopus, libgstvpx, built from
+    /// - Video codecs (once "Opus and VP8/VP9 videos"): CrossOver's GStreamer has no Opus and
+    ///   no VP8 decoder (VP9 it decodes itself, with VideoToolbox), so winegstreamer finds none
+    ///   for a video that uses them. The row brings GStreamer's own two plugins (libgstopus, libgstvpx, built from
     ///   GStreamer 1.28.4's sources with libopus and libvpx inside, fixes/build-gst-codecs.sh)
     ///   and points GStreamer at their folder. The row and the two games it names are NotProton's
     ///   creator's (his file 45-opus-vp9.conf, 2026-12-05), made with his own build of the two
@@ -281,6 +281,19 @@ enum NotProtonPlugins {
     ///   two games alone (apps); ours is in every game's options, off until the player turns
     ///   it on, and names the two as the games it is known to help (improves): which other
     ///   game's videos want these decoders nobody can list.
+    ///   Since 2026-12-07 it also brings libgstlibav: GStreamer's FFmpeg plugin with an LGPL
+    ///   FFmpeg 8.1.4 inside that has only the Windows Media decoders (VC-1, WMV 7/8/9, WMA
+    ///   1/2/Pro/Lossless/Voice), which CrossOver's GStreamer has none of. It decodes WMV 7, 8
+    ///   and 9 with WMA 1 and 2 in the Preview 41303 runner's GStreamer, both architectures,
+    ///   among them two of NINJA GAIDEN 3's own videos (check.sh). The games with Windows Media
+    ///   videos have MacGameFix's own reader (mgvf-asf-reader.dll) today; each one is named
+    ///   here once it is played with this row and without that reader. The row keeps its id
+    ///   and file, so a game that had it on keeps it on.
+    ///   Its label is "Video codecs" and its sentence lists the codecs it brings (2026-12-07).
+    ///   MacGameFix switches it on for every Steam game on a tool it is for (RowsByGame), the
+    ///   user's decision of 2026-12-07: a game whose videos want one of these decoders then
+    ///   plays them without being named first. The fixes that carry MacGameFix's own reader
+    ///   leave it out where this row is on (game-fix-row.sh, gfr_codecs_drop).
     /// - Shaders kept whole: ShaderCache.swift's work, done by the game as it starts (mgf-shaders.c):
     ///   the first process of a start clones the latest full Metal cache file over the others while
     ///   none is held, so the game gets them all whatever file it takes. The agent still does it

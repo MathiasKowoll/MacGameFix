@@ -11,6 +11,10 @@
 #   VP9 + Opus          through decodebin, which is what winegstreamer uses
 #   VP8 + Opus          through decodebin
 #   10-bit VP9 + Opus 5.1   with vp9dec and opusdec named, so that ours are the ones that run
+#   WMV2 + WMA v2, WMV1 + WMA v1 (ASF)   through decodebin, when libgstlibav is in the folder
+#
+# GST_CODECS_SAMPLES may name more files, separated by ':' (a game's own videos, for codecs
+# ffmpeg cannot make: VC-1, WMV3, WMA Pro); each must play to the end with pictures and sound.
 #
 # It passes when every plugin is in the registry FROM THAT FOLDER and every run ends with all
 # the pictures and sound of the file decoded. It first shows what the runner does alone, so the
@@ -48,6 +52,18 @@ src() { echo "-f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine=frequen
   ffmpeg -hide_banner -loglevel error -y $(src) -c:v libvpx -b:v 500k -c:a libopus -ac 2 "$T/vp8-opus.webm"
   ffmpeg -hide_banner -loglevel error -y $(src) -c:v libvpx-vp9 -pix_fmt yuv420p10le -b:v 500k -c:a libopus -ac 6 -mapping_family 1 "$T/vp9-10bit-opus51.webm"
 } || die "ffmpeg could not make the test videos (it needs libvpx and libopus)"
+wm=""
+if [ -f "$T/plugins/libgstlibav.dylib" ]; then
+  # shellcheck disable=SC2046
+  { ffmpeg -hide_banner -loglevel error -y $(src) -c:v wmv2 -b:v 1M -c:a wmav2 -ac 2 -f asf "$T/wmv2-wmav2.wmv"
+    ffmpeg -hide_banner -loglevel error -y $(src) -c:v wmv1 -b:v 1M -c:a wmav1 -ac 2 -f asf "$T/wmv1-wmav1.wmv"
+  } || die "ffmpeg could not make the Windows Media test videos"
+  wm="wmv2-wmav2.wmv wmv1-wmav1.wmv"
+fi
+while IFS= read -r f; do
+  [ -n "$f" ] || continue; [ -f "$f" ] || die "no sample $f"
+  n="sample-$(basename "$f" | tr ' ' _)"; ln -s "$f" "$T/$n"; wm="$wm $n"
+done < <(printf '%s\n' "${GST_CODECS_SAMPLES:-}" | tr ':' '\n')
 
 bin() { echo "filesrc location=$T/$1 ! decodebin name=d  d. ! queue ! video/x-raw ! fakesink name=v signal-handoffs=true  d. ! queue ! audio/x-raw ! fakesink name=a signal-handoffs=true"; }
 named() { echo "filesrc location=$T/$1 ! matroskademux name=d  d. ! queue ! $2 ! fakesink name=v signal-handoffs=true  d. ! queue ! $3 ! fakesink name=a signal-handoffs=true"; }
@@ -76,16 +92,26 @@ for pair in "arm64 aarch64" "x86_64 x86_64"; do
       "$1" "$T/shim-$a.dylib" "$3" $names 2>&1 || true
   }
   echo "$a, the runner alone:"
-  for f in vp9-opus.webm vp8-opus.webm; do
+  for f in vp9-opus.webm vp8-opus.webm $wm; do
     lacks="$(run "$T/r/lib/wine/$d-unix/wine" "" "$(bin "$f")" 5 | /usr/bin/grep '^no decoder for' | sort -u | sed 's/^no decoder for: //' | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
     echo "  $f: ${lacks:+no }${lacks:-every decoder it needs is there}"
   done
   for exe in "lib/wine/$d-unix/wine" "lib/wine/$d-unix/wine.app/Contents/MacOS/wine"; do
-    for t in "vp9-opus.webm|$(bin vp9-opus.webm)" "vp8-opus.webm|$(bin vp8-opus.webm)" "vp9-10bit-opus51.webm|$(named vp9-10bit-opus51.webm vp9dec opusdec)"; do
-      out="$(run "$T/r/$exe" "$T/plugins" "${t#*|}")"; ok=yes
+    # <file>|<pipeline>|<buffers expected>: Opus makes 101 buffers of 20 ms; WMA's packets are
+    # not of one size, and a game's own video is of any length, so there only some must come.
+    cases=("vp9-opus.webm|$(bin vp9-opus.webm)|^buffers: video 60, audio 10[01]$"
+           "vp8-opus.webm|$(bin vp8-opus.webm)|^buffers: video 60, audio 10[01]$"
+           "vp9-10bit-opus51.webm|$(named vp9-10bit-opus51.webm vp9dec opusdec)|^buffers: video 60, audio 10[01]$")
+    for f in $wm; do
+      case "$f" in sample-*) want='^buffers: video [1-9][0-9]*, audio [1-9][0-9]*$' ;; *) want='^buffers: video 60, audio [1-9][0-9]*$' ;; esac
+      cases+=("$f|$(bin "$f")|$want")
+    done
+    for t in "${cases[@]}"; do
+      want="${t##*|}"; t="${t%|*}"
+      out="$(run "$T/r/$exe" "$T/plugins" "${t#*|}" 600)"; ok=yes
       for n in $names; do echo "$out" | /usr/bin/grep -q "^plugin $n: $T/plugins/" || ok="plugin $n did not load from the folder"; done
       echo "$out" | /usr/bin/grep -q '^end of stream' || ok="did not play to the end"
-      echo "$out" | /usr/bin/grep -q '^buffers: video 60, audio 10[01]$' || [ "$ok" != yes ] || ok="not every picture or sound buffer came out"
+      echo "$out" | /usr/bin/grep -q "$want" || [ "$ok" != yes ] || ok="not every picture or sound buffer came out"
       if [ "$ok" = yes ]; then echo "  ok    $a $exe: ${t%%|*} $(echo "$out" | /usr/bin/grep '^buffers')"
       else echo "  FAIL  $a $exe: ${t%%|*}: $ok"; echo "$out" | sed 's/^/        /' | cut -c1-300; failed=$((failed + 1)); fi
     done

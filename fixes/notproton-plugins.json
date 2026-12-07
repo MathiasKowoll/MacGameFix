@@ -129,8 +129,9 @@
     },
     {
       "id": "NOTPROTON_OPUS_VP9",
-      "name": "Opus and VP8/VP9 videos",
-      "version": "1.0.0",
+      "name": "Video codecs",
+      "version": "1.1.0",
+      "changes": "Brings the Windows Media decoders too (VC-1, WMV 7/8/9, WMA), is called Video codecs, and goes on for every game.",
       "worksWith": {
         "crossover": [
           "27.0.0.41303"
@@ -138,8 +139,8 @@
       },
       "file": "45-opus-vp9.conf",
       "group": "MacGameFix / Game fixes",
-      "label": "Opus, VP8 and VP9 videos",
-      "description": "Videos with Opus sound or VP8 picture do not play.",
+      "label": "Video codecs",
+      "description": "Videos in Opus, VP8, VP9, WMV 7/8/9, VC-1 or WMA (1, 2, Pro, Lossless, Voice) do not play.",
       "fields": [],
       "rest": [
         "env = GST_PLUGIN_PATH=~/Library/Application Support/notproton/plugins/mgf-gstreamer",
@@ -153,7 +154,8 @@
       "codecs": {
         "files": [
           "libgstopus.dylib",
-          "libgstvpx.dylib"
+          "libgstvpx.dylib",
+          "libgstlibav.dylib"
         ]
       }
     }

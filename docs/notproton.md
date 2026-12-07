@@ -230,8 +230,8 @@ gives every game its launch options back.
 
 One brings decoders instead of a library of its own:
 
-- **Opus, VP8 and VP9 videos** (`45-opus-vp9.conf`, `libgstopus.dylib` and
-  `libgstvpx.dylib` in the folder `mgf-gstreamer`, the Preview tools):
+- **Video codecs** (`45-opus-vp9.conf`, `libgstopus.dylib`, `libgstvpx.dylib`
+  and `libgstlibav.dylib` in the folder `mgf-gstreamer`, the Preview tools):
   CrossOver's GStreamer has no Opus and no VP8 decoder, so a video that uses
   them does not play. The row points GStreamer (`GST_PLUGIN_PATH`) at a folder
   with GStreamer's own two plugins for them, libopus and libvpx inside, which
@@ -239,9 +239,22 @@ One brings decoders instead of a library of its own:
   two games it names are NotProton's creator's, made with his own build of the
   plugins; his was for those two games alone, and ours is in every game's
   options, off until you turn it on, with the two named as the games it is
-  known to help. Ours decode VP8, VP9 and Opus in the Preview 41303 runner's
+  known to help. MacGameFix switches it on for every Steam game on a Preview
+  tool, the way the DualSense controllers row is (once, with Steam closed; a
+  game you switch it off for stays off), as CXPatcher and MacGameVideoFix put
+  their codecs in for every game: it only adds decoders CrossOver lacks, and
+  for VP9, which both have, CrossOver's VideoToolbox decoder still ranks first.
+  The game fixes that carry MacGameFix's own ASF reader leave it out where the
+  row is on for the game. Ours decode VP8, VP9 and Opus in the Preview 41303 runner's
   GStreamer on both architectures (`fixes/gst-codecs/check.sh`, 2026-12-06);
-  no game has been played with them here. The same way serves any other
+  no game has been played with them here. Since 2026-12-07 the row also brings
+  `libgstlibav.dylib`, GStreamer's FFmpeg plugin with an LGPL FFmpeg that has
+  only the Windows Media decoders (VC-1, WMV, WMA), which CrossOver's GStreamer
+  has none of; it decodes WMV 7, 8 and 9 with WMA 1 and 2 in the same runner,
+  NINJA GAIDEN 3's own videos among them. The games with Windows Media videos
+  are being played with it one at a time, without MacGameFix's own reader:
+  NieR Replicant's first video opened through Media Foundation with the row on
+  (2026-12-07), with no reader asked. The same way serves any other
   decoder CrossOver leaves out: `fixes/gst-codecs/README.md` says what has to
   match and how to add one, and `fixes/gst-codecs-LICENCES.md` holds the
   sources, hashes and licences.

@@ -341,6 +341,11 @@ GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
 gfr_setup "$GAME" "NieR Replicant ver.1.22474487139.exe" "$PROXY" "$READER"
+
+# Where MacGameFix's Video codecs row plays the game's WMV2 videos (game-fix-row.sh says when), the
+# reader stays out: played 2026-12-07 on NotProton's Preview 41303 Rosetta tool with the row on, the
+# first video opened through Media Foundation, picture and sound right, and the reader was never asked.
+gfr_codecs_drop libgstlibav.dylib "$READER"
 gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 if [ -n "${MGVF_BOTTLE:-}" ] && is_plain_prefix "${MGVF_BOTTLE%/}"; then

@@ -14,7 +14,10 @@
 //                 (Pad.swift), and a runner that keeps CodeWeavers' files gives a game none of
 //                 them without the row. So installing the plugin is what puts the controls into
 //                 every game, as the Wine modules in a runner did, and Game Feel's switch takes
-//                 them out of one.
+//                 them out of one. The Video codecs row too (2026-12-07, the user's decision, as
+//                 CXPatcher and MacGameVideoFix put their codecs in for every game): it only adds
+//                 decoders CrossOver's GStreamer lacks, and where both have one (VP9) CrossOver's
+//                 own VideoToolbox decoder, vtdec_hw, ranks above the row's vp9dec.
 //   ahead         a game fix laid down before its game (GameFixesAhead, NotProtonPlugins.swift):
 //                 the Game fix row it uses, once Steam has the game. A row's "default" in its
 //                 record is only what the game's page shows; NotProton applies the row only with
@@ -46,6 +49,8 @@ enum RowsByGame {
     /// The notproton-rows.json schema this app reads.
     static let schema = 1
     static let controls = "NOTPROTON_MGF_CONTROLS"
+    /// The rows every Steam game gets, where it runs on a tool the row is for.
+    static let everyGame = [controls, "NOTPROTON_OPUS_VP9"]
     /// Rows MacGameFix no longer writes, taken back out of the games they were switched on for:
     /// the controls' FEX row, whose variant the controls row brings itself now.
     static let retired = ["NOTPROTON_MGF_CONTROLS_FEX"]
@@ -98,8 +103,10 @@ enum RowsByGame {
             out.append(Want(appid: row.appid, id: row.id, why: "ahead"))
         }
         let tools = PrefixRunner.toolMap()
-        for game in SteamGames.installed() where !game.nonSteam && runsOn(game.appid, controls, in: tools) {
-            out.append(Want(appid: game.appid, id: controls, why: "every game"))
+        for game in SteamGames.installed() where !game.nonSteam {
+            for id in everyGame where runsOn(game.appid, id, in: tools) {
+                out.append(Want(appid: game.appid, id: id, why: "every game"))
+            }
         }
         // One for a game and a row: the first source that names it is the one the report gives.
         var seen: Set<String> = []

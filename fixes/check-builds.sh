@@ -420,8 +420,8 @@ sys.exit(1 if bad else 0)
 PY
 then :; else log_drift=1; fi
 
-# The GStreamer decoders (libgst*.dylib) are GStreamer's own plugins with libopus and libvpx
-# inside, built by build-gst-codecs.sh from sources outside this repository (minutes, and a
+# The GStreamer decoders (libgst*.dylib) are GStreamer's own plugins with libopus, libvpx or
+# FFmpeg inside, built by build-gst-codecs.sh from sources outside this repository (minutes, and a
 # runner to link against). Not built again here: each is checked against the sha256
 # gst-codecs-LICENCES.md records, and one with no record there counts as unattributed.
 # gst-codecs/check.sh is what shows they decode.
