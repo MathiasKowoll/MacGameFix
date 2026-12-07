@@ -1892,7 +1892,7 @@
       "executable": "RaymanLegendsRetold_steam.exe",
       "carrierDirectory": null,
       "alsoRuns": [],
-      "summary": "Glows and sparks burst into large bright shapes that flicker. The fix hands the game's three-float particle buffers to D3DMetal as four-float ones, which it reads correctly. The game has Denuvo: in NotProton it starts with the Engine fixes row on.",
+      "summary": "Glows and sparks burst into large bright shapes that flicker. The fix hands the game's three-float particle buffers to D3DMetal as four-float ones, which it reads correctly. The game has Denuvo: in NotProton it starts with the Engine fixes row on, which the fix brings when NotProton loads it.",
       "page": "legacy/wiki/Rayman-Legends-Retold.md",
       "installs": [
         "amd_ags_x64-rayman.dll",
