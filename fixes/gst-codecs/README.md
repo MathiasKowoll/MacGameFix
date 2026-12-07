@@ -31,7 +31,9 @@ Measured with `check.sh` on 2026-12-06, in the runner's own GStreamer and not in
 WebM with VP9 and Opus plays its picture and never its sound without the plugins, one with
 VP8 and Opus plays nothing, and with them both play whole, as does 10-bit VP9 with 5.1
 Opus, on both architectures. **No game was played with these builds here**: the two games
-the row names (Steam apps 631510 and 3960600) are the row's author's finding.
+the row names as the ones it helps (Steam apps 631510 and 3960600) are the row's author's
+finding. The row itself is in every game's options in NotProton, off until the player turns
+it on, since nobody can list the games whose videos want these decoders.
 
 Sources, hashes and licences: `../gst-codecs-LICENCES.md`, which the app also puts beside
 the plugins.

@@ -100,6 +100,8 @@ final class Model: ObservableObject {
     /// when there is no NotProton, and what the last "Put in Place" did.
     @Published var plugins: [(id: String, label: String, state: NotProtonPlugins.State)]? = nil
     @Published var pluginsLine = ""
+    /// How the installed NotProton stands to the versions MacGameFix was tested with (NotProtonVersion.swift).
+    @Published var notProtonVersion: (text: String, warns: Bool)? = nil
     /// The rows in NotProton's folder, of the 32 it reads.
     @Published var pluginRows = 0
     @Published var agentOn = LaunchAgent.enabled
@@ -295,6 +297,7 @@ final class Model: ObservableObject {
         Task {
             plugins = await Task.detached { NotProtonPlugins.states() }.value
             pluginRows = await Task.detached { NotProtonPlugins.rows() }.value
+            notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
         }
     }
 
@@ -615,6 +618,7 @@ final class Model: ObservableObject {
             // written when they differ.
             await Task.detached { _ = NotProtonRow.keepAll(); Fans.keepNotProtonRow() }.value
             plugins = await Task.detached { NotProtonPlugins.states() }.value
+            notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
             let (libs, found) = await Task.detached { Libraries.find(games, extra: extra) }.value
             libraries = libs
             hits = found
@@ -2152,6 +2156,10 @@ struct NotProtonPluginsSection: View {
                         .disabled(model.busy || !plugins.contains { $0.state == .behind || $0.state == .notInstalled })
                         .help("Puts every plugin that is not installed into NotProton: quit Steam and NotProton first. "
                               + "The installed ones are then kept up to date on their own.")
+                }
+                if let version = model.notProtonVersion {
+                    Text(version.text).font(.caption).foregroundStyle(version.warns ? .orange : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if !model.pluginsLine.isEmpty {
                     Text(model.pluginsLine).font(.caption).foregroundStyle(.secondary)

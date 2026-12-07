@@ -178,7 +178,10 @@ enum NotProtonPlugins {
     ///   plugins. Ours decode VP8, VP9, 10-bit VP9 and Opus in the Preview 41303 runner's
     ///   GStreamer, both architectures (fixes/gst-codecs/check.sh, 2026-12-06); no game was
     ///   played with them here. For the Preview tools only: CrossOver 26.3's GStreamer is 1.24.4,
-    ///   which does not load a 1.28 plugin and has no WebM reader either.
+    ///   which does not load a 1.28 plugin and has no WebM reader either. His row was for his
+    ///   two games alone (apps); ours is in every game's options, off until the player turns
+    ///   it on, and names the two as the games it is known to help (improves): which other
+    ///   game's videos want these decoders nobody can list.
     /// - Shaders kept whole: ShaderCache.swift's work, done by the game as it starts (mgf-shaders.c):
     ///   the first process of a start clones the latest full Metal cache file over the others while
     ///   none is held, so the game gets them all whatever file it takes. The agent still does it
@@ -239,9 +242,8 @@ enum NotProtonPlugins {
             name: "Opus and VP8/VP9 videos", file: "45-opus-vp9.conf", id: "NOTPROTON_OPUS_VP9",
             group: "MacGameFix / Game fixes", label: "Opus, VP8 and VP9 videos",
             description: "Videos with Opus sound or VP8 picture do not play.",
-            library: nil, fields: ["apps"],
-            rest: [Codecs.env, "tools = notproton-fex*", "tools = notproton-preview*",
-                   "apps = 631510", "apps = 3960600"],
+            library: nil, fields: [],
+            rest: [Codecs.env, "tools = notproton-fex*", "tools = notproton-preview*"],
             improves: ["631510 The game's videos do not play.",
                        "3960600 The game's videos do not play."],
             codecs: Codecs(files: ["libgstopus.dylib", "libgstvpx.dylib"])),
@@ -456,7 +458,8 @@ enum NotProtonPlugins {
     /// One line per plugin, for --plugins-report and the tests.
     static func report() -> String {
         guard let states = states() else { return "plugins: no NotProton" }
-        return states.map { _, label, state in
+        // How the installed NotProton stands to the versions MacGameFix was tested with, first.
+        return (NotProtonVersion.line().map { $0.text + "\n" } ?? "") + states.map { _, label, state in
             switch state {
             case .inPlace: return "\(label): in place"
             case .behind: return "\(label): not in place yet"

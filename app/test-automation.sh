@@ -1285,7 +1285,7 @@ check '[ "$(/usr/bin/grep -c "^patch = winegstreamer.dll/x86_64: " "$NPU")" = 2 
 # that points GStreamer at it. Nothing is injected, so they go in without the plugin host.
 O=$(cat "$NPO" 2>/dev/null)
 check '[ -f "$NPLIB/libgstopus.dylib" ] && has "$(lipo -archs "$NPLIB/libgstvpx.dylib")" arm64 && has "$(lipo -archs "$NPLIB/libgstvpx.dylib")" x86_64 && cmp -s "$NPLIB/libgstopus.dylib" "$NPG/libgstopus.dylib" && cmp -s "$NPLIB/libgstvpx.dylib" "$NPG/libgstvpx.dylib" && cmp -s "$NPLIB/gst-codecs-LICENCES.md" "$NPG/gst-codecs-LICENCES.md" && [ ! -e "$NPHOST" ]' "the Opus and VP8/VP9 decoders the app carries go into one folder of NotProton's plugins, with no plugin host"
-check 'has "$O" "[NOTPROTON_OPUS_VP9]" && has "$O" "tools = notproton-fex*" && has "$O" "tools = notproton-preview*" && has "$O" "env = GST_PLUGIN_PATH=~/Library/Application Support/notproton/plugins/mgf-gstreamer" && has "$O" "apps = 631510" && has "$O" "apps = 3960600" && has "$O" "requires = Library/Application Support/notproton/plugins/mgf-gstreamer/libgstopus.dylib" && has "$O" "requires = Library/Application Support/notproton/plugins/mgf-gstreamer/libgstvpx.dylib" && ! has "$O" "inject" && has "$("$BIN" --plugins-report)" "Opus, VP8 and VP9 videos: in place"' "their row points GStreamer at that folder for the two games it names, and injects nothing"
+check 'has "$O" "[NOTPROTON_OPUS_VP9]" && has "$O" "tools = notproton-fex*" && has "$O" "tools = notproton-preview*" && has "$O" "env = GST_PLUGIN_PATH=~/Library/Application Support/notproton/plugins/mgf-gstreamer" && ! has "$O" "apps = " && has "$O" "improves = 631510 " && has "$O" "improves = 3960600 " && has "$O" "requires = Library/Application Support/notproton/plugins/mgf-gstreamer/libgstopus.dylib" && has "$O" "requires = Library/Application Support/notproton/plugins/mgf-gstreamer/libgstvpx.dylib" && ! has "$O" "inject" && has "$("$BIN" --plugins-report)" "Opus, VP8 and VP9 videos: in place"' "their row points GStreamer at that folder, is offered for every game, names the two games it is known to help, and injects nothing"
 printf 'an older build' > "$NPG/libgstvpx.dylib"
 check 'has "$("$BIN" --plugins-report)" "Opus, VP8 and VP9 videos: not in place yet" && has "$("$BIN" --rows-keep)" "Opus and VP8/VP9 videos decoders: put in place" && cmp -s "$NPLIB/libgstvpx.dylib" "$NPG/libgstvpx.dylib"' "a decoder that differs from the carried one is replaced"
 OUT=$("$BIN" --plugins-remove NOTPROTON_OPUS_VP9)
@@ -1369,6 +1369,29 @@ check 'has "$OUT" "D3DMetal video crash row: deleted from NotProton'"'"'s plugin
 check '! MGVF_STEAM_RUNNING=1 "$BIN" --plugins-install >/dev/null && [ ! -e "$NPN" ]' "nor by an install while Steam is open"
 OUT=$("$BIN" --plugins-install)
 check 'has "$OUT" "D3DMetal video crash library: put in place" && has "$OUT" "D3DMetal video crash row: written" && [ -f "$NPN" ] && cmp -s "$NPLIB/d3dmetal-notifier.dylib" "$NPP/d3dmetal-notifier.dylib" && ! has "$OUT" "Unreal" && ! has "$OUT" "DualSense"' "installing again brings it back, and touches no other plugin"
+# The NotProton versions MacGameFix was tested with are a table of the catalog (NotProtonVersion.swift):
+# the report's first line, and the window under the plugins, say how the installed one stands to it.
+npv() { MGVF_NOTPROTON_VERSION="$1" "$BIN" --plugins-report | head -1; }
+check '/usr/bin/python3 -c "
+import json, sys
+t = json.load(open(sys.argv[1]))
+n = lambda v: [int(x) for x in v.split(\".\")]
+sys.exit(0 if t[\"schema\"] == 1 and n(t[\"oldest\"]) <= n(t[\"newest\"]) and isinstance(t[\"notes\"], list) else 1)" "$HERE/MacGameFix.app/Contents/Resources/notproton-versions.json"' "the app carries the table of NotProton versions it was tested with: the first, the last, and notes"
+NPVT="$T/notproton-versions.json"; export MACGAMEFIX_NOTPROTON_VERSIONS="$NPVT"
+printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
+check '[ "$(npv 1.2.8)" = "NotProton 1.2.8: tested with MacGameFix." ] && [ "$(npv 1.2.7)" = "NotProton 1.2.7: tested with MacGameFix." ] && [ "$(npv 1.2.9.4)" = "NotProton 1.2.9.4: tested with MacGameFix." ]' "a NotProton from the first version to the last tested reads as tested"
+check '[ "$(npv 1.2.9.4-plugins.1)" = "NotProton 1.2.9.4-plugins.1: tested with MacGameFix." ]' "a build of one's own counts by the numbers before its suffix"
+check '[ "$(npv 1.2.10)" = "NotProton 1.2.10 is newer than 1.2.9.4, the last one MacGameFix was tested with. If a plugin stops working, look for an update of MacGameFix." ] && has "$(npv 1.3)" "is newer than 1.2.9.4"' "a newer NotProton than the last tested says so, number by number, and points at an update of MacGameFix"
+check '[ "$(npv 1.2.6)" = "NotProton 1.2.6 is older than 1.2.7, the first one these plugins are for. Update NotProton." ]' "an older one than the first says to update NotProton"
+check '[ "$(MGVF_NOTPROTON_VERSION=1.2.10 "$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = "$(MGVF_NOTPROTON_VERSION=1.2.8 "$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" ]' "and no plugin is held back for it"
+printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.3.1", "notes": [{"from": "1.3.0", "to": "1.3.0", "text": "its plugins folder moved. Update MacGameFix."}, {"from": "2.0", "text": "not tried yet."}]}\n' > "$NPVT"
+check '[ "$(npv 1.3.0)" = "NotProton 1.3.0: its plugins folder moved. Update MacGameFix." ] && [ "$(npv 1.3.1)" = "NotProton 1.3.1: tested with MacGameFix." ] && [ "$(npv 2.4)" = "NotProton 2.4: not tried yet." ]' "a note of the catalog is what a version in its range reads, and one with no end covers every later version"
+printf '{"schema": 2, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
+check '! has "$(npv 1.2.8)" "NotProton 1.2.8"' "a table of a newer schema than the app reads is not used"
+printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
+check '! has "$(npv "")" "NotProton " && has "$(npv "")" ": in place"' "a NotProton that says no version gets no line, and its plugins read as before"
+unset MACGAMEFIX_NOTPROTON_VERSIONS
+check '[ "$(npv 1.2.8)" = "NotProton 1.2.8: tested with MacGameFix." ]' "without a table to stand in, the catalog's own is read"
 # One plugin at a time: removed, it is out of NotProton and of the note, and stays out; installed by
 # its id, it alone comes back. Both want Steam and NotProton closed.
 check 'has "$("$BIN" --plugins-report | tail -1)" "rows: $(cat "$NPP"/*.conf | /usr/bin/grep -c "^\[") of 32"' "the report counts the rows in NotProton's folder, of the 32 it reads"
