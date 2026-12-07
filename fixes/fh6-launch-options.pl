@@ -17,8 +17,9 @@ my %ours=(NOTPROTON_ENV_WINE_SOFTWARE_EXCEPTION_CHAIN=>'1',NOTPROTON_ENV_WINE_SO
 %required=(NOTPROTON_ROSETTA_TRAP_BOOST=>'1') if $in_ntdll;
 # MGF_FH6_GPU_IDENTITY=1: D3DMetal shows the game an NVIDIA GeForce RTX 4070 (the identity the
 # Forza Horizon 5 fix gives its game). On Apple M5 Macs FH6 498592 closed at startup with FHE21,
-# a read of 0x10 inside the game (#231, #245), and started with this identity (#245, 2026-12-03);
-# an M4 Max starts without it. D3DMetal reads it with the native getenv, so it has to come from
+# a read of 0x10 inside the game (#231, #245), and started with this identity (#245, 2026-12-03).
+# The same crash came on an M4 Pro (#303); an M4 Max starts without the identity and played with
+# it as before (2026-12-07), so every Mac gets it. D3DMetal reads it with the native getenv, so it has to come from
 # the launch environment. A value the player set for a key is kept: only a missing key is added.
 my $gpu=($ENV{MGF_FH6_GPU_IDENTITY}//'') eq '1';
 my %gpu_identity=(NOTPROTON_ENV_D3DM_VENDOR_ID=>'4318',NOTPROTON_ENV_D3DM_DEVICE_ID=>'10118',NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION=>'"NVIDIA GeForce RTX 4070"');
