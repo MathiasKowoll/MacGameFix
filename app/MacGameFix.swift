@@ -2170,6 +2170,7 @@ struct NotProtonPluginsSection: View {
                  + "Each one is off until you turn it on for a game, in NotProton's options for that game, under "
                  + "MacGameFix: Controllers, D3DMetal, Game fixes or Video. "
                  + "DualSense controllers goes on for every game by itself, once Steam is closed; Game Feel turns it off for one. "
+                 + (ControlsChecks.summary().map { "Its checks passed on CrossOver \($0); it is for the NotProton tools of those builds. " } ?? "")
                  + "All but the Unreal one need NotProton's plugin host, which no NotProton release has yet.")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -3050,11 +3051,13 @@ struct PadGameSheet: View {
                 case .notInstalled:
                     Text("Not installed: Improvements, NotProton plugins").foregroundStyle(.secondary)
                 case .otherTool(let tool):
-                    Text("For NotProton's Preview tools; this game runs on \(tool ?? "another one")").foregroundStyle(.secondary)
+                    Text(ControlsChecks.why(tool: tool)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 case .nonSteam:
                     Text("Turn it on in the game's NotProton options in Steam").foregroundStyle(.secondary)
                 case .noNotProton:
-                    EmptyView()
+                    Text(ControlsChecks.crossOverNote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -3069,7 +3072,7 @@ struct PadGameSheet: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    if let row, row != .noNotProton { controlsRow(row) }
+                    if let row { controlsRow(row) }
                     PadOptionRows(flag: flag, choice: trigger, own: isOwn, perGame: true)
                 } header: {
                     HStack(alignment: .center, spacing: 14) {
@@ -3671,7 +3674,7 @@ enum Entry {
             case .on(let ours): print(ours ? "on, switched on here" : "on")
             case .off: print("off")
             case .notInstalled: print("not installed")
-            case .otherTool(let tool): print("not for \(tool ?? "this game's tool")")
+            case .otherTool(let tool): print("not for \(tool ?? "this game's tool"): \(ControlsChecks.why(tool: tool))")
             case .nonSteam: print("a game added to Steam")
             case .noNotProton: print("no NotProton")
             }

@@ -8,6 +8,9 @@
 #
 #   build-controls.sh [<out folder>]   # default: beside this script
 #   MGVF_CONTROLS_CHECKS=1 build-controls.sh [<out folder>]   # and run the Windows side's checks
+#   MGVF_CONTROLS_CHECK_ONLY=1 build-controls.sh <out folder>  # the checks alone, on the library and
+#                                                             # mgf-winedevice-fex.exe already in it
+#   (check-controls-runners.sh runs them so on every NotProton runner of this Mac.)
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -15,6 +18,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$HERE/controls"
 OUT="${1:-$HERE}"
+if [ "${MGVF_CONTROLS_CHECK_ONLY:-0}" = 1 ]; then
+  [ -f "$OUT/mgf-controls.dylib" ] || { echo "error: no mgf-controls.dylib in $OUT to check" >&2; exit 1; }
+  MGVF_CONTROLS_CHECKS=1
+else
 # The parts' Windows sides as x64 code, which the arm64 library carries as data and copies into
 # the module it changes (controls/winside.h): for a game under FEX, whose library is arm64. Each
 # is an image that needs nothing loaded: it may call nothing outside itself and hold no address
@@ -68,7 +75,9 @@ MAPCHECK="$(mktemp -d)/xinput_map"
 /usr/bin/clang -std=c17 -Wall -Wextra -Werror -o "$MAPCHECK" "$SRC/checks/xinput_map.c" && "$MAPCHECK"
 rm -rf "$(dirname "$MAPCHECK")"
 echo "built: $OUT/mgf-controls.dylib $(/usr/bin/shasum -a 256 "$OUT/mgf-controls.dylib" | cut -c1-8)"
+fi
 [ "${MGVF_CONTROLS_CHECKS:-0}" = 1 ] || exit 0
+LLVM_MINGW="${LLVM_MINGW:-$HOME/.local/cxge/toolchains/llvm-mingw}"
 
 # THE CHECKS (MGVF_CONTROLS_CHECKS=1), for the Windows side: Windows programs (controls/checks),
 # run in a copy of the runner with CodeWeavers' own file for the module, without the library,

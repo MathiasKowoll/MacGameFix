@@ -1247,6 +1247,16 @@ NPO="$NPP/45-opus-vp9.conf"; NPG="$NPP/mgf-gstreamer"; rm -rf "$NPO" "$NPG"
 export MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240
 rm -f "$NPU" "$NPZ" "$NPN" "$NPT" "$NPC" "$NPH" "$NPP"/d3dmetal-freeze.dylib "$NPP"/d3dmetal-notifier.dylib "$NPP"/tcp-noopt.dylib "$NPP"/mgf-controls.dylib "$NPP"/mgf-shaders.dylib
 mkdir -p "$CT/notproton-a"
+# NotProton's tools as it lays them out, a runner build and a side each: the DualSense controllers
+# row is for those whose build and side passed the controls' checks (controls-checked.json, which
+# the app carries: Preview 41303 passed on both sides, 26.3 failed), not for one not checked yet.
+mktools() {
+for tool in "notproton-fex-rosetta-41303 27.0.0.41303-fex rosetta" "notproton-fex-41303 27.0.0.41303-fex fex" \
+            "notproton-26.3 26.3.0.39832 rosetta" "notproton-fex-rosetta-49999 27.0.0.49999-fex rosetta"; do
+  set -- $tool; mkdir -p "$CT/$1"; printf '%s\n' "$2" > "$CT/$1/build"; printf '%s\n' "$3" > "$CT/$1/flavor"
+done
+}
+mktools
 printf '      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for", f, " ")\n' > "$CT/notproton-a/run"
 printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs without one"\n' >> "$CT/notproton-a/run"
 check '[ -f "$NPLIB/d3dmetal-freeze.dylib" ] && [ -f "$NPLIB/d3dmetal-notifier.dylib" ] && [ -f "$NPLIB/tcp-noopt.dylib" ] && has "$(lipo -archs "$NPLIB/tcp-noopt.dylib")" arm64 && has "$(lipo -archs "$NPLIB/tcp-noopt.dylib")" x86_64 && has "$(lipo -archs "$NPLIB/mgf-controls.dylib")" arm64 && has "$(lipo -archs "$NPLIB/mgf-controls.dylib")" x86_64 && has "$(lipo -archs "$NPLIB/mgf-shaders.dylib")" arm64 && has "$(lipo -archs "$NPLIB/mgf-shaders.dylib")" x86_64' "the app carries the five libraries, for both architectures"
@@ -1290,7 +1300,7 @@ check 'has "$(cat "$NPZ")" "requires = Library/Application Support/notproton/plu
 T6=$(cat "$NPT")
 check 'has "$T6" "[NOTPROTON_TCP_NOOPT]" && has "$T6" "apps = 1174180" && has "$T6" "apps = 1404210" && has "$T6" "group = MacGameFix / Game fixes"' "the Red Dead Online row shows for Red Dead Redemption 2 and Red Dead Online only"
 C6=$(cat "$NPC")
-check 'has "$C6" "[NOTPROTON_MGF_CONTROLS]" && has "$C6" "label = DualSense controllers" && has "$C6" "group = MacGameFix / Controllers" && has "$C6" "inject = 1" && has "$C6" "tools = notproton-fex-rosetta*" && has "$C6" "tools = notproton-fex-41303" && has "$C6" "requires = Library/Application Support/notproton/plugins/mgf-controls.dylib" && ! /usr/bin/grep -q "^apps" "$NPC" && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib"' "the DualSense controllers row is on every game's page, for Preview 41303's Rosetta and FEX tools, and loads the library the app carries"
+check 'has "$C6" "[NOTPROTON_MGF_CONTROLS]" && has "$C6" "label = DualSense controllers" && has "$C6" "group = MacGameFix / Controllers" && has "$C6" "inject = 1" && /usr/bin/grep -qx "tools = notproton-fex-rosetta-41303" "$NPC" && /usr/bin/grep -qx "tools = notproton-fex-41303" "$NPC" && ! has "$C6" "tools = notproton-26.3" && ! has "$C6" "49999" && has "$C6" "requires = Library/Application Support/notproton/plugins/mgf-controls.dylib" && ! /usr/bin/grep -q "^apps" "$NPC" && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib"' "the DualSense controllers row is on every game's page, for the tools whose CrossOver passed the controls' checks (Preview 41303, Rosetta and FEX), not 26.3's that failed them nor one not checked yet, and loads the library the app carries"
 NPV="$SUPPORT/notproton/variants/mgf-controls-fex.conf"; NPX="$SUPPORT/MacGameFix/controls-fex/aarch64-windows/winedevice.exe"
 check 'has "$C6" "variants = mgf-controls-fex" && ! has "$C6" "NOTPROTON_MGF_CONTROLS_FEX" && [ "$(/usr/bin/grep -c "^\[" "$NPC")" = 1 ] && [ "$(/usr/bin/grep -c "^tools = " "$NPC")" = 2 ]' "the row itself brings the runner variant, with no second row"
 check 'cmp -s "$NPLIB/mgf-winedevice-fex.exe" "$NPX" && [ "$(dd if="$NPX" bs=1 skip=64 count=16 2>/dev/null)" = "Wine builtin DLL" ] && /usr/bin/grep -qx "\[mgf-controls-fex\]" "$NPV" && /usr/bin/grep -qx "src = $SUPPORT/MacGameFix/controls-fex" "$NPV" && /usr/bin/grep -qx "dst = lib/wine" "$NPV" && /usr/bin/grep -qx "build = 27.0.0.41303-fex" "$NPV" && /usr/bin/grep -qx "variant = Controller drivers" "$NPV" && /usr/bin/grep -q "MacGameFix" "$NPV"' "the variant is the winedevice.exe the app carries, marked as Wine marks its own, laid over lib/wine of Preview 41303's FEX runner"
@@ -1385,7 +1395,7 @@ mv "$SUPPORT/MacGameFix/catalog" "$T/catalog-aside"
 GFV="$PSTEAM/userdata/1/config/localconfig.vdf"; mkdir -p "$(dirname "$GFV")" "$PSTEAM/config"
 printf '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n\t\t\t\t{\n\t\t\t\t\t"4242"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LaunchOptions"\t\t"MTL_HUD_ENABLED=0 %%command%%"\n\t\t\t\t\t}\n\t\t\t\t\t"4343"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LastPlayed"\t\t"1"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n' > "$GFV"
 cp "$GFV" "$T/localconfig.before"
-mkmap "$(maprow 4242 notproton-fex-rosetta-41303; maprow 4343 notproton-fex-rosetta-41303; maprow 4444 notproton-26.3; maprow 4545 notproton-fex-rosetta-41303)"
+mkmap "$(maprow 4242 notproton-fex-rosetta-41303; maprow 4343 notproton-fex-rosetta-41303; maprow 4444 notproton-26.3; maprow 4545 notproton-fex-rosetta-41303; maprow 4747 notproton-fex-rosetta-49999)"
 GFJ="$SUPPORT/MacGameFix/notproton-rows/4242-NOTPROTON_MGF_CONTROLS.json"
 gfrow() { "$BIN" --controls-row "$@"; }
 check '[ "$(gfrow status 4242)" = off ] && [ ! -e "$GFJ" ]' "Game Feel reads the DualSense controllers row as off for a game whose launch options do not carry it"
@@ -1411,7 +1421,7 @@ check '[ "$(gfrow status 4242)" = off ] && [ "$RC" = 1 ] && has "$OUT" "start wi
 cp "$T/localconfig.before" "$GFV"
 OUT=$(gfrow on 4545) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "Start it once in Steam first" && cmp -s "$GFV" "$T/localconfig.before"' "a game Steam has no settings for yet is not switched on, and says to start it once"
-check '[ "$(gfrow status 4444)" = "not for notproton-26.3" ] && has "$(gfrow status 4646)" "not for this game"' "a game on a tool the row is not for, or on none, is told so"
+check 'has "$(gfrow status 4444)" "not for notproton-26.3: The controls did not pass their checks on this game'"'"'s CrossOver (26.3.0.39832, Rosetta)" && has "$(gfrow status 4747)" "not for notproton-fex-rosetta-49999: The controls are not checked yet on this game'"'"'s CrossOver (27.0.0.49999-fex, Rosetta)" && has "$(gfrow status 4646)" "not for this game" && has "$(gfrow status 4646)" "In CrossOver the controls are its own modules"' "a game on a tool the row is not for is told why: its CrossOver failed the controls' checks, or is not checked yet; on no NotProton tool, why NotProton is the controls' way"
 check '[ "$(gfrow status 18155907846443630592)" = "a game added to Steam" ]' "a game added to Steam keeps its options elsewhere: it is pointed to Steam"
 "$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS >/dev/null
 check '[ "$(gfrow status 4242)" = "not installed" ]' "with the plugin removed from NotProton, the row is not offered for a game"
@@ -1539,6 +1549,7 @@ mkdir -p "$CT/notproton-a"
 printf '      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for", f, " ")\n' > "$CT/notproton-a/run"
 : > "$NPHOST"
 RG="$MACGAMEFIX_HOME/Library/Application Support/Steam"; RGVDF="$RG/userdata/1/config/localconfig.vdf"
+mktools
 mkdir -p "$RG/steamapps" "$(dirname "$RGVDF")"
 for a in 387290 4115450 1174180; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n\t"installdir"\t\t"G%s"\n}\n' "$a" "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
 printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"387290" { "LaunchOptions" "MINE=1 %%command%%" }\n\t\t"4115450" { "LaunchOptions" "\\"/x/wrap.sh\\" %%command%%" }\n\t\t"1174180" { "LaunchOptions" "" }\n\t} } } }\n}\n' > "$RGVDF"
