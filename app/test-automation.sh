@@ -1298,7 +1298,7 @@ printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs withou
 check '[ -f "$NPLIB/d3dmetal-freeze.dylib" ] && [ -f "$NPLIB/d3dmetal-notifier.dylib" ] && [ -f "$NPLIB/tcp-noopt.dylib" ] && has "$(lipo -archs "$NPLIB/tcp-noopt.dylib")" arm64 && has "$(lipo -archs "$NPLIB/tcp-noopt.dylib")" x86_64 && has "$(lipo -archs "$NPLIB/mgf-controls.dylib")" arm64 && has "$(lipo -archs "$NPLIB/mgf-controls.dylib")" x86_64 && has "$(lipo -archs "$NPLIB/mgf-shaders.dylib")" arm64 && has "$(lipo -archs "$NPLIB/mgf-shaders.dylib")" x86_64' "the app carries the five libraries, for both architectures"
 # Nothing goes into NotProton until the player installs, and an install wants Steam and NotProton
 # closed. MGVF_STEAM_RUNNING and MGVF_NOTPROTON_RUNNING answer for the Steam of the Mac the tests run on.
-export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.8
+export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0
 NPNOTE="$SUPPORT/MacGameFix/notproton-plugins.installed"; rm -f "$NPNOTE"
 "$BIN" --rows-keep >/dev/null
 check '[ ! -e "$NPU" ] && [ ! -e "$NPC" ] && has "$("$BIN" --plugins-report)" "Unreal Engine videos: not installed"' "the agent's pass puts no plugin in that the player has not installed"
@@ -1412,7 +1412,7 @@ check '/usr/bin/python3 -c "
 import json, sys
 t = json.load(open(sys.argv[1]))
 n = lambda v: [int(x) for x in v.split(\".\")]
-sys.exit(0 if t[\"schema\"] == 1 and n(t[\"oldest\"]) <= n(t[\"newest\"]) and isinstance(t[\"notes\"], list) else 1)" "$HERE/MacGameFix.app/Contents/Resources/notproton-versions.json"' "the app carries the table of NotProton versions it was tested with: the first, the last, and notes"
+sys.exit(0 if t[\"schema\"] == 1 and n(t[\"oldest\"]) == [1, 3, 0] and n(t[\"newest\"]) and isinstance(t[\"notes\"], list) else 1)" "$HERE/MacGameFix.app/Contents/Resources/notproton-versions.json"' "the app carries the table of NotProton versions: the first one the plugins are for (1.3.0), the last one tested, and notes"
 NPVT="$T/notproton-versions.json"; export MACGAMEFIX_NOTPROTON_VERSIONS="$NPVT"
 printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
 check '[ "$(npv 1.2.8)" = "NotProton 1.2.8: tested with MacGameFix." ] && [ "$(npv 1.2.7)" = "NotProton 1.2.7: tested with MacGameFix." ] && [ "$(npv 1.2.9.4)" = "NotProton 1.2.9.4: tested with MacGameFix." ]' "a NotProton from the first version to the last tested reads as tested"
@@ -1427,7 +1427,15 @@ check '! has "$(npv 1.2.8)" "NotProton 1.2.8"' "a table of a newer schema than t
 printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
 check '! has "$(npv "")" "NotProton " && has "$(npv "")" ": in place"' "a NotProton that says no version gets no line, and its plugins read as before"
 unset MACGAMEFIX_NOTPROTON_VERSIONS
-check '[ "$(npv 1.2.8)" = "NotProton 1.2.8: tested with MacGameFix." ]' "without a table to stand in, the catalog's own is read"
+check '[ "$(npv 1.2.8)" = "NotProton 1.2.8 is older than 1.3.0, the first one these plugins are for. Update NotProton." ]' "without a table to stand in, the catalog's own is read"
+# A plugin is not put into a NotProton older than the first one the plugins are for; the ones
+# it has are still kept up, and into that version it goes.
+"$BIN" --plugins-remove NOTPROTON_TCP_NOOPT >/dev/null
+OUT=$(MGVF_NOTPROTON_VERSION=1.2.9.4-plugins.1 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT) && RC=0 || RC=$?
+check '[ "$RC" = 1 ] && [ "$OUT" = "NotProton 1.2.9.4-plugins.1 is older than 1.3.0, the first one MacGameFix'"'"'s plugins work with. Update NotProton, then install. Nothing was changed." ] && [ ! -e "$NPT" ]' "a plugin is not installed into a NotProton older than 1.3.0, and the refusal says which version is needed"
+printf 'an older build' > "$NPP/d3dmetal-freeze.dylib"
+check 'has "$(MGVF_NOTPROTON_VERSION=1.2.9 "$BIN" --rows-keep)" "put in place" && cmp -s "$NPLIB/d3dmetal-freeze.dylib" "$NPP/d3dmetal-freeze.dylib" && [ ! -e "$NPT" ]' "the plugins it already has are still kept up there"
+check 'MGVF_NOTPROTON_VERSION=1.3.0 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ]' "and into 1.3.0 it goes"
 # One plugin at a time: removed, it is out of NotProton and of the note, and stays out; installed by
 # its id, it alone comes back. Both want Steam and NotProton closed.
 check 'has "$("$BIN" --plugins-report | tail -1)" "rows: $(cat "$NPP"/*.conf | /usr/bin/grep -c "^\[") of 32"' "the report counts the rows in NotProton's folder, of the 32 it reads"
@@ -1569,7 +1577,7 @@ OUT=$(pk --plugin-package NOTPROTON_MGF_SHADERS "$PK/c") && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "is not empty" && [ "$(ls "$PK/c" | /usr/bin/grep -c .)" = 2 ]' "a folder with something in it is refused and left as it was"
 # The other door: a Mac where the packages were unzipped into NotProton's folder, and MacGameFix came later.
 # Its NotProton has the plugin host and reads every field, as one that loads these libraries does.
-export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.8
+export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0
 mkdir -p "$CT/notproton-a"; : > "$NPHOST"
 printf '      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for", f, " ")\n' > "$CT/notproton-a/run"
 # The catalog these tests downloaded is from before Engine fixes had an installer: the app's own stands in.
@@ -1603,7 +1611,7 @@ echo "== NotProton rows switched on per game"
 # game's launch options once, where its plugin is in place, the game is in a Steam library and
 # Steam is closed. MACGAMEFIX_LAUNCH_OPTIONS is a copy of the writer that does not look for the
 # Mac's own Steam; MACGAMEFIX_ROWS_TABLE is the table this build carries.
-export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.2.8
+export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0
 mkdir -p "$CT/notproton-a"
 printf '      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for", f, " ")\n' > "$CT/notproton-a/run"
 : > "$NPHOST"

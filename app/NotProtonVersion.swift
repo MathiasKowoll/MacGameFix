@@ -9,14 +9,17 @@
 //
 // So the signed fixes catalog names the versions that were tried (notproton-versions.json):
 //
-//   oldest   the first NotProton MacGameFix's plugins are for
+//   oldest   the first NotProton MacGameFix's plugins are for; a plugin is not put into an
+//            older one (tooOld, and np_too_old in the installers), which is the one thing here
+//            that refuses
 //   newest   the last one MacGameFix was tested with
 //   notes    for a range of versions (from, and to when it has an end), a sentence to show: what
 //            a version broke and what to do, written when that is known
 //
 // and the window says how the installed NotProton stands to that, in Improvements, NotProton
-// plugins: tested, older than the first, newer than the last, or the note for it. It is said and
-// nothing more: no plugin is held back for it, since a newer NotProton usually works. Being in
+// plugins: tested, older than the first, newer than the last, or the note for it. For a newer
+// one it is said and nothing more: no plugin is held back, since a newer NotProton usually
+// works. An older one than the first gets no new plugin, and keeps the ones it has. Being in
 // the catalog, "newest" is raised and a note is added without a new app, as soon as a NotProton
 // release was tried.
 //
@@ -99,6 +102,18 @@ enum NotProtonVersion {
         if Catalog.versionLess(v, numbers(table.oldest)) { return .older(than: table.oldest) }
         if Catalog.versionLess(numbers(table.newest), v) { return .newer(than: table.newest) }
         return .tested
+    }
+
+    /// What stops a plugin being put into a NotProton older than the first one the plugins are
+    /// for; nil where the installed one is not older, says no version, or there is no table.
+    /// Only a first install asks: what is installed already is kept up as before, so an update
+    /// of MacGameFix takes nothing away from a game that works. The installers ask the same
+    /// (np_too_old in notproton-plugins.sh).
+    static func tooOld() -> String? {
+        guard let version = installed(), !numbers(version).isEmpty, let table = table(),
+              case .older(let oldest) = standing(version, table) else { return nil }
+        return "NotProton \(version) is older than \(oldest), the first one MacGameFix's plugins work with. "
+            + "Update NotProton, then install. Nothing was changed."
     }
 
     /// What to say of the installed NotProton, and whether it wants the player's eye; nil where

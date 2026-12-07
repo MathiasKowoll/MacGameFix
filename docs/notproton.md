@@ -159,9 +159,14 @@ versions MacGameFix was tested with (`fixes/notproton-versions.json`,
 tested, and a sentence for a version known to break something. Under the
 plugins the window says how the installed NotProton stands to that: tested,
 older than the first, or newer than the last, in which case a plugin that
-stops working wants an update of MacGameFix. It only says so, and holds no
-plugin back; being in the catalog, the last tested version is raised without a
-new app.
+stops working wants an update of MacGameFix. For a newer NotProton it only
+says so, and holds no plugin back. The first version is a minimum, 1.3.0: a
+plugin, or a game's rows, are not put into an older NotProton, and the install
+says which version is needed (the app, and `np_too_old` in
+`fixes/notproton-plugins.sh`, which reads the same table); what such a
+NotProton already has is still kept up, so an update of MacGameFix takes
+nothing from a game that works. Being in the catalog, both versions are
+changed without a new app.
 
 The row is switched on game by game. Game Feel does it from the game's own
 sheet, **DualSense controllers in this game**: Turn On writes the row's
