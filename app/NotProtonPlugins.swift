@@ -112,7 +112,7 @@ enum NotProtonPlugins {
         let variantLabel: String
         /// What the variant replaces, the name NotProton groups variants by.
         let slot: String
-        let builds: [String]
+        var builds: [String]
         /// The carried file, the folder of MacGameFix's it is laid from, and where in it.
         let program: String
         let folder: String
@@ -263,7 +263,8 @@ enum NotProtonPlugins {
         if grouped { lines.append("group = \(p.group)") }
         lines.append("description = \(p.description)")
         lines += NotProtonRow.games(neededFor: p.neededFor, improves: p.improves)
-        lines += NotProtonRow.readsPatchArchitectures() ? p.rest : untagged(p.rest)
+        let rest = rest(p)
+        lines += NotProtonRow.readsPatchArchitectures() ? rest : untagged(rest)
         if let library = p.library {
             lines.append("requires = Library/Application Support/notproton/plugins/\(library)")
         }
@@ -274,12 +275,27 @@ enum NotProtonPlugins {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// A plugin's lines past its description. The DualSense controllers row takes its "tools" lines
+    /// from the controls' checks (ControlsChecks): the NotProton tools of this Mac whose CrossOver
+    /// build and side passed them. A catalog without the checks' table keeps the row's own lines.
+    static func rest(_ p: Plugin) -> [String] {
+        guard p.id == ControlsRow.id, let tools = ControlsChecks.tools() else { return p.rest }
+        let others = p.rest.filter { !$0.hasPrefix("tools = ") }
+        // A row with no tools line is for every tool; with nothing checked it is for none.
+        return others + (tools.isEmpty ? ["tools = \(ControlsChecks.noTool)"] : tools.map { "tools = \($0)" })
+    }
+
     /// A plugin's variant, where it can be offered: the NotProton in Steam reads variants, runs
     /// the row without them on a tool they have nothing for, and this MacGameFix carries the
     /// variant's file. A NotProton that skips the row there gets the row without its variant.
     static func companion(_ p: Plugin) -> Companion? {
-        guard let c = p.companion, NotProtonRow.knows("variants"), NotProtonRow.runsRowWithoutVariant(),
+        guard var c = p.companion, NotProtonRow.knows("variants"), NotProtonRow.runsRowWithoutVariant(),
               carried(c.program) != nil else { return nil }
+        // The FEX variant of the controls: for the builds whose FEX side passed their checks.
+        if p.id == ControlsRow.id, let builds = ControlsChecks.builds(.fex) {
+            guard !builds.isEmpty else { return nil }
+            c.builds = builds
+        }
         return c
     }
 
@@ -726,6 +742,113 @@ enum EveryGameRows {
 /// RowsByGame switches the same row on by itself, once, for every Steam game on a tool the row
 /// is for; both write through RowsByGame's journal and note what they did in its record, so a
 /// row turned off here is not switched on again by the agent's pass.
+/// Where the DualSense controls passed their checks: fixes/controls-checked.json, which
+/// fixes/check-controls-runners.sh writes by running the checks of build-controls.sh on every
+/// NotProton runner of the Mac it runs on, one CrossOver build each, Rosetta's side and FEX's. It
+/// travels in the fixes catalog, so a new CrossOver checked there reaches every Mac with no new app.
+/// The DualSense controllers row is for the NotProton tools whose build and side read "passed";
+/// a tool of a build not checked yet, or one that failed, does not get the row.
+enum ControlsChecks {
+    enum Side: String { case rosetta, fex }
+    struct Entry: Decodable {
+        let rosetta: String
+        let fex: String
+        let checked: String?
+    }
+    struct Table: Decodable {
+        let builds: [String: Entry]
+        /// The CrossOver builds the controls are not made for, by the start of their number.
+        let leftOut: [String]?
+    }
+    /// A tool name no tool has: the row's only "tools" line when no tool passed.
+    static let noTool = "none-checked-yet"
+    static let file = "controls-checked.json"
+
+    static var table: Table? {
+        guard let url = NotProtonPlugins.carried(file), let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(Table.self, from: data)
+    }
+
+    /// "passed", "failed" or "none" for a build's side; nil when the build is not in the table.
+    static func result(_ build: String, _ side: Side, in table: Table? = table) -> String? {
+        guard let e = table?.builds[build] else { return nil }
+        return side == .rosetta ? e.rosetta : e.fex
+    }
+
+    /// The builds whose side passed; nil without the table.
+    static func builds(_ side: Side) -> [String]? {
+        guard let t = table else { return nil }
+        return t.builds.keys.filter { result($0, side, in: t) == "passed" }.sorted()
+    }
+
+    /// A NotProton tool of this Mac: its folder's name, the runner build and the side it runs.
+    struct Tool { let name: String; let build: String; let side: Side }
+    static func installedTools() -> [Tool] {
+        let dir = PrefixRunner.steam.appendingPathComponent("compatibilitytools.d")
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        return names.sorted().compactMap { name in
+            guard name.lowercased().hasPrefix("notproton"),
+                  let build = firstLine(dir.appendingPathComponent(name).appendingPathComponent("build")),
+                  let side = firstLine(dir.appendingPathComponent(name).appendingPathComponent("flavor")).flatMap(Side.init(rawValue:))
+            else { return nil }
+            return Tool(name: name, build: build, side: side)
+        }
+    }
+
+    /// The tools the row is for: this Mac's NotProton tools whose build and side passed. nil
+    /// without the table, where the row keeps its own lines.
+    static func tools() -> [String]? {
+        guard let t = table else { return nil }
+        return installedTools().filter { result($0.build, $0.side, in: t) == "passed" }.map(\.name)
+    }
+
+    /// What Game Feel says for a game on a tool the row is not for.
+    static func why(tool: String?) -> String {
+        guard let tool, let found = installedTools().first(where: { $0.name == tool }) else {
+            return "This game runs on \(tool ?? "another tool"), not NotProton. \(crossOverNote)"
+        }
+        let side = found.side == .fex ? "FEX" : "Rosetta"
+        if let t = table, (t.leftOut ?? []).contains(where: { found.build.hasPrefix($0) }) {
+            return "The controls are not made for this game's CrossOver (\(found.build)): they are for "
+                + "NotProton's CrossOver 27 tools"
+        }
+        switch result(found.build, found.side) {
+        case "failed"?:
+            return "The controls did not pass their checks on this game's CrossOver (\(found.build), \(side)): "
+                + "these settings do not reach it"
+        case "passed"?:
+            return "Checked on this game's CrossOver (\(found.build), \(side)): install the plugins again in Improvements"
+        default:
+            return "The controls are not checked yet on this game's CrossOver (\(found.build), \(side)): "
+                + "these settings do not reach it until they are"
+        }
+    }
+
+    /// Why NotProton is the controls' way: in CrossOver they are its modules, the same for every
+    /// game, read when the bottle starts.
+    static let crossOverNote = "In CrossOver the controls are its own modules, the same for every game, and a "
+        + "change reaches a game only once CrossOver is restarted; on NotProton the row loads them in each game, "
+        + "which takes its settings at its next start."
+
+    /// The CrossOver builds and sides the controls passed on, for a line of the app's.
+    static func summary() -> String? {
+        guard let t = table else { return nil }
+        let passed: [String] = t.builds.keys.sorted().compactMap { build in
+            let sides = [Side.rosetta, .fex].filter { result(build, $0, in: t) == "passed" }
+                .map { $0 == .fex ? "FEX" : "Rosetta" }
+            return sides.isEmpty ? nil : "\(build) (\(sides.joined(separator: ", ")))"
+        }
+        return passed.isEmpty ? nil : passed.joined(separator: "; ")
+    }
+
+    private static func firstLine(_ url: URL) -> String? {
+        guard let text = try? String(contentsOf: url, encoding: .utf8),
+              let line = text.split(separator: "\n", omittingEmptySubsequences: false).first?
+                .trimmingCharacters(in: .whitespaces), !line.isEmpty else { return nil }
+        return line
+    }
+}
+
 enum ControlsRow {
     static let id = "NOTPROTON_MGF_CONTROLS"
 
@@ -750,7 +873,7 @@ enum ControlsRow {
     /// The tools the row is for, from its own "tools" line, without the trailing "*".
     static var tools: [String] {
         guard let plugin = NotProtonPlugins.all.first(where: { $0.id == id }) else { return [] }
-        return plugin.rest.filter { $0.hasPrefix("tools = ") }
+        return NotProtonPlugins.rest(plugin).filter { $0.hasPrefix("tools = ") }
             .map { String($0.dropFirst(8)).trimmingCharacters(in: CharacterSet(charactersIn: "*")) }
     }
 

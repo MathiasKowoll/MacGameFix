@@ -243,6 +243,13 @@ PAYLOAD+=("d3dmetal-freeze.dylib" "d3dmetal-notifier.dylib" "tcp-noopt.dylib" "m
 # The winedevice.exe the DualSense controllers plugin brings to a game on the FEX tool, as a runner
 # variant (fixes/controls/fex, build-controls.sh): a Windows program, so nothing signs it.
 PAYLOAD+=("mgf-winedevice-fex.exe")
+# Where the controls passed their checks (fixes/check-controls-runners.sh): the row is for those
+# tools (NotProtonPlugins.swift, ControlsChecks).
+PAYLOAD+=("controls-checked.json")
+# Said at every build, not refused: a NotProton runner of this Mac the controls were not checked
+# on (a new CrossOver), or controls changed since their checks. check-controls-runners.sh mends both.
+echo "==> DualSense controls' checks"
+bash "$ROOT/fixes/check-controls-runners.sh" --verify 2>&1 | sed 's/^/    /' || true
 # The GStreamer decoders CrossOver does not ship (fixes/build-gst-codecs.sh), for the row that
 # points GStreamer at them, and their licences, which go beside them.
 PAYLOAD+=("libgstopus.dylib" "libgstvpx.dylib" "gst-codecs-LICENCES.md")
