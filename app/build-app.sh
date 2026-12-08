@@ -260,7 +260,7 @@ echo "==> DualSense controls' checks"
 bash "$ROOT/fixes/check-controls-runners.sh" --verify 2>&1 | sed 's/^/    /' || true
 # The GStreamer decoders CrossOver does not ship (fixes/build-gst-codecs.sh), for the row that
 # points GStreamer at them, and their licences, which go beside them.
-PAYLOAD+=("libgstopus.dylib" "libgstvpx.dylib" "gst-codecs-LICENCES.md")
+PAYLOAD+=("libgstopus.dylib" "libgstvpx.dylib" "libgstlibav.dylib" "gst-codecs-LICENCES.md")
 PAYLOAD=($(printf '%s\n' "${PAYLOAD[@]}" | sort -u))
 
 # The NotProton plugins' own catalog (CatalogKind.plugins): the rows' definitions, each with a

@@ -321,6 +321,9 @@ struct Prefix: Hashable, Identifiable {
 
 enum FixState: Equatable {
     case unknown, installed, outdated, absent, half, broken, noCarrier, noRecipe, blocked
+    /// Its installer says the fix is not needed where the game runs now, and nothing of it is
+    /// in place (a codec-only fix where MacGameFix's Video codecs row plays the videos).
+    case notNeeded
 
     var label: String {
         switch self {
@@ -333,6 +336,7 @@ enum FixState: Equatable {
         case .noCarrier: return "Cannot be fixed here"
         case .noRecipe: return "No recipe for this build yet"
         case .blocked: return "Cannot be installed here"
+        case .notNeeded: return "Not needed here"
         }
     }
 
@@ -401,6 +405,9 @@ struct Hit: Identifiable {
         if state == .noCarrier {
             return "The installer found nothing in this folder for the fix to ride on."
         }
+        if state == .notNeeded {
+            return note ?? "The installer says the fix is not needed where the game runs now."
+        }
         if state == .noRecipe {
             return "MacGameFix waits for a recipe for " + (build.map { "the game's build \($0)" } ?? "the game's new build")
                 + "; a catalog update brings it."
@@ -429,10 +436,11 @@ struct Hit: Identifiable {
     }
 
     /// Whether Keep can be turned on: not for a row that is blocked, but for
-    /// one waiting for a recipe, which the agent installs once it comes. A
+    /// one waiting for a recipe, which the agent installs once it comes, and one
+    /// not needed where the game runs now, which it puts back if that changes. A
     /// kept row can always be turned off.
     /// A fix installed only from the window (Game.byHand) is never kept.
-    var keepable: Bool { game.byHand == nil && (blocker == nil || state == .noRecipe) }
+    var keepable: Bool { game.byHand == nil && (blocker == nil || state == .noRecipe || state == .notNeeded) }
 
     /// Whether the row can be selected: one that is not blocked, and one
     /// waiting for a recipe, which Remove Selected may still clear of the
@@ -855,7 +863,7 @@ enum Fixer {
     /// install here, with its reason on the "Why:" line.
     private static func look(of output: [String], code: Int32) -> Look {
         let lines = output.map { $0.trimmingCharacters(in: .whitespaces) }
-        let word = lines.first { ["installed", "outdated", "broken", "half", "absent", "norecipe", "blocked"].contains($0) }
+        let word = lines.first { ["installed", "outdated", "broken", "half", "absent", "norecipe", "blocked", "notneeded"].contains($0) }
         func after(_ prefix: String) -> String? {
             lines.first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
         }
@@ -874,6 +882,7 @@ enum Fixer {
         case "broken": look.state = .broken
         case "norecipe": look.state = .noRecipe
         case "blocked": look.state = .blocked
+        case "notneeded": look.state = .notNeeded
         default: look.state = .absent
         }
         return look

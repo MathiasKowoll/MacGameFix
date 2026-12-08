@@ -38,8 +38,8 @@
 # fix does not depend on the user having installed anything else first:
 #
 #   d3d9.dll          d9vk, Sikarugir-App/d9vk, v1.10.3-20250511 (macOS async)
-#   qasf.dll          winevideo's patched DirectShow ASF Reader
-#   quartz.dll        winevideo's patched filter graph
+#   qasf.dll          winevideo's patched DirectShow ASF Reader (*)
+#   quartz.dll        winevideo's patched filter graph (*)
 #   winegstreamer.dll winevideo's patched PE half
 #
 # d9vk is DXVK, zlib-licensed. qasf, quartz and winegstreamer are Wine, LGPL --
@@ -56,11 +56,18 @@
 # onto a serialized worker so audio can preroll. Credit for the diagnosis and
 # the implementation belongs to winevideo's author, not to this project.
 #
-# KNOWN LIMIT. The boot movie decodes its first frame and freezes; one click
-# skips it and the game carries on. In-game cutscenes play. winevideo 0.5 runs
-# the boot movie too, because there all four pieces are one coherent build --
-# here winegstreamer's PE half sits on this engine's Unix half, and only the PE
-# half can be overridden per application.
+# (*) AS WINEVIDEO BUILT THEM, THEY NEVER RAN HERE. Both are Wine builds marked
+# "Wine builtin DLL", and Wine takes such a file in system32 for a builtin and
+# loads the engine's own copy instead: the game ran Wine's stock ASF reader and
+# hit the very deadlock above (the boot movie froze on its first frame, or with
+# MacGameFix's Video codecs row on, never started). Measured with
+# WINEDEBUG=+quartz,+qasf,+wmvcore on NotProton's Preview 41303 Rosetta tool
+# (2026-12-08). ng3-winevideo-native.py clears the mark, and replaces qasf's one
+# call to winevideo's own ntdll.RtlQueryWineVideoFeatures, which no other ntdll
+# has, with the answer that lets the worker run. With both, the boot movie and
+# the next played to the end with picture and sound. winegstreamer.dll keeps its
+# mark (as a native DLL it would lose its Unix half), so the engine's own is
+# used. Not yet played this way on CrossOver itself.
 #
 # MGVF-SCOPE: prefix
 # MGVF-GAME: NINJA GAIDEN 3: Razor's Edge | NINJA GAIDEN 3 Razor's Edge.exe |

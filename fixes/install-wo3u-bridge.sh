@@ -79,6 +79,9 @@ GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
 gfr_setup "$GAME" "WO3U.exe" "$PROXY" "$READER"
+# Where MacGameFix's Video codecs row plays the game's Windows Media videos (game-fix-row.sh says
+# when), the reader stays out. Not yet played that way (2026-12-07): NieR Replicant's were.
+gfr_codecs_drop libgstlibav.dylib "$READER"
 gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in

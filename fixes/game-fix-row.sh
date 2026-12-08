@@ -189,6 +189,89 @@ gfr_tool_notproton() {
   return 1
 }
 
+# MACGAMEFIX'S VIDEO CODECS ROW, WHERE IT TAKES A READER'S PLACE. Several fixes carry MacGameFix's own
+# ASF reader (mgvf-asf-reader.dll) for videos no CrossOver decodes, and hand a video to it only when
+# Media Foundation refuses it. MacGameFix's Video codecs row (NOTPROTON_OPUS_VP9,
+# NotProtonPlugins.swift) brings GStreamer's FFmpeg plugin with the Windows Media decoders, and
+# MacGameFix switches it on for every Steam game on a tool it is for (RowsByGame.swift): with it on,
+# Media Foundation does not refuse those videos (NieR Replicant, 2026-12-07, played on NotProton's
+# Preview 41303 Rosetta tool: no reader asked, picture and sound right). So by the row's way the
+# reader stays out where that row can load and is on for the game: its record in NotProton's
+# plugins folder requires the named decoder library, every file it requires is there, Steam maps
+# the game to a tool the record names, and the game's launch options carry NOTPROTON_OPUS_VP9=1.
+# Anywhere else the reader goes in as before: beside the game, in CrossOver, under NotProton's
+# CrossOver 26 tool, whose GStreamer is 1.24 and loads none of the row's 1.28 plugins, and where
+# the player switched the row off. A game that moves to one of those reads half (the reader is
+# missing) and the next install puts the reader back.
+#
+#   gfr_codecs_drop <library the videos need> <file>   after gfr_setup: <file> leaves the fix's
+#                  files where the row plays the game's videos with <library>
+GFR_CODECS_ID=NOTPROTON_OPUS_VP9
+gfr_codecs_field() { /usr/bin/sed -n "/^\[$GFR_CODECS_ID\]/,/^\[/s|^$2 = ||p" "$1"; }
+gfr_codecs_on() {
+  local conf req tool pattern lib=0 on=0
+  [ -n "$GFR_APPID" ] || return 1
+  conf="$(/usr/bin/grep -lx "\[$GFR_CODECS_ID\]" "$NP_PLUGINS"/*.conf 2>/dev/null | head -1)"; [ -n "$conf" ] || return 1
+  while IFS= read -r req; do
+    [ -n "$req" ] || continue
+    [ -f "$HOME/$req" ] || return 1
+    case "$req" in */"$1") lib=1 ;; esac
+  done < <(gfr_codecs_field "$conf" requires)
+  [ "$lib" = 1 ] || return 1
+  tool="$(GFR_APP="$GFR_APPID" gfr_tool)"; [ -n "$tool" ] || return 1
+  while IFS= read -r pattern; do
+    [ -n "$pattern" ] || continue
+    # shellcheck disable=SC2254
+    case "$tool" in $pattern) on=1 ;; esac
+  done < <(gfr_codecs_field "$conf" tools)
+  [ "$on" = 1 ] || return 1
+  # Reads only: a status writes no journal.
+  /usr/bin/perl "$GFR_HERE/steam-launch-options.pl" status "$GFR_APPID" /dev/null "$GFR_CODECS_ID=1" >/dev/null 2>&1
+}
+gfr_codecs_drop() {
+  local f keep=()
+  gfr_codecs_on "$1" || return 0
+  for f in ${GFR_FILES[@]+"${GFR_FILES[@]}"}; do [ "$f" = "$2" ] || keep+=("$f"); done
+  GFR_FILES=(${keep[@]+"${keep[@]}"})
+}
+
+# A fix that was only ever a decoder for the game's videos is not needed at all where the row
+# plays them: RESIDENT EVIL 2 and 3 and Devil May Cry 5 played their VC-1 videos on NotProton's
+# Preview 41303 Rosetta tool with the row on and the Game fix row off (2026-12-07). There, by
+# either way, the fix is taken out and its installer answers "notneeded"; a fix still in place
+# reads "outdated", so the agent's next install takes it out. Restore is untouched. Where the
+# row does not play them (as for gfr_codecs_drop) the installer goes on as before, and a game
+# that moves there reads absent and the fix goes back in.
+#
+#   gfr_codecs_cover <library> <this script> <mode> <the installer's own arguments>...
+#                  after gfr_setup and before gfr_main; returns when the installer is to go on
+gfr_codecs_cover() {
+  local lib="$1" script="$2" mode="$3" folder; shift 3
+  [ "${GFR_INNER:-0}" = 1 ] && return 0
+  gfr_codecs_on "$lib" || return 0
+  local why="MacGameFix's Video codecs row plays this game's videos, so the fix is not needed"
+  case "$mode" in
+  --status|status)
+    gfr_say_tool
+    folder="$(gfr_folder_word "$script" "$@")"
+    if gfr_present || { [ -n "$folder" ] && [ "$folder" != absent ]; }; then
+      echo "Why: $why; installing again takes it out" >&2; echo outdated
+    else
+      echo "Why: $why" >&2; echo notneeded
+    fi
+    exit 0 ;;
+  --install|install)
+    gfr_restore || exit 1
+    folder="$(gfr_folder_word "$script" "$@")"
+    if [ -n "$folder" ] && [ "$folder" != absent ]; then
+      GFR_INNER=1 /bin/bash "$script" "$@" --restore || exit 1
+    fi
+    echo "notneeded -- $why; nothing of it is in place"
+    exit 0 ;;
+  esac
+  return 0
+}
+
 gfr_can() {
   GFR_WHY=""
   if [ -z "$GFR_APPID" ]; then GFR_WHY="the game is not in a Steam library, so NotProton has no page for it"

@@ -72,6 +72,10 @@ GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
 gfr_setup "$GAME" "DevilMayCry5.exe,re2.exe,re3.exe" "$PROXY" "$READER"
+# Where MacGameFix's Video codecs row plays the game's Windows Media videos (game-fix-row.sh says
+# when), the fix is not needed at all: the three played their videos that way with the Game fix
+# row off (2026-12-07), and it is taken out.
+gfr_codecs_cover libgstlibav.dylib "$0" "$MODE" "$GAME"
 gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
