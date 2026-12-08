@@ -20,6 +20,8 @@ enum Paths {
     static var catalogs: URL { support.appendingPathComponent("catalog") }
     /// The Wine modules' catalogs, kept apart from the fixes'.
     static var modules: URL { support.appendingPathComponent("modules") }
+    /// The downloaded catalogs of NotProton plugins (CatalogKind.plugins), each under its version.
+    static var plugins: URL { support.appendingPathComponent("plugins-catalog") }
     static var settings: URL { support.appendingPathComponent("automatic.json") }
     static var state: URL { support.appendingPathComponent("agent-state.json") }
     static var installLock: URL { support.appendingPathComponent("installer.lock") }
@@ -677,19 +679,42 @@ enum Notes {
     }
 }
 
-/// The two catalogs a release carries, each signed and versioned on its own, so
+/// The three catalogs a release carries, each signed and versioned on its own, so
 /// that new Wine modules for a new CrossOver come without touching the game
-/// fixes, and the other way round. Each has its own setting for updates.
+/// fixes, and the other way round, and a NotProton plugin without either. The fixes
+/// and the Wine modules each have a setting for updates; the plugins follow the fixes'.
+/// The plugins' catalog is from 2026-12-08: a release from before has none, and an app
+/// from before does not look for it.
 enum CatalogKind: String, CaseIterable {
-    case fixes, modules
+    case fixes, modules, plugins
 
     /// The manifest's name, in the bundle and among a release's assets; the
     /// zip and the signature share the stem (catalog.zip, modules.json.sig).
-    var stem: String { self == .fixes ? "catalog" : "modules" }
+    var stem: String {
+        switch self {
+        case .fixes: return "catalog"
+        case .modules: return "modules"
+        case .plugins: return "plugins"
+        }
+    }
     /// Where downloaded catalogs of this kind go, each under its version.
-    var store: URL { self == .fixes ? Paths.catalogs : Paths.modules }
+    var store: URL {
+        switch self {
+        case .fixes: return Paths.catalogs
+        case .modules: return Paths.modules
+        case .plugins: return Paths.plugins
+        }
+    }
     /// For the lines the agent and the window write.
-    var noun: String { self == .fixes ? "fixes" : "Wine modules" }
+    var noun: String {
+        switch self {
+        case .fixes: return "fixes"
+        case .modules: return "Wine modules"
+        case .plugins: return "NotProton plugins"
+        }
+    }
+    /// What a catalog taken is called: "New fixes installed", "New Wine modules are ready".
+    var news: String { "New " + noun }
 }
 
 enum Catalog {

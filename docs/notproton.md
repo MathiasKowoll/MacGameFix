@@ -142,9 +142,51 @@ One more is MacGameFix's own:
   Played that way on 2026-12-01: Crysis 3 Remastered over Bluetooth, control
   and vibration.
 
-The libraries are files of the fixes catalog, built and signed in `fixes/`
-(`fixes/build-plugins.sh`, `tools/sign-payload.sh`): a newer catalog brings a
-newer library with no new app, and `fixes/check-builds.sh` builds them again
+**A catalog of their own.** The plugins travel in a third signed catalog,
+beside the game fixes' and the Wine modules' (`plugins.zip`, `plugins.json`,
+`plugins.json.sig` in a release; `CatalogKind.plugins`). It holds what each
+row says, as data (`fixes/notproton-plugins.json`), and every file a row
+brings: the libraries, the decoders, the controls' `winedevice.exe` and the
+table of the controls' checks. So a changed row, a rebuilt library or a new
+plugin reaches an installed MacGameFix with no new app and without the game
+fixes changing. It follows the fixes' update settings: taken on its own, or
+shown as waiting where updates are asked first. A release without it reads as
+up to date, and the app goes on with the plugins it carries. What the app
+does with a row by its id (the controls' tools, what makes a row unworkable)
+is still code, so a plugin that needs new behaviour needs a new app, and
+`schema` in the definitions keeps an older app from reading a layout it does
+not know. The libraries stay in the fixes catalog as well, for a MacGameFix
+from before this catalog (2.0.1 and earlier).
+
+**Each plugin has its own version.** `version` in its definition, `1.0.0` for
+all of them on 2026-12-08, and `changes`, a sentence for whoever plays on what
+the version brings. The window shows the version beside the plugin, and
+*Update available: 1.0.0 → 1.1.0* with that sentence when a newer one waits;
+the note of what is installed records the version that went in.
+`tools/plugin-versions.py --check`, which the build runs, compares each
+definition and its files with `fixes/notproton-plugins.versions.json` and
+stops where a plugin changed and its version did not rise;
+`tools/plugin-versions.py --record` writes the record once the version is
+raised.
+
+**What each build is made for.** A plugin is a build against one NotProton
+and one CrossOver, and it can stop fitting a later one. `worksWith` in a
+definition says it: `notproton`, a range of versions (`from`, `to`), and
+`crossover`, the builds the row's bytes or libraries were made and checked
+on. The window shows it under the plugin (*NotProton 1.3.0 and later;
+CrossOver 26.3 and 27.0.0.41303*). Without a range a build is for the first
+NotProton of the versions table and every later one; `to` is written only
+when a later NotProton is known to break that build. The definitions may hold
+several builds of one id, each with its range, and the app takes the newest
+one made for the NotProton installed. Where none is, the plugin reads *not
+offered* with the versions it is made for, nothing new is put in, and what
+is already in NotProton stays as it is. The CrossOver list is what was
+checked, shown and not enforced; the controls say theirs from the checks'
+table (below).
+
+The libraries are built and signed in `fixes/`
+(`fixes/build-plugins.sh`, `tools/sign-payload.sh`), and
+`fixes/check-builds.sh` builds them again
 and compares their code, so a source changed without them does not pass. They
 need NotProton's plugin host, which NotProton has from 1.3.0, and the Unreal row a NotProton that reads `patch`. Where one cannot
 work its row is taken out again. A row another plugin file already declares is
@@ -224,7 +266,7 @@ and NotProton closed: Steam reads the plugins folder each time a game's page
 opens, and NotProton's app lists it and deletes from it. With either open the
 install says which and changes nothing. From then on the menu bar item and the
 window keep what was installed current on their own, with Steam open or not: a
-row that changed, a library a newer MacGameFix carries. A plugin deleted in
+row that changed, a library a newer plugins catalog carries. A plugin deleted in
 NotProton's Plugins page stays out until it is installed again; until
 2026-11-28 every pass wrote whatever was missing, so it came back.
 
@@ -232,7 +274,7 @@ Each plugin has its own button too: **Install** puts in that one alone, and
 **Remove** takes it out, its row and its library, and it stays out. Both want
 Steam and NotProton closed. A game that had the row switched on keeps the
 variable in its launch options, which then names no row. Engine fixes removed
-while a game's fix uses it stays for that game, and the removal says so. `--plugins-report` ends with what the button says and the count of rows in
+while a game's fix uses it stays for that game, and the removal says so. `--plugins-report` ends with the plugins catalog in use, each plugin's version and what it is made for, what the button says and the count of rows in
 NotProton's folder, everyone's, of the most NotProton reads: 512 from 1.3.0,
 32 before. `--plugins-install [<id>]` and `--plugins-remove <id>` do the
 same from the command line. On a Mac

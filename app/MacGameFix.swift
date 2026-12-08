@@ -99,6 +99,8 @@ final class Model: ObservableObject {
     /// The NotProton plugins MacGameFix carries (NotProtonPlugins.swift): how each stands, nil
     /// when there is no NotProton, and what the last install or update did.
     @Published var plugins: [(id: String, label: String, state: NotProtonPlugins.State)]? = nil
+    /// Each plugin's own version: the catalog's, the one in place, and what the catalog's changed.
+    @Published var pluginVersions: [String: (carried: String, installed: String?, changes: String, works: String, present: Bool)] = [:]
     @Published var pluginsLine = ""
     /// How the installed NotProton stands to the versions MacGameFix was tested with (NotProtonVersion.swift).
     @Published var notProtonVersion: (text: String, warns: Bool)? = nil
@@ -110,9 +112,11 @@ final class Model: ObservableObject {
     /// A newer catalog the agent verified and was told to ask about first.
     @Published var waitingCatalog: Int?
     @Published var waitingModules: Int?
+    @Published var waitingPlugins: Int?
     /// What each waiting catalog says it brings (Notes).
     @Published var waitingNotes = ""
     @Published var waitingModulesNotes = ""
+    @Published var waitingPluginsNotes = ""
     /// A newer MacGameFix (AppUpdate.swift): the one found, the one downloaded and
     /// checked, whether it is being asked about or downloaded, and what was last said.
     @Published var appOffer: AppUpdate.Offer?
@@ -149,6 +153,8 @@ final class Model: ObservableObject {
     /// App Management looked at by this launch.
     private var appManagementChecked = false
     @Published var modulesVersion = 0
+    /// The NotProton plugins' catalog in use (CatalogKind.plugins).
+    @Published var pluginsVersion = 0
     var resources = URL(fileURLWithPath: ".")
     /// The Wine modules' catalog in use, apart from the fixes'.
     var modulesDir = URL(fileURLWithPath: ".")
@@ -200,6 +206,7 @@ final class Model: ObservableObject {
         modulesDir = modules.dir
         engineBuilds = Engine.builds(in: modules.dir)
         modulesVersion = modules.manifest?.version ?? 0
+        pluginsVersion = Catalog.active(.plugins).manifest?.version ?? 0
         catalogVersion = manifest?.version ?? 0
     }
 
@@ -213,8 +220,10 @@ final class Model: ObservableObject {
         lastLook = state.lastLook
         waitingCatalog = state.waiting
         waitingModules = state.waitingModules
+        waitingPlugins = state.waitingPlugins
         waitingNotes = state.availableNotes
         waitingModulesNotes = state.availableModulesNotes
+        waitingPluginsNotes = state.availablePluginsNotes
     }
 
     func keptLine(_ hit: Hit) -> KeptLine? { keptLines.first { $0.key == hit.key } }
@@ -294,6 +303,7 @@ final class Model: ObservableObject {
     func refreshPlugins() {
         Task {
             plugins = await Task.detached { NotProtonPlugins.states() }.value
+            pluginVersions = await Task.detached { NotProtonPlugins.versions() }.value
             writePadOnce()
             notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
         }
@@ -325,6 +335,7 @@ final class Model: ObservableObject {
             let name = id.map { id in plugins?.first { $0.id == id }?.label ?? id }
             WindowLog.shared.note("NotProton plugins — " + (name.map { (remove ? "remove " : "install ") + $0 } ?? "install all"), pluginsLine)
             plugins = await Task.detached { NotProtonPlugins.states() }.value
+            pluginVersions = await Task.detached { NotProtonPlugins.versions() }.value
             writePadOnce()
             busy = false
         }
@@ -429,6 +440,7 @@ final class Model: ObservableObject {
     var waitingParts: [String] {
         (appOffer.map { ["MacGameFix \($0.version)"] } ?? [])
             + (waitingCatalog != nil ? ["new fixes"] : []) + (waitingModules != nil ? ["new Wine modules"] : [])
+            + (waitingPlugins != nil ? ["new NotProton plugins"] : [])
     }
 
     /// Whether something waits for the user above the tabs.
@@ -440,17 +452,19 @@ final class Model: ObservableObject {
         (appOffer == nil ? [] : Notes.highlights(appOffer?.notes))
             + (waitingCatalog == nil ? [] : Notes.highlights(waitingNotes))
             + (waitingModules == nil ? [] : Notes.highlights(waitingModulesNotes))
+            + (waitingPlugins == nil ? [] : Notes.highlights(waitingPluginsNotes))
     }
 
     /// The catalogs in use, a line each: its version and the day it was made.
     var catalogLines: String {
         "Fixes: \(UpdateWords.catalog(catalogVersion))\nWine modules: \(UpdateWords.catalog(modulesVersion))"
+            + "\nNotProton plugins: \(UpdateWords.catalog(pluginsVersion))"
     }
 
     /// What the notice's button does and what its line says (UpdateWords), for what
     /// waits now. Settings says the same line.
     var noticeStep: UpdateWords.Step {
-        UpdateWords.step(catalogsWait: waitingCatalog != nil || waitingModules != nil,
+        UpdateWords.step(catalogsWait: waitingCatalog != nil || waitingModules != nil || waitingPlugins != nil,
                          appReady: appReady != nil, appCannot: appCannot != nil)
     }
     var noticeLine: String { UpdateWords.notice(noticeStep, parts: waitingParts, ready: appReady?.version) }
@@ -495,6 +509,8 @@ final class Model: ObservableObject {
             }
             loadCatalog()
             refreshEvents()
+            // A plugins catalog just taken: the section says what it brings, and the next pass puts it in.
+            refreshPlugins()
             await askForApp(force: true)
             busy = false
             if let offer = appOffer {
@@ -629,6 +645,7 @@ final class Model: ObservableObject {
             // written when they differ.
             await Task.detached { _ = NotProtonRow.keepAll(); Fans.keepNotProtonRow() }.value
             plugins = await Task.detached { NotProtonPlugins.states() }.value
+            pluginVersions = await Task.detached { NotProtonPlugins.versions() }.value
             writePadOnce()
             notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
             let (libs, found) = await Task.detached { Libraries.find(games, extra: extra) }.value
@@ -1538,7 +1555,7 @@ struct UpdateBanner: View {
                 case .update:
                     Button("Update") { model.updateNow() }
                         .buttonStyle(.borderedProminent).disabled(model.busy || model.appWorking)
-                        .help("Takes everything that is new: the game fixes, the Wine modules and MacGameFix itself, "
+                        .help("Takes everything that is new: the game fixes, the Wine modules, the NotProton plugins and MacGameFix itself, "
                               + "which is checked to be signed as this one is and starts when you choose Relaunch.")
                 case .nothing:
                     EmptyView()
@@ -2214,11 +2231,16 @@ struct NotProtonPluginsSection: View {
                     }
                 }
                 ForEach(plugins, id: \.id) { plugin in
-                    LabeledContent(plugin.label) {
+                    // Its own version beside the name; for an update, from which to which, and
+                    // under the name what the new one changed.
+                    let words = NotProtonPlugins.versionWords(plugin.id, plugin.state, in: model.pluginVersions)
+                    let changes = model.pluginVersions[plugin.id]?.changes ?? ""
+                    let works = model.pluginVersions[plugin.id]?.works ?? ""
+                    LabeledContent {
                         HStack(spacing: 10) {
                             switch plugin.state {
                             case .inPlace: Text("In place")
-                            case .behind: Text("Update available").foregroundStyle(.orange)
+                            case .behind: Text("Update available" + (words.isEmpty ? "" : ": " + words)).foregroundStyle(.orange)
                             case .notInstalled: Text("Not installed").foregroundStyle(.secondary)
                             case .unworkable(let why): Text("Not offered: \(why)").foregroundStyle(.secondary)
                             case .foreign: Text("Another plugin file has it").foregroundStyle(.secondary)
@@ -2233,8 +2255,30 @@ struct NotProtonPluginsSection: View {
                                 Button("Remove") { model.installPlugins(only: plugin.id, remove: true) }
                                     .controlSize(.small).disabled(model.busy).frame(width: 64)
                                     .help("Takes this plugin out of NotProton, and it stays out. Quit Steam and NotProton first.")
+                            // A build made for another NotProton leaves the installed one where it
+                            // is (WorksWith), so that one can still be taken out.
+                            case .unworkable where model.pluginVersions[plugin.id]?.present == true:
+                                Button("Remove") { model.installPlugins(only: plugin.id, remove: true) }
+                                    .controlSize(.small).disabled(model.busy).frame(width: 64)
+                                    .help("Takes this plugin out of NotProton, and it stays out. Quit Steam and NotProton first.")
                             default:
                                 Color.clear.frame(width: 64, height: 1)
+                            }
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(plugin.label)
+                                if !words.isEmpty, plugin.state != .behind {
+                                    Text(words).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                }
+                            }
+                            if plugin.state == .behind, !changes.isEmpty {
+                                Text(changes).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            }
+                            // Which NotProton and which CrossOver builds this build of the plugin is made for.
+                            if !works.isEmpty {
+                                Text(works).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
@@ -3357,18 +3401,19 @@ struct SettingsView: View {
                 Picker("Updates", selection: Binding(get: { model.updateMode }, set: { model.setUpdateMode($0) })) {
                     ForEach(Model.UpdateMode.allCases) { Text($0.label).tag($0) }
                 }
-                .help("MacGameFix, its game fixes and its Wine modules, looked for \(model.settings.updateWords). Automatic takes the "
-                      + "fixes and the modules as they come and downloads a new MacGameFix, which starts when you "
+                .help("MacGameFix, its game fixes, its Wine modules and its NotProton plugins, looked for "
+                      + "\(model.settings.updateWords). Automatic takes the fixes, the modules and the plugins as "
+                      + "they come and downloads a new MacGameFix, which starts when you "
                       + "choose Relaunch. “Ask first” tells you, and takes nothing until you choose Update. Off does "
                       + "not look.")
                 LabeledContent {
                     Button("Check Now") { model.updateNow() }.disabled(model.busy)
-                        .help("Looks now, and takes what is new: the fixes, the Wine modules and MacGameFix itself.")
+                        .help("Looks now, and takes what is new: the fixes, the Wine modules, the NotProton plugins and MacGameFix itself.")
                 } label: {
                     Text(verbatim: "MacGameFix \(Catalog.appVersion)")
                     Text(verbatim: model.catalogLines)
                 }
-                .help("The MacGameFix that is running and the two catalogs in use. A catalog's version is the moment "
+                .help("The MacGameFix that is running and the three catalogs in use. A catalog's version is the moment "
                       + "it was made: the number a release's notes and a report name it by.")
                 if model.updateMode == .off {
                     LabeledContent("Looks for updates") { Text(verbatim: UpdateWords.raised(model.looksEvery)) }
@@ -3379,8 +3424,8 @@ struct SettingsView: View {
                             Text(verbatim: UpdateWords.raised(AutoSettings.words(minutes))).tag(minutes)
                         }
                     }
-                    .help("How often MacGameFix asks whether anything is new: the app, the fixes and the Wine modules "
-                          + "are asked about together. What is found is taken or told as the choice above says.")
+                    .help("How often MacGameFix asks whether anything is new: the app, the fixes, the Wine modules and "
+                          + "the NotProton plugins are asked about together. What is found is taken or told as the choice above says.")
                 }
                 LabeledContent("Last looked") { Text(verbatim: UpdateWords.looked(model.lastLook)) }
                     .help("When MacGameFix last asked whether anything is new, from the menu bar or from this window.")
@@ -3392,7 +3437,7 @@ struct SettingsView: View {
             } header: {
                 Text("Updates")
             } footer: {
-                Text("One update brings everything: MacGameFix, the game fixes and the Wine modules.")
+                Text("One update brings everything: MacGameFix, the game fixes, the Wine modules and the NotProton plugins.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -3552,6 +3597,7 @@ enum Entry {
                 print("app | MacGameFix \(Catalog.appVersion)")
                 print("fixes | \(UpdateWords.catalog(Catalog.active().manifest?.version ?? 0))")
                 print("modules | \(UpdateWords.catalog(Catalog.active(.modules).manifest?.version ?? 0))")
+                print("plugins | \(UpdateWords.catalog(Catalog.active(.plugins).manifest?.version ?? 0))")
                 print("looks | \(settings.updatesOff ? "never" : settings.updateWords)")
                 print("looked | \(UpdateWords.looked(state.lastLook))")
                 // The second notice: the games here whose fix has a newer build in the catalog in use.
@@ -3577,8 +3623,9 @@ enum Entry {
                 }
                 let parts = (offer.map { ["MacGameFix \($0.version)"] } ?? [])
                     + (state.waiting != nil ? ["new fixes"] : []) + (state.waitingModules != nil ? ["new Wine modules"] : [])
+                    + (state.waitingPlugins != nil ? ["new NotProton plugins"] : [])
                 guard !parts.isEmpty else { print("notice | none"); return 0 }
-                let step = UpdateWords.step(catalogsWait: state.waiting != nil || state.waitingModules != nil,
+                let step = UpdateWords.step(catalogsWait: state.catalogsWait,
                                             appReady: ready != nil, appCannot: cannot != nil)
                 print("notice | \(UpdateWords.notice(step, parts: parts, ready: ready))")
                 print("button | \(step.rawValue)")
@@ -3961,7 +4008,7 @@ enum Entry {
         }
         if let source = value("--update-from") {
             let key = value("--pubkey") ?? Updater.publicKey
-            let kind: CatalogKind = value("--kind") == "modules" ? .modules : .fixes
+            let kind = value("--kind").flatMap(CatalogKind.init(rawValue:)) ?? .fixes
             wait {
                 do {
                     print(try await Updater.update(kind, from: URL(fileURLWithPath: source), publicKey: key))
@@ -3984,7 +4031,7 @@ enum Entry {
         if let out = value("--make-catalog"), let key = value("--key") {
             let resources = value("--from").map { URL(fileURLWithPath: $0) }
                 ?? Bundle.main.resourceURL ?? URL(fileURLWithPath: ".")
-            // Each catalog the folder has a manifest for: the fixes', and the Wine modules'.
+            // Each catalog the folder has a manifest for: the fixes', the Wine modules' and the NotProton plugins'.
             let kinds = CatalogKind.allCases.filter { Catalog.manifest(in: resources, $0) != nil }
             guard !kinds.isEmpty else { print("no catalog.json"); exit(1) }
             do {
