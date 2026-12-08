@@ -1067,6 +1067,150 @@ printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 check '[ -z "$(thirdagent)" ] && [ "$(learned)" = "4000000007 7" ]' "the first look only learns: a fix that was already behind is not announced"
 echo 3 > "$GAME/fixed.marker"; rm -rf "$NEWGAME"
 
+echo "== a NotProton game Steam installs after the Game fixes entry"
+# A fix NotProton's Game fix row can load (its "ways" have "plugin"). With the Game fixes entry
+# installed (automatic.json's gameFixes), the agent installs it by the row once Steam and NotProton
+# are closed and marks the game Keep (Agent.adoptFound). The fake installer writes the way each
+# install was asked for into "runs" and the way it went in by into row.marker; a file NOROW holds
+# why the row cannot be used here, FAIL makes the install fail, and WINDOW is a script it runs
+# while it installs, standing for the window saving the settings meanwhile.
+mkdir -p "$T/res4"; cp "$T/res3"/* "$T/res4/"
+cat > "$T/res4/install-fakerow.sh" <<'SH'
+#!/bin/bash
+dir="$1"
+case "${2:-}" in
+  --status)
+    if [ -f "$dir/NOROW" ]; then echo "plugin: no: $(cat "$dir/NOROW")"; else echo "plugin: yes"; fi
+    if [ -f "$dir/row.marker" ]; then echo "way: $(cat "$dir/row.marker")"; echo installed; else echo absent; fi
+    exit 0 ;;
+  --restore) rm -f "$dir/row.marker"; exit 0 ;;
+esac
+echo "${MGVF_FIX_WAY:-none}" >> "$dir/runs"
+if [ -f "$dir/WINDOW" ]; then /bin/bash "$dir/WINDOW"; fi
+if [ -f "$dir/FAIL" ]; then echo "cannot write the row"; exit 1; fi
+echo "${MGVF_FIX_WAY:-folder}" > "$dir/row.marker"
+SH
+# The same for a fix that needs the game's prefix, as Forza Horizon 6's does: the prefix it is
+# given is written into "runs" with the way, and the fix goes into that prefix.
+cat > "$T/res4/install-fakerowpfx.sh" <<'SH'
+#!/bin/bash
+dir="$1"; pfx="${MGVF_BOTTLE:?no prefix given}"
+case "${2:-}" in
+  --status)
+    echo "plugin: yes"
+    if [ -f "$pfx/row.marker" ]; then echo "way: $(cat "$pfx/row.marker")"; echo installed; else echo absent; fi
+    exit 0 ;;
+  --restore) rm -f "$pfx/row.marker"; exit 0 ;;
+esac
+echo "${MGVF_FIX_WAY:-none} $pfx" >> "$dir/runs"
+echo "${MGVF_FIX_WAY:-folder}" > "$pfx/row.marker"
+SH
+/usr/bin/python3 - "$T/res4" <<'PY'
+import hashlib, json, pathlib, sys
+res = pathlib.Path(sys.argv[1])
+table = json.load(open(res / "games.json"))
+row = dict(table["games"][0]); row.update(name="Fake Row", exe="FakeRow.exe", script="install-fakerow.sh", ways=["folder", "plugin"])
+table["games"].append(row)
+row = dict(table["games"][0]); row.update(name="Fake Row Prefix", exe="FakeRowPrefix.exe", script="install-fakerowpfx.sh", needsPrefix=True, ways=["folder", "plugin"])
+table["games"].append(row)
+json.dump(table, open(res / "games.json", "w"))
+d = json.load(open(res / "catalog.json")); d["version"] = 4000000008; d.pop("notes", None)
+d["files"]["install-fakerow.sh"] = ""; d["files"]["install-fakerowpfx.sh"] = ""
+d["files"] = {n: hashlib.sha256((res / n).read_bytes()).hexdigest() for n in d["files"]}
+json.dump(d, open(res / "catalog.json", "w"))
+PY
+"$BIN" --make-catalog "$T/release4" --key "$T/test.key" --from "$T/res4" >/dev/null
+check 'has "$(update "$T/release4" --pubkey "$PUB")" "catalog 4000000008"' "a catalog with a fix NotProton's Game fix row loads is taken"
+FR4="$SUPPORT/Steam/steamapps/common/Fake Row"; mkdir -p "$FR4" "$SUPPORT/notproton"; touch "$FR4/FakeRow.exe"
+rowsteam() { # buildid, StateFlags
+  printf '"AppState"\n{\n\t"appid"\t\t"4646"\n\t"name"\t\t"Fake Row"\n\t"StateFlags"\t\t"%s"\n\t"installdir"\t\t"Fake Row"\n\t"buildid"\t\t"%s"\n}\n' "$2" "$1" > "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
+}
+rowagent() { MACGAMEFIX_CATALOG_SOURCE="$T/release4" MACGAMEFIX_CATALOG_PUBKEY="$PUB" MGVF_STEAM_RUNNING="${ROWSTEAM:-0}" \
+  MGVF_NOTPROTON_RUNNING="${ROWNP:-0}" "$BIN" --agent-once 2>&1; }
+rowsettings() { # what automatic.json says: the games kept | those declined | gameFixes | batteryIcon
+  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(",".join(k["name"] for k in d.get("kept", [])) + "|" + ",".join(d.get("keepDeclined", [])) + "|" + str(d.get("gameFixes")) + "|" + d.get("batteryIcon", "raccoon"))' "$SUPPORT/MacGameFix/automatic.json"
+}
+rowruns() { [ -f "$FR4/runs" ] && /usr/bin/grep -c . "$FR4/runs" || echo 0; }
+rownew() { # the agent takes the catalog as new again, and Fake Row as a fix it did not have
+  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["gamesCatalog"] = 4000000007; d["fixesKnown"] = [n for n in d.get("fixesKnown") or [] if n != "Fake Row"]; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
+}
+rowsteam 1 4
+printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+OUT="$(rowagent)"
+check '! has "$OUT" "Fake Row:" && [ "$(rowruns)" = 0 ] && [ "$(rowsettings)" = "||False|raccoon" ]' "with no Game fixes entry recorded, the agent reads it once from the entry, which this catalog has no installer for, records it as not installed, and installs nothing"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":false}' > "$SUPPORT/MacGameFix/automatic.json"
+check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 0 ] && [ "$(rowsettings)" = "||False|raccoon" ]' "with the entry removed, nothing either"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
+rownew
+check '! has "$(ROWSTEAM=1 rowagent)" "now has a fix for: Fake Row" && [ "$(rowruns)" = 0 ]' "with the entry installed, a catalog with a fix for a NotProton game here does not send the user to the Games tab: the agent installs it"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ -z "$(ROWNP=1 rowagent)" ] && [ "$(rowruns)" = 0 ] && [ "$(rowsettings)" = "||True|raccoon" ]' "with the entry installed, nothing while Steam or NotProton is open"
+touch "$FR4/FAIL"
+OUT="$(rowagent)"
+check 'has "$OUT" "FAILED Fake Row: The installer failed (status 1)." && [ "$(cat "$FR4/runs")" = plugin ] && [ "$(rowsettings)" = "||True|raccoon" ]' "a failing install by the row is reported, and the game is not kept"
+check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 1 ]' "and said once: nothing is run or said again while nothing changes"
+# The game's key as the app writes it (gameKey), from what the agent remembers of the game.
+ROWKEY="$(/usr/bin/python3 -c 'import json,sys; print(next(iter([k[6:] for k in json.load(open(sys.argv[1])).get("games", {}) if k.startswith("adopt:") and k.endswith("|Fake Row")]), ""))' "$SUPPORT/MacGameFix/agent-state.json" || true)"
+check '[ -n "$ROWKEY" ]' "the agent remembers the game it could not install, by its key"
+rowsteam 2 4
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true,"keepDeclined":["%s"]}' "$ROWKEY" > "$SUPPORT/MacGameFix/automatic.json"
+check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 1 ] && [ "$(rowsettings)" = "|$ROWKEY|True|raccoon" ]' "a game whose Keep the user turned off is left alone, a new build of it too"
+rownew
+check 'has "$(rowagent)" "now has a fix for: Fake Row" && [ "$(rowruns)" = 1 ]' "and a catalog with a fix for it sends the user to the Games tab, as for a game the agent does not keep"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
+check 'has "$(rowagent)" "FAILED Fake Row: The installer failed (status 1)." && [ "$(rowruns)" = 2 ]' "otherwise a new build of the game is tried again, and a failure said again"
+# While it installs, the window saves the settings: another game kept, another icon.
+rm -f "$FR4/FAIL"; rowsteam 3 4
+printf '/usr/bin/python3 -c '"'"'import json,sys; d=json.load(open(sys.argv[1])); d["kept"].append({"name": "Window Game", "folder": "/nonexistent"}); d["batteryIcon"] = "none"; json.dump(d, open(sys.argv[1], "w"))'"'"' "%s"\n' "$SUPPORT/MacGameFix/automatic.json" > "$FR4/WINDOW"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(cat "$FR4/row.marker")" = plugin ] && [ "$(rowruns)" = 3 ] && [ "$(tail -1 "$FR4/runs")" = plugin ]' "with the install working, the fix goes in by the row, and that is said"
+check '[ "$(rowsettings)" = "Window Game,Fake Row||True|none" ]' "the game is kept, and what the window saved meanwhile is kept too"
+rm -f "$FR4/WINDOW"
+check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 3 ] && [ "$(rowsettings)" = "Window Game,Fake Row||True|none" ]' "the next pass says nothing, and runs nothing"
+# Kept from then on: after a Steam update that took the fix away, the agent puts it back by the row,
+# not beside the game, which is where an install that names no way puts a fix that is not in.
+rm -f "$FR4/row.marker"; rowsteam 4 4
+check 'has "$(rowagent)" "ok Fake Row: Steam changed the game; the fix is back in place." && [ "$(cat "$FR4/row.marker")" = plugin ] && [ "$(tail -1 "$FR4/runs")" = plugin ]' "a kept NotProton game's fix is put back by the row"
+rm -f "$FR4/row.marker"; echo "the game runs a FEX tool" > "$FR4/NOROW"; rowsteam 5 4
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: NotProton'"'"'s plugins cannot load this fix here: the game runs a FEX tool." && [ ! -e "$FR4/row.marker" ] && [ "$(rowruns)" = 4 ]' "where the row cannot load it, nothing is put beside the game instead, and the reason is said"
+# A Mac from before the setting, whose Game fixes entry is installed: the catalog's script for it
+# says so, for these two passes alone. The agent remembers Fake Row as a game it kept, which is
+# not kept now: an earlier MacGameFix did not remember a Keep turned off, so it is taken as one.
+rm -f "$FR4/NOROW"; echo plugin > "$FR4/row.marker"
+AHEAD="$SUPPORT/MacGameFix/catalog/current/notproton-game-fixes-ahead.sh"
+printf '#!/bin/bash\ncase "${1:-}" in --status) echo installed ;; esac\nexit 0\n' > "$AHEAD"
+printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 4 ] && [ "$(rowsettings)" = "|$ROWKEY|True|raccoon" ]' "with no Game fixes entry recorded and the entry installed, it is recorded installed, and a game the agent once kept, not kept now, is taken as declined"
+# A game the agent never kept, as one Steam installed after the entry: taken up in that same pass.
+/usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["games"] = {k: v for k, v in d.get("games", {}).items() if not k.endswith("|Fake Row")}; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
+rm -f "$FR4/row.marker"; rowsteam 6 4
+printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(rowruns)" = 5 ] && [ "$(tail -1 "$FR4/runs")" = plugin ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "and a game the agent never kept is installed by the row and kept in that same pass"
+rm -f "$AHEAD"
+rm -rf "$FR4" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
+# A fix that needs the game's prefix, as Forza Horizon 6's does: nothing before the game's first
+# start makes its prefix; then the fix goes into that prefix by the row, and is put back there.
+FRP="$SUPPORT/Steam/steamapps/common/Fake Row Prefix"; FRPX="$SUPPORT/Steam/steamapps/compatdata/4848/pfx"
+mkdir -p "$FRP"; touch "$FRP/FakeRowPrefix.exe"
+rowpsteam() { # buildid
+  printf '"AppState"\n{\n\t"appid"\t\t"4848"\n\t"name"\t\t"Fake Row Prefix"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Row Prefix"\n\t"buildid"\t\t"%s"\n}\n' "$1" > "$SUPPORT/Steam/steamapps/appmanifest_4848.acf"
+}
+rowpruns() { [ -f "$FRP/runs" ] && /usr/bin/grep -c . "$FRP/runs" || echo 0; }
+rowpkept() { /usr/bin/python3 -c 'import json,sys; print(" ".join(k["name"] + ":" + ",".join(k.get("prefixes", [])) for k in json.load(open(sys.argv[1])).get("kept", [])))' "$SUPPORT/MacGameFix/automatic.json"; }
+rowpsteam 1
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
+check '! has "$(rowagent)" "Fake Row Prefix" && [ "$(rowpruns)" = 0 ] && [ -z "$(rowpkept)" ]' "a game whose fix needs its prefix waits for its first start to make one"
+mkdir -p "$FRPX"; touch "$FRPX/user.reg"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row Prefix: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(rowpruns)" = 1 ] && has "$(cat "$FRP/runs")" "plugin " && has "$(cat "$FRP/runs")" "/compatdata/4848/pfx" && [ "$(cat "$FRPX/row.marker")" = plugin ]' "then its fix goes into the game's Steam Play prefix by the row"
+check 'has "$(rowpkept)" "Fake Row Prefix:" && has "$(rowpkept)" "/compatdata/4848/pfx"' "and the game is kept with that prefix"
+rm -f "$FRPX/row.marker"; rowpsteam 2
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row Prefix: Steam changed the game; the fix is back in place." && [ "$(rowpruns)" = 2 ] && has "$(tail -1 "$FRP/runs")" "plugin " && [ "$(cat "$FRPX/row.marker")" = plugin ]' "after a Steam update the agent puts it back into the prefix by the row"
+rm -rf "$FRP" "$SUPPORT/Steam/steamapps/compatdata/4848" "$SUPPORT/Steam/steamapps/appmanifest_4848.acf"
+printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+
 echo "== each game's compiled shaders, kept whole"
 # Metal's cache of one NotProton game: four files a process takes one of, with a list beside each.
 # Here one is full, two hold less and one is missing; and CrossOver's own folder, which every bottle

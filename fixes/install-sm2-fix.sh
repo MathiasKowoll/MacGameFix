@@ -110,7 +110,8 @@ is_current() {
     && cmp -s "$LIVE" "$PROXY"
 }
 
-[ -f "$EXE" ] || {
+# Ahead of the game there is no executable to look for: see below.
+[ -f "$EXE" ] || [ "${MGVF_FIX_AHEAD:-0}" = 1 ] || {
   echo "error: no Spider-Man2.exe in $GAME" >&2
   echo "       Pick the folder Marvel's Spider-Man 2 is installed in." >&2
   exit 1
@@ -121,6 +122,20 @@ GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
 gfr_setup "$GAME" "Spider-Man2.exe" "$PROXY"
+# AHEAD OF THE GAME (MGVF_FIX_AHEAD=1, game-fix-row.sh) this fix cannot go in: its shaders are
+# rebuilt from the game's own Spider-Man2.exe and checked against the verified ones, and the
+# settings file the DLL reads names the build read from that executable's header. So it is not in
+# game-fixes-ahead.txt, and an install ahead is refused with nothing fetched or written; the
+# menu-bar agent installs it once Steam has the game (Agent.adoptFound). Status and restore are
+# those of every fix laid down ahead: the row's part alone.
+if gfr_ahead; then
+  case "$MODE" in
+  --install|install)
+    echo "error: this fix rebuilds its shaders from the game's own Spider-Man2.exe, so it cannot be laid down before the game. Nothing was changed." >&2
+    exit 1 ;;
+  esac
+  gfr_main_ahead "$MODE"; exit $?
+fi
 if [ -z "$WAY" ]; then if gfr_present; then WAY=plugin; else WAY=folder; fi; fi
 
 # The settings file's values, from the one beside the game or the one in NotProton's plugins.

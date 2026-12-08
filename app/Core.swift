@@ -612,13 +612,8 @@ extension Libraries {
     static func find(_ games: [Game], extra: [URL]) -> (libraries: [URL], hits: [Hit]) {
         let fm = FileManager.default
         let libs = all(extra: extra)
-        // CrossOver's: the libraries of the Steam inside a bottle, and the bottles themselves
-        // (a folder the user added may be in one).
-        let crossOverRoots = (bottleLibraries() + bottles()).map { $0.standardizedFileURL.path }
-        func inCrossOver(_ folder: URL) -> Bool {
-            let path = folder.standardizedFileURL.path
-            return crossOverRoots.contains { path == $0 || path.hasPrefix($0 + "/") }
-        }
+        let crossOverRoots = self.crossOverRoots()
+        func inCrossOver(_ folder: URL) -> Bool { Libraries.inCrossOver(folder, roots: crossOverRoots) }
         var hits: [Hit] = []
         var seen = Set<String>()
         for lib in libs {
@@ -642,6 +637,19 @@ extension Libraries {
         }
         hits.sort { $0.game.name.lowercased() < $1.game.name.lowercased() }
         return (libs, hits)
+    }
+
+    /// CrossOver's: the libraries of the Steam inside a bottle, and the bottles themselves
+    /// (a folder the user added may be in one).
+    static func crossOverRoots() -> [String] {
+        (bottleLibraries() + bottles()).map { $0.standardizedFileURL.path }
+    }
+
+    /// Whether a game folder is CrossOver's (Hit.crossOver): the agent asks it of a game kept by
+    /// its folder alone (KeptGame).
+    static func inCrossOver(_ folder: URL, roots: [String]? = nil) -> Bool {
+        let path = folder.standardizedFileURL.path
+        return (roots ?? crossOverRoots()).contains { path == $0 || path.hasPrefix($0 + "/") }
     }
 
     /// Where the window keeps the folders the user added, in the app's defaults.
@@ -896,7 +904,8 @@ enum Fixer {
     /// lines of "MGVF-PROGRESS <done> <total>". They go to `onProgress` as a fraction and never
     /// to `onLine`: whoever passes none simply does not see them.
     /// `way` names how a fix with two ways goes in ("plugin" or "folder", MGVF_FIX_WAY); with
-    /// none, the installer keeps the way that is in place, which is what the agent wants.
+    /// none, the installer keeps the way that is in place, and with none in place goes beside the
+    /// game: the agent names the row's way for a NotProton game whose fix the row can load.
     static func run(_ game: Game, folder: URL, prefixes: [String], catalog: URL, _ extra: [String], way: String? = nil,
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
