@@ -4,8 +4,8 @@
  *
  * WHY ONE DLL. NotProton loads a row's Windows DLL into a game ("inject = 1", "requires =
  * x.dll"), which lets a game's fix load with nothing put in the game's folder. But NotProton
- * reads at most 32 rows for every game together, and MacGameFix has more game fixes than that.
- * So there is one row, switched on per game, and this DLL chooses.
+ * read at most 32 rows for every game together until 1.3.0, which reads 512, and MacGameFix has
+ * more game fixes than 32. So there is one row, switched on per game, and this DLL chooses.
  *
  * THE LAYOUT, in NotProton's plugins folder:
  *

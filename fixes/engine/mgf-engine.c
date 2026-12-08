@@ -5,8 +5,8 @@
 // library into a game when the game's row is on; it looks at which game it is in and arms that
 // game's fixes, and the ones for every game (once-reentry), alone.
 //
-// One row for them all, rather than one for each game, because NotProton reads at most 32 rows
-// from its plugins folder, for every game together. Each game's fix (its installer) adds its app
+// One row for them all, rather than one for each game, because NotProton read at most 32 rows
+// from its plugins folder, for every game together, until 1.3.0, which reads 512. Each game's fix (its installer) adds its app
 // to the row's apps, so the row shows on that game's page only, and switches the row on there.
 //
 //   low-allocations  engine patch 0038  F1 25 (3059520)       allocations kept below Wine's high area
