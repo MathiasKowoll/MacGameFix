@@ -107,33 +107,37 @@ from the build Mac four times, with nothing in this repository deleting it.
   `test-automation.sh` sets it, the app leaves the address it was built with
   alone and asks only a service the test names (`MACGAMEFIX_UPDATES_BASE`).
 
-**What an update brings.** `fixes/WHATS-NEW.txt` and `engine/WHATS-NEW.txt` hold,
+**What an update brings.** `fixes/WHATS-NEW.txt`, `engine/WHATS-NEW.txt` and
+`fixes/PLUGINS-WHATS-NEW.txt` hold,
 a line for each thing, what the catalog being built brings since the one
-before it, in words for whoever plays. The build puts them into `catalog.json`
-and `modules.json` as `notes`, under the signature. Rewrite them with every
+before it, in words for whoever plays. The build puts them into `catalog.json`,
+`modules.json` and `plugins.json` as `notes`, under the signature. Rewrite them with every
 change, before building: what stays there is said again with the next catalog.
 A new app's come from its release notes: the bold lead of each item is what the
 notice and the notification show.
 
-**A change to the fixes or the Wine modules alone needs no new app.** Installed
+**A change to the fixes, the Wine modules or the NotProton plugins alone needs no new app.** Installed
 apps take each catalog from the latest release on their own, so the release
 stays and only that catalog's three files are replaced. A new version is for a
 change to the app itself.
-1. Merge the change into main and build from main. The build writes both
+1. Merge the change into main and build from main. The build writes the three
    catalogs in `app/dist`, each with a new version.
 2. Run `fixes/test-installers.sh` and `fixes/check-builds.sh`, and compare the
-   new `catalog.json` (or `modules.json`) with the one on the release: only the
+   new `catalog.json` (or `modules.json`, or `plugins.json`) with the one on the release: only the
    files of the change differ, and `minimumApp` is the same.
 3. Replace only that catalog's files on the latest release:
    `gh release upload <tag> --repo MathiasKowoll/MacGameFix --clobber
    app/dist/catalog.json app/dist/catalog.json.sig app/dist/catalog.zip`
-   (or the three `modules.*` files).
+   (or the three `modules.*` files, or the three `plugins.*` files). A changed
+   plugin has a raised `version` in `fixes/notproton-plugins.json` first, or
+   the build stops (`tools/plugin-versions.py`); its library goes into the
+   fixes catalog too, for the apps from before the plugins catalog.
 4. Download them again and compare them with `app/dist`, then let an installed
    app take them in a throwaway home:
    `MACGAMEFIX_HOME=$(mktemp -d) MacGameFix --update-from <folder>` must say it
    installed the new catalog, which proves the signature.
-5. Add a dated section to the release notes, *Fixes updated, <date>* or *Wine
-   modules updated, <date>*, naming the commit and the pull request, what
+5. Add a dated section to the release notes, *Fixes updated, <date>*, *Wine
+   modules updated, <date>* or *NotProton plugins updated, <date>*, naming the commit and the pull request, what
    changed and what was not played yet. The tag does not move: the app did not
    change.
 

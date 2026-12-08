@@ -1,0 +1,30 @@
+{
+  "NOTPROTON_D3DMETAL_NODEGUARD@any": {
+    "digest": "36f40a2f01652a6af73612a94f6432392660ac197e7c63743bc74071280e4511",
+    "version": "1.0.0"
+  },
+  "NOTPROTON_D3DMETAL_NOTIFIER@any": {
+    "digest": "bdfe51254d431cc427c97635fb06152d07ca30a371486f177906964589161fc0",
+    "version": "1.0.0"
+  },
+  "NOTPROTON_MGF_CONTROLS@any": {
+    "digest": "48af342582b21fdf26f70714e9fcc927571ea3df564599189843fe1c7880bc5d",
+    "version": "1.0.0"
+  },
+  "NOTPROTON_MGF_SHADERS@any": {
+    "digest": "af3b28cb4ad75e1f723a71156a8790bca8cda03ea2418dd8968196e503caba00",
+    "version": "1.0.0"
+  },
+  "NOTPROTON_OPUS_VP9@any": {
+    "digest": "acc38c63c5e1fa0d367a37a4487d05bd09067b47cba0aafeddcb6564a1b7abf1",
+    "version": "1.0.0"
+  },
+  "NOTPROTON_TCP_NOOPT@any": {
+    "digest": "3c153d8dab4a3c5de8f50937639a41559a583b65f8287d8ed17f41f7d22d4e9b",
+    "version": "1.0.0"
+  },
+  "NOTPROTON_UNREAL_VIDEO@any": {
+    "digest": "6ca2d87645377f55c64678957c0f004c49735a6336d77bae59033214d21da448",
+    "version": "1.0.0"
+  }
+}

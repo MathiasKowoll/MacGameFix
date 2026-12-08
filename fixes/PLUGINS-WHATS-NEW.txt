@@ -1,0 +1,6 @@
+# What the NotProton plugins' catalog brings since the one before it: a line for each thing,
+# in words for whoever plays, the plugin first. The build puts these lines into plugins.json
+# as "notes"; the app shows them with the update and the agent in its notification. Rewrite
+# them with every change to a plugin: what stays here is said again with the next catalog.
+# Lines that start with # are not carried.
+NotProton's plugins now come in a catalog of their own: each one has its own version, and a new one arrives without a new MacGameFix.

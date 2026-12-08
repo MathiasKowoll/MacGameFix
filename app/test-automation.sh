@@ -1552,20 +1552,110 @@ check '[ "$(gfrow status 4242)" = "not installed" ]' "with the plugin removed fr
 "$BIN" --plugins-install NOTPROTON_MGF_CONTROLS >/dev/null
 rm -rf "$PSTEAM/userdata" "$PSTEAM/config" "$SUPPORT/MacGameFix/notproton-rows" "$SUPPORT/MacGameFix/notproton-rows.applied"
 mv "$T/catalog-aside" "$SUPPORT/MacGameFix/catalog"
-# The plugins' libraries are part of the fixes catalog (fixes/build-plugins.sh): a newer catalog's
+# The plugins' libraries are part of the plugins catalog (fixes/build-plugins.sh): a newer catalog's
 # library reaches NotProton with no new app, and a library a catalog does not have is the app's own.
+# They stay files of the fixes catalog too, where a MacGameFix from before the plugins catalog reads them.
 mv "$SUPPORT/MacGameFix/catalog" "$T/catalog-aside"
 check '[ -f "$NPLIB/mgf-shaders.dylib" ] && [ -f "$NPLIB/mgf-controls.dylib" ] && [ ! -e "$NPLIB/notproton-plugins" ] && /usr/bin/python3 -c "import json,sys; f=json.load(open(sys.argv[1]))[\"files\"]; sys.exit(0 if all(n in f for n in (\"mgf-shaders.dylib\", \"mgf-controls.dylib\", \"tcp-noopt.dylib\", \"d3dmetal-freeze.dylib\", \"d3dmetal-notifier.dylib\")) else 1)" "$NPLIB/catalog.json"' "the five plugin libraries are files of the fixes catalog, by name and hash, and no longer a folder of the app"
+check '/usr/bin/python3 -c "import json,sys; f=json.load(open(sys.argv[1]))[\"files\"]; sys.exit(0 if all(n in f for n in (\"notproton-plugins.json\", \"controls-checked.json\", \"mgf-shaders.dylib\", \"mgf-controls.dylib\", \"mgf-winedevice-fex.exe\", \"tcp-noopt.dylib\", \"d3dmetal-freeze.dylib\", \"d3dmetal-notifier.dylib\", \"libgstopus.dylib\", \"libgstvpx.dylib\")) and \"games.json\" not in f else 1)" "$NPLIB/plugins.json"' "and of the plugins catalog, with the rows' definitions, the decoders, the controls' program and their checks"
 "$BIN" --rows-keep >/dev/null
 check 'cmp -s "$NPLIB/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib" && [ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "with no other catalog, NotProton has the library the app carries"
 mkdir -p "$SUPPORT/MacGameFix/catalog/4200000000"
 printf '{"version": 4200000000, "minimumApp": "1.0.0", "files": {}}\n' > "$SUPPORT/MacGameFix/catalog/4200000000/catalog.json"
 cp "$NPLIB/tcp-noopt.dylib" "$SUPPORT/MacGameFix/catalog/4200000000/mgf-shaders.dylib"
 ln -s 4200000000 "$SUPPORT/MacGameFix/catalog/current"
-check 'has "$("$BIN" --plugins-report)" "Shader cache: update available" && has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Shaders kept whole library: put in place" && cmp -s "$SUPPORT/MacGameFix/catalog/4200000000/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib" && cmp -s "$NPLIB/tcp-noopt.dylib" "$NPP/tcp-noopt.dylib" && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib"' "a newer catalog with another build of a library puts that one into NotProton, with Steam open too; a library it does not have stays the one of the app"
+check 'has "$("$BIN" --plugins-report)" "Shader cache: in place" && [ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "a newer fixes catalog with another build of a plugin's library changes nothing: this app reads the plugins catalog"
 rm -rf "$SUPPORT/MacGameFix/catalog"
+PCAT="$SUPPORT/MacGameFix/plugins-catalog"
+mkdir -p "$PCAT/4200000000"
+printf '{"version": 4200000000, "minimumApp": "1.0.0", "files": {}}\n' > "$PCAT/4200000000/plugins.json"
+cp "$NPLIB/tcp-noopt.dylib" "$PCAT/4200000000/mgf-shaders.dylib"
+ln -s 4200000000 "$PCAT/current"
+check 'has "$("$BIN" --plugins-report)" "Shader cache: update available" && has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Shaders kept whole library: put in place" && cmp -s "$PCAT/4200000000/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib" && cmp -s "$NPLIB/tcp-noopt.dylib" "$NPP/tcp-noopt.dylib" && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib"' "a newer plugins catalog with another build of a library puts that one into NotProton, with Steam open too; a library it does not have, and the rows' definitions, stay the ones of the app"
+rm -rf "$PCAT"
 check 'has "$("$BIN" --rows-keep)" "Shaders kept whole library: put in place" && cmp -s "$NPLIB/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib"' "and without that catalog the library of the app goes back"
 mv "$T/catalog-aside" "$SUPPORT/MacGameFix/catalog"
+
+# The plugins' own catalog (CatalogKind.plugins): what each row says, as data, with every file a row
+# brings. Each plugin has a version of its own, and says which NotProton and CrossOver it is made for.
+echo "== the NotProton plugins' catalog"
+PVER=$(/usr/bin/python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['version'])" "$NPLIB/plugins.json")
+pcatalog() { # pcatalog <name> <version> <python>: the app's plugins catalog, its definitions changed by the python (d, plugins, by), signed
+  rm -rf "$T/$1" "$T/$1.release"; mkdir -p "$T/$1"
+  /usr/bin/python3 - "$NPLIB" "$T/$1" "$2" "$3" <<'PY'
+import hashlib, json, pathlib, shutil, sys
+res, out, version, edit = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+m = json.load(open(res / "plugins.json"))
+for n in m["files"]: shutil.copy(res / n, out / n)
+d = json.load(open(out / "notproton-plugins.json"))
+plugins = d["plugins"]
+by = {p["id"]: p for p in plugins}
+exec(edit)
+json.dump(d, open(out / "notproton-plugins.json", "w"))
+m["version"] = version
+m["notes"] = "Shader cache: a test's line."
+m["files"] = {n: hashlib.sha256((out / n).read_bytes()).hexdigest() for n in m["files"]}
+json.dump(m, open(out / "plugins.json", "w"))
+PY
+  "$BIN" --make-catalog "$T/$1.release" --key "$T/test.key" --from "$T/$1" >/dev/null
+}
+ptake() { update "$T/$1.release" --kind plugins --pubkey "$PUB"; }
+"$BIN" --plugins-install NOTPROTON_MGF_SHADERS >/dev/null; "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null; "$BIN" --rows-keep >/dev/null
+OUT=$("$BIN" --plugins-report)
+check 'has "$OUT" "plugins catalog: $PVER" && has "$OUT" "version | Shader cache | 1.0.0" && has "$OUT" "version | Red Dead Online | 1.0.0" && /usr/bin/grep -qx "NOTPROTON_MGF_SHADERS 1.0.0" "$NPNOTE"' "each plugin has a version of its own: the report says it, and the note of what is installed records the one that went in"
+check 'has "$OUT" "works with | Unreal Engine videos | NotProton 1.3.0 and later; CrossOver 26.3 and 27.0.0.41303" && has "$OUT" "works with | Opus, VP8 and VP9 videos | NotProton 1.3.0 and later; CrossOver 27.0.0.41303" && has "$OUT" "works with | Shader cache | NotProton 1.3.0 and later" && has "$OUT" "works with | DualSense controllers | NotProton 1.3.0 and later; CrossOver "' "and which NotProton and CrossOver each build is made for: from the first version of the table where it names no range, and the controls from their checks"
+check 'has "$("$BIN" --updates-report 2>&1)" "plugins | catalog $PVER"' "Settings shows the plugins catalog in use beside the fixes' and the modules'"
+check 'has "$(update "$T/release" --kind plugins --pubkey "$PUB")" "The NotProton plugins are up to date (catalog $PVER)." && [ ! -e "$PCAT" ]' "a release from before the plugins catalog has none: that reads as up to date, not as a failure"
+pcatalog pc1 4300000001 'by["NOTPROTON_MGF_SHADERS"].update(version="1.1.0", changes="Starts faster.", description=by["NOTPROTON_MGF_SHADERS"]["description"] + " Now.")'
+cp -R "$T/pc1.release" "$T/pc1-changed"; printf 'x' >> "$T/pc1-changed/plugins.zip"
+FIXESNOW="$(readlink "$SUPPORT/MacGameFix/catalog/current")"
+check 'has "$(update "$T/pc1-changed" --kind plugins --pubkey "$PUB")" "plugins.zip does not match" && has "$(update "$T/pc1.release" --kind plugins)" "not signed" && [ ! -e "$PCAT/current" ]' "a changed plugins.zip is refused, and one signed with another key"
+check 'has "$(ptake pc1)" "New NotProton plugins installed: catalog 4300000001." && [ "$(readlink "$PCAT/current")" = 4300000001 ] && [ "$(readlink "$SUPPORT/MacGameFix/catalog/current")" = "$FIXESNOW" ]' "a signed plugins catalog is taken, into its own folder, and the fixes' catalog is not touched"
+OUT=$("$BIN" --plugins-report)
+check 'has "$OUT" "plugins catalog: 4300000001" && has "$OUT" "Shader cache: update available" && has "$OUT" "version | Shader cache | 1.0.0 → 1.1.0" && has "$OUT" "version | Red Dead Online | 1.0.0" && has "$OUT" "Red Dead Online: in place" && has "$OUT" "button: Update All, 1 has an update."' "its changed row is an update of that plugin alone, from its version to the new one"
+check 'has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Shaders kept whole row: written" && /usr/bin/grep -q "^description = .* Now\.$" "$NPP/mgf-shaders.conf" && /usr/bin/grep -qx "NOTPROTON_MGF_SHADERS 1.1.0" "$NPNOTE" && /usr/bin/grep -qx "NOTPROTON_TCP_NOOPT 1.0.0" "$NPNOTE" && has "$("$BIN" --plugins-report)" "version | Shader cache | 1.1.0"' "the next pass writes the catalog's row, with Steam open too, and notes the new version"
+# The agent takes a newer one as it takes the fixes: looked for once a day, taken on its own.
+pcatalog pc2 4300000002 'by["NOTPROTON_MGF_SHADERS"].update(version="1.2.0", description=by["NOTPROTON_MGF_SHADERS"]["description"] + " Again.")'
+cp "$SUPPORT/MacGameFix/automatic.json" "$T/automatic.before" 2>/dev/null || true
+cp "$SUPPORT/MacGameFix/agent-state.json" "$T/agent-state.before" 2>/dev/null || true
+printf '{"updates":true}' > "$SUPPORT/MacGameFix/automatic.json"
+/usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" <<'PY'
+import json, os, sys
+d = json.load(open(sys.argv[1])) if os.path.exists(sys.argv[1]) else {}
+d["lastPluginsCheck"] = -1e9; d["lastUpdateCheck"] = 1e10; d["lastModulesCheck"] = 1e10
+json.dump(d, open(sys.argv[1], "w"))
+PY
+OUT=$(MACGAMEFIX_CATALOG_SOURCE="$T/pc2.release" MACGAMEFIX_CATALOG_PUBKEY="$PUB" "$BIN" --agent-once 2>&1)
+check 'has "$OUT" "The NotProton plugins were updated. Shader cache: a test'"'"'s line." && [ "$(readlink "$PCAT/current")" = 4300000002 ] && /usr/bin/grep -qx "NOTPROTON_MGF_SHADERS 1.2.0" "$NPNOTE" && /usr/bin/grep -q "^description = .* Again\.$" "$NPP/mgf-shaders.conf"' "the agent takes a newer plugins catalog on its own and says what it brings, and the same pass puts the plugin's new version in"
+if [ -f "$T/automatic.before" ]; then cp "$T/automatic.before" "$SUPPORT/MacGameFix/automatic.json"; else rm -f "$SUPPORT/MacGameFix/automatic.json"; fi
+if [ -f "$T/agent-state.before" ]; then cp "$T/agent-state.before" "$SUPPORT/MacGameFix/agent-state.json"; else rm -f "$SUPPORT/MacGameFix/agent-state.json"; fi
+# Two builds of one plugin, each for its NotProton versions: the app takes the one made for the
+# NotProton installed.
+pcatalog pc3 4300000003 'old = by["NOTPROTON_TCP_NOOPT"]; new = dict(old, version="2.0.0", description=old["description"] + " Rebuilt.", worksWith={"notproton": {"from": "1.4.0"}}); old["worksWith"] = {"notproton": {"from": "1.3.0", "to": "1.3.9"}}; plugins.append(new)'
+check 'has "$(ptake pc3)" "catalog 4300000003"' "a catalog with two builds of one plugin is taken"
+OUT=$("$BIN" --plugins-report)
+check 'has "$OUT" "Red Dead Online: in place" && has "$OUT" "version | Red Dead Online | 1.0.0" && has "$OUT" "works with | Red Dead Online | NotProton 1.3.0 to 1.3.9" && [ "$(printf "%s\n" "$OUT" | /usr/bin/grep -c "^Red Dead Online: ")" = 1 ]' "on NotProton 1.3.0 the build made for 1.3.0 to 1.3.9 is the plugin, once"
+OUT=$(MGVF_NOTPROTON_VERSION=1.4.2 "$BIN" --plugins-report)
+check 'has "$OUT" "Red Dead Online: update available" && has "$OUT" "version | Red Dead Online | 1.0.0 → 2.0.0" && has "$OUT" "works with | Red Dead Online | NotProton 1.4.0 and later"' "on NotProton 1.4.2 the build made for 1.4.0 and later is, as an update of the one installed"
+# A plugin whose only build is made for another NotProton is not offered, and the one already in
+# NotProton stays as it is.
+pcatalog pc4 4300000004 'by["NOTPROTON_TCP_NOOPT"].update(version="3.0.0", description="Another.", worksWith={"notproton": {"from": "9.0.0"}})'
+check 'has "$(ptake pc4)" "catalog 4300000004"' "a catalog whose build of a plugin is for a later NotProton is taken"
+cp "$NPP/60-red-dead-online.conf" "$T/rdo.before"
+OUT=$("$BIN" --plugins-report)
+check 'has "$OUT" "Red Dead Online: not offered, made for NotProton 9.0.0 and later, and this one is 1.3.0" && ! has "$OUT" "version | Red Dead Online" && has "$OUT" "works with | Red Dead Online | NotProton 9.0.0 and later"' "a build made for another NotProton is not offered, and says for which it is made"
+check '! has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Red Dead Online" && cmp -s "$NPP/60-red-dead-online.conf" "$T/rdo.before" && [ -f "$NPP/tcp-noopt.dylib" ] && /usr/bin/grep -qx "NOTPROTON_TCP_NOOPT 1.0.0" "$NPNOTE"' "and the one already in NotProton stays as it is, row, library and noted version"
+"$BIN" --plugins-remove NOTPROTON_TCP_NOOPT >/dev/null
+"$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null || true
+check '[ ! -e "$NPT" ] && /usr/bin/grep -qx "NOTPROTON_TCP_NOOPT waiting" "$NPNOTE" && has "$("$BIN" --plugins-report)" "Red Dead Online: not offered, made for NotProton 9.0.0 and later"' "removed and asked for again, it is not put in: it waits for a build made for this NotProton"
+# Definitions of a layout this app does not know are not read: the app goes on with its own.
+pcatalog pc5 4300000005 'd["schema"] = 2; plugins.clear()'
+check 'has "$(ptake pc5)" "catalog 4300000005" && [ "$("$BIN" --plugins-report | /usr/bin/grep -c "^version | ")" -ge 2 ] && has "$("$BIN" --plugins-report)" "plugins catalog: 4300000005"' "definitions of a newer schema than the app reads are left alone, and the app's own are used"
+check 'has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Red Dead Online row: written" && [ -f "$NPT" ] && /usr/bin/grep -qx "NOTPROTON_TCP_NOOPT 1.0.0" "$NPNOTE"' "and with a build that fits this NotProton again, the plugin that waited goes in"
+rm -rf "$PCAT"
+"$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null; "$BIN" --rows-keep >/dev/null
+OUT=$("$BIN" --plugins-report)
+check 'has "$OUT" "plugins catalog: $PVER" && has "$OUT" "Shader cache: in place" && has "$OUT" "Red Dead Online: in place" && /usr/bin/grep -qx "NOTPROTON_MGF_SHADERS 1.0.0" "$NPNOTE" && cmp -s "$NPLIB/tcp-noopt.dylib" "$NPP/tcp-noopt.dylib"' "without a downloaded catalog the app's own plugins are back, each at its version"
 # Engine fixes, the row for every game: the catalog's script writes it, into the file the games' installers share.
 NPS="$NPP/mgf-shared.conf"; NPE="$NPP/mgf-engine.dylib"; NPRES="$HERE/MacGameFix.app/Contents/Resources"
 check 'has "$("$BIN" --plugins-report)" "Engine fixes: not offered, this catalog of fixes has no installer for it"' "a downloaded catalog from before the installer existed does not offer Engine fixes"

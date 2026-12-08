@@ -62,6 +62,9 @@ PRERELEASE_TAG=""
 # ones need 2.0.0, and 1.6.4 and later bring themselves to it.
 CATALOG_MIN_APP="2.0.0"
 MODULES_MIN_APP="2.0.0"
+# The NotProton plugins' catalog (plugins.json): no app before the one that first reads it looks
+# for it, so this only has to rise when the definitions ask more of the app than their "schema" says.
+PLUGINS_MIN_APP="2.0.1"
 # The private half of the key whose public half Automation.swift carries. It
 # never enters the repository; without it the build writes no release catalog.
 SIGNING_KEY="${MACGAMEFIX_SIGNING_KEY:-$HOME/.config/macgamefix/catalog-signing.key}"
@@ -257,6 +260,26 @@ bash "$ROOT/fixes/check-controls-runners.sh" --verify 2>&1 | sed 's/^/    /' || 
 PAYLOAD+=("libgstopus.dylib" "libgstvpx.dylib" "gst-codecs-LICENCES.md")
 PAYLOAD=($(printf '%s\n' "${PAYLOAD[@]}" | sort -u))
 
+# The NotProton plugins' own catalog (CatalogKind.plugins): the rows' definitions, each with a
+# version of its own, and every file a row brings, so a plugin changes without a new app and
+# without the game fixes' catalog. The files stay in the fixes' catalog as well, where a
+# MacGameFix from before this catalog reads them; the definitions are in this one alone.
+PLUGINS=("notproton-plugins.json" "controls-checked.json" "gst-codecs-LICENCES.md")
+while IFS= read -r n; do PLUGINS+=("$n"); done < <(/usr/bin/python3 -I - "$ROOT/fixes/notproton-plugins.json" <<'PY'
+import json, sys
+names = set()
+for p in json.load(open(sys.argv[1]))["plugins"]:
+    names.update(n for n in [p.get("library"), (p.get("companion") or {}).get("program")] if n)
+    names.update((p.get("codecs") or {}).get("files", []))
+print("\n".join(sorted(names)))
+PY
+)
+for f in "${PLUGINS[@]}"; do
+  [ -e "$ROOT/fixes/$f" ] || { echo "error: fixes/$f is missing, and a NotProton plugin names it" >&2; exit 1; }
+done
+# A plugin whose row or files changed has a new version of its own, or the build stops here.
+/usr/bin/python3 -I "$ROOT/tools/plugin-versions.py" --check | sed 's/^/==> /'
+
 missing=0
 for f in "${PAYLOAD[@]}"; do
   [ -e "$ROOT/fixes/$f" ] || { echo "error: fixes/$f is missing, and an installer here names it" >&2; missing=1; }
@@ -338,6 +361,9 @@ for f in "${PAYLOAD[@]}"; do
   cp -a "$ROOT/fixes/$f" "$RES/$f"
 done
 for s in "${SCRIPTS[@]}" notproton-every-game.sh; do chmod +x "$RES/$s"; done
+for f in "${PLUGINS[@]}"; do
+  cp -a "$ROOT/fixes/$f" "$RES/$f"
+done
 cp "$STAGE/games.json" "$RES/games.json"
 # The Controllers tab's presets: options measured per title.
 python3 -I -c 'import json,sys; json.load(open(sys.argv[1]))' "$HERE/pad-presets.json" || { echo "pad-presets.json is not valid JSON"; exit 1; }
@@ -353,9 +379,9 @@ while IFS= read -r n; do ENGINE+=("$n"); done < "$STAGE/engine-names"
 [ -f "$RES/engine-modules.json" ] || { echo "error: the Wine modules could not be bundled" >&2; exit 1; }
 echo "    ${#ENGINE[@]} files"
 
-# catalog.json and modules.json: what each catalog is -- built now, so a newer
-# build wins -- and every file with its hash. The agent compares a release's
-# catalogs with them, each on its own: the game fixes, and the Wine modules.
+# catalog.json, modules.json and plugins.json: what each catalog is -- built now, so a
+# newer build wins -- and every file with its hash. The agent compares a release's
+# catalogs with them, each on its own: the game fixes, the Wine modules, the NotProton plugins.
 # "notes" is what the catalog brings, a line for each thing, as fixes/WHATS-NEW.txt and
 # engine/WHATS-NEW.txt say it when the catalog is built: the app shows it with the
 # update, and the agent in its notification. Lines that start with # are not carried.
@@ -374,6 +400,7 @@ PY
 }
 manifest catalog.json "$CATALOG_MIN_APP" "$ROOT/fixes/WHATS-NEW.txt" games.json "${PAYLOAD[@]}"
 manifest modules.json "$MODULES_MIN_APP" "$ROOT/engine/WHATS-NEW.txt" "${ENGINE[@]}"
+manifest plugins.json "$PLUGINS_MIN_APP" "$ROOT/fixes/PLUGINS-WHATS-NEW.txt" "${PLUGINS[@]}"
 
 # No entitlements. Read from the code, the hardened runtime asks for one only
 # for what the app does not do: it compiles no code at run time (no JIT), loads
@@ -404,7 +431,7 @@ fi
 
 # The payload must be byte for byte what fixes/ holds, for the reason the other
 # two apps check it: a copy taken from a build outlives the build it came from.
-for f in "${PAYLOAD[@]}"; do
+for f in "${PAYLOAD[@]}" "${PLUGINS[@]}"; do
   cmp -s "$ROOT/fixes/$f" "$RES/$f" || { echo "error: $f in the bundle differs from fixes/$f" >&2; exit 1; }
 done
 cmp -s "$ROOT/engine/engine-modules.sh" "$RES/engine-modules.sh" \
@@ -417,7 +444,7 @@ if [ -f "$SIGNING_KEY" ]; then
   rm -rf "$HERE/dist"
   "$MACOS/MacGameFix" --make-catalog "$HERE/dist" --key "$SIGNING_KEY"
   echo "==> release catalogs in $HERE/dist: attach catalog.zip, catalog.json, catalog.json.sig, modules.zip,"
-  echo "    modules.json and modules.json.sig to the release"
+  echo "    modules.json, modules.json.sig, plugins.zip, plugins.json and plugins.json.sig to the release"
 else
   echo "    note: no signing key at $SIGNING_KEY, so no release catalog; installed apps keep theirs"
 fi

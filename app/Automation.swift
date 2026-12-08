@@ -238,6 +238,10 @@ struct AgentState: Codable {
     var lastModulesCheck = Date.distantPast
     var lastModulesUpdate = ""
     var availableModules = 0
+    /// And for the NotProton plugins' catalog.
+    var lastPluginsCheck = Date.distantPast
+    var lastPluginsUpdate = ""
+    var availablePlugins = 0
     /// The same for the app itself: when the releases were last asked, what was said,
     /// and the newer MacGameFix found, with its release's page; "" for none.
     var lastAppCheck = Date.distantPast
@@ -248,6 +252,7 @@ struct AgentState: Codable {
     /// catalogs asked about first, and the newer MacGameFix.
     var availableNotes = ""
     var availableModulesNotes = ""
+    var availablePluginsNotes = ""
     var availableAppNotes = ""
     /// The CrossOver folders the agent has seen, to tell a new NotProton runner
     /// from one the user simply never chose; and what it last said of each.
@@ -271,6 +276,10 @@ struct AgentState: Codable {
         lastModulesCheck = try c.decodeIfPresent(Date.self, forKey: .lastModulesCheck) ?? .distantPast
         lastModulesUpdate = try c.decodeIfPresent(String.self, forKey: .lastModulesUpdate) ?? ""
         availableModules = try c.decodeIfPresent(Int.self, forKey: .availableModules) ?? 0
+        lastPluginsCheck = try c.decodeIfPresent(Date.self, forKey: .lastPluginsCheck) ?? .distantPast
+        lastPluginsUpdate = try c.decodeIfPresent(String.self, forKey: .lastPluginsUpdate) ?? ""
+        availablePlugins = try c.decodeIfPresent(Int.self, forKey: .availablePlugins) ?? 0
+        availablePluginsNotes = try c.decodeIfPresent(String.self, forKey: .availablePluginsNotes) ?? ""
         lastAppCheck = try c.decodeIfPresent(Date.self, forKey: .lastAppCheck) ?? .distantPast
         lastApp = try c.decodeIfPresent(String.self, forKey: .lastApp) ?? ""
         availableApp = try c.decodeIfPresent(String.self, forKey: .availableApp) ?? ""
@@ -291,6 +300,11 @@ struct AgentState: Codable {
     var waitingModules: Int? {
         availableModules > (Catalog.active(.modules).manifest?.version ?? 0) ? availableModules : nil
     }
+    var waitingPlugins: Int? {
+        availablePlugins > (Catalog.active(.plugins).manifest?.version ?? 0) ? availablePlugins : nil
+    }
+    /// Whether a catalog of any kind waits.
+    var catalogsWait: Bool { waiting != nil || waitingModules != nil || waitingPlugins != nil }
     /// The newer MacGameFix found, while it is still newer than the one running: the
     /// app that took its place no longer has it waiting.
     var waitingApp: String? {
@@ -311,8 +325,9 @@ struct AgentState: Codable {
         if let version = waitingApp { parts.append("MacGameFix \(version)") }
         if waiting != nil { parts.append("new fixes") }
         if waitingModules != nil { parts.append("new Wine modules") }
+        if waitingPlugins != nil { parts.append("new NotProton plugins") }
         if !parts.isEmpty { return "An update is available: " + parts.joined(separator: ", ") + "." }
-        if let failed = [lastUpdate, lastModulesUpdate, lastApp].first(where: { $0.hasPrefix("Update check failed") }) {
+        if let failed = [lastUpdate, lastModulesUpdate, lastPluginsUpdate, lastApp].first(where: { $0.hasPrefix("Update check failed") }) {
             return failed
         }
         return "MacGameFix \(Catalog.appVersion) and its fixes are up to date."
@@ -330,16 +345,32 @@ struct AgentState: Codable {
 
     /// Where each kind's check is remembered.
     static func checked(_ kind: CatalogKind) -> WritableKeyPath<AgentState, Date> {
-        kind == .fixes ? \.lastUpdateCheck : \.lastModulesCheck
+        switch kind {
+        case .fixes: return \.lastUpdateCheck
+        case .modules: return \.lastModulesCheck
+        case .plugins: return \.lastPluginsCheck
+        }
     }
     static func line(_ kind: CatalogKind) -> WritableKeyPath<AgentState, String> {
-        kind == .fixes ? \.lastUpdate : \.lastModulesUpdate
+        switch kind {
+        case .fixes: return \.lastUpdate
+        case .modules: return \.lastModulesUpdate
+        case .plugins: return \.lastPluginsUpdate
+        }
     }
     static func offered(_ kind: CatalogKind) -> WritableKeyPath<AgentState, Int> {
-        kind == .fixes ? \.available : \.availableModules
+        switch kind {
+        case .fixes: return \.available
+        case .modules: return \.availableModules
+        case .plugins: return \.availablePlugins
+        }
     }
     static func offeredNotes(_ kind: CatalogKind) -> WritableKeyPath<AgentState, String> {
-        kind == .fixes ? \.availableNotes : \.availableModulesNotes
+        switch kind {
+        case .fixes: return \.availableNotes
+        case .modules: return \.availableModulesNotes
+        case .plugins: return \.availablePluginsNotes
+        }
     }
 
     static func load() -> AgentState {
@@ -377,7 +408,7 @@ enum Agent {
         guard force || (on && now.timeIntervalSince(state[keyPath: AgentState.checked(kind)]) > every)
         else { return }
         state[keyPath: AgentState.checked(kind)] = now
-        let what = kind == .fixes ? "New fixes" : "New Wine modules"
+        let what = kind.news
         if ask && !force {
             do {
                 if let (version, notes) = try await Updater.check(kind) {
@@ -417,7 +448,7 @@ enum Agent {
                                              + (brings.isEmpty ? "" : ". " + brings), failed: false))
             } else if line.hasPrefix(what) {
                 events.append(AgentEvent(date: now, game: "",
-                                         message: (kind == .fixes ? "The fixes were updated." : "The Wine modules were updated.")
+                                         message: "The \(kind.noun) were updated."
                                              + (brings.isEmpty ? "" : " " + brings),
                                          failed: false))
             }
@@ -499,6 +530,10 @@ enum Agent {
                             every: every, state: &state, events: &events)
         await updateCatalog(.modules, now: now, force: modulesNow, on: settings.modulesUpdates,
                             ask: settings.modulesAskFirst, every: every, state: &state, events: &events)
+        // The NotProton plugins' catalog follows the fixes' setting: the pass further down puts
+        // what it brings into NotProton.
+        await updateCatalog(.plugins, now: now, force: updateNow, on: settings.updates, ask: settings.askFirst,
+                            every: every, state: &state, events: &events)
         await lookForApp(now: now, force: appNow, on: settings.appUpdates, every: every, state: &state, events: &events)
         var kept = settings
         events += await Engine.keep(&kept, state: &state, now: now)
@@ -691,6 +726,7 @@ enum Updater {
     /// are up to date.
     static func check(_ kind: CatalogKind = .fixes, from source: URL? = Updater.source,
                       publicKey key: String = Updater.key) async throws -> (version: Int, notes: String?)? {
+        guard try await offers(kind, source) else { return nil }
         let (manifest, _, _) = try await signedManifest(kind, source, key: key)
         guard manifest.version > (Catalog.active(kind).manifest?.version ?? 0) else { return nil }
         guard !Catalog.versionLess(Catalog.appVersion, manifest.minimumApp) else {
@@ -706,6 +742,9 @@ enum Updater {
     @discardableResult
     static func update(_ kind: CatalogKind = .fixes, from source: URL? = Updater.source,
                        publicKey key: String = Updater.key) async throws -> String {
+        guard try await offers(kind, source) else {
+            return "The \(kind.noun) are up to date (catalog \(Catalog.active(kind).manifest?.version ?? 0))."
+        }
         let (manifest, manifestData, zipURL) = try await signedManifest(kind, source, key: key)
         let active = Catalog.active(kind).manifest?.version ?? 0
         guard manifest.version > active else { return "The \(kind.noun) are up to date (catalog \(active))." }
@@ -713,7 +752,7 @@ enum Updater {
             throw Failure.app(manifest.minimumApp)
         }
         let zip = try await fetch(zipURL)
-        guard hex(SHA256.hash(data: zip)) == manifest.zipSHA256 else { throw Failure.hash("catalog.zip") }
+        guard hex(SHA256.hash(data: zip)) == manifest.zipSHA256 else { throw Failure.hash("\(kind.stem).zip") }
 
         let fm = FileManager.default
         let store = kind.store
@@ -729,7 +768,7 @@ enum Updater {
         ditto.arguments = ["-x", "-k", zipFile.path, files.path]
         try ditto.run()
         ditto.waitUntilExit()
-        guard ditto.terminationStatus == 0 else { throw Failure.hash("catalog.zip") }
+        guard ditto.terminationStatus == 0 else { throw Failure.hash("\(kind.stem).zip") }
 
         // Exactly the files the signed catalog names, flat, each with its hash.
         let present = Set((try? fm.contentsOfDirectory(atPath: files.path)) ?? [])
@@ -760,8 +799,17 @@ enum Updater {
         for old in versions.dropFirst(2) {
             try? fm.removeItem(at: store.appendingPathComponent(String(old)))
         }
-        return kind == .fixes ? "New fixes installed: catalog \(manifest.version)."
-            : "New Wine modules installed: catalog \(manifest.version)."
+        return "\(kind.news) installed: catalog \(manifest.version)."
+    }
+
+    /// Whether the release has a catalog of this kind at all. One from before the plugins'
+    /// catalog has none, which is nothing newer and no failure; a release without the fixes'
+    /// or the modules' is still one.
+    private static func offers(_ kind: CatalogKind, _ source: URL?) async throws -> Bool {
+        guard kind == .plugins else { return true }
+        let name = "\(kind.stem).json"
+        if let source { return FileManager.default.fileExists(atPath: source.appendingPathComponent(name).path) }
+        return try await release().assets.contains { $0.name == name }
     }
 
     private static func assets(_ kind: CatalogKind, _ source: URL?) async throws -> (URL, URL, URL) {
