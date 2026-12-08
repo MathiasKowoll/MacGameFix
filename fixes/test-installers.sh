@@ -170,6 +170,13 @@ cp "$FIX/dinput8-nier.dll" "$g/dinput8.dll"
 # taken out, a Wine build put back over one of ours read as broken and kept as
 # the prefix's own when the fix is repaired, and none of ours kept as an original
 # by installing twice.
+# winevideo's qasf and quartz as shipped: loadable as native DLLs (no builtin mark), and qasf's call to winevideo's
+# own ntdll answered in place (ng3-winevideo-native.py).
+ng3mark() { LC_ALL=C /usr/bin/grep -c -a "Wine builtin DLL" "$FIX/$1" || true; }
+[ "$(ng3mark ng3-qasf.dll)" = 0 ] && [ "$(ng3mark ng3-quartz.dll)" = 0 ] && [ "$(ng3mark ng3-winegstreamer.dll)" = 1 ] \
+  && [ "$(/usr/bin/xxd -s 0x31b7 -l 6 -p "$FIX/ng3-qasf.dll")" = b84000000090 ] \
+  && say ok "ng3: qasf and quartz load as native DLLs, winegstreamer stays builtin, qasf needs no winevideo ntdll" \
+  || say FAIL "ng3: the shipped qasf/quartz are not the native builds"
 g="$W/ng3"; mkdir -p "$g"; touch "$g/NINJA GAIDEN 3 Razor's Edge.exe"
 pfx="$W/ng3pfx"; sys="$pfx/drive_c/windows/system32"; mkdir -p "$sys"
 printf 'WINE REGISTRY Version 2\n;; All keys relative to \\\\User\\\\S-1-5-21-0-0-0-1000\n\n#arch=win64\n' > "$pfx/user.reg"
