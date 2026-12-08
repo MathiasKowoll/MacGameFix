@@ -2273,6 +2273,38 @@ HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=
   && [ "$(readlink "$w3g/bin/x64")" = x64_dx12 ] && say ok "w3 by the row: bin/x64 is linked all the same" || say FAIL "w3 by the row: bin/x64"
 HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 /bin/bash "$gfix/install-w3-fix.sh" "$w3g" --restore > /dev/null 2>&1; [ ! -e "$w3g/bin/x64" ] && [ ! -L "$w3g/bin/x64" ] \
   && say ok "w3 by the row: restore takes the link out" || say FAIL "w3 by the row: link left"
+# A fix laid down before Steam had the game (notproton-game-fixes-ahead.sh), in this NotProton,
+# for a game then found in this Steam library (2026-12-08).
+gah() { # <app id> <installer> <the executable, from the game's folder>
+  local d="$W/gah/$1/steamapps"; mkdir -p "$d/compatdata/$1/pfx/drive_c" "$(dirname "$d/common/game/$3")"; : > "$d/common/game/$3"
+  HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0 MGVF_FIX_AHEAD=1 MGVF_GAME_APPID="$1" MGVF_BOTTLE="$d/compatdata/$1/pfx" \
+    /bin/bash "$gfix/$2" "$d/common/game" --install --plugin 2>/dev/null < /dev/null | tail -1
+}
+# The Witcher 3's: the row alone does not make the bin/x64 link, so its status asks for an install, which does.
+w3r() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0 /bin/bash "$gfix/install-w3-fix.sh" "$w3g" "$@"; }
+[ "$(gah 292030 install-w3-fix.sh bin/x64_dx12/witcher3.exe)" = installed ] && [ ! -e "$w3g/bin/x64" ] && w3st="$(w3r --status 2>&1)" \
+  && printf '%s\n' "$w3st" | /usr/bin/grep -qx 'way: plugin' && printf '%s\n' "$w3st" | /usr/bin/grep -q '^Why: bin/x64 is missing' && [ "$(printf '%s\n' "$w3st" | tail -1)" = half ] \
+  && w3r --install > "$W/w3ah.log" 2>&1 && [ "$(readlink "$w3g/bin/x64")" = x64_dx12 ] && [ "$(w3r --status 2>/dev/null | tail -1)" = installed ] \
+  && [ "$(w3r --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p')" = plugin ] && [ ! -e "$w3g/bin/x64_dx12/amd_fidelityfx_loader_dx12_real.dll" ] \
+  && say ok "w3 laid down ahead: once Steam has it, a missing bin/x64 reads half, and the install by the row links it" \
+  || say FAIL "w3 laid down ahead: ($(printf '%s' "${w3st:-}" | tr '\n' '|'), $(tail -2 "$W/w3ah.log" 2>/dev/null | tr '\n' '|'))"
+w3r --restore > /dev/null 2>&1
+# God of War's: the settings file laid down ahead is the default one, and a setting chosen beside
+# the game in a library Steam could not see then is the one the install by the row keeps.
+gwg="$gl/common/GodOfWar"; gwi="$gplug/mgf-game-fixes/1593500/gow-depth-fix.ini"
+gwr() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0 /bin/bash "$gfix/install-gow-fix.sh" "$gwg" "$@"; }
+gwr --install --folder > "$W/gwah.1.log" 2>&1 && /usr/bin/sed -i '' 's/^equal_depth = .*/equal_depth = less_equal/' "$gwg/gow-depth-fix.ini" \
+  && [ "$(gah 1593500 install-gow-fix.sh GoW.exe)" = installed ] && /usr/bin/grep -qx 'equal_depth = greater_equal' "$gwi" \
+  && [ "$(gwr --status 2>/dev/null | tail -1)" = half ] && gwr --install > "$W/gwah.2.log" 2>&1 \
+  && [ "$(gwr --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p')" = plugin ] && [ "$(gwr --status 2>/dev/null | tail -1)" = installed ] \
+  && /usr/bin/grep -qx 'equal_depth = less_equal' "$gwi" && [ ! -e "$gwg/gow-depth-fix.ini" ] \
+  && say ok "gow laid down ahead: a setting chosen beside the game wins over the default file laid down ahead" \
+  || say FAIL "gow laid down ahead: ($(gwr --status 2>/dev/null | tr '\n' '|'), $(cat "$gwi" 2>/dev/null | /usr/bin/grep '^equal_depth'), $(tail -2 "$W/gwah.2.log" 2>/dev/null | tr '\n' '|'))"
+# One chosen in NotProton's plugins folder is kept as it was.
+/usr/bin/sed -i '' 's/^equal_depth = .*/equal_depth = off/' "$gwi"; printf 'equal_depth = less_equal\n' > "$gwg/gow-depth-fix.ini"
+gwr --install > /dev/null 2>&1 && /usr/bin/grep -qx 'equal_depth = off' "$gwi" \
+  && say ok "gow by the row: a setting chosen beside the fix in NotProton's plugins folder is kept" || say FAIL "gow by the row: the plugins folder's setting ($(cat "$gwi" 2>/dev/null | /usr/bin/grep '^equal_depth'))"
+rm -f "$gwg/gow-depth-fix.ini"; gwr --restore > /dev/null 2>&1
 
 # NINJA GAIDEN 3's fix by a NotProton row of the game's own: its four DLLs in NotProton's plugins folder, which NotProton
 # copies into the prefix at each start ("stage"), with their overrides; nothing written into the prefix or its registry.
@@ -2429,14 +2461,54 @@ mkdir -p "$ahnp"; echo host > "$ahnp/plugin-host.dylib"
 ahout="$(ahsteam=1 ahead 2>&1)" && ahrc=0 || ahrc=$?
 [ "$(ahst)" = absent ] && [ "$ahrc" = 1 ] && printf '%s' "$ahout" | /usr/bin/grep -q "Steam is open" && [ ! -d "$ahp" ] \
   && say ok "fixes ahead: absent before an install, and with Steam open the first install is refused with nothing written" || say FAIL "fixes ahead: before ($(ahst), $ahrc)"
-ahead > "$W/ahead.1.log" 2>&1; ahrc=$?
+mkdir -p "$W/ahead/tmp"
+TMPDIR="$W/ahead/tmp" ahead > "$W/ahead.1.log" 2>&1; ahrc=$?
 ahlaid="$(ls "$ahp/mgf-game-fixes" 2>/dev/null | /usr/bin/grep -c '^[0-9]*$')"
-[ "$ahrc" = 0 ] && [ "$(ahst)" = installed ] && [ "$ahlaid" = "$ahn" ] && [ "$(ahead --list | /usr/bin/grep -c .)" = "$ahn" ] \
+[ "$ahrc" = 0 ] && [ "$(ahst)" = installed ] && [ "$ahlaid" = "$ahn" ] && [ "$(ahead --list | cut -d' ' -f1 | sort -u | /usr/bin/grep -c .)" = "$ahn" ] \
   && /usr/bin/grep -qx '\[NOTPROTON_MGF_GAME_FIX\]' "$ahp/mgf-shared.conf" && /usr/bin/grep -qx 'apps = 1382330' "$ahp/mgf-shared.conf" \
   && /usr/bin/grep -qx '1382330 NOTPROTON_MGF_GAME_FIX' <(ahead --list) && /usr/bin/grep -qx '485510 NOTPROTON_MGF_GAME_FIX_LAUNCHED_2' <(ahead --list) \
   && [ ! -e "$ahs/steamapps/compatdata" ] && [ ! -e "$ahs/userdata" ] \
   && say ok "fixes ahead: every game of the table ($ahn) laid down with both closed, each with the row it uses, nothing in Steam's folders" \
   || say FAIL "fixes ahead: install ($ahrc, $(ahst), $ahlaid of $ahn, $(tail -3 "$W/ahead.1.log" | tr '\n' '|'))"
+[ -z "$(ls -A "$W/ahead/tmp")" ] && say ok "fixes ahead: an install leaves no temporary folder behind" \
+  || say FAIL "fixes ahead: temporary folders left ($(ls "$W/ahead/tmp" | /usr/bin/grep -c .))"
+# The games whose installers keep a way of their own beside the game, or a row of their own, each
+# laid down by the row's part alone (2026-12-08).
+ahgw="$ahp/mgf-game-fixes/1593500"
+cmp -s "$ahgw/mgf-libSceJobManager-gow.dll" "$FIX/libSceJobManager-gow.dll" && /usr/bin/grep -qx 'equal_depth = greater_equal' "$ahgw/gow-depth-fix.ini" \
+  && /usr/bin/grep -qx '1593500 NOTPROTON_MGF_GAME_FIX' <(ahead --list) \
+  && say ok "fixes ahead: God of War is laid down with its settings file beside the fix" || say FAIL "fixes ahead: God of War ($(ls "$ahgw" 2>/dev/null | tr '\n' ' '))"
+ahmk="$ahp/mgf-game-fixes/976310"
+cmp -s "$ahmk/mgf-amd_ags_x64-mk11.dll" "$FIX/amd_ags_x64-mk11.dll" && /usr/bin/grep -qx 'MK11_DX12.exe,MK11.exe|mgf-amd_ags_x64-mk11.dll' "$ahmk/fix.txt" \
+  && /usr/bin/grep -qx '976310 NOTPROTON_MGF_GAME_FIX' <(ahead --list) \
+  && say ok "fixes ahead: Mortal Kombat 11 is laid down, loaded into both its executables" || say FAIL "fixes ahead: Mortal Kombat 11 ($(ls "$ahmk" 2>/dev/null | tr '\n' ' '))"
+ahw3="$ahp/mgf-game-fixes/292030"
+cmp -s "$ahw3/mgf-amd_fidelityfx_loader_dx12-w3.dll" "$FIX/amd_fidelityfx_loader_dx12-w3.dll" && /usr/bin/grep -qx 'witcher3.exe|mgf-amd_fidelityfx_loader_dx12-w3.dll' "$ahw3/fix.txt" \
+  && /usr/bin/grep -qx '292030 NOTPROTON_MGF_GAME_FIX_LAUNCHED_2' <(ahead --list) \
+  && say ok "fixes ahead: The Witcher 3 is laid down, in the launched row that names witcher3.exe" || say FAIL "fixes ahead: The Witcher 3 ($(ahead --list | /usr/bin/grep '^292030 '))"
+ahrm="$ahp/mgf-game-fixes/4084710"
+cmp -s "$ahrm/mgf-amd_ags_x64-rayman.dll" "$FIX/amd_ags_x64-rayman.dll" && cmp -s "$ahp/mgf-engine.dylib" "$FIX/mgf-engine.dylib" \
+  && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX' "$ahp/mgf-4084710.uses" && /usr/bin/grep -qx '\[NOTPROTON_MGF_ENGINE\]' "$ahp/mgf-shared.conf" \
+  && [ "$(ahead --list | /usr/bin/grep '^4084710 ' | tr '\n' ' ')" = "4084710 NOTPROTON_MGF_ENGINE 4084710 NOTPROTON_MGF_GAME_FIX " ] \
+  && say ok "fixes ahead: Rayman Legends Retold is laid down with the Engine fixes row it does not start without, and --list names both rows" \
+  || say FAIL "fixes ahead: Rayman Legends Retold ($(ahead --list | /usr/bin/grep '^4084710 ' | tr '\n' ' '))"
+# A choice row a game's note names is not one to switch on with "=1" (Forza Horizon 6's mod
+# profile; no game of the table uses one yet): a note that names the profile row beside its Game
+# fix row, and the profile's record in the shared file, give the Game fix row alone.
+cp "$ahp/mgf-2835570.uses" "$W/ahead/uses.kept"; cp "$ahp/mgf-shared.conf" "$W/ahead/shared.kept"
+/usr/bin/sed -i '' 's/^# shared rows: .*/# shared rows: NOTPROTON_MGF_GAME_FIX NOTPROTON_MGF_PROFILE/' "$ahp/mgf-2835570.uses"
+/usr/bin/awk '/^\[/ { p = ($0 == "[NOTPROTON_MGF_PROFILE]") } p' "$FIX/np-plugin-shared.conf" >> "$ahp/mgf-shared.conf"
+/usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_GAME_FIX NOTPROTON_MGF_PROFILE' "$ahp/mgf-2835570.uses" && /usr/bin/grep -qx 'type = choice' "$ahp/mgf-shared.conf" \
+  && [ "$(ahead --list | /usr/bin/grep '^2835570 ')" = '2835570 NOTPROTON_MGF_GAME_FIX' ] \
+  && say ok "fixes ahead: a choice row a game's note names is left out of --list" || say FAIL "fixes ahead: choice row ($(ahead --list | /usr/bin/grep '^2835570 ' | tr '\n' ' '))"
+mv "$W/ahead/uses.kept" "$ahp/mgf-2835570.uses"; mv "$W/ahead/shared.kept" "$ahp/mgf-shared.conf"
+ahn3="$ahp/mgf-game-fixes/1369760"
+[ "$(ls "$ahn3/system32" 2>/dev/null | /usr/bin/grep -c .)" = 4 ] && cmp -s "$ahn3/system32/d3d9.dll" "$FIX/ng3-d3d9.dll" && cmp -s "$ahn3/system32/qasf.dll" "$FIX/ng3-qasf.dll" \
+  && [ -z "$(ls -A "$ahn3/stock" 2>/dev/null)" ] && /usr/bin/grep -qx '\[NOTPROTON_MGF_NG3_DLLS_1369760\]' "$ahp/mgf-1369760.conf" \
+  && /usr/bin/grep -qx 'overrides = d3d9,qasf,quartz,winegstreamer=n,b' "$ahp/mgf-1369760.conf" && /usr/bin/grep -qx 'apps = 1369760' "$ahp/mgf-1369760.conf" \
+  && [ "$(ahead --list | /usr/bin/grep '^1369760 ')" = '1369760 NOTPROTON_MGF_NG3_DLLS_1369760' ] \
+  && say ok "fixes ahead: NINJA GAIDEN 3's four DLLs are laid down by a row of its own, which --list names" \
+  || say FAIL "fixes ahead: NINJA GAIDEN 3 ($(ls "$ahn3" 2>/dev/null | tr '\n' ' '))"
 # What was laid down is what the game's own installer writes: once Steam has the game, its install
 # by the row reads it as in place.
 ahg="$ahs/steamapps/common/P5S"; ahpfx="$ahs/steamapps/compatdata/1382330/pfx"
@@ -2456,6 +2528,75 @@ ahead > /dev/null 2>&1; rm -f "$ahp/mgf-game-fixes/2835570/fix.txt"
 [ "$(ahst)" = half ] && ahsteam=1 ahead > /dev/null 2>&1 && [ "$(ahst)" = installed ] \
   && say ok "fixes ahead: once some are in, one out of date is put right with Steam open too, as the agent does after a new catalog" \
   || say FAIL "fixes ahead: upkeep ($(ahst))"
+# A setting someone chose in God of War's file is kept by the upkeep.
+sed -i '' 's/^equal_depth = .*/equal_depth = less_equal/' "$ahp/mgf-game-fixes/1593500/gow-depth-fix.ini"
+ahsteam=1 ahead > /dev/null 2>&1; [ "$(ahst)" = installed ] && /usr/bin/grep -qx 'equal_depth = less_equal' "$ahp/mgf-game-fixes/1593500/gow-depth-fix.ini" \
+  && say ok "fixes ahead: God of War's chosen setting is kept by a later install" || say FAIL "fixes ahead: God of War's setting ($(ahst))"
+# Once Steam has Rayman Legends Retold and NINJA GAIDEN 3, their own installers read what was laid
+# down ahead as their row's way, in place: Engine fixes with it, and the DLLs NotProton stages.
+ahrg="$ahs/steamapps/common/Rayman Legends Retold"; ahn3g="$ahs/steamapps/common/NG3"; ahn3p="$ahs/steamapps/compatdata/1369760/pfx"
+mkdir -p "$ahrg" "$ahs/steamapps/compatdata/4084710/pfx/drive_c" "$ahn3g" "$ahn3p/drive_c/windows/system32"
+: > "$ahrg/RaymanLegendsRetold_steam.exe"; : > "$ahn3g/NINJA GAIDEN 3 Razor's Edge.exe"
+printf 'WINE REGISTRY Version 2\n' > "$ahn3p/user.reg"; printf 'WINE REGISTRY Version 2\n' > "$ahn3p/system.reg"
+for ahid in 4084710 1369760; do printf 'x\nRosetta\n' > "$ahs/steamapps/compatdata/$ahid/notproton-build"; done
+printf '"AppState"\n{\n\t"appid"\t\t"4084710"\n\t"installdir"\t\t"Rayman Legends Retold"\n}\n' > "$ahs/steamapps/appmanifest_4084710.acf"
+printf '"AppState"\n{\n\t"appid"\t\t"1369760"\n\t"installdir"\t\t"NG3"\n}\n' > "$ahs/steamapps/appmanifest_1369760.acf"
+/usr/bin/perl -0pi -e 's/("CompatToolMapping"\n\t*\{\n)/$1\t\t\t\t\t"4084710"\n\t\t\t\t\t{\n\t\t\t\t\t\t"name"\t\t"notproton-fex-rosetta-41303"\n\t\t\t\t\t}\n/' "$ahs/config/config.vdf"
+ahrmst="$(aenv env MGVF_BOTTLE="$ahs/steamapps/compatdata/4084710/pfx" /bin/bash "$FIX/install-rayman-retold-fix.sh" "$ahrg" --status 2>/dev/null)"
+ahn3st="$(aenv env MGVF_BOTTLE="$ahn3p" /bin/bash "$FIX/install-ng3-fix.sh" "$ahn3g" --status 2>/dev/null)"
+printf '%s\n' "$ahrmst" | /usr/bin/grep -qx 'way: plugin' && [ "$(printf '%s\n' "$ahrmst" | tail -1)" = installed ] \
+  && printf '%s\n' "$ahn3st" | /usr/bin/grep -qx 'way: plugin' && [ "$(printf '%s\n' "$ahn3st" | tail -1)" = installed ] \
+  && say ok "fixes ahead: once Steam has them, Rayman Legends Retold and NINJA GAIDEN 3 read what was laid down as installed by their rows" \
+  || say FAIL "fixes ahead: own status once Steam has them ($(printf '%s' "$ahrmst" | tr '\n' '|'); $(printf '%s' "$ahn3st" | tr '\n' '|'))"
+# NINJA GAIDEN 3 after a start, with its DLLs staged in the prefix by NotProton: its own install
+# keeps the row's way, and its restore takes the staged DLLs out with the row. Laid down ahead,
+# nothing of the prefix's own was kept (stock/ is empty), so nothing is put back in their place.
+ahn3s="$ahn3p/drive_c/windows/system32"
+ahn3r() { aenv env MGVF_BOTTLE="$ahn3p" /bin/bash "$FIX/install-ng3-fix.sh" "$ahn3g" "$@"; }
+ahn3stage() { for ahd3 in d3d9 qasf quartz winegstreamer; do cp "$FIX/ng3-$ahd3.dll" "$ahn3s/$ahd3.dll"; done; }
+# Steam's launch options for the game, which a start in Steam leaves.
+ahn3v="$ahs/userdata/1/config/localconfig.vdf"; mkdir -p "$(dirname "$ahn3v")"
+printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"1369760"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%%command%%"\n\t\t}\n\t} } } }\n}\n' > "$ahn3v"
+ahn3v0="$(cat "$ahn3v")"
+ahn3stage
+ahn3r --install > "$W/ahead.ng3.1.log" 2>&1 && ahn3st="$(ahn3r --status 2>/dev/null)" && printf '%s\n' "$ahn3st" | /usr/bin/grep -qx 'way: plugin' \
+  && [ "$(printf '%s\n' "$ahn3st" | tail -1)" = installed ] && [ "$(ls "$ahn3/system32" | /usr/bin/grep -c .)" = 4 ] && cmp -s "$ahn3/system32/d3d9.dll" "$FIX/ng3-d3d9.dll" \
+  && /usr/bin/grep -q 'NOTPROTON_MGF_NG3_DLLS_1369760=1 ' "$ahn3v" \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_NG3_DLLS_1369760\]' "$ahp/mgf-1369760.conf" && ! /usr/bin/grep -q 'AppDefaults' "$ahn3p/user.reg" \
+  && say ok "fixes ahead: NINJA GAIDEN 3's own install after a start keeps the row laid down ahead, with no override of its own" \
+  || say FAIL "fixes ahead: NINJA GAIDEN 3's own install ($(printf '%s' "$ahn3st" | tr '\n' '|'), $(tail -2 "$W/ahead.ng3.1.log" | tr '\n' '|'))"
+ahn3stage
+ahn3r --restore > "$W/ahead.ng3.2.log" 2>&1 && [ "$(ahn3r --status 2>/dev/null | tail -1)" = absent ] && [ -z "$(ls -A "$ahn3s")" ] \
+  && [ ! -e "$ahp/mgf-1369760.conf" ] && [ ! -e "$ahn3" ] && [ "$(cat "$ahn3v")" = "$ahn3v0" ] \
+  && say ok "fixes ahead: NINJA GAIDEN 3's own restore takes the row out and the DLLs it staged, with no copy of the prefix's own to put back" \
+  || say FAIL "fixes ahead: NINJA GAIDEN 3's own restore ($(ls -A "$ahn3s" | tr '\n' ' '), $(tail -2 "$W/ahead.ng3.2.log" | tr '\n' '|'))"
+rm -rf "$ahs/userdata" "$ahrg" "$ahn3g" "$ahs/steamapps/compatdata/4084710" "$ahs/steamapps/compatdata/1369760" "$ahs/steamapps/appmanifest_4084710.acf" "$ahs/steamapps/appmanifest_1369760.acf"
+# Each of those installers run ahead on its own: one word last, nothing beside the game, nothing in
+# the prefix's folder, and the game's launch options as they were with Steam closed.
+ahd="$W/ahead/direct"; ahdh="$ahd/home"; ahdl="$ahd/steamapps"
+mkdir -p "$ahdh/Library/Application Support/notproton"; echo host > "$ahdh/Library/Application Support/notproton/plugin-host.dylib"
+ahdv="$ahdh/Library/Application Support/Steam/userdata/1/config/localconfig.vdf"; mkdir -p "$(dirname "$ahdv")"
+{ printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n'
+  for ahid in 1593500 976310 4084710 292030 1369760; do printf '\t\t"%s"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%%command%%"\n\t\t}\n' "$ahid"; done
+  printf '\t} } } }\n}\n'; } > "$ahdv"
+ahdv0="$(cat "$ahdv")"
+ahdrun() { HOME="$ahdh" MGVF_NOTPROTON_VERSION=1.3.0 MGVF_NOTPROTON_FIELDS=all MGVF_NOTPROTON_GROUPS=1 MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 \
+  MGVF_FIX_AHEAD=1 MGVF_GAME_APPID="$1" MGVF_BOTTLE="$ahdl/compatdata/$1/pfx" /bin/bash "$FIX/$2" "$ahdl/common/$1" "$3" --plugin 2>/dev/null < /dev/null | tail -1; }
+while IFS='|' read -r ahid ahinst ahexe; do
+  mkdir -p "$ahdl/compatdata/$ahid/pfx/drive_c" "$(dirname "$ahdl/common/$ahid/$ahexe")"; : > "$ahdl/common/$ahid/$ahexe"
+  ahd0="$(cd "$ahdl" && find . | sort)"
+  [ "$(ahdrun "$ahid" "$ahinst" --status)" = absent ] && [ "$(ahdrun "$ahid" "$ahinst" --install)" = installed ] && [ "$(ahdrun "$ahid" "$ahinst" --status)" = installed ] \
+    && [ "$(cd "$ahdl" && find . | sort)" = "$ahd0" ] && [ "$(cat "$ahdv")" = "$ahdv0" ] \
+    && [ "$(ahdrun "$ahid" "$ahinst" --restore)" = restored ] && [ "$(ahdrun "$ahid" "$ahinst" --status)" = absent ] \
+    && say ok "fixes ahead: $ahinst run ahead says absent, installed and restored, with nothing beside the game, in the prefix or in the launch options" \
+    || say FAIL "fixes ahead: $ahinst run ahead ($(ahdrun "$ahid" "$ahinst" --status))"
+done <<'AHEOF'
+1593500|install-gow-fix.sh|GoW.exe
+976310|install-mk11-fix.sh|Binaries/Retail/MK11_DX12.exe
+4084710|install-rayman-retold-fix.sh|RaymanLegendsRetold_steam.exe
+292030|install-w3-fix.sh|bin/x64_dx12/witcher3.exe
+1369760|install-ng3-fix.sh|NINJA GAIDEN 3 Razor's Edge.exe
+AHEOF
 # A fix that needs the game's own files as well cannot be laid down ahead (NINJA GAIDEN 4's renames).
 ahng="$W/ahead/ng4"; mkdir -p "$ahng"; : > "$ahng/NINJAGAIDEN4-Steam.exe"
 ahout="$(aenv env MGVF_FIX_AHEAD=1 MGVF_GAME_APPID=2627260 MGVF_BOTTLE="$W/ahead/ng4pfx/pfx" /bin/bash "$FIX/install-ng4-fix.sh" "$ahng" --install --plugin 2>&1)" && ahrc=0 || ahrc=$?

@@ -976,13 +976,16 @@ enum GameFixesAhead {
         }
     }
 
-    /// "<app id> <row>" for each game whose fix is laid down: the row RowsByGame switches on once
-    /// Steam has the game.
+    /// "<app id> <row>" for each game whose fix is laid down and each row it uses: the rows
+    /// RowsByGame switches on once Steam has the game. The script says which rows those are: the
+    /// Game fix row, a row a fix brings with it (Rayman Legends Retold's Engine fixes, without
+    /// which it does not start) and a row of the game's own (NINJA GAIDEN 3's DLLs). Until
+    /// 2026-12-08 only the Game fix rows were taken.
     static func rows() -> [(appid: String, id: String)] {
         guard FileManager.default.fileExists(atPath: script.path) else { return [] }
         return script(["--list"]).1.split(separator: "\n").compactMap { line in
             let words = line.split(separator: " ").map(String.init)
-            guard words.count == 2, words[0].allSatisfy(\.isNumber), words[1].hasPrefix("NOTPROTON_MGF_GAME_FIX") else { return nil }
+            guard words.count == 2, words[0].allSatisfy(\.isNumber), words[1].hasPrefix("NOTPROTON_MGF_") else { return nil }
             return (words[0], words[1])
         }
     }

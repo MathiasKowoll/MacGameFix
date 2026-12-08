@@ -6,8 +6,8 @@
 #   notproton-game-fixes-ahead.sh             install: Steam and NotProton have to be closed
 #   notproton-game-fixes-ahead.sh --status    installed, half, absent, or unavailable
 #   notproton-game-fixes-ahead.sh --restore   taken out again, for the games Steam does not have
-#   notproton-game-fixes-ahead.sh --list      "<app id> <row>" for each game laid down, the row it
-#                                             uses (the app switches it on once Steam has the game)
+#   notproton-game-fixes-ahead.sh --list      "<app id> <row>" for each game laid down and each row
+#                                             it uses (the app switches them on once Steam has the game)
 #
 # WHY. Suggested by NotProton's author (2026-12-08): keep every plugin and patch installed, so a
 # game installed later finds its fix in place. A game's fix used to go in once MacGameFix found
@@ -17,7 +17,8 @@
 # writes for the game: run with MGVF_FIX_AHEAD=1 (game-fix-row.sh, "AHEAD OF THE GAME") against
 # a folder made for it here, in a Steam library of its own in a temporary folder, holding an
 # empty file of the executable its MGVF-GAME line names. Nothing of the game's is read: the
-# installers that go in by the Game fix row decide nothing from the game's files.
+# installers that go in by the Game fix row, or by a row of the game's own whose DLLs NotProton
+# copies into the prefix, decide nothing from the game's files.
 #
 # A game Steam has is left to MacGameFix's per-game install, as before: the files laid down
 # ahead are the same files, so that install reads them as in place; and they are not taken out
@@ -153,6 +154,10 @@ install() {
     if np_steam_running; then echo "error: Steam is open. Quit Steam, then install again; nothing was changed." >&2; return 1; fi
     if np_notproton_running; then echo "error: NotProton is open. Quit NotProton, then install again; nothing was changed." >&2; return 1; fi
   fi
+  # Made here, not in run_installer: that runs in a $(...) subshell below, which would make one
+  # for each game that the cleanup on exit never sees (a temporary folder left per game at each
+  # run until 2026-12-08).
+  [ -n "$WORK" ] || WORK="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/mgf-ahead.XXXXXX")" || return 1
   while IFS='|' read -r id installer title; do
     if out="$(run_installer "$id" "$installer" "$title" --install)" && [ "$(printf '%s\n' "$out" | tail -1)" = installed ]; then
       done=$((done + 1))
@@ -172,14 +177,21 @@ restore() {
   [ "$failed" = 0 ]
 }
 
-# The row each game of the table uses, read from its note in the plugins folder: for every game
-# laid down, whether Steam has it now or not.
+# The rows each game of the table uses, read from its note in the plugins folder: for every game
+# laid down, whether Steam has it now or not. The shared rows its note names that are switches
+# (a choice row, such as Forza Horizon 6's profile, is not: the app writes "<row>=1"), and the
+# rows of the game's own record. Until 2026-12-08 only the Game fix rows: Rayman Legends Retold
+# brings Engine fixes with its fix, without which it does not start, and NINJA GAIDEN 3's fix is
+# a row of its own (game-fix-row.sh, gfs_setup).
 list() {
-  local id f
+  local id f uses
   laid | while IFS= read -r id; do
     for f in "$NP_PLUGINS/mgf-$id.uses" "$NP_PLUGINS/mgf-$id.conf"; do
-      [ -f "$f" ] && /usr/bin/sed -n "s/^$NP_SHARED_MARK //p" "$f" | tr ' ' '\n' | /usr/bin/grep '^NOTPROTON_MGF_GAME_FIX' | /usr/bin/sed "s/^/$id /"
-    done
+      [ -f "$f" ] || continue
+      uses="$(/usr/bin/sed -n "s/^$NP_SHARED_MARK //p" "$f")"
+      [ -z "$uses" ] || np_toggles " $uses " < "$NP_SHARED_CONF"
+      np_toggles "" < "$f"
+    done | cut -d= -f1 | /usr/bin/grep '^NOTPROTON_MGF_' | sort -u | /usr/bin/sed "s/^/$id /"
   done
 }
 
