@@ -33,7 +33,7 @@
 # its own has no descriptor for NotProton: what it uses of the shared rows is noted in
 # plugins/mgf-<appid>.uses, which NotProton does not read (np_plugins_setup).
 #
-# SHARED ROWS. NotProton reads at most 32 records for every game together, so the rows that are
+# SHARED ROWS. NotProton read at most 32 records for every game together until 1.3.0, which reads 512, so the rows that are
 # not one game's own are written once and reused by every game that needs them: one file,
 # plugins/mgf-shared.conf, from one template (np-plugin-shared.conf), with each record's "apps"
 # the games that use it. A game says which it uses in its descriptor or its note, "# shared rows: <id>...";
@@ -102,8 +102,6 @@ NP_PLUGINS="$NP_SUPPORT/plugins"
 # message about a missing host says, in one place.
 NP_HOST_NEEDED="NotProton 1.3.0 and later have the plugin host, and NotProton's Update brings it"
 NP_REQUIRES_BASE="Library/Application Support/notproton/plugins"
-# NotProton reads at most this many records from the folder (NP_CONF_RECORDS_MAX).
-NP_RECORDS_MAX=32
 
 NP_SHARED_CONF="$NP_PLUGINS/mgf-shared.conf"
 NP_SHARED_MARK="# shared rows:"
@@ -171,6 +169,13 @@ np_older() {
     n = split(a, x, "."); m = split(b, y, ".")
     for (i = 1; i <= (n > m ? n : m); i++) { p = x[i] + 0; q = y[i] + 0; if (p != q) exit !(p < q) }
     exit 1 }'
+}
+# The most records NotProton reads from the folder (NP_CONF_RECORDS_MAX in its conf.h): 512 from
+# 1.3.0, 32 before. A NotProton that says no version is taken as a current one.
+np_records_max() {
+  local v
+  v="$(np_version)"
+  if [ -n "$v" ] && np_older "$v" 1.3.0; then echo 32; else echo 512; fi
 }
 # A first install on a NotProton older than that is refused, and this says so. Only a first
 # install: what is installed already is kept up as before, so an update of MacGameFix takes
@@ -495,8 +500,8 @@ np_plugins_preflight() {
   if [ -n "$NP_SHARED_USES" ]; then
     mine=$(( mine + $(np_shared_table_with_me | np_shared_expected | /usr/bin/grep -c '^\[') - $(/usr/bin/grep -c '^\[' "$NP_SHARED_CONF" 2>/dev/null || echo 0) ))
   fi
-  if [ $(( $(printf '%s\n' "$taken" | /usr/bin/grep -c .) + mine )) -gt "$NP_RECORDS_MAX" ]; then
-    echo "error: NotProton reads at most $NP_RECORDS_MAX plugin rows, and with this game's there would be more." >&2
+  if [ $(( $(printf '%s\n' "$taken" | /usr/bin/grep -c .) + mine )) -gt "$(np_records_max)" ]; then
+    echo "error: NotProton reads at most $(np_records_max) plugin rows, and with this game's there would be more." >&2
     echo "       Remove a plugin you do not use in NotProton's Plugins page; nothing was changed." >&2
     return 1
   fi
@@ -685,8 +690,8 @@ np_every_preflight() {
       echo "error: another plugin file already has $id; nothing was changed." >&2; return 1
     fi
   done
-  if [ $(( $(printf '%s\n' "$taken" | /usr/bin/grep -c .) + $(np_every_table | np_shared_expected | /usr/bin/grep -c '^\[') )) -gt "$NP_RECORDS_MAX" ]; then
-    echo "error: NotProton reads at most $NP_RECORDS_MAX plugin rows, and with these there would be more." >&2
+  if [ $(( $(printf '%s\n' "$taken" | /usr/bin/grep -c .) + $(np_every_table | np_shared_expected | /usr/bin/grep -c '^\[') )) -gt "$(np_records_max)" ]; then
+    echo "error: NotProton reads at most $(np_records_max) plugin rows, and with these there would be more." >&2
     echo "       Remove a plugin you do not use in NotProton's Plugins page; nothing was changed." >&2
     return 1
   fi

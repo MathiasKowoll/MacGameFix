@@ -15,8 +15,13 @@ import AppKit
 import Foundation
 
 enum NotProtonRow {
-    /// NotProton keeps 32 rows in all and offers 16 values in a choice row.
-    static let maxRows = 32
+    /// The most rows NotProton reads in all (NP_CONF_RECORDS_MAX in its conf.h): 512 from 1.3.0, 32
+    /// before, and one that says no version is taken as a current one. It was 32 here for every
+    /// NotProton until 2026-12-08. A choice row offers 16 values.
+    static var maxRows: Int {
+        guard let version = NotProtonVersion.installed().map(NotProtonVersion.numbers), !version.isEmpty else { return 512 }
+        return Catalog.versionLess(version, "1.3.0") ? 32 : 512
+    }
     static let maxChoices = 16
     static var folder: URL { Engine.notproton.appendingPathComponent("plugins") }
 
