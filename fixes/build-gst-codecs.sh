@@ -4,6 +4,13 @@
 #   libgstopus.dylib   GStreamer's Opus plugin (gst-plugins-base, ext/opus) over a static libopus
 #   libgstvpx.dylib    GStreamer's VP8/VP9 plugin (gst-plugins-good, ext/vpx) over a static libvpx,
 #                      decoders only
+#   libgstlibav.dylib  GStreamer's FFmpeg plugin (gst-libav) over a static FFmpeg that carries the
+#                      Windows Media decoders alone: VC-1, WMV 1/2/3, WMA 1/2, WMA Pro, WMA
+#                      Lossless and WMA Voice. FFmpeg is configured LGPL (no --enable-gpl and no
+#                      --enable-nonfree), with every other component off: no encoder, demuxer,
+#                      muxer, protocol, device or filter, so GStreamer's own ASF reader and
+#                      Wine's media pipeline do the rest, and no decoder CrossOver already has
+#                      (H.264, VP9, AAC) is offered twice.
 #
 #   build-gst-codecs.sh [<out folder>]   # default: beside this script
 #
@@ -73,6 +80,10 @@ MINOS=14.0   # what CrossOver's own GStreamer plugins are built for
 GSTVER=1.28.4
 OPUSVER=1.5.2
 VPXVER=1.15.2
+FFVER=8.1.4
+# FFmpeg's decoders in libgstlibav, and its parser for VC-1's elementary stream.
+FFDECODERS="vc1,wmv1,wmv2,wmv3,wmav1,wmav2,wmapro,wmalossless,wmavoice"
+FFPARSERS="vc1"
 # name | url | sha256. GStreamer's and Opus's are the ones their sites publish beside the
 # archives; libvpx publishes none for GitHub's archive of the tag, so that one is the hash of
 # the file fetched on 2026-12-06.
@@ -82,12 +93,16 @@ gst-plugins-base-$GSTVER.tar.xz|https://gstreamer.freedesktop.org/src/gst-plugin
 gst-plugins-good-$GSTVER.tar.xz|https://gstreamer.freedesktop.org/src/gst-plugins-good/gst-plugins-good-$GSTVER.tar.xz|c825ea737c59cea0e4a0c41da2388045ff5dd32d162220ac93a7a82ee4a04e61
 opus-$OPUSVER.tar.gz|https://downloads.xiph.org/releases/opus/opus-$OPUSVER.tar.gz|65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1
 libvpx-$VPXVER.tar.gz|https://github.com/webmproject/libvpx/archive/refs/tags/v$VPXVER.tar.gz|26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993a260b4636aa
+gst-libav-$GSTVER.tar.xz|https://gstreamer.freedesktop.org/src/gst-libav/gst-libav-$GSTVER.tar.xz|bd17a5df2874a7a58bcbaf7b940223379ad9613624db8ead783db03e74bb904b
+ffmpeg-$FFVER.tar.xz|https://ffmpeg.org/releases/ffmpeg-$FFVER.tar.xz|8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
 "
-# The plugins: name | source tree | meson option that enables it | its object folder in the
-# build | the pkg-config name of the decoder's library | the static library to link.
+# The plugins: name | source tree | meson option that enables it ("-" where the tree is the
+# plugin and has none) | its object folder in the build | the pkg-config name of the decoder's
+# library | the static libraries to link, in link order.
 PLUGINS="
 opus|gst-plugins-base-$GSTVER|opus|ext/opus/libgstopus.dylib.p|opus|libopus.a
 vpx|gst-plugins-good-$GSTVER|vpx|ext/vpx/libgstvpx.dylib.p|vpx|libvpx.a
+libav|gst-libav-$GSTVER|-|ext/libav/libgstlibav.dylib.p|libavcodec|libavfilter.a libavformat.a libavcodec.a libavutil.a
 "
 
 say() { printf '%s\n' "$*" >&2; }
@@ -172,6 +187,23 @@ for a in arm64 x86_64; do
       make -j"$(sysctl -n hw.ncpu)" > make.log 2>&1
       make install > install.log 2>&1 ) || die "libvpx did not build for $a: $W/b-vpx-$a/*.log"
   fi
+  if [ ! -f "$W/$a/lib/libavcodec.a" ]; then
+    say "FFmpeg $FFVER (Windows Media decoders), $a"
+    rm -rf "$W/b-ffmpeg-$a"; mkdir -p "$W/b-ffmpeg-$a"
+    # libavfilter and libavformat are only there because gst-libav links them (its deinterlacer
+    # and its muxers and demuxers); with every filter, demuxer and muxer off they add nothing a
+    # game can reach. x86_64 keeps FFmpeg's assembly (nasm), arm64 its NEON code.
+    ( cd "$W/b-ffmpeg-$a"
+      "$W/ffmpeg-$FFVER/configure" --prefix="$W/$a" --enable-cross-compile --arch="$a" --target-os=darwin \
+        --cc="/usr/bin/clang -arch $a" --extra-cflags="-mmacosx-version-min=$MINOS $MAP" \
+        --extra-ldflags="-arch $a -mmacosx-version-min=$MINOS" \
+        --enable-static --disable-shared --enable-pic --disable-debug --disable-doc --disable-programs \
+        --disable-autodetect --disable-network --disable-everything \
+        --disable-avdevice --disable-swscale --disable-swresample \
+        --enable-decoder="$FFDECODERS" --enable-parser="$FFPARSERS" > configure.log 2>&1
+      make -j"$(sysctl -n hw.ncpu)" > make.log 2>&1
+      make install > install.log 2>&1 ) || die "FFmpeg did not build for $a: $W/b-ffmpeg-$a/*.log"
+  fi
 done
 
 # 3. GStreamer's core and base libraries for this Mac, for their headers and pkg-config files.
@@ -203,7 +235,7 @@ fi
 
 # The trees are configured with their plugins of the table enabled; base is installed, good
 # needs its libraries' headers.
-tree_options() { printf '%s\n' "$PLUGINS" | /usr/bin/awk -F'|' -v t="$1" '$2==t { printf "-D%s=enabled ", $3 }'; }
+tree_options() { printf '%s\n' "$PLUGINS" | /usr/bin/awk -F'|' -v t="$1" '$2==t && $3!="-" { printf "-D%s=enabled ", $3 }'; }
 build_tree() {  # <tree> <build folder> <install: yes|no> [more option=value to switch off]
   local tree="$1" b="$2" install="$3"; shift 3
   [ -f "$b/built" ] && return 0
@@ -217,6 +249,7 @@ build_tree() {  # <tree> <build folder> <install: yes|no> [more option=value to 
 }
 build_tree "gst-plugins-base-$GSTVER" "$W/b-gst-plugins-base-$GSTVER" yes gl=disabled
 build_tree "gst-plugins-good-$GSTVER" "$W/b-gst-plugins-good-$GSTVER" no
+build_tree "gst-libav-$GSTVER" "$W/b-gst-libav-$GSTVER" no
 
 # 4 to 6. Each plugin, for each architecture, from meson's own commands.
 code_of() {  # a sha256 of both architectures' code and strings: what a signature leaves alone
@@ -269,7 +302,7 @@ PY
     ls "$o"/*.o >/dev/null 2>&1 || die "meson has no objects under $objdir in $b: is the plugin enabled?"
     libs=(); while IFS= read -r l; do libs+=("$l"); done < <(libs_of "$d")
     /usr/bin/clang -arch "$a" -mmacosx-version-min="$MINOS" -dynamiclib -install_name "@rpath/libgst$name.dylib" \
-      -o "$W/libgst$name-$a.dylib" "$o"/*.o "$W/$a/lib/$archive" "${libs[@]}" \
+      -o "$W/libgst$name-$a.dylib" "$o"/*.o $(for x in $archive; do printf '%s ' "$W/$a/lib/$x"; done) "${libs[@]}" \
       -Wl,-dead_strip -Wl,-dead_strip_dylibs -Wl,-exported_symbols_list,"$W/$name.exp" \
       -Wl,-rpath,"@executable_path/../../$d" -Wl,-rpath,"@executable_path/../../../../../$d" \
       -Wl,-headerpad_max_install_names 2> "$W/link-$name-$a.log" \

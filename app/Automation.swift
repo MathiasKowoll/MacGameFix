@@ -608,6 +608,13 @@ enum Agent {
                     event = AgentEvent(date: now, game: game.name,
                                        message: look.note ?? "The installer cannot install the fix here.", failed: false)
                 }
+            } else if word == .notNeeded {
+                // The installer says the game needs no fix where it runs now (a codec-only fix
+                // where the Video codecs row plays its videos): said once a build.
+                if memory.state != "notneeded" || memory.build != build {
+                    event = AgentEvent(date: now, game: game.name,
+                                       message: look.note ?? "The fix is not needed where the game runs now.", failed: false)
+                }
             } else if word == .noRecipe {
                 // A fix made for each build of the game, and none for this one
                 // in the catalog yet: nothing to run and nothing to report, said
@@ -624,8 +631,10 @@ enum Agent {
                     out.add($0)
                 }
                 let after = await Fixer.status(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir)
-                if code == 0 && after == .installed {
-                    let message = word == .outdated
+                if code == 0 && (after == .installed || after == .notNeeded) {
+                    let message = after == .notNeeded
+                        ? "The fix is not needed where the game runs now and was taken out."
+                        : word == .outdated
                         ? "The fix is updated to the newer build."
                         : memory.state == "norecipe"
                             ? "A recipe for this build arrived; the fix is in place."
@@ -638,11 +647,12 @@ enum Agent {
                                     code != 0 ? "The installer failed (status \(code))." : "The fix did not take.",
                                     output: out.all, catalog: catalog)
                 }
-                memory.state = after == .installed ? "installed" : "failed"
+                memory.state = after == .installed ? "installed" : after == .notNeeded ? "notneeded" : "failed"
             }
             if word == .installed { memory.state = "installed" }
             if word == .noCarrier { memory.state = "failed" }
             if word == .noRecipe { memory.state = "norecipe" }
+            if word == .notNeeded { memory.state = "notneeded" }
             if refused { memory.state = "blocked" }
             memory.build = build
             memory.catalog = catalog

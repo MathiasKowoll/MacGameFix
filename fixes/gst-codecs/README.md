@@ -26,6 +26,7 @@ table.
 | --- | --- | --- |
 | `libgstopus.dylib` | Opus sound | no decoder |
 | `libgstvpx.dylib` | VP8 and VP9 picture, 8 and 10 bit | VP8: no decoder. VP9: decoded by VideoToolbox (`vtdec`), which GStreamer goes on choosing first; `vp9dec` is there for what it refuses |
+| `libgstlibav.dylib` | Windows Media: VC-1, WMV 7/8/9 picture, WMA 1/2, Pro, Lossless and Voice sound (an LGPL FFmpeg with only these decoders) | no decoder for any of them |
 
 Measured with `check.sh` on 2026-12-06, in the runner's own GStreamer and not in a game: a
 WebM with VP9 and Opus plays its picture and never its sound without the plugins, one with
@@ -34,6 +35,17 @@ Opus, on both architectures. **No game was played with these builds here**: the 
 the row names as the ones it helps (Steam apps 631510 and 3960600) are the row's author's
 finding. The row itself is in every game's options in NotProton, off until the player turns
 it on, since nobody can list the games whose videos want these decoders.
+
+Measured with `check.sh` on 2026-12-07: WMV 8 with WMA 2 and WMV 7 with WMA 1 (made with
+ffmpeg), and two of NINJA GAIDEN 3's own videos, WMV 9 (Simple and Main profile) with
+WMA 2, open with no decoder in the runner alone and play whole with `libgstlibav`, on both
+architectures. ffmpeg cannot make VC-1 (Advanced profile) or WMA Pro; `check.sh` takes a
+game's own videos for those (`GST_CODECS_SAMPLES`). The games with Windows Media videos are
+tested one at a time with the row on and MacGameFix's own reader (`mgvf-asf-reader.dll`)
+left out; none was played yet.
+
+**FFmpeg's version.** gst-libav 1.28.4 still names three codecs FFmpeg 9.0 removed
+(`AV_CODEC_ID_V308`, `V408`, `V410`) and does not build with it; FFmpeg 8.1 has them.
 
 Sources, hashes and licences: `../gst-codecs-LICENCES.md`, which the app also puts beside
 the plugins.
