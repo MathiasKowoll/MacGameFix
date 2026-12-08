@@ -601,7 +601,9 @@ enum NotProtonPlugins {
             if let installed = v.installed, installed != v.carried { return "\(installed) → \(v.carried)" }
             return v.carried
         case .inPlace, .notInstalled: return v.carried
-        case .unworkable, .foreign: return ""
+        // One that cannot work here and is in NotProton all the same: the version that is there.
+        case .unworkable: return v.present ? v.installed ?? "" : ""
+        case .foreign: return ""
         }
     }
 

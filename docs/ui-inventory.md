@@ -291,21 +291,21 @@ Below the rows:
 - With the toggle on, a line: "<n> game(s) with compiled shaders, <m> kept whole. A game is done once it is closed.", or "No game NotProton runs has compiled shaders yet." Turning the toggle on does the copies at once for every game that is closed; opening the tab only counts.
 - Footer: "For the games NotProton runs. Done from the menu bar while a game is closed; nothing is compiled, and nothing of CrossOver's own cache is touched."
 
-**"Updates"**: one choice and one check for everything a release brings (MacGameFix itself, the game fixes, the Wine modules).
+**"Updates"**: one choice and one check for everything a release brings (MacGameFix itself, the game fixes, the Wine modules, the NotProton plugins).
 - Picker **"Updates"**: "Automatic" / "Ask first" / "Off" (default Automatic).
-  - Tooltip: "MacGameFix, its game fixes and its Wine modules, looked for <how often, as below>. Automatic takes the fixes and the modules as they come and downloads a new MacGameFix, which starts when you choose Relaunch. “Ask first” tells you, and takes nothing until you choose Update. Off does not look."
+  - Tooltip: "MacGameFix, its game fixes, its Wine modules and its NotProton plugins, looked for <how often, as below>. Automatic takes the fixes, the modules and the plugins as they come and downloads a new MacGameFix, which starts when you choose Relaunch. “Ask first” tells you, and takes nothing until you choose Update. Off does not look."
   - A settings file from an older MacGameFix may hold one choice for the fixes and another for the modules: the more careful of the two becomes the one choice, and is written back, when the window opens.
-- **"MacGameFix <version>"**, with two lines below it, "Fixes: catalog <number>, of <date>" and "Wine modules: catalog <number>, of <date>" (a catalog's version is the moment it was built, and the number is how release notes and reports name it), and **"Check Now"**.
-  - Tooltip: "The MacGameFix that is running and the two catalogs in use. A catalog's version is the moment it was made: the number a release's notes and a report name it by."
-  - "Check Now" looks now and takes what is new: both catalogs are installed whatever the choice says, and a newer MacGameFix is downloaded and checked.
+- **"MacGameFix <version>"**, with three lines below it, "Fixes: catalog <number>, of <date>", "Wine modules: catalog <number>, of <date>" and "NotProton plugins: catalog <number>, of <date>" (a catalog's version is the moment it was built, and the number is how release notes and reports name it), and **"Check Now"**.
+  - Tooltip: "The MacGameFix that is running and the three catalogs in use. A catalog's version is the moment it was made: the number a release's notes and a report name it by."
+  - "Check Now" looks now and takes what is new: every catalog is installed whatever the choice says, and a newer MacGameFix is downloaded and checked.
 - **"Looks for updates"**, a pop-up: "Every 10 minutes", "Every hour" (the default) or "Once a day". It writes `updateMinutes` in `automatic.json`, which the agent reads at each pass, so the next one already goes by it. Another value written into the file by hand is kept and offered as a fourth choice in the same words ("Every 2 hours"); nothing under 10 minutes is taken. With the choice above at Off it is not a pop-up: it reads "Never".
-- **"Last looked"**: the day and time anything new was last looked for, by the menu bar's agent or by this window, or "Not yet". It is the latest of the three questions (fixes, Wine modules, MacGameFix), which one pass asks together. The window reads it again when Settings opens, after its own checks, and every ten minutes. (`--updates-report` prints it as `looked | …`.)
-  - Tooltip: "How often MacGameFix asks whether anything is new: the app, the fixes and the Wine modules are asked about together. What is found is taken or told as the choice above says."
+- **"Last looked"**: the day and time anything new was last looked for, by the menu bar's agent or by this window, or "Not yet". It is the latest of the four questions (fixes, Wine modules, NotProton plugins, MacGameFix), which one pass asks together. The window reads it again when Settings opens, after its own checks, and every ten minutes. (`--updates-report` prints it as `looked | …`.)
+  - Tooltip: "How often MacGameFix asks whether anything is new: the app, the fixes, the Wine modules and the NotProton plugins are asked about together. What is found is taken or told as the choice above says."
 - One line below, in orange while something waits, with the notice's own words ("An update is available: <what>." or "MacGameFix <version> is ready. Relaunch to finish updating."), otherwise what the last check said ("Everything is up to date.").
-- Footer: "One update brings everything: MacGameFix, the game fixes and the Wine modules."
+- Footer: "One update brings everything: MacGameFix, the game fixes, the Wine modules and the NotProton plugins."
 
 **The notice above the tabs** (`UpdateBanner`), in every tab, only while something waits:
-- "An update is available: <MacGameFix <version>, new fixes, new Wine modules>." with **"Update"**: takes the catalogs that wait and downloads the new MacGameFix.
+- "An update is available: <MacGameFix <version>, new fixes, new Wine modules, new NotProton plugins>." with **"Update"**: takes the catalogs that wait and downloads the new MacGameFix.
 - "Downloading MacGameFix <version>…" while it comes.
 - "MacGameFix <version> is ready. Relaunch to finish updating." with **"Relaunch"**: puts the new app in this one's place, starts the menu bar item from it and opens it.
 - The one button is **"Relaunch"** only for a new MacGameFix, downloaded and checked, with no catalog waiting, and always then. New fixes or Wine modules never have it: they are in use once taken. With a catalog waiting beside a downloaded MacGameFix the button is "Update" first, and "Relaunch" follows. (`UpdateWords.step`; `--updates-report [--downloaded]` prints the line and the button for the tests.)

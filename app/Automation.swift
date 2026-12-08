@@ -312,9 +312,9 @@ struct AgentState: Codable {
     }
 
     /// When anything new was last looked for, by the agent or by the window: the latest
-    /// of the three questions, which one pass asks together. Nil before the first.
+    /// of the four questions, which one pass asks together. Nil before the first.
     var lastLook: Date? {
-        let latest = max(lastUpdateCheck, lastModulesCheck, lastAppCheck)
+        let latest = max(lastUpdateCheck, lastModulesCheck, lastPluginsCheck, lastAppCheck)
         return latest > Date(timeIntervalSince1970: 0) ? latest : nil
     }
 

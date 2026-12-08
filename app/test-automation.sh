@@ -817,20 +817,22 @@ check 'has "$out" "app | MacGameFix $APPV" && has "$out" "fixes | catalog 400000
 check 'has "$out" "looks | every hour" && has "$out" "notice | none"' "updates are looked for every hour, and with nothing waiting there is no notice"
 check 'has "$(every true 10)" "looks | every 10 minutes" && has "$(every true 1440)" "looks | once a day" && has "$(every true 120)" "looks | every 2 hours"' "another interval in the settings file is said as it is"
 check 'has "$(every true 1)" "looks | every 10 minutes" && has "$(every false 60)" "looks | never"' "nothing under ten minutes, and never with updates off"
-# When anything new was last looked for: the latest of the three questions, whoever asked.
+# When anything new was last looked for: the latest of the four questions, whoever asked.
 looked() { /usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" "$@" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
-for key, value in zip(("lastUpdateCheck", "lastModulesCheck", "lastAppCheck"), sys.argv[2:]): d[key] = float(value)
+for key, value in zip(("lastUpdateCheck", "lastModulesCheck", "lastPluginsCheck", "lastAppCheck"), sys.argv[2:]): d[key] = float(value)
 json.dump(d, open(sys.argv[1], "w"))
 PY
 }
 cp "$SUPPORT/MacGameFix/agent-state.json" "$T/state.before-looked"
 # Dates in the state file count from 2001: -1e9 is before any look, and 5e8 and 6e8 are days in 2016 and 2020.
-looked -1e9 -1e9 -1e9
+looked -1e9 -1e9 -1e9 -1e9
 check 'has "$(upd)" "looked | Not yet"' "before the first look, Settings says it has not looked yet"
-looked 5e8 -1e9 6e8
-check 'out="$(upd)"; has "$out" "looked | " && has "$out" "2020" && ! has "$out" "2016" && ! has "$out" "Not yet"' "after it, the day and time of the latest of the three questions"
+looked 5e8 -1e9 -1e9 6e8
+check 'out="$(upd)"; has "$out" "looked | " && has "$out" "2020" && ! has "$out" "2016" && ! has "$out" "Not yet"' "after it, the day and time of the latest of the four questions"
+looked -1e9 -1e9 6e8 -1e9
+check 'out="$(upd)"; has "$out" "2020" && ! has "$out" "Not yet"' "and a look for the NotProton plugins alone counts as one"
 cp "$T/state.before-looked" "$SUPPORT/MacGameFix/agent-state.json"
 printf '{"kept":[],"updates":true,"askFirst":false}' > "$SUPPORT/MacGameFix/automatic.json"
 
@@ -1643,7 +1645,7 @@ pcatalog pc4 4300000004 'by["NOTPROTON_TCP_NOOPT"].update(version="3.0.0", descr
 check 'has "$(ptake pc4)" "catalog 4300000004"' "a catalog whose build of a plugin is for a later NotProton is taken"
 cp "$NPP/60-red-dead-online.conf" "$T/rdo.before"
 OUT=$("$BIN" --plugins-report)
-check 'has "$OUT" "Red Dead Online: not offered, made for NotProton 9.0.0 and later, and this one is 1.3.0" && ! has "$OUT" "version | Red Dead Online" && has "$OUT" "works with | Red Dead Online | NotProton 9.0.0 and later"' "a build made for another NotProton is not offered, and says for which it is made"
+check 'has "$OUT" "Red Dead Online: not offered, made for NotProton 9.0.0 and later, and this one is 1.3.0" && has "$OUT" "version | Red Dead Online | 1.0.0" && has "$OUT" "works with | Red Dead Online | NotProton 9.0.0 and later"' "a build made for another NotProton is not offered, says for which it is made, and the one in NotProton keeps its version"
 check '! has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Red Dead Online" && cmp -s "$NPP/60-red-dead-online.conf" "$T/rdo.before" && [ -f "$NPP/tcp-noopt.dylib" ] && /usr/bin/grep -qx "NOTPROTON_TCP_NOOPT 1.0.0" "$NPNOTE"' "and the one already in NotProton stays as it is, row, library and noted version"
 "$BIN" --plugins-remove NOTPROTON_TCP_NOOPT >/dev/null
 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null || true

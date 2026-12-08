@@ -1555,7 +1555,7 @@ struct UpdateBanner: View {
                 case .update:
                     Button("Update") { model.updateNow() }
                         .buttonStyle(.borderedProminent).disabled(model.busy || model.appWorking)
-                        .help("Takes everything that is new: the game fixes, the Wine modules and MacGameFix itself, "
+                        .help("Takes everything that is new: the game fixes, the Wine modules, the NotProton plugins and MacGameFix itself, "
                               + "which is checked to be signed as this one is and starts when you choose Relaunch.")
                 case .nothing:
                     EmptyView()
@@ -3401,18 +3401,19 @@ struct SettingsView: View {
                 Picker("Updates", selection: Binding(get: { model.updateMode }, set: { model.setUpdateMode($0) })) {
                     ForEach(Model.UpdateMode.allCases) { Text($0.label).tag($0) }
                 }
-                .help("MacGameFix, its game fixes and its Wine modules, looked for \(model.settings.updateWords). Automatic takes the "
-                      + "fixes and the modules as they come and downloads a new MacGameFix, which starts when you "
+                .help("MacGameFix, its game fixes, its Wine modules and its NotProton plugins, looked for "
+                      + "\(model.settings.updateWords). Automatic takes the fixes, the modules and the plugins as "
+                      + "they come and downloads a new MacGameFix, which starts when you "
                       + "choose Relaunch. “Ask first” tells you, and takes nothing until you choose Update. Off does "
                       + "not look.")
                 LabeledContent {
                     Button("Check Now") { model.updateNow() }.disabled(model.busy)
-                        .help("Looks now, and takes what is new: the fixes, the Wine modules and MacGameFix itself.")
+                        .help("Looks now, and takes what is new: the fixes, the Wine modules, the NotProton plugins and MacGameFix itself.")
                 } label: {
                     Text(verbatim: "MacGameFix \(Catalog.appVersion)")
                     Text(verbatim: model.catalogLines)
                 }
-                .help("The MacGameFix that is running and the two catalogs in use. A catalog's version is the moment "
+                .help("The MacGameFix that is running and the three catalogs in use. A catalog's version is the moment "
                       + "it was made: the number a release's notes and a report name it by.")
                 if model.updateMode == .off {
                     LabeledContent("Looks for updates") { Text(verbatim: UpdateWords.raised(model.looksEvery)) }
@@ -3423,8 +3424,8 @@ struct SettingsView: View {
                             Text(verbatim: UpdateWords.raised(AutoSettings.words(minutes))).tag(minutes)
                         }
                     }
-                    .help("How often MacGameFix asks whether anything is new: the app, the fixes and the Wine modules "
-                          + "are asked about together. What is found is taken or told as the choice above says.")
+                    .help("How often MacGameFix asks whether anything is new: the app, the fixes, the Wine modules and "
+                          + "the NotProton plugins are asked about together. What is found is taken or told as the choice above says.")
                 }
                 LabeledContent("Last looked") { Text(verbatim: UpdateWords.looked(model.lastLook)) }
                     .help("When MacGameFix last asked whether anything is new, from the menu bar or from this window.")
@@ -3436,7 +3437,7 @@ struct SettingsView: View {
             } header: {
                 Text("Updates")
             } footer: {
-                Text("One update brings everything: MacGameFix, the game fixes and the Wine modules.")
+                Text("One update brings everything: MacGameFix, the game fixes, the Wine modules and the NotProton plugins.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
