@@ -1963,9 +1963,13 @@ gfr --install --plugin > "$W/gfr3.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "
   && say ok "game fix row: installed, the fix and fix.txt under the app id, the loader, the shared row for this game alone, the Engine fixes row with it, both switches on, nothing in the game's folder" \
   || say FAIL "game fix row: install ($(gfrst), $(tail -2 "$W/gfr3.log"))"
 printf 'x' >> "$gplug/mgf-game-fixes/4084710/mgf-amd_ags_x64-rayman.dll"
-[ "$(gfrst)" = half ] && gfr > /dev/null 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = plugin ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" \
+[ "$(gfrst)" = outdated ] && gfr > /dev/null 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrway)" = plugin ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" \
   && cmp -s "$gplug/mgf-game-fixes/4084710/mgf-amd_ags_x64-rayman.dll" "$FIX/amd_ags_x64-rayman.dll" \
-  && say ok "game fix row: another build of the fix in the plugins folder is half, and installing again with no way named brings this one and keeps the row's way" || say FAIL "game fix row: repair ($(gfrst))"
+  && say ok "game fix row: another build of the fix in the plugins folder is outdated (an update, not a broken fix), and installing again with no way named brings this one and keeps the row's way" || say FAIL "game fix row: update ($(gfrst))"
+mv "$gplug/mgf-game-fixes/4084710/mgf-amd_ags_x64-rayman.dll" "$W/gfr/kept.dll"
+[ "$(gfrst)" = half ] && gfr > /dev/null 2>&1 && [ "$(gfrst)" = installed ] \
+  && say ok "game fix row: a fix whose DLL is missing from the plugins folder is half, and installing again puts it back" || say FAIL "game fix row: repair ($(gfrst))"
+rm -f "$W/gfr/kept.dll"
 cp "$FIX/amd_ags_x64-rayman.dll" "$gplug/mgf-game-fixes/4084710/amd_ags_x64-rayman.dll"
 gfr > /dev/null 2>&1; [ ! -e "$gplug/mgf-game-fixes/4084710/amd_ags_x64-rayman.dll" ] && [ "$(gfrst)" = installed ] \
   && say ok "game fix row: a DLL an earlier install left under another name goes at the next one" || say FAIL "game fix row: stale DLL left"

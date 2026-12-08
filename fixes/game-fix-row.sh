@@ -6,7 +6,8 @@
 #   . "$HERE/game-fix-row.sh"
 #   gfr_setup <game folder> <exe>[,<exe>...] <fix DLL> [<file that goes beside it>...]
 #   gfr_can        true when the fix can go in this way here; GFR_WHY says why not
-#   gfr_status     installed, half or absent, with "Why:" lines on stderr
+#   gfr_status     installed, outdated (a file of the fix is another build), half or absent,
+#                  with "Why:" lines on stderr
 #   gfr_install    the DLL, its files and fix.txt, the row, and its switch the first time
 #   gfr_restore    all of that out again
 #   GFR_REDIRECT="<library>:<function>[,<function>...]"   set before gfr_setup for a fix built
@@ -235,11 +236,17 @@ gfr_present() {
   [ -e "$GFR_DIR" ] || [ -f "$NP_CONF" ] || [ -f "$NP_CONF_OTHER" ] || [ -f "$NP_SWITCHED" ]
 }
 
+# A file of the fix that is there and differs from the one beside the installer is an older
+# build of ours (or a newer one, from another catalog): the fix reads "outdated", which the app
+# offers as an update and the agent puts in by itself for a game marked Keep, once the rest of
+# the fix is whole. Until 2026-12-08 it read "half", like a missing file, and a fix whose DLL
+# a later catalog had changed stayed in place as it was, shown as half installed.
 gfr_status() {
-  local f rows
+  local f rows stale=""
   if ! gfr_present; then echo absent; return; fi
   while IFS='|' read -r f rows; do
-    cmp -s "$f" "$GFR_DIR/$rows" || { echo "Why: $rows in NotProton's plugins folder is missing or another build" >&2; echo half; return; }
+    [ -f "$GFR_DIR/$rows" ] || { echo "Why: $rows in NotProton's plugins folder is missing" >&2; echo half; return; }
+    cmp -s "$f" "$GFR_DIR/$rows" || { echo "Why: $rows in NotProton's plugins folder is another build: install to update" >&2; stale=1; }
   done < <(gfr_payload)
   while IFS='|' read -r rows f; do
     [ "$(cat "$GFR_DIR/$rows" 2>/dev/null)" = "$f" ] || { echo "Why: $rows in NotProton's plugins folder is missing; install again" >&2; echo half; return; }
@@ -249,7 +256,7 @@ gfr_status() {
   if ! gfr_ahead && ! gfr_rosetta; then echo "Why: the game runs $(gfr_tool_said) now, where the Game fix row is not offered and the fix is not loaded: choose one of NotProton's Rosetta tools or its CrossOver 26 tool for the game in Steam, or install the fix beside the game" >&2; echo half; return; fi
   rows="$(np_plugins_status | tail -1)"
   [ "$rows" = installed ] || { echo half; return; }
-  echo installed
+  if [ -n "$stale" ]; then echo outdated; else echo installed; fi
 }
 
 gfr_install() {
@@ -462,15 +469,16 @@ gfs_present() {
 }
 
 gfs_status() {
-  local pair rows
+  local pair rows stale=""
   if ! gfs_present; then echo absent; return; fi
   for pair in ${GFS_FILES[@]+"${GFS_FILES[@]}"}; do
-    cmp -s "${pair%%|*}" "$GFR_DIR/system32/${pair##*|}" || { echo "Why: ${pair##*|} in NotProton's plugins folder is missing or another build" >&2; echo half; return; }
+    [ -f "$GFR_DIR/system32/${pair##*|}" ] || { echo "Why: ${pair##*|} in NotProton's plugins folder is missing" >&2; echo half; return; }
+    cmp -s "${pair%%|*}" "$GFR_DIR/system32/${pair##*|}" || { echo "Why: ${pair##*|} in NotProton's plugins folder is another build: install to update" >&2; stale=1; }
   done
   [ "$(cat "$GFR_DIR/row.template" 2>/dev/null)" = "$(gfs_template)" ] || { echo "Why: the row's template in NotProton's plugins folder is not what this fix writes" >&2; echo half; return; }
   rows="$(np_plugins_status | tail -1)"
   [ "$rows" = installed ] || { echo half; return; }
-  echo installed
+  if [ -n "$stale" ]; then echo outdated; else echo installed; fi
 }
 
 gfs_install() {
