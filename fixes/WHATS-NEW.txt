@@ -3,4 +3,4 @@
 # catalog.json as "notes"; the app shows them with the update and the agent in its
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
-Rayman Legends Retold: installed by NotProton's plugins, the fix now brings the Engine fixes row, which the game needs to start, and switches it on. A fix already installed that way asks to be installed again, with Steam closed.
+NotProton 1.3.0 and later read 512 plugin rows where earlier ones read 32: with one of those, a fix by NotProton's plugins is no longer refused at 32 rows.
