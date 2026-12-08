@@ -247,3 +247,49 @@ enum RowsByGame {
         return (lines.isEmpty ? ["rows by game: none"] : lines).joined(separator: "\n")
     }
 }
+
+/// The rows of MacGameFix's switched on in each game's Steam launch options, by name: what the
+/// game runs with, for Games and the Report tab (the user, 2026-12-08: Games follows each game's
+/// fixes and rows, and the games where an improvement was chosen, to review them). Read with the
+/// catalog's steam-launch-options.pl ("vars"), which only reads.
+enum LaunchRows {
+    /// The rows NotProton switches on for every game by itself, which say nothing of a choice.
+    static let everyGame: Set<String> = ["DualSense controllers", "Video codecs", "Engine fixes"]
+
+    /// App id to the names of MacGameFix's rows that are on for it, in the order they stand.
+    static func on(_ appids: [String]) -> [String: [String]] {
+        let ids = appids.filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+        guard !ids.isEmpty else { return [:] }
+        let (status, text) = NotProtonPlugins.command("/usr/bin/perl", [RowsByGame.writer.path, "vars"] + ids,
+                                                      ["HOME": Paths.home.path])
+        guard status == 0 else { return [:] }
+        let labels = Dictionary(NotProtonPlugins.all.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a })
+        var out: [String: [String]] = [:]
+        for line in text.split(separator: "\n") {
+            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let eq = parts[1].firstIndex(of: "=") else { continue }
+            let key = String(parts[1][..<eq]), value = String(parts[1][parts[1].index(after: eq)...])
+            guard value != "0", let name = name(key, value, labels) else { continue }
+            if out[parts[0], default: []].contains(name) { continue }
+            out[parts[0], default: []].append(name)
+        }
+        return out
+    }
+
+    /// A row's name, or nil for a variable that is no row of MacGameFix's.
+    static func name(_ key: String, _ value: String, _ labels: [String: String]) -> String? {
+        switch key {
+        case FrameCapRow.id: return "Frame cap \(value)"
+        case ProcessorsRow.id: return "Processors \(value)"
+        case RayTracingRow.id: return "Ray tracing off"
+        case DriverVersionRow.id: return "NVIDIA driver version"
+        case EveryGameRows.id: return "Engine fixes"
+        case "NOTPROTON_MGF_FANS": return "Max fan speed"
+        default: break
+        }
+        if let label = labels[key] { return label }
+        // The Game fix row, and the rows a game's own fix adds beside it (FH5's sign-in).
+        if key.hasPrefix("NOTPROTON_MGF_") { return "Game fix" }
+        return nil
+    }
+}

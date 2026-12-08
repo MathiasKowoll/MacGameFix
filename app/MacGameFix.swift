@@ -145,6 +145,28 @@ final class Model: ObservableObject {
     /// for each one that has one, by ProbeGame.id.
     @Published var probeGames: [ProbeGame] = []
     @Published var probeFixes: [String: String] = [:]
+    /// MacGameFix's rows switched on in each game's Steam launch options, by app id (LaunchRows).
+    @Published var launchRows: [String: [String]] = [:]
+    /// Each NotProton game of Games' Steam app id, by the hit's id.
+    @Published var hitAppids: [String: String] = [:]
+
+    /// The rows read again for these games: a game with none is set to none.
+    func readLaunchRows(_ appids: [String]) async {
+        let ids = Array(Set(appids))
+        let rows = await Task.detached { LaunchRows.on(ids) }.value
+        for a in ids { launchRows[a] = rows[a] ?? [] }
+    }
+
+    /// The logs each fix of Games writes beside its DLL (Game.logs), their last line, by the hit's id.
+    @Published var fixLogs: [String: [FixReport.OwnLog]] = [:]
+
+    /// What MacGameFix or its agent last did with a game's fix: the newest event that names it.
+    func lastEvent(_ hit: Hit) -> AgentEvent? {
+        events.filter { $0.game == hit.game.name }.max { $0.date < $1.date }
+    }
+
+    /// The names of MacGameFix's rows that are on for a game of Games, or nil when unknown.
+    func rowsOn(_ hit: Hit) -> [String]? { hitAppids[hit.id].flatMap { launchRows[$0] } }
     let padPresets = PadPresets.load()
     /// Trying the haptics and the triggers on the pad, from the Game Feel sheets.
     let padTester = PadTester()
@@ -710,6 +732,22 @@ final class Model: ObservableObject {
                 let probed = await probe(hits[i])
                 if let j = hits.firstIndex(where: { $0.id == id }) { hits[j] = probed }
             }
+            let folders = hits.filter { !$0.crossOver }.map { ($0.id, $0.folder) }
+            hitAppids = await Task.detached { () -> [String: String] in
+                var map: [String: String] = [:]
+                for (id, folder) in folders { if let a = SteamApp.of(folder: folder)?.appid { map[id] = a } }
+                return map
+            }.value
+            await readLaunchRows(Array(hitAppids.values))
+            let withLogs = hits.filter { !($0.game.logs ?? []).isEmpty }.map { ($0.id, $0.game, $0.folder) }
+            fixLogs = await Task.detached { () -> [String: [FixReport.OwnLog]] in
+                var out: [String: [FixReport.OwnLog]] = [:]
+                for (id, game, folder) in withLogs {
+                    let logs = FixReport.ownLogs(game, folder: folder, lines: 1)
+                    if !logs.isEmpty { out[id] = logs }
+                }
+                return out
+            }.value
             busy = false
             status = found.isEmpty ? "No supported game found in these folders." : "\(found.count) game(s) found."
             // The CrossOver installs too, which a tab opened during this look could not ask for.
@@ -1335,6 +1373,7 @@ extension Model {
             }.value
             probeGames = games
             probeFixes = fixes
+            await readLaunchRows(games.map(\.appid))
         }
     }
 
@@ -1345,7 +1384,7 @@ extension Model {
         let log = (try? String(contentsOf: PadStore.log, encoding: .utf8)) ?? ""
         let padLines = log.split(separator: "\n").map(String.init).filter { $0.contains(" game=\(game.appid) ") }
         let text = Probe.report(game, symptom: symptom.rawValue, findings: findings, fix: probeFixes[game.id],
-                                engines: engines, padLines: padLines)
+                                engines: engines, padLines: padLines, rows: launchRows[game.appid])
         guard saveReport(text, as: "MacGameFix game report", for: game.name) else { return }
         if let link = Issue.new(template: "game-report.yml",
                                 ["title": "[Game] \(game.name)",
@@ -1873,6 +1912,34 @@ struct GamesView: View {
                                 }
                             }
                             Text(row.game.symptom).font(.appNote).foregroundStyle(.secondary).lineLimit(2)
+                            // What the game runs with in NotProton: MacGameFix's rows on for it.
+                            if let hit = row.hit, !hit.crossOver, let on = model.rowsOn(hit) {
+                                Text(on.isEmpty ? "No row of MacGameFix's on in NotProton" : "On: " + on.joined(separator: ", "))
+                                    .font(.appNote).foregroundStyle(on.isEmpty ? Color.secondary : Color.accentColor).lineLimit(2)
+                                    .help("MacGameFix's rows switched on for the game in its Steam launch options, "
+                                          + "which NotProton's options for the game write.")
+                            }
+                            // Its last log (the user, 2026-12-08): what MacGameFix or its agent last
+                            // did with the fix, and the log the fix writes as the game runs.
+                            if let hit = row.hit, !hit.crossOver {
+                                if let e = model.lastEvent(hit) {
+                                    Text("Last: " + e.date.formatted(date: .abbreviated, time: .shortened) + ", " + e.message)
+                                        .font(.appNote).foregroundStyle(e.failed ? Color.orange : Color.secondary).lineLimit(2)
+                                        .help(e.message)
+                                }
+                                ForEach(model.fixLogs[hit.id] ?? [], id: \.path) { log in
+                                    HStack(spacing: 6) {
+                                        Text(log.name + (log.modified.map { ", " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+                                             + (log.lines.last.map { ": " + $0 } ?? ""))
+                                            .font(.appNote).foregroundStyle(.secondary).lineLimit(1)
+                                            .help(log.error.map { "It cannot be read: " + $0 } ?? log.path)
+                                        if let url = log.url, log.error == nil {
+                                            Button("Open Log") { NSWorkspace.shared.open(url) }
+                                                .buttonStyle(.link).font(.appNote)
+                                        }
+                                    }
+                                }
+                            }
                             if row.game.instructions != nil {
                                 Button("Special instructions…") { instructionsFor = row.game }
                                     .buttonStyle(.link).font(.appNote)
@@ -2553,10 +2620,19 @@ struct ReportView: View {
     @State private var selection: ProbeGame.ID?
     @State private var reporting: ProbeGame?
     @AppStorage("reportPerPage") private var perPage = 15
+    /// Only the games with something of MacGameFix's: a fix, or a row chosen for the game in
+    /// NotProton beyond those every game gets (the user, 2026-12-08: to review them).
+    @AppStorage("reportOnlyMacGameFix") private var onlyOurs = false
+
+    private func chosen(_ game: ProbeGame) -> [String] {
+        (model.launchRows[game.appid] ?? []).filter { !LaunchRows.everyGame.contains($0) }
+    }
 
     private var filtered: [ProbeGame] {
-        guard !search.isEmpty else { return model.probeGames }
-        return model.probeGames.filter { $0.name.localizedCaseInsensitiveContains(search) || $0.appid == search }
+        var games = model.probeGames
+        if onlyOurs { games = games.filter { model.probeFixes[$0.id] != nil || !chosen($0).isEmpty } }
+        guard !search.isEmpty else { return games }
+        return games.filter { $0.name.localizedCaseInsensitiveContains(search) || $0.appid == search }
     }
     private var pages: Int { max(1, (filtered.count + perPage - 1) / perPage) }
     private var shown: [ProbeGame] { Array(filtered.dropFirst(min(page, pages - 1) * perPage).prefix(perPage)) }
@@ -2576,6 +2652,9 @@ struct ReportView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     TextField("Search", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
+                    Toggle("Only games with a fix or a row of MacGameFix's", isOn: $onlyOurs)
+                        .help("A fix of MacGameFix's, or a row of its switched on for the game in NotProton beyond "
+                              + "those every game gets: the games to say how they run.")
                     Spacer()
                     Button("Look Again") { model.scanProbe() }
                 }
@@ -2591,7 +2670,10 @@ struct ReportView: View {
                         Text(game.places.isEmpty ? "—" : game.places.joined(separator: ", ")).foregroundStyle(.secondary)
                     }
                     TableColumn("MacGameFix") { game in
-                        Text(model.probeFixes[game.id] == nil ? "—" : "Has a fix").foregroundStyle(.secondary)
+                        let parts = (model.probeFixes[game.id] == nil ? [] : ["Has a fix"]) + chosen(game)
+                        Text(parts.isEmpty ? "—" : parts.joined(separator: ", ")).foregroundStyle(.secondary)
+                            .help((model.launchRows[game.appid] ?? []).isEmpty ? "No row of MacGameFix's is on for it in NotProton."
+                                  : "On in NotProton: " + (model.launchRows[game.appid] ?? []).joined(separator: ", "))
                     }
                 }
                 .onChange(of: selection) { _, id in

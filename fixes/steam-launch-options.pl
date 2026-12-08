@@ -2,11 +2,15 @@
 # Put variables into one Steam game's launch options and take them out again, losslessly.
 #
 #   steam-launch-options.pl status|preflight|install|restore APPID JOURNAL [--wrapper PATH] [KEY=VALUE...]
+#   steam-launch-options.pl vars APPID...
 #
 # status     exit 0 and "installed" when every KEY=VALUE is in the game's launch options in
 #            every Steam account that has the game; else "absent", exit 1. Reads only, and
 #            reads the variables in front of a program too: options that start with one are
 #            refused only for writing.
+# vars       "APPID KEY=VALUE" for each word before each game's program, one a line, of the first
+#            Steam account that has the game: what NotProton's rows switched on for it are. Reads
+#            only; many games in one run.
 # preflight  what install would refuse, without writing.
 # install    each missing KEY=VALUE goes in front of the options; a KEY with another value
 #            gets ours. JOURNAL records what each account had, so restore can give it back.
@@ -27,10 +31,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 use strict; use warnings; use JSON::PP; use File::Copy qw(copy); use Text::ParseWords qw(shellwords);
 my ($mode,$app,$journal,@rest)=@ARGV;
-my $usage="usage: steam-launch-options.pl status|preflight|install|restore APPID JOURNAL [--wrapper PATH] [KEY=VALUE...]\n";
+my $usage="usage: steam-launch-options.pl status|preflight|install|restore APPID JOURNAL [--wrapper PATH] [KEY=VALUE...]\n       steam-launch-options.pl vars APPID...\n";
+my @apps;if(defined $mode && $mode eq 'vars'){@apps=grep { defined } ($app,$journal,@rest);die $usage unless @apps && !grep { !/^\d+$/ } @apps;@rest=();undef $journal;}
 my $wrapper;my @pairs;
 while(@rest){my $a=shift @rest;if($a eq '--wrapper'){$wrapper=shift @rest;die $usage unless defined $wrapper;}else{push @pairs,$a;}}
-die $usage unless defined $journal && $mode =~ /^(status|preflight|install|restore)$/ && $app =~ /^\d+$/ && (@pairs || defined $wrapper);
+die $usage unless $mode eq 'vars' || defined $journal && $mode =~ /^(status|preflight|install|restore)$/ && $app =~ /^\d+$/ && (@pairs || defined $wrapper);
 die "not a wrapper path this can write: $wrapper\n" if defined $wrapper && $wrapper !~ m{^/[^"\\\$`\n]+$};
 my %want;
 for my $p(@pairs){die "not KEY=VALUE: $p\n" unless $p =~ /^([A-Za-z_][A-Za-z0-9_]*)=([^\s"'\\]*)$/;$want{$1}=$2;}
@@ -64,7 +69,7 @@ sub words {
   my($a,$b,$t)=($-[1],$+[1],$1);my @w=shellwords($t);die "Unsupported launch option quoting\n" unless @w==1;
   return {vars=>\@out,wrapper=>$wr,command=>$a} if $w[0] eq '%command%';
   # status only reads: past the variables, a program that is not ours ends what there is to read.
-  return {vars=>\@out,wrapper=>$wr,command=>$a} if $mode eq 'status' && (defined $wr || !(defined $wrapper && $w[0] eq $wrapper)) && $w[0] !~ /^[A-Za-z_][A-Za-z0-9_]*=/s;
+  return {vars=>\@out,wrapper=>$wr,command=>$a} if ($mode eq 'status' || $mode eq 'vars') && (defined $wr || !(defined $wrapper && $w[0] eq $wrapper)) && $w[0] !~ /^[A-Za-z_][A-Za-z0-9_]*=/s;
   die $program if defined $wr;
   if(defined $wrapper && $w[0] eq $wrapper){$wr=[$a,$b];next;}
   die $program unless $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
@@ -92,6 +97,14 @@ my @files;
 if(opendir(my $users,"$steam/userdata")){
  @files=sort map { "$steam/userdata/$_/config/localconfig.vdf" } grep { /^\d+$/ && -f "$steam/userdata/$_/config/localconfig.vdf" } readdir($users);
  closedir $users;
+}
+if($mode eq 'vars'){
+ my %text;$text{$_}=readfile($_) for @files;
+ for my $a(@apps){$where="userlocalconfigstore/software/valve/steam/apps/$a";
+  for my $f(@files){my $loc=eval { locate($text{$f}) };next unless $loc;my $s=$loc->[2] =~ /\S/?$loc->[2]:'%command%';
+   my $p=eval { words($s) };last unless $p;print "$a $_->[2]=$_->[3]\n" for @{$p->{vars}};last;}
+ }
+ exit 0;
 }
 my $saved=-f $journal?decode_json(readfile($journal)):{};
 my @changes;my $found=0;my $missing=0;

@@ -238,6 +238,11 @@ rm -rf "$rwin"
 rm "$rnp/plugins/tcp-noopt.dylib"
 [ "$(rdost)" = half ] && say ok "rdo: half when the row's library is gone" || say FAIL "rdo: half ($(rdost))"
 : > "$rnp/plugins/tcp-noopt.dylib"
+rvdf1="$(cat "$rvdf")"
+rvars="$(HOME="$rh" /usr/bin/perl "$rfix/steam-launch-options.pl" vars 1174180 999 2>&1)"
+printf '%s\n' "$rvars" | /usr/bin/grep -qx '1174180 NOTPROTON_TCP_NOOPT=1' && printf '%s\n' "$rvars" | /usr/bin/grep -qx '1174180 NOTPROTON_ENV_WINE_TCP_NOOPT=1' \
+  && ! printf '%s\n' "$rvars" | /usr/bin/grep -q '^999 ' && [ "$(cat "$rvdf")" = "$rvdf1" ] \
+  && say ok "launch options vars: each game's words before its program, one a line, for many games, writing nothing" || say FAIL "launch options vars ($rvars)"
 rdo --restore > /dev/null 2>&1 && [ "$(rdost)" = absent ] && [ "$(cat "$rvdf")" = "$rvdf0" ] && [ ! -e "$rvar" ] && [ ! -e "$rwin" ] \
   && say ok "rdo: restore gives the launch options back as they were, and takes the variant out" || say FAIL "rdo: restore ($(rdost))"
 mv "$rw32" "$rw32.away"
