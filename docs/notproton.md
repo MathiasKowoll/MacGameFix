@@ -227,9 +227,8 @@ Each plugin has its own button too: **Install** puts in that one alone, and
 **Remove** takes it out, its row and its library, and it stays out. Both want
 Steam and NotProton closed. A game that had the row switched on keeps the
 variable in its launch options, which then names no row. Engine fixes removed
-while a game's fix uses it stays for that game, and the removal says so. The
-section also counts the rows in NotProton's folder, everyone's, of the 32
-NotProton reads. `--plugins-install [<id>]` and `--plugins-remove <id>` do the
+while a game's fix uses it stays for that game, and the removal says so. `--plugins-report` ends with the count of rows in NotProton's folder,
+everyone's, of the 32 NotProton reads. `--plugins-install [<id>]` and `--plugins-remove <id>` do the
 same from the command line. On a Mac
 that had them before that, the ones already there count as installed. The tab
 shows how each one stands: in place, not in place yet, not installed, or why it

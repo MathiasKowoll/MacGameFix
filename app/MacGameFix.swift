@@ -102,8 +102,6 @@ final class Model: ObservableObject {
     @Published var pluginsLine = ""
     /// How the installed NotProton stands to the versions MacGameFix was tested with (NotProtonVersion.swift).
     @Published var notProtonVersion: (text: String, warns: Bool)? = nil
-    /// The rows in NotProton's folder, of the 32 it reads.
-    @Published var pluginRows = 0
     @Published var agentOn = LaunchAgent.enabled
     @Published var events: [AgentEvent] = []
     @Published var updateLine = ""
@@ -297,7 +295,6 @@ final class Model: ObservableObject {
         Task {
             plugins = await Task.detached { NotProtonPlugins.states() }.value
             writePadOnce()
-            pluginRows = await Task.detached { NotProtonPlugins.rows() }.value
             notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
         }
     }
@@ -314,7 +311,6 @@ final class Model: ObservableObject {
             pluginsLine = said.isEmpty ? "Nothing to do." : said.joined(separator: "\n")
             let name = id.map { id in plugins?.first { $0.id == id }?.label ?? id }
             WindowLog.shared.note("NotProton plugins — " + (name.map { (remove ? "remove " : "install ") + $0 } ?? "install all"), pluginsLine)
-            pluginRows = await Task.detached { NotProtonPlugins.rows() }.value
             plugins = await Task.detached { NotProtonPlugins.states() }.value
             writePadOnce()
             busy = false
@@ -2176,8 +2172,6 @@ struct NotProtonPluginsSection: View {
                     }
                 }
                 HStack {
-                    Text("\(model.pluginRows) of the \(NotProtonRow.maxRows) rows NotProton reads are in its folder.")
-                        .font(.caption).foregroundStyle(model.pluginRows >= NotProtonRow.maxRows ? .orange : .secondary)
                     Spacer()
                     Button(plugins.contains { $0.state == .notInstalled } ? "Install All" : "Put in Place") { model.installPlugins() }
                         .disabled(model.busy || !plugins.contains { $0.state == .behind || $0.state == .notInstalled })
