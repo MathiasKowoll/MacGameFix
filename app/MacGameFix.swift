@@ -1701,10 +1701,16 @@ struct GamesView: View {
         }
     }
 
-    /// A game whose fix the D3DMetal of its NotProton tool makes unneeded (Game.notNeededFrom:
-    /// only the CrossOver 26 tool still needs it), with nothing of the fix in place: it plays as it
-    /// is, and is not listed (the user, 2026-12-08: a game that needs nothing does not show here).
+    /// A game that needs nothing of its own where it runs, with nothing of its fix in place: it
+    /// plays as it is, and is not listed (the user, 2026-12-08: a game the codecs alone fix does
+    /// not show here). Two kinds:
+    /// - its installer says "notneeded": a fix that was only a decoder for the game's videos,
+    ///   where the Video codecs plugin plays them (RESIDENT EVIL 2 and 3, Devil May Cry 5);
+    /// - its fix is one the D3DMetal of its NotProton tool makes unneeded (Game.notNeededFrom:
+    ///   only the CrossOver 26 tool still needs it).
+    /// A fix still in place reads outdated, and stays listed until an install takes it out.
     private func notNeeded(_ hit: Hit) -> Bool {
+        if hit.state == .notNeeded { return true }
         guard !hit.game.notNeededFrom.isEmpty, let tool = hit.tool, !tool.hasPrefix("notproton-26") else { return false }
         return hit.state == .absent
     }
