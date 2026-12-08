@@ -507,7 +507,7 @@ struct NativeInstallerSection: View {
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             HStack {
-                if let url = URL(string: port.page) { Link("By \(port.by)", destination: url).font(.caption) }
+                if let url = URL(string: port.page) { Link("By \(port.by)", destination: url).font(.appNote) }
                 Spacer()
                 Button(action) { model.install(port, extra: extra) }
                     .disabled(model.busy != nil || state == .installing)
@@ -525,7 +525,7 @@ struct NativeInstallerSection: View {
                 }
             }
             if let line = model.lines[port.id] {
-                Text(line).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(line).font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         } header: {
             ImprovementHeader(symbol: "shippingbox", title: port.title, summary: port.summary, count: count)
@@ -549,7 +549,7 @@ struct NativeInstallersView: View {
                         Text("Ports that come with their own installer. MacGameFix downloads the one in the port's latest "
                              + "release on GitHub, checks it is the file that release lists, and opens it; the installer finds "
                              + "your Windows copy of the game and builds the port on this Mac.")
-                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .font(.appCallout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 ForEach(model.ports) { port in

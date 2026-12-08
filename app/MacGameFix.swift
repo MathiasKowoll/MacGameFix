@@ -1499,6 +1499,26 @@ extension View {
     }
 }
 
+/// The app's text sizes, a step above macOS's own (the user, 2026-12-08: the text was small
+/// everywhere). Every view takes its size from here, so it is changed in one place. The body
+/// size is set on each window's root (ContentView), and every text without a size of its own
+/// takes it from there.
+extension Font {
+    static let appBody = Font.system(size: 14)
+    /// Was .callout (12 pt).
+    static let appCallout = Font.system(size: 13)
+    /// Was .caption (10 pt): notes under a row, the footers.
+    static let appNote = Font.system(size: 12)
+    /// Was .caption2 (10 pt).
+    static let appSmall = Font.system(size: 11)
+    /// Was .headline (13 pt, bold).
+    static let appHeadline = Font.system(size: 14, weight: .semibold)
+    /// Was .title3 (15 pt).
+    static let appTitle3 = Font.system(size: 17)
+    /// Was .title2 (17 pt).
+    static let appTitle2 = Font.system(size: 20)
+}
+
 struct ContentView: View {
     @StateObject private var model = Model()
     @State private var windowSize = CGSize.zero
@@ -1537,13 +1557,14 @@ struct ContentView: View {
                         ProgressView().controlSize(.small)
                     }
                 }
-                Text(model.status).font(.callout)
+                Text(model.status).font(.appCallout)
             }
         }
         .padding(16)
         // Six tabs of 107 pt each (the width "Improvements" sets), centred clear of the window's buttons:
         // at 620 pt they went behind the toolbar's overflow menu (seen 2026-10-20).
         // A seventh tab, CrossOver, needs 107 pt more.
+        .font(.appBody)
         .frame(minWidth: model.crossOverOn ? 830 : 720, minHeight: 460)
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { windowSize = $0 }
         .environment(\.windowSize, windowSize)
@@ -1638,17 +1659,17 @@ struct UpdateBanner: View {
                 }
             }
             ForEach(model.whatsNew.prefix(6), id: \.self) { line in
-                Text(verbatim: "• " + line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: "• " + line).font(.appNote).foregroundStyle(.secondary).lineLimit(1)
             }
             if model.appOffer != nil, let why = model.appCannot {
                 Text("\(why) Take the new MacGameFix from its page: What's New.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.appNote).foregroundStyle(.secondary)
             }
             if !model.appError.isEmpty {
-                Text(model.appError).font(.caption).foregroundStyle(.orange)
+                Text(model.appError).font(.appNote).foregroundStyle(.orange)
             }
         }
-        .font(.callout)
+        .font(.appCallout)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
@@ -1671,7 +1692,7 @@ struct FixesBanner: View {
                 .disabled(model.busy)
                 .help("Installs the newer build of the fix in each of these games, as Install Selected does in Games.")
         }
-        .font(.callout)
+        .font(.appCallout)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
@@ -1700,11 +1721,11 @@ struct PluginsBanner: View {
             }
             // What the install said when it could not go ahead: Steam open, or a NotProton too old.
             if !model.pluginsLine.isEmpty {
-                Text(model.pluginsLine).font(.caption).foregroundStyle(.secondary)
+                Text(model.pluginsLine).font(.appNote).foregroundStyle(.secondary)
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .font(.callout)
+        .font(.appCallout)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
@@ -1796,11 +1817,11 @@ struct GamesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(scope == .crossOver ? "CrossOver" : "NotProton").font(.title2.bold())
+                Text(scope == .crossOver ? "CrossOver" : "NotProton").font(.appTitle2.bold())
                 Text(scope == .crossOver
                      ? "The games in a CrossOver bottle. Their fixes go into each game's own folder, a few also into its bottle, and never change CrossOver. Quit a game before changing its fix."
                      : "NotProton loads each game's fix from its plugins: nothing goes into the game's folder, so a file check or an update in Steam leaves it alone. A few fixes also go into the game's prefix, one into a macOS game's app. Quit a game before changing its fix.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.appCallout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -1812,7 +1833,7 @@ struct GamesView: View {
                 // 2026-12-08); here only those installed by hand (Game.byHand).
                 if scope == .notProton {
                     Text("Game fixes, in Improvements › NotProton plugins, installs each game's fix.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.appNote).foregroundStyle(.secondary)
                 }
                 if scope == .crossOver || shownHits.contains(where: byHand) {
                     Button("Select All") { selection.wrappedValue = Set(shownHits.filter(installsHere).map(\.id)) }
@@ -1834,14 +1855,14 @@ struct GamesView: View {
                 .fixedSize()
                 if !model.toReview.isEmpty {
                     Toggle("Only the marked games to review (\(model.toReview.count))", isOn: $model.onlyReview)
-                        .font(.callout)
+                        .font(.appCallout)
                 }
                 Spacer()
                 if filter == .allFixes {
                     Text("\(model.games.count) fix(es), \(Set(model.hits.filter(shows).map(\.game.name)).count) of their games here")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.appNote).foregroundStyle(.secondary)
                 } else if !shownHits.isEmpty {
-                    Text("\(shownHits.count) game(s)").font(.caption).foregroundStyle(.secondary)
+                    Text("\(shownHits.count) game(s)").font(.appNote).foregroundStyle(.secondary)
                 }
             }
             if rows.isEmpty {
@@ -1854,7 +1875,7 @@ struct GamesView: View {
                         .foregroundStyle(.secondary)
                     Text("Supported: " + model.games.filter { scope == .notProton || !$0.notProtonOnly }
                             .map(\.name).joined(separator: ", "))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.appNote).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     Spacer()
                 }
@@ -1867,23 +1888,23 @@ struct GamesView: View {
                                 Text(row.game.name).fontWeight(.semibold)
                                 if row.game.testing != nil || row.game.supportStatus == "WIP" {
                                     Text(row.game.supportStatus == "WIP" ? "WIP" : "Testing")
-                                        .font(.caption2.bold())
+                                        .font(.appSmall.bold())
                                         .padding(.horizontal, 5).padding(.vertical, 1)
                                         .background(.orange.opacity(0.2), in: Capsule())
                                         .foregroundStyle(.orange)
                                 }
                             }
-                            Text(row.game.symptom).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Text(row.game.symptom).font(.appNote).foregroundStyle(.secondary).lineLimit(2)
                             // What the game runs with in NotProton: MacGameFix's rows on for it.
                             if let hit = row.hit, !hit.crossOver, let on = model.rowsOn(hit) {
                                 Text(on.isEmpty ? "No row of MacGameFix's on in NotProton" : "On: " + on.joined(separator: ", "))
-                                    .font(.caption).foregroundStyle(on.isEmpty ? Color.secondary : Color.accentColor).lineLimit(2)
+                                    .font(.appNote).foregroundStyle(on.isEmpty ? Color.secondary : Color.accentColor).lineLimit(2)
                                     .help("MacGameFix's rows switched on for the game in its Steam launch options, "
                                           + "which NotProton's options for the game write.")
                             }
                             if row.game.instructions != nil {
                                 Button("Special instructions…") { instructionsFor = row.game }
-                                    .buttonStyle(.link).font(.caption)
+                                    .buttonStyle(.link).font(.appNote)
                                     .help("What this fix needs from you besides installing it, such as launch options.")
                             }
                         }
@@ -1893,12 +1914,12 @@ struct GamesView: View {
                     .width(min: 150, ideal: 200)
                     TableColumn("Requires") { row in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(row.game.requirementNote ?? "—").font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                            Text(row.game.requirementNote ?? "—").font(.appNote).foregroundStyle(.secondary).lineLimit(3)
                                 .help(row.game.requirementNote ?? "")
                             ForEach(scope == .crossOver ? model.missingImprovements(row.game) : []) { part in
                                 HStack(spacing: 4) {
                                     Label("\(part.title) is not installed", systemImage: "exclamationmark.triangle.fill")
-                                        .labelStyle(.titleAndIcon).font(.caption).foregroundStyle(.orange).lineLimit(2)
+                                        .labelStyle(.titleAndIcon).font(.appNote).foregroundStyle(.orange).lineLimit(2)
                                     Button("Install…") { model.setAllEngine(part, true) }
                                         .controlSize(.mini).disabled(model.busy)
                                 }
@@ -1926,7 +1947,7 @@ struct GamesView: View {
                     .width(44)
                     TableColumn("Goes into") { row in
                         if let hit = row.hit { GamePrefixCell(hit: hit, model: model) }
-                        else { Text("—").font(.caption).foregroundStyle(.secondary) }
+                        else { Text("—").font(.appNote).foregroundStyle(.secondary) }
                     }
                     .width(min: 110, ideal: 140)
                 }
@@ -1944,7 +1965,7 @@ struct GamesView: View {
             // width leaves 688.
             HStack {
                 Text("Played a game? Select it to report that its fix works, or that it works without it.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.appNote).foregroundStyle(.secondary)
                 Spacer()
                 if model.selected.count == 1, model.selected.first?.game.exe.lowercased() == "forzahorizon6.exe" {
                     Menu("Diagnostics") {
@@ -2015,23 +2036,23 @@ struct GameStatusCell: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(hit.state.label).foregroundStyle(hit.state.color)
             if let o = hit.outcome {
-                Text(o).font(.caption).foregroundStyle(.orange).lineLimit(2).help(o)
+                Text(o).font(.appNote).foregroundStyle(.orange).lineLimit(2).help(o)
             }
             if let b = hit.blocker {
                 // Waiting for a recipe is not a fault: a catalog update ends it. Nor is a fix not needed.
-                Text(b).font(.caption).foregroundStyle([.noRecipe, .notNeeded].contains(hit.state) ? Color.secondary : Color.red).lineLimit(2).help(b)
+                Text(b).font(.appNote).foregroundStyle([.noRecipe, .notNeeded].contains(hit.state) ? Color.secondary : Color.red).lineLimit(2).help(b)
             }
             // What the installer says of a fix it finds half in place (its "Why:" line): a fix in
             // NotProton's plugins for a game moved to the FEX tool, where it is not loaded.
             if hit.blocker == nil, hit.state == .half, let n = hit.note, !n.isEmpty {
                 let said = n.prefix(1).uppercased() + n.dropFirst()
-                Text(said).font(.caption).foregroundStyle(.orange).lineLimit(3).help(said)
+                Text(said).font(.appNote).foregroundStyle(.orange).lineLimit(3).help(said)
             }
             if let line = model.keptLine(hit), line.word == "Failed" {
                 let detail = "In the background: \(line.detail ?? "the fix did not take.")"
-                Text(detail).font(.caption).foregroundStyle(.orange).lineLimit(2).help(detail)
+                Text(detail).font(.appNote).foregroundStyle(.orange).lineLimit(2).help(detail)
                 if let r = line.report, let url = URL(string: r) {
-                    Button("Report on GitHub…") { NSWorkspace.shared.open(url) }.font(.caption).buttonStyle(.link)
+                    Button("Report on GitHub…") { NSWorkspace.shared.open(url) }.font(.appNote).buttonStyle(.link)
                 }
             }
         }
@@ -2076,7 +2097,7 @@ struct GamePrefixCell: View {
     @ViewBuilder private var noPlugins: some View {
         if hit.offersRowWay || pluginsOnly, !hit.rowCan, let why = hit.rowWhy {
             Text("No plugins: " + (why.components(separatedBy: ": ").first ?? why))
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                .font(.appSmall).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 .help("NotProton's plugins cannot be used here: " + why + ".")
         }
     }
@@ -2132,16 +2153,16 @@ struct GamePrefixCell: View {
 
     var body: some View {
         if hit.game.inApp {
-            Text("Its app").font(.caption).foregroundStyle(.secondary)
+            Text("Its app").font(.appNote).foregroundStyle(.secondary)
                 .help("Changes the game's executable and signs it again ad hoc; the original is kept in MacGameFix's app-backup folder.")
         } else if pluginsOnly {
             VStack(alignment: .leading, spacing: 2) {
-                Text("NotProton's plugins").font(.caption).foregroundStyle(.secondary)
+                Text("NotProton's plugins").font(.appNote).foregroundStyle(.secondary)
                     .help(wayHelp("plugin"))
                 // A fix put beside the game by an earlier MacGameFix: Install moves it.
                 if let way = hit.way, way != "plugin" {
                     Text("Now " + (hit.game.inPrefix ? "in its prefix" : "beside the game") + "; Install moves it")
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .font(.appSmall).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 noPlugins
             }
@@ -2160,7 +2181,7 @@ struct GamePrefixCell: View {
                         .disabled(!hit.rowCan)
                     Toggle(other, isOn: Binding(get: { now == "folder" }, set: { if $0 { model.chooseWay(hit, "folder") } }))
                 } label: {
-                    Text(now == "plugin" ? "NotProton's plugins" : other).font(.caption)
+                    Text(now == "plugin" ? "NotProton's plugins" : other).font(.appNote)
                 }
                 .disabled(model.busy)
                 .help(wayHelp(now))
@@ -2168,15 +2189,15 @@ struct GamePrefixCell: View {
                 // as where the fix was (2026-12-04).
                 if let installedWhere {
                     Text("Now in " + installedWhere + (hit.way == now ? "" : "; Install moves it"))
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .font(.appSmall).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 noPlugins
             }
         } else if !hit.game.needsPrefix {
-            Text(hit.game.inPrefix ? "Its prefix" : "Its folder").font(.caption).foregroundStyle(.secondary)
+            Text(hit.game.inPrefix ? "Its prefix" : "Its folder").font(.appNote).foregroundStyle(.secondary)
         } else if places.count <= 1 {
             VStack(alignment: .leading, spacing: 2) {
-                Text(hit.chosen.first.map(name) ?? "—").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(hit.chosen.first.map(name) ?? "—").font(.appNote).foregroundStyle(.secondary).lineLimit(2)
                     .help(placeHelp(hit.chosen.first))
                 noPlugins
             }
@@ -2189,7 +2210,7 @@ struct GamePrefixCell: View {
             } label: {
                 Text(hit.chosen.isEmpty ? "Choose…"
                      : hit.chosen.count == 1 ? name(hit.chosen[0]) : "\(hit.chosen.count) places")
-                    .font(.caption)
+                    .font(.appNote)
             }
             .disabled(model.busy)
             .help(hit.chosen.count == 1 ? placeHelp(hit.chosen[0])
@@ -2217,7 +2238,7 @@ struct EngineView: View {
                               systemImage: "lock.shield")
                         Text("Turn MacGameFix on in System Settings › Privacy & Security › App Management, then check again. "
                              + "Releases signed with MacGameFix's Developer ID are expected to keep this permission across updates; the first update from a release made before the Developer ID, or a build not signed with it, may need it turned on again.")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         HStack {
                             Spacer()
                             Button("Check Again") { model.checkAppManagement() }
@@ -2250,7 +2271,7 @@ struct EngineView: View {
                      + "It installs a helper that runs as administrator from the Mac's start, in "
                      + "/Library/PrivilegedHelperTools with its LaunchDaemon, and the option in NotProton. "
                      + "macOS asks for your password. Off removes them.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if model.fansState == .outdated {
                     LabeledContent("This MacGameFix carries a newer helper") {
                         Button("Update…") { model.setFans(true) }.disabled(model.busy)
@@ -2258,10 +2279,10 @@ struct EngineView: View {
                     .foregroundStyle(.orange)
                 }
                 if model.fansState != .absent && !model.fansLine.isEmpty {
-                    Text(model.fansLine).font(.caption).foregroundStyle(.secondary)
+                    Text(model.fansLine).font(.appNote).foregroundStyle(.secondary)
                 }
                 if !model.fansError.isEmpty {
-                    Text(model.fansError).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    Text(model.fansError).font(.appNote).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 }
             } header: {
                 ImprovementHeader(symbol: "fan", title: "Fans",
@@ -2269,7 +2290,7 @@ struct EngineView: View {
                                   count: model.fansState == .absent ? "Off" : "On")
             } footer: {
                 Text("Once enabled, turn it on for each game in NotProton's options for that game, under MacGameFix / Performance: Max fan speed. A game that runs hot can also be shown fewer processors there. For the games NotProton runs. Apple silicon only.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.appNote).foregroundStyle(.secondary)
             }
 
             Section {
@@ -2280,7 +2301,7 @@ struct EngineView: View {
                           + "this on, once a game is closed the file it last wrote is copied over the others, so every "
                           + "start finds them. The copies take no space of their own.")
                 if model.settings.shaderCache && !model.shaderLine.isEmpty {
-                    Text(model.shaderLine).font(.caption).foregroundStyle(.secondary)
+                    Text(model.shaderLine).font(.appNote).foregroundStyle(.secondary)
                 }
             } header: {
                 ImprovementHeader(symbol: "square.stack.3d.up", title: "Shaders",
@@ -2288,7 +2309,7 @@ struct EngineView: View {
                                   count: model.settings.shaderCache ? "On" : "Off")
             } footer: {
                 Text("For the games NotProton runs. Done from the menu bar while a game is closed; nothing is compiled, and nothing of CrossOver's own cache is touched.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.appNote).foregroundStyle(.secondary)
             }
 
         }
@@ -2345,7 +2366,7 @@ struct CrossOverImprovementsView: View {
                     Text("DualSense controllers, below, goes into a CrossOver app itself and stays kept up there. "
                          + "The other fixes for CrossOver go beside a game, in Games above. Under NotProton nothing "
                          + "here is needed: a game gets the controllers from NotProton's plugins.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -2373,7 +2394,7 @@ struct CrossOverImprovementsView: View {
             } footer: {
                 Text("New Wine modules come with MacGameFix's updates, in Settings. This MacGameFix has modules for: "
                      + model.engineBuilds.map(\.crossover).joined(separator: ", ") + ".")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.appNote).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -2448,25 +2469,25 @@ struct NotProtonPluginsSection: View {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text(plugin.label)
                                 if !words.isEmpty, plugin.state != .behind {
-                                    Text(words).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                    Text(words).font(.appNote).monospacedDigit().foregroundStyle(.secondary)
                                 }
                             }
                             if plugin.state == .behind, !changes.isEmpty {
-                                Text(changes).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                Text(changes).font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             }
                             // Which NotProton and which CrossOver builds this build of the plugin is made for.
                             if !works.isEmpty {
-                                Text(works).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                Text(works).font(.appSmall).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
                 }
                 if let version = model.notProtonVersion {
-                    Text(version.text).font(.caption).foregroundStyle(version.warns ? .orange : .secondary)
+                    Text(version.text).font(.appNote).foregroundStyle(version.warns ? .orange : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !model.pluginsLine.isEmpty {
-                    Text(model.pluginsLine).font(.caption).foregroundStyle(.secondary)
+                    Text(model.pluginsLine).font(.appNote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
@@ -2486,7 +2507,7 @@ struct NotProtonPluginsSection: View {
                  + "found here at once, of those Steam does not have yet ahead, turned on for its game once Steam has it and is closed. "
                  + (ControlsChecks.summary().map { "Its checks passed on CrossOver \($0); it is for the NotProton tools of those builds. " } ?? "")
                  + "All but the Unreal one need NotProton's plugin host, which NotProton has from 1.3.0.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.appNote).foregroundStyle(.secondary)
         }
     }
 }
@@ -2501,11 +2522,11 @@ struct ImprovementHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: symbol).foregroundStyle(.tint).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline).foregroundStyle(.primary)
-                Text(summary).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.appHeadline).foregroundStyle(.primary)
+                Text(summary).font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            Text(count).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            Text(count).font(.appNote).monospacedDigit().foregroundStyle(.secondary)
         }
         .textCase(nil)
         .padding(.bottom, 2)
@@ -2539,7 +2560,7 @@ struct ImprovementSection: View {
                 .help(part.detail)
         } footer: {
             HStack(alignment: .firstTextBaseline) {
-                Text(part.footer).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(part.footer).font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("All") { model.setAllEngine(part, true) }
                     .disabled(available.allSatisfy { model.engineKept($0) })
@@ -2581,10 +2602,10 @@ struct ReportView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("A game that does not work").font(.headline)
+                Text("A game that does not work").font(.appHeadline)
                 Text("Click it. MacGameFix looks at what the game is made of, without changing anything in it, and walks "
                      + "you through a report for an issue on GitHub, which is where it gets fixed. The report names that game alone.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 20)
             .padding(.top, 14)
@@ -2623,7 +2644,7 @@ struct ReportView: View {
                 HStack {
                     Text(model.probeGames.isEmpty ? "No Steam game found."
                          : filtered.isEmpty ? "No game matches." : "\(filtered.count) game(s)")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.appNote).foregroundStyle(.secondary)
                     Spacer()
                     Picker("Show", selection: $perPage) {
                         ForEach([15, 25, 50, 100], id: \.self) { Text("\($0)").tag($0) }
@@ -2631,7 +2652,7 @@ struct ReportView: View {
                     .fixedSize()
                     Button { page = max(0, page - 1) } label: { Image(systemName: "chevron.left") }
                         .disabled(page == 0)
-                    Text("Page \(min(page, pages - 1) + 1) of \(pages)").font(.caption).monospacedDigit()
+                    Text("Page \(min(page, pages - 1) + 1) of \(pages)").font(.appNote).monospacedDigit()
                     Button { page = min(pages - 1, page + 1) } label: { Image(systemName: "chevron.right") }
                         .disabled(page >= pages - 1)
                 }
@@ -2667,14 +2688,14 @@ struct ReportSheet: View {
                     HStack(alignment: .center, spacing: 14) {
                         PadCover(appid: game.appid, height: 96)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(game.name).font(.title3)
+                            Text(game.name).font(.appTitle3)
                             Text("Steam app \(game.appid). "
                                  + (game.places.isEmpty ? "No prefix or bottle found beside its library."
                                     : "Runs in: " + game.places.joined(separator: ", ") + "."))
-                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             Text(model.probeFixes[game.id].map { "MacGameFix has a fix for it in Games: \($0)." }
                                  ?? "MacGameFix has no fix for it yet.")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.appNote).foregroundStyle(.secondary)
                         }
                     }
                     .padding(.bottom, 4)
@@ -2694,7 +2715,7 @@ struct ReportSheet: View {
                     Text("1. What MacGameFix found in the game")
                 } footer: {
                     Text("Read from the game's folder alone; nothing in it was changed.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.appNote).foregroundStyle(.secondary)
                 }
                 Section("2. Before you make the report") {
                     ForEach(Array(symptom.steps.enumerated()), id: \.offset) { n, step in
@@ -2732,7 +2753,7 @@ struct ReportSheet: View {
                 } footer: {
                     Text("The report names this game alone, writes your home folder as ~ and leaves your Mac's name out. "
                          + "It adds the game's own log when the game writes one.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.appNote).foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
@@ -2774,9 +2795,9 @@ struct ControllersView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Every game").font(.headline)
+                    Text("Every game").font(.appHeadline)
                     Text(model.pad.defaults.summary.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        .font(.appNote).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer()
                 Button("Every Game's Settings…") { global = true }
@@ -2789,7 +2810,7 @@ struct ControllersView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Per game").font(.headline)
+                    Text("Per game").font(.appHeadline)
                     TextField("Search", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
                     Spacer()
                     Button("Look Again") { model.scanPad() }
@@ -2813,7 +2834,7 @@ struct ControllersView: View {
                 HStack {
                     Text(model.padGames.isEmpty ? "No Steam game, or game added to Steam, found."
                          : filtered.isEmpty ? "No game matches." : "\(filtered.count) game(s)")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.appNote).foregroundStyle(.secondary)
                     Spacer()
                     Picker("Show", selection: $perPage) {
                         ForEach([15, 25, 50, 100], id: \.self) { Text("\($0)").tag($0) }
@@ -2822,7 +2843,7 @@ struct ControllersView: View {
                     .help("How many games a page shows.")
                     Button { page = max(0, page - 1) } label: { Image(systemName: "chevron.left") }
                         .disabled(page == 0)
-                    Text("Page \(min(page, pages - 1) + 1) of \(pages)").font(.caption).monospacedDigit()
+                    Text("Page \(min(page, pages - 1) + 1) of \(pages)").font(.appNote).monospacedDigit()
                     Button { page = min(pages - 1, page + 1) } label: { Image(systemName: "chevron.right") }
                         .disabled(page >= pages - 1)
                 }
@@ -2876,7 +2897,7 @@ struct PadOptionRows: View {
     private func label(_ text: String, _ key: PartialKeyPath<PadOptions>, _ about: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             title(text, key)
-            Text(about).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(about).font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -2979,12 +3000,12 @@ private let padTriggerAbout: [String: (feel: String, suits: String, strength: St
 private struct PadTriggerGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("What each effect does").font(.headline)
+            Text("What each effect does").font(.appHeadline)
             Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 8) {
                 GridRow {
                     Text("Effect"); Text("How it feels"); Text("Suits"); Text("Default strength")
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.appNote).foregroundStyle(.secondary)
                 Divider().gridCellUnsizedAxes(.horizontal)
                 ForEach(PadTrigger.effects, id: \.self) { e in
                     GridRow {
@@ -2999,12 +3020,12 @@ private struct PadTriggerGuide: View {
             Text("While the other is pressed: a second effect that replaces a trigger's own while the other "
                  + "trigger is held, a weapon on R2 while L2 aims, say. The other counts as pressed from about a sixth "
                  + "of its travel.")
-                .font(.caption).foregroundStyle(.secondary).frame(width: 640, alignment: .leading)
+                .font(.appNote).foregroundStyle(.secondary).frame(width: 640, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Strength runs from 1, light, to 8, the pad's strongest; Default is each effect's own. The pad "
                  + "keeps an effect until something else is written: the Wine modules release the triggers when the "
                  + "game's Wine stops, or when the next game starts.")
-                .font(.caption).foregroundStyle(.secondary).frame(width: 640, alignment: .leading)
+                .font(.appNote).foregroundStyle(.secondary).frame(width: 640, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
@@ -3094,7 +3115,7 @@ struct PadTriggersSection<Footer: View>: View {
                         Text("\(label), \((padTriggerNames[chosen] ?? chosen).lowercased()): \(padTriggerAbout[chosen]?.feel ?? "")")
                     }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.appNote).foregroundStyle(.secondary)
                 Spacer()
                 Button("What Each Effect Does…") { guide = true }
                     .popover(isPresented: $guide, arrowEdge: .trailing) { PadTriggerGuide() }
@@ -3105,7 +3126,7 @@ struct PadTriggersSection<Footer: View>: View {
                 Text("For a game that sets none of its own, such as an XInput title. A game that sets one takes "
                      + "that trigger over, unless the trigger replaces the game's own effect. A change reaches a game "
                      + "that is running within a second.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.appNote).foregroundStyle(.secondary)
             }
         } footer: {
             footer()
@@ -3232,7 +3253,7 @@ struct PadTryRow: View {
             Text(tester.running == kind || (tester.running == nil && !tester.status.isEmpty) ? tester.status
                  : kind == .haptics ? "Plays a rumble soft, medium and strong, then hits left and right, at the strength above for the pad connected and how it is connected."
                  : "Sets the effects above on the pad connected; rumble and recoil follow a stand-in for a game's rumble.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.appNote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button(tester.running == kind ? "Stop" : "Try for \(PadTester.seconds) Seconds") {
@@ -3276,7 +3297,7 @@ struct PadGlobalSheet: View {
                              + "opens the bottle, so make a change before you open it there, or quit and open it "
                              + "again. The haptics' strength is read each time a game starts its haptics. A game's "
                              + "own settings win, and so do its suggested ones.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.appNote).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -3287,7 +3308,7 @@ struct PadGlobalSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         PadTryRow(tester: model.padTester, kind: .triggers, options: model.pad.defaults)
                         Text("Measured with NOTPROTON_RAW_CONTROLLERS=1 in the game's launch options and Steam Input off.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.appNote).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -3394,7 +3415,7 @@ struct PadGameSheet: View {
         .help("The row loads the controls into this game; off, a NotProton runner that keeps CodeWeavers' files "
               + "gives the game the pad as Wine does, and the settings below do not reach it.")
         if !rowLine.isEmpty {
-            Text(rowLine).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            Text(rowLine).font(.appNote).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -3408,14 +3429,14 @@ struct PadGameSheet: View {
                     HStack(alignment: .center, spacing: 14) {
                         PadCover(appid: game.appid, height: 96)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(game.name).font(.title3)
+                            Text(game.name).font(.appTitle3)
                             Text("In blue, or marked with a dot, what is this game's own; the rest follows "
                                  + (preset == nil ? "every game's." : "the suggested settings, then every game's."))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.appNote).foregroundStyle(.secondary)
                             Text("They apply under NotProton, from the game's next start; the trigger effects while it "
                                  + "runs. A CrossOver bottle does not tell the modules which game runs, so there every "
                                  + "game's settings apply.")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.appNote).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -3447,13 +3468,13 @@ struct PadGameSheet: View {
                     Text("To report a problem: turn on Diagnose, play the moment that goes wrong, close the game, then "
                          + "make a report and attach it to the issue that opens. The report names this game alone, and "
                          + "your home folder is written ~.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Text("If these settings feel right, share them the same way: shared settings that a report backs "
                          + "become this game's suggested ones for everyone.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Text("If it vibrates, say so the same way, once for each controller and connection you played: "
                          + "a game's report that it vibrates adds it to the list of games played for vibration.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 4) {
                         if let preset {
                             Text("Suggested: \(preset.options.summary.joined(separator: ", ")). \(preset.measured)")
@@ -3468,7 +3489,7 @@ struct PadGameSheet: View {
                         if !seen.isEmpty { Text("Seen: " + seen.joined(separator: ", ") + ".") }
                         Text(game.nonSteam ? "Added to Steam as a non-Steam game, game id \(game.appid)" : "Steam app \(game.appid)")
                     }
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.appNote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -3510,9 +3531,9 @@ struct EngineSwitch: View {
                         .foregroundStyle(selectable ? row.state.color : .secondary)
                     if let o = row.outcome { Text(o).foregroundStyle(.orange) }
                 }
-                .font(.caption)
+                .font(.appNote)
                 if model.engineOnlyKept(row.target) {
-                    Text(Engine.keptNote).font(.caption).foregroundStyle(.orange).help(Engine.keptDetail)
+                    Text(Engine.keptNote).font(.appNote).foregroundStyle(.orange).help(Engine.keptDetail)
                 }
             }
             Spacer()
@@ -3625,15 +3646,15 @@ struct SettingsView: View {
                 LabeledContent("Last looked") { Text(verbatim: UpdateWords.looked(model.lastLook)) }
                     .help("When MacGameFix last asked whether anything is new, from the menu bar or from this window.")
                 if model.hasBanner {
-                    Text(verbatim: model.noticeLine).font(.caption).foregroundStyle(.orange)
+                    Text(verbatim: model.noticeLine).font(.appNote).foregroundStyle(.orange)
                 } else if !model.updateLine.isEmpty {
-                    Text(model.updateLine).font(.caption).foregroundStyle(.secondary)
+                    Text(model.updateLine).font(.appNote).foregroundStyle(.secondary)
                 }
             } header: {
                 Text("Updates")
             } footer: {
                 Text("One update brings everything: MacGameFix, the game fixes, the Wine modules and the NotProton plugins.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.appNote).foregroundStyle(.secondary)
             }
 
             Section {
@@ -3645,7 +3666,7 @@ struct SettingsView: View {
                 Text("Testing")
             } footer: {
                 Text("A fix being tested has not been played by MacGameFix yet. It joins the others once it has been.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.appNote).foregroundStyle(.secondary)
             }
 
             // Off for whoever never used CrossOver with MacGameFix; on by itself for whoever did
@@ -3659,7 +3680,7 @@ struct SettingsView: View {
                 Text("CrossOver")
             } footer: {
                 Text("Games on NotProton get their fixes from NotProton's plugins and need nothing here.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.appNote).foregroundStyle(.secondary)
             }
 
             if !model.events.isEmpty {
@@ -3675,7 +3696,7 @@ struct SettingsView: View {
                                 Button("Report…") { NSWorkspace.shared.open(url) }
                             }
                         }
-                        .font(.caption)
+                        .font(.appNote)
                     }
                 }
             }
@@ -3684,10 +3705,10 @@ struct SettingsView: View {
                 DisclosureGroup("Folders searched (\(model.libraries.count))") {
                     ForEach(model.libraries, id: \.self) { lib in
                         HStack {
-                            Text(lib.path).font(.caption).lineLimit(1).truncationMode(.middle).help(lib.path)
+                            Text(lib.path).font(.appNote).lineLimit(1).truncationMode(.middle).help(lib.path)
                             Spacer()
                             if model.extraFolders.contains(lib) {
-                                Button("Remove") { model.removeExtra(lib) }.font(.caption).disabled(model.busy)
+                                Button("Remove") { model.removeExtra(lib) }.font(.appNote).disabled(model.busy)
                             }
                         }
                     }
@@ -3701,12 +3722,12 @@ struct SettingsView: View {
                 DisclosureGroup("Log") {
                     if windowLog.lines.isEmpty {
                         // An empty box read as a log that had failed.
-                        Text(WindowLog.empty).font(.caption).foregroundStyle(.secondary)
+                        Text(WindowLog.empty).font(.appNote).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         ScrollView {
                             Text(windowLog.lines.joined(separator: "\n"))
-                                .font(.system(.caption, design: .monospaced))
+                                .font(.system(size: 12, design: .monospaced))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
                         }
