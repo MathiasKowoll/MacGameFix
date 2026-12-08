@@ -1803,6 +1803,23 @@ check '[ "$(opts 2222)" = "" ] && ! has "$OUT" "2222" && has "$("$BIN" --rows-by
 # Game Feel's own switch writes through the same journal and record: turned off there, the pass leaves it off.
 check '[ "$(opts 3333)" = "NOTPROTON_MGF_CONTROLS=1 %command%" ] && [ "$("$BIN" --controls-row status 3333)" = "on, switched on here" ] && [ "$("$BIN" --controls-row off 3333)" = off ] && [ "$(opts 3333)" = "" ] && [ -z "$("$BIN" --rows-by-game | /usr/bin/grep ": switched on (")" ] && [ "$(opts 3333)" = "" ] && has "$("$BIN" --rows-by-game-report)" "3333 NOTPROTON_MGF_CONTROLS (Game Feel): switched off in Game Feel"' "a row the pass switched on reads in Game Feel as switched on here; turned off there, the pass does not switch it on again"
 check 'has "$("$BIN" --rows-by-game-report)" "1057090 NOTPROTON_MGF_SHADERS (catalog): the game is not installed" && ! has "$(cat "$RGVDF")" "1057090"' "a game no library has is left out"
+# A game fix laid down before its game (GameFixesAhead, notproton-game-fixes-ahead.sh --list): its
+# Game fix row waits for Steam to have the game, and goes into its launch options once it does.
+# The app's own catalog: the one these tests downloaded is from before the script.
+mv "$SUPPORT/MacGameFix/catalog" "$T/catalog-ahead"
+mkdir -p "$NPP/mgf-game-fixes/1382330"
+printf '# MacGameFix writes this file for app 1382330 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_GAME_FIX\n' > "$NPP/mgf-1382330.uses"
+check 'has "$("$BIN" --rows-by-game-report)" "1382330 NOTPROTON_MGF_GAME_FIX (ahead): the game is not installed" && ! has "$(cat "$RGVDF")" "1382330"' "a game fix laid down ahead waits for Steam to have its game"
+printf '"AppState"\n{\n\t"appid"\t\t"1382330"\n\t"name"\t\t"Game 1382330"\n}\n' > "$RG/steamapps/appmanifest_1382330.acf"
+/usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"1382330" { "LaunchOptions" "" }\n$1/' "$RGVDF"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333 1382330; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
+OUT=$("$BIN" --rows-by-game)
+check 'has "$OUT" "1382330 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$(opts 1382330)" "NOTPROTON_MGF_GAME_FIX=1"' "once Steam has the game, the pass switches its Game fix row on, with Steam closed"
+/usr/bin/perl -pi -e 's/\t\t"1382330" \{ "LaunchOptions" "[^"]*" \}\n//' "$RGVDF"
+rm -rf "$NPP/mgf-game-fixes" "$NPP/mgf-1382330.uses" "$RG/steamapps/appmanifest_1382330.acf" "$SUPPORT/MacGameFix/notproton-rows/1382330-"*
+/usr/bin/sed -i '' '/^1382330 /d' "$SUPPORT/MacGameFix/notproton-rows.applied"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
+mv "$T/catalog-ahead" "$SUPPORT/MacGameFix/catalog"
 # Installed later, while Steam is open: it waits for Steam to close.
 printf '"AppState"\n{\n\t"appid"\t\t"1057090"\n\t"name"\t\t"Game 1057090"\n}\n' > "$RG/steamapps/appmanifest_1057090.acf"
 /usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"1057090" { "LaunchOptions" "" }\n$1/' "$RGVDF"

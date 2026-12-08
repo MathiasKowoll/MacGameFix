@@ -2,7 +2,7 @@
 //
 // NotProton loads a plugin only into a game whose row is switched on in the game's launch
 // options (NOTPROTON_<ID>=1); a row has no "on for every game". So the rows a game is known to
-// want are switched on for it here, from three sources:
+// want are switched on for it here, from four sources:
 //
 //   the catalog   notproton-rows.json, carried by the signed fixes catalog: for each game by its
 //                 Steam app id, the rows that help it (Shaders kept whole for Ori and Phantom
@@ -15,6 +15,11 @@
 //                 them without the row. So installing the plugin is what puts the controls into
 //                 every game, as the Wine modules in a runner did, and Game Feel's switch takes
 //                 them out of one.
+//   ahead         a game fix laid down before its game (GameFixesAhead, NotProtonPlugins.swift):
+//                 the Game fix row it uses, once Steam has the game. A row's "default" in its
+//                 record is only what the game's page shows; NotProton applies the row only with
+//                 its variable in the launch options (webpatch.c, feat_rows), so the fix laid down
+//                 ahead does nothing until this switches it on.
 //
 // A row is switched on only where its plugin is installed and in place, only for a game a Steam
 // library has that runs on a NotProton tool the row is for (a game set up in Game Feel may run
@@ -87,6 +92,10 @@ enum RowsByGame {
             where appid.allSatisfy(\.isNumber) && !appid.isEmpty && !game.options.lines.isEmpty {
                 out.append(Want(appid: appid, id: controls, why: "Game Feel"))
             }
+        }
+        // A game fix laid down before its game (GameFixesAhead): its row, once Steam has the game.
+        for row in GameFixesAhead.rows() {
+            out.append(Want(appid: row.appid, id: row.id, why: "ahead"))
         }
         let tools = PrefixRunner.toolMap()
         for game in SteamGames.installed() where !game.nonSteam && runsOn(game.appid, controls, in: tools) {
@@ -165,8 +174,9 @@ enum RowsByGame {
         let ready = ready()
         let stale = retired.filter { id in Self.done().keys.contains { $0.hasSuffix(" \(id)") } }
         var done = Self.done()
+        // A game fix laid down ahead is there by the script's word: its row is not a plugin of the list.
         let todo = wanted().filter {
-            ready.contains($0.id) && done["\($0.appid) \($0.id)"] == nil && installed($0.appid) && runsOn($0.appid, $0.id)
+            (ready.contains($0.id) || $0.why == "ahead") && done["\($0.appid) \($0.id)"] == nil && installed($0.appid) && runsOn($0.appid, $0.id)
         }
         guard !todo.isEmpty || !stale.isEmpty, !NotProtonHost.open().contains("Steam") else { return [] }
         var said = stale.flatMap(undo)
@@ -221,7 +231,7 @@ enum RowsByGame {
                 state = d == "on" ? "switched on" : d == "off" ? "switched off in Game Feel"
                     : d.replacingOccurrences(of: "refused ", with: "not switched on, ")
             }
-            else if !ready.contains(want.id) { state = "waits for its plugin" }
+            else if !ready.contains(want.id) && want.why != "ahead" { state = "waits for its plugin" }
             else if !installed(want.appid) { state = "the game is not installed" }
             else if !runsOn(want.appid, want.id) { state = "the game does not run on a NotProton tool the row is for" }
             else { state = "to switch on while Steam is closed" }

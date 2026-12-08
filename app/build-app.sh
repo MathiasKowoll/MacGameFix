@@ -236,6 +236,9 @@ done
 # The rows kept for every game have no game's installer to name their script (NotProtonPlugins.swift
 # runs it); what it names is already what the games' installers name.
 PAYLOAD+=("notproton-every-game.sh")
+# The game fixes laid down before their games (GameFixesAhead in NotProtonPlugins.swift): the script
+# and its table; the installers it runs are the games' own, carried above.
+PAYLOAD+=("notproton-game-fixes-ahead.sh" "game-fixes-ahead.txt")
 # The rows switched on per game (RowsByGame.swift): the table, and the program that writes them.
 PAYLOAD+=("notproton-rows.json" "steam-launch-options.pl")
 # The native ports that come with an installer of their own (NativeInstallers.swift): which file of each.
@@ -360,7 +363,7 @@ echo "==> bundling ${#PAYLOAD[@]} files"
 for f in "${PAYLOAD[@]}"; do
   cp -a "$ROOT/fixes/$f" "$RES/$f"
 done
-for s in "${SCRIPTS[@]}" notproton-every-game.sh; do chmod +x "$RES/$s"; done
+for s in "${SCRIPTS[@]}" notproton-every-game.sh notproton-game-fixes-ahead.sh; do chmod +x "$RES/$s"; done
 for f in "${PLUGINS[@]}"; do
   cp -a "$ROOT/fixes/$f" "$RES/$f"
 done

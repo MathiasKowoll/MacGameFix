@@ -43,7 +43,8 @@
 // at the next one. A Mac with no note yet starts with the plugins it already has.
 //
 // "Engine fixes" is one more, kept the same way but written by the catalog's own script
-// (fixes/notproton-every-game.sh), since every game's installer writes that row too.
+// (fixes/notproton-every-game.sh), since every game's installer writes that row too. So are the
+// game fixes laid down before their games (GameFixesAhead, fixes/notproton-game-fixes-ahead.sh).
 //
 // Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -575,7 +576,8 @@ enum NotProtonPlugins {
     static func states() -> [(id: String, label: String, state: State)]? {
         guard FileManager.default.fileExists(atPath: Engine.notproton.path) else { return nil }
         let list = Installed.load() ?? Installed.found()
-        return all.map { ($0.id, $0.label, state($0, list)) } + [(EveryGameRows.id, EveryGameRows.label, EveryGameRows.state())]
+        return all.map { ($0.id, $0.label, state($0, list)) } + [(EveryGameRows.id, EveryGameRows.label, EveryGameRows.state()),
+                                                                 (GameFixesAhead.id, GameFixesAhead.label, GameFixesAhead.state())]
     }
 
     /// Each plugin's own version: the one this catalog carries, the one last put in place where
@@ -657,7 +659,7 @@ enum NotProtonPlugins {
     /// (NotProtonVersion.tooOld). What was done, and whether it was refused.
     static func install(only id: String? = nil) -> (said: [String], refused: Bool) {
         guard FileManager.default.fileExists(atPath: Engine.notproton.path) else { return ([], false) }
-        if let id, id != EveryGameRows.id, !all.contains(where: { $0.id == id }) {
+        if let id, id != EveryGameRows.id, id != GameFixesAhead.id, !all.contains(where: { $0.id == id }) {
             return (["\(id) is no plugin of MacGameFix's."], true)
         }
         var list = Installed.load() ?? Installed.found()
@@ -665,7 +667,8 @@ enum NotProtonPlugins {
             (id == nil || $0.id == id) && (list.waiting[$0.id] == nil || (!mine($0) && list.waiting[$0.id] == false))
         }
         let rows: State = id == nil || id == EveryGameRows.id ? EveryGameRows.state() : .inPlace
-        if !fresh.isEmpty || rows == .notInstalled {
+        let ahead: State = id == nil || id == GameFixesAhead.id ? GameFixesAhead.state() : .inPlace
+        if !fresh.isEmpty || rows == .notInstalled || ahead == .notInstalled {
             // A plugin goes into a NotProton the plugins are for; the installed ones are still kept.
             if let refusal = NotProtonVersion.tooOld() { return ([refusal], true) }
             if let refusal = closedFirst("install") { return ([refusal], true) }
@@ -675,6 +678,7 @@ enum NotProtonPlugins {
         list.save()
         var said = keep(everyGame: false)
         if rows == .notInstalled || rows == .behind { said += EveryGameRows.run([]) }
+        if ahead == .notInstalled || ahead == .behind { said += GameFixesAhead.run([]) }
         // The rows the catalog and Game Feel want, switched on for their games now that both are closed.
         said += RowsByGame.pass()
         return (said, false)
@@ -687,11 +691,12 @@ enum NotProtonPlugins {
     static func remove(_ id: String) -> (said: [String], refused: Bool) {
         let fm = FileManager.default
         guard fm.fileExists(atPath: Engine.notproton.path) else { return ([], false) }
-        guard id == EveryGameRows.id || all.contains(where: { $0.id == id }) else {
+        guard id == EveryGameRows.id || id == GameFixesAhead.id || all.contains(where: { $0.id == id }) else {
             return (["\(id) is no plugin of MacGameFix's."], true)
         }
         if let refusal = closedFirst("remove it") { return ([refusal], true) }
         if id == EveryGameRows.id { return (EveryGameRows.run(["--restore"]), false) }
+        if id == GameFixesAhead.id { return (GameFixesAhead.run(["--restore"]), false) }
         guard let p = all.first(where: { $0.id == id }) else { return ([], false) }
         var list = Installed.load() ?? Installed.found()
         var said: [String] = []
@@ -830,6 +835,9 @@ enum NotProtonPlugins {
         if noted == nil { EveryGameRows.adopt() }
         // The rows for every game, once installed, are kept by the catalog's script.
         if everyGame && EveryGameRows.state() == .behind { said += EveryGameRows.run([]) }
+        // So are the game fixes laid down ahead of their games: a new catalog's builds, or a game
+        // it adds to the table, put in without a word from the player once some are in.
+        if everyGame && GameFixesAhead.state() == .behind { said += GameFixesAhead.run([]) }
         return said
     }
 
@@ -907,6 +915,60 @@ enum EveryGameRows {
     static func adopt() {
         guard FileManager.default.fileExists(atPath: script.path) else { return }
         _ = script(["--adopt"])
+    }
+
+    /// The script's install, or its removal with ["--restore"]: what it said, each line named.
+    static func run(_ arguments: [String]) -> [String] {
+        let (code, text) = script(arguments)
+        let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && $0 != "Installed." && $0 != "Restored." }
+        if lines.isEmpty {
+            return code != 0 ? ["\(label): its installer failed"] : arguments.isEmpty ? [] : ["\(label): removed"]
+        }
+        return lines.map { "\(label): \($0)" }
+    }
+}
+
+/// The game fixes laid down in NotProton's plugins folder before the game is installed, so that a
+/// game installed or bought later already has its fix: the catalog's script
+/// (fixes/notproton-game-fixes-ahead.sh, with its table game-fixes-ahead.txt) runs each game's own
+/// installer for that. Suggested by NotProton's author (2026-12-08). A game Steam has is left to
+/// its own install, as before; its row is switched on by RowsByGame once Steam has it.
+enum GameFixesAhead {
+    static let id = "MGF_GAME_FIXES_AHEAD"
+    static let label = "Game fixes, ready before the game"
+
+    static var script: URL { Catalog.active(.fixes).dir.appendingPathComponent("notproton-game-fixes-ahead.sh") }
+
+    private static func script(_ arguments: [String]) -> (Int32, String) {
+        NotProtonPlugins.command("/bin/bash", [script.path] + arguments,
+                                 ["HOME": Paths.home.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"])
+    }
+
+    static func state() -> NotProtonPlugins.State {
+        guard FileManager.default.fileExists(atPath: script.path) else {
+            return .unworkable("this catalog of fixes has no installer for it")
+        }
+        let lines = script(["--status"]).1.split(separator: "\n").map(String.init)
+        switch lines.last {
+        case "installed": return .inPlace
+        case "half": return .behind
+        case "absent": return .notInstalled
+        default:
+            let why = lines.first { $0.hasPrefix("Why: ") }.map { String($0.dropFirst(5)) }
+            return .unworkable(why ?? "its installer could not say how it stands")
+        }
+    }
+
+    /// "<app id> <row>" for each game whose fix is laid down: the row RowsByGame switches on once
+    /// Steam has the game.
+    static func rows() -> [(appid: String, id: String)] {
+        guard FileManager.default.fileExists(atPath: script.path) else { return [] }
+        return script(["--list"]).1.split(separator: "\n").compactMap { line in
+            let words = line.split(separator: " ").map(String.init)
+            guard words.count == 2, words[0].allSatisfy(\.isNumber), words[1].hasPrefix("NOTPROTON_MGF_GAME_FIX") else { return nil }
+            return (words[0], words[1])
+        }
     }
 
     /// The script's install, or its removal with ["--restore"]: what it said, each line named.

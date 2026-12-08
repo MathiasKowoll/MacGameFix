@@ -508,6 +508,9 @@ np_plugins_preflight() {
   # Whether the install can switch on the rows none has switched on yet: options it cannot
   # edit stop the install, Steam open only leaves the rows off. NP_SWITCH is on, steam or none.
   NP_SWITCH=none
+  # A fix laid down before its game (game-fix-row.sh, MGVF_FIX_AHEAD) switches nothing on: the
+  # game has no launch options yet.
+  [ "${MGVF_FIX_AHEAD:-0}" != 1 ] || return 0
   NP_NEW="$(np_new_switches)"
   if [ -n "$NP_NEW" ]; then
     local why

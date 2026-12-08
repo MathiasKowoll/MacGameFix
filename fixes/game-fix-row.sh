@@ -191,8 +191,9 @@ gfr_tool_notproton() {
 gfr_can() {
   GFR_WHY=""
   if [ -z "$GFR_APPID" ]; then GFR_WHY="the game is not in a Steam library, so NotProton has no page for it"
+  elif gfr_ahead; then :
   elif [ -z "$GFR_PFX" ] || { [ ! -f "$(dirname "$GFR_PFX")/notproton-build" ] && ! gfr_tool_notproton; }; then GFR_WHY="NotProton does not keep this game's prefix: choose a NotProton tool for the game in Steam, or run the game once with one"
-  elif ! gfr_rosetta; then GFR_WHY="the game runs $(gfr_tool_said), where the Game fix row is not offered: choose one of NotProton's Rosetta tools or its CrossOver 26 tool for the game in Steam, or put the fix beside the game"
+  elif ! gfr_ahead && ! gfr_rosetta; then GFR_WHY="the game runs $(gfr_tool_said), where the Game fix row is not offered: choose one of NotProton's Rosetta tools or its CrossOver 26 tool for the game in Steam, or put the fix beside the game"
   elif ! np_knows_dll_rows; then GFR_WHY="the NotProton in Steam does not load a Windows DLL from a row: update NotProton"
   elif [ ! -f "$NP_SUPPORT/plugin-host.dylib" ]; then GFR_WHY="NotProton's plugin host is not there: update NotProton"
   else
@@ -245,7 +246,7 @@ gfr_status() {
   done < <(gfr_notes)
   [ "$(cat "$GFR_DIR/fix.txt" 2>/dev/null)" = "$(gfr_manifest)" ] || { echo "Why: fix.txt in NotProton's plugins folder is not what this fix writes" >&2; echo half; return; }
   if ! np_knows_dll_rows; then echo "Why: the NotProton in Steam does not load a Windows DLL from a row: update NotProton, or put the fix beside the game" >&2; echo half; return; fi
-  if ! gfr_rosetta; then echo "Why: the game runs $(gfr_tool_said) now, where the Game fix row is not offered and the fix is not loaded: choose one of NotProton's Rosetta tools or its CrossOver 26 tool for the game in Steam, or install the fix beside the game" >&2; echo half; return; fi
+  if ! gfr_ahead && ! gfr_rosetta; then echo "Why: the game runs $(gfr_tool_said) now, where the Game fix row is not offered and the fix is not loaded: choose one of NotProton's Rosetta tools or its CrossOver 26 tool for the game in Steam, or install the fix beside the game" >&2; echo half; return; fi
   rows="$(np_plugins_status | tail -1)"
   [ "$rows" = installed ] || { echo half; return; }
   echo installed
@@ -298,9 +299,34 @@ gfr_folder_word() {
   GFR_INNER=1 /bin/bash "$@" --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken|norecipe|blocked)$' | head -1
 }
 
+# AHEAD OF THE GAME. MGVF_FIX_AHEAD=1 (notproton-game-fixes-ahead.sh): the fix is laid down in
+# NotProton's plugins folder for a game Steam does not have yet, so that a game installed or
+# bought later finds it there. Only what goes into that folder: the fix's own folder, fix.txt,
+# the game's note of the row it uses and the shared rows' file with the game in it. Nothing
+# goes into a prefix or Steam's launch options, which the game does not have yet: the row is
+# switched on once the game is in a Steam library, by the app (RowsByGame), and the tool the
+# game will run under is not asked. Status, install and restore of this part alone; the
+# installer's own way is not asked either, since there is no game folder.
+gfr_ahead() { [ "${MGVF_FIX_AHEAD:-0}" = 1 ]; }
+
+gfr_main_ahead() {
+  case "$1" in
+  --status|status) gfr_status ;;
+  --restore|restore|--remove|remove) gfr_restore || return 1; echo "restored" ;;
+  --install|install)
+    if declare -F gfr_also_install >/dev/null; then
+      echo "error: this fix needs the game's own files as well, so it cannot be laid down before the game" >&2; return 1
+    fi
+    gfr_install || return 1
+    echo "installed" ;;
+  *) echo "error: unknown mode $1" >&2; return 1 ;;
+  esac
+}
+
 gfr_main() {
   local script="$1" mode="$2" way="$3" folder row; shift 3
   [ "${GFR_INNER:-0}" = 1 ] && return 0
+  if gfr_ahead; then gfr_main_ahead "$mode"; exit $?; fi
   case "$way" in --plugin) way=plugin ;; --folder) way=folder ;; "") way="${MGVF_FIX_WAY:-}" ;; *) echo "error: unknown option $way" >&2; exit 1 ;; esac
   case "$way" in plugin|folder|"") ;; *) echo "error: MGVF_FIX_WAY is plugin or folder" >&2; exit 1 ;; esac
   case "$mode" in

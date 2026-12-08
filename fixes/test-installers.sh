@@ -2341,4 +2341,57 @@ wf --install --plugin > "$W/wf.3.log" 2>&1 && [ "$(wfst)" = installed ] && [ "$(
 wf --restore > "$W/wf.4.log" 2>&1; [ "$(wfst)" = absent ] && [ ! -e "$wfd" ] && [ "$(cat "$gvdf")" = "$wfbefore" ] \
   && say ok "wolf by the row: restore takes it out" || say FAIL "wolf by the row: restore ($(wfst), $(tail -2 "$W/wf.4.log"))"
 
+# Game fixes laid down before the game (notproton-game-fixes-ahead.sh, game-fixes-ahead.txt): each
+# game's own installer, run with MGVF_FIX_AHEAD=1, puts into NotProton's plugins folder what it
+# puts there for the game, so a game installed later reads its fix as in place.
+ah="$W/ahead/home"; ahnp="$ah/Library/Application Support/notproton"; ahp="$ahnp/plugins"; ahs="$ah/Library/Application Support/Steam"
+mkdir -p "$ahs/steamapps"
+ahn="$(/usr/bin/grep -c -v -E '^[[:space:]]*(#|$)' "$FIX/game-fixes-ahead.txt")"
+aenv() { HOME="$ah" MGVF_NOTPROTON_VERSION=1.3.0 MGVF_NOTPROTON_FIELDS=all MGVF_NOTPROTON_GROUPS=1 MGVF_STEAM_RUNNING="${ahsteam:-0}" MGVF_NOTPROTON_RUNNING=0 "$@"; }
+ahead() { aenv /bin/bash "$FIX/notproton-game-fixes-ahead.sh" "$@"; }
+ahst() { ahead --status 2>/dev/null | tail -1; }
+[ "$(ahst)" = unavailable ] && ! ahead > /dev/null 2>&1 && [ ! -d "$ahp" ] \
+  && say ok "fixes ahead: with no NotProton nothing is laid down" || say FAIL "fixes ahead: no NotProton ($(ahst))"
+mkdir -p "$ahnp"; echo host > "$ahnp/plugin-host.dylib"
+ahout="$(ahsteam=1 ahead 2>&1)" && ahrc=0 || ahrc=$?
+[ "$(ahst)" = absent ] && [ "$ahrc" = 1 ] && printf '%s' "$ahout" | /usr/bin/grep -q "Steam is open" && [ ! -d "$ahp" ] \
+  && say ok "fixes ahead: absent before an install, and with Steam open the first install is refused with nothing written" || say FAIL "fixes ahead: before ($(ahst), $ahrc)"
+ahead > "$W/ahead.1.log" 2>&1; ahrc=$?
+ahlaid="$(ls "$ahp/mgf-game-fixes" 2>/dev/null | /usr/bin/grep -c '^[0-9]*$')"
+[ "$ahrc" = 0 ] && [ "$(ahst)" = installed ] && [ "$ahlaid" = "$ahn" ] && [ "$(ahead --list | /usr/bin/grep -c .)" = "$ahn" ] \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_GAME_FIX\]' "$ahp/mgf-shared.conf" && /usr/bin/grep -qx 'apps = 1382330' "$ahp/mgf-shared.conf" \
+  && /usr/bin/grep -qx '1382330 NOTPROTON_MGF_GAME_FIX' <(ahead --list) && /usr/bin/grep -qx '485510 NOTPROTON_MGF_GAME_FIX_LAUNCHED_2' <(ahead --list) \
+  && [ ! -e "$ahs/steamapps/compatdata" ] && [ ! -e "$ahs/userdata" ] \
+  && say ok "fixes ahead: every game of the table ($ahn) laid down with both closed, each with the row it uses, nothing in Steam's folders" \
+  || say FAIL "fixes ahead: install ($ahrc, $(ahst), $ahlaid of $ahn, $(tail -3 "$W/ahead.1.log" | tr '\n' '|'))"
+# What was laid down is what the game's own installer writes: once Steam has the game, its install
+# by the row reads it as in place.
+ahg="$ahs/steamapps/common/P5S"; ahpfx="$ahs/steamapps/compatdata/1382330/pfx"
+mkdir -p "$ahg" "$ahpfx/drive_c" "$ahs/config"; : > "$ahg/game.exe"; printf 'x\nRosetta\n' > "$ahs/steamapps/compatdata/1382330/notproton-build"
+printf '"AppState"\n{\n\t"appid"\t\t"1382330"\n\t"installdir"\t\t"P5S"\n}\n' > "$ahs/steamapps/appmanifest_1382330.acf"
+printf '"InstallConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"CompatToolMapping"\n\t\t\t\t{\n\t\t\t\t\t"1382330"\n\t\t\t\t\t{\n\t\t\t\t\t\t"name"\t\t"notproton-fex-rosetta-41303"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n' > "$ahs/config/config.vdf"
+ahp5() { aenv env MGVF_BOTTLE="$ahpfx" /bin/bash "$FIX/install-p5s-bridge.sh" "$ahg" "$@"; }
+ahp5st="$(ahp5 --status 2>/dev/null)"
+printf '%s\n' "$ahp5st" | /usr/bin/grep -qx 'way: plugin' && [ "$(printf '%s\n' "$ahp5st" | tail -1)" = installed ] \
+  && say ok "fixes ahead: a game Steam then has reads its fix as installed by the row, the same files its own installer writes" \
+  || say FAIL "fixes ahead: the game's own status ($(printf '%s' "$ahp5st" | tr '\n' '|'))"
+[ "$(ahst)" = installed ] && ahead --restore > /dev/null 2>&1 && [ "$(ahst)" = absent ] && [ -d "$ahp/mgf-game-fixes/1382330" ] \
+  && [ "$(ls "$ahp/mgf-game-fixes" | /usr/bin/grep -c '^[0-9]*$')" = 1 ] && /usr/bin/grep -qx 'apps = 1382330' "$ahp/mgf-shared.conf" \
+  && say ok "fixes ahead: a game Steam has is left to its own install: not counted, and not taken out by a restore of the rest" \
+  || say FAIL "fixes ahead: restore with a game Steam has ($(ahst))"
+ahead > /dev/null 2>&1; rm -f "$ahp/mgf-game-fixes/2835570/fix.txt"
+[ "$(ahst)" = half ] && ahsteam=1 ahead > /dev/null 2>&1 && [ "$(ahst)" = installed ] \
+  && say ok "fixes ahead: once some are in, one out of date is put right with Steam open too, as the agent does after a new catalog" \
+  || say FAIL "fixes ahead: upkeep ($(ahst))"
+# A fix that needs the game's own files as well cannot be laid down ahead (NINJA GAIDEN 4's renames).
+ahng="$W/ahead/ng4"; mkdir -p "$ahng"; : > "$ahng/NINJAGAIDEN4-Steam.exe"
+ahout="$(aenv env MGVF_FIX_AHEAD=1 MGVF_GAME_APPID=2627260 MGVF_BOTTLE="$W/ahead/ng4pfx/pfx" /bin/bash "$FIX/install-ng4-fix.sh" "$ahng" --install --plugin 2>&1)" && ahrc=0 || ahrc=$?
+[ "$ahrc" != 0 ] && [ ! -e "$ahp/mgf-game-fixes/2627260" ] && ! /usr/bin/grep -q '^2627260|' "$FIX/game-fixes-ahead.txt" \
+  && say ok "fixes ahead: a fix that renames the game's own files is refused ahead, and is not in the table" || say FAIL "fixes ahead: NINJA GAIDEN 4 ($ahrc, $ahout)"
+# Every table line names a game its installer has an MGVF-GAME line for.
+ahbad=""; while IFS='|' read -r ahid ahinst ahtitle ahrest; do
+  /usr/bin/grep -q "^# MGVF-GAME: $ahtitle |" "$FIX/$ahinst" 2>/dev/null || ahbad="$ahbad $ahid"
+done < <(/usr/bin/grep -v -E '^[[:space:]]*(#|$)' "$FIX/game-fixes-ahead.txt")
+[ -z "$ahbad" ] && say ok "fixes ahead: each game of the table is one its installer names" || say FAIL "fixes ahead: unknown titles:$ahbad"
+
 if [ "$fails" = 0 ]; then echo "==> every installer: installed, outdated, updated, restored; Cyberpunk 2077's app patched, signed and put back"; else echo "==> $fails failed"; exit 1; fi

@@ -1,0 +1,33 @@
+# The game fixes MacGameFix lays down in NotProton's plugins folder before the game is installed
+# (notproton-game-fixes-ahead.sh), so that a game installed or bought later already has its fix.
+# One line per game: <Steam app id>|<installer>|<the title of its MGVF-GAME line>, and then the
+# files of the game's its installer looks for before it gets to the row, as
+# |<path>[,<path>...] from the folder the installer is given (made empty: their names only).
+#
+# Only fixes that go in by the "Game fix" row and need nothing of the game's own: not NINJA
+# GAIDEN 3 (DLLs of the prefix), NINJA GAIDEN 4 (renames files of the game's), RESIDENT EVIL 2,
+# RESIDENT EVIL 3 and Devil May Cry 5 (the Video codecs row plays their videos where the row is
+# offered, so the fix is not needed there). App ids: from Steam (store.steampowered.com/app/<id>).
+2835570|install-buckshot-fix.sh|Buckshot Roulette
+3669870|install-ctl-fix.sh|CONTROL Resonant
+2384580|install-dwo-bridge.sh|DYNASTY WARRIORS: ORIGINS|libxess.dll
+1448440|install-dwo-bridge.sh|Wo Long: Fallen Dynasty|libxess.dll
+2322010|install-gowr-triggers.sh|God of War Ragnarök
+2552440|install-kh-bridge.sh|KINGDOM HEARTS Dream Drop Distance
+2552430|install-kh-bridge.sh|KINGDOM HEARTS HD 1.5+2.5 ReMIX
+1113560|install-nier-bridge.sh|NieR Replicant ver.1.22474487139
+485510|install-nioh-bridge.sh|Nioh
+1325200|install-nioh-bridge.sh|Nioh 2
+3681010|install-nioh3-bridge.sh|Nioh 3
+1382330|install-p5s-bridge.sh|Persona 5 Strikers
+2713000|install-resonance-fix.sh|RESONANCE: A PLAGUE TALE LEGACY
+2584270|install-runtime-fix.sh|Mortal Shell 2|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll
+2001760|install-runtime-fix.sh|Beast of Reincarnation|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll
+2624870|install-runtime-fix.sh|Life is Strange: Reunion|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll
+1874000|install-runtime-fix.sh|Life is Strange: Double Exposure|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll
+2492040|install-runtime-fix.sh|FATAL FURY: City of the Wolves|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll
+3115220|install-runtime-fix.sh|Town to City|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll
+2996040|install-tmnt-fix.sh|TMNT: Splintered Fate
+2464280|install-tormented-fix.sh|Tormented Souls 2
+1879330|install-wo3u-bridge.sh|WARRIORS OROCHI 3 Ultimate Definitive Edition
+3884860|install-wolf-fix.sh|The Wolf Among Us Remastered

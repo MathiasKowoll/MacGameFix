@@ -256,6 +256,27 @@ And one is for every game:
   app runs the catalog's `fixes/notproton-every-game.sh` rather than write it
   itself.
 
+And one is for the games that are not installed yet:
+
+- **Game fixes, ready before the game** (`mgf-game-fixes/<app id>/`,
+  `mgf-<app id>.uses`, the Game fix rows in `mgf-shared.conf`): the fix of
+  every game in `fixes/game-fixes-ahead.txt` goes into NotProton's plugins
+  folder before Steam has the game, so a game installed or bought later finds
+  its fix there. NotProton's author suggested it on 2026-12-08. The catalog's
+  `fixes/notproton-game-fixes-ahead.sh` runs each game's own installer ahead
+  of the game (`MGVF_FIX_AHEAD=1`, `game-fix-row.sh`), so what goes in is what
+  that installer writes for the game, and once Steam has the game its own
+  install reads the fix as in place. Nothing goes into a prefix or into
+  Steam's launch options before then: NotProton applies a row only with its
+  variable in the game's launch options (a row's `default` is only what the
+  game's page shows), so the app switches the game's row on the first time it
+  finds the game in a Steam library with Steam closed (`RowsByGame`, the
+  "ahead" source). A game Steam already has is left to its own install, and a
+  removal takes out only the fixes of games Steam does not have. Left out:
+  NINJA GAIDEN 3 (DLLs of the prefix), NINJA GAIDEN 4 (it renames the game's
+  own files) and RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5, whose
+  videos the Video codecs row plays where the Game fix row is offered.
+
 **Installing them.** NotProton plugins is the first section of Improvements,
 and its first line says how the plugins stand beside one button: **Install
 All** while one is not installed, **Update All** when only updates wait, and
