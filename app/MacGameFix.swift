@@ -157,6 +157,14 @@ final class Model: ObservableObject {
         for a in ids { launchRows[a] = rows[a] ?? [] }
     }
 
+    /// The logs each fix of Games writes beside its DLL (Game.logs), their last line, by the hit's id.
+    @Published var fixLogs: [String: [FixReport.OwnLog]] = [:]
+
+    /// What MacGameFix or its agent last did with a game's fix: the newest event that names it.
+    func lastEvent(_ hit: Hit) -> AgentEvent? {
+        events.filter { $0.game == hit.game.name }.max { $0.date < $1.date }
+    }
+
     /// The names of MacGameFix's rows that are on for a game of Games, or nil when unknown.
     func rowsOn(_ hit: Hit) -> [String]? { hitAppids[hit.id].flatMap { launchRows[$0] } }
     let padPresets = PadPresets.load()
@@ -731,6 +739,15 @@ final class Model: ObservableObject {
                 return map
             }.value
             await readLaunchRows(Array(hitAppids.values))
+            let withLogs = hits.filter { !($0.game.logs ?? []).isEmpty }.map { ($0.id, $0.game, $0.folder) }
+            fixLogs = await Task.detached { () -> [String: [FixReport.OwnLog]] in
+                var out: [String: [FixReport.OwnLog]] = [:]
+                for (id, game, folder) in withLogs {
+                    let logs = FixReport.ownLogs(game, folder: folder, lines: 1)
+                    if !logs.isEmpty { out[id] = logs }
+                }
+                return out
+            }.value
             busy = false
             status = found.isEmpty ? "No supported game found in these folders." : "\(found.count) game(s) found."
             // The CrossOver installs too, which a tab opened during this look could not ask for.
@@ -1901,6 +1918,27 @@ struct GamesView: View {
                                     .font(.appNote).foregroundStyle(on.isEmpty ? Color.secondary : Color.accentColor).lineLimit(2)
                                     .help("MacGameFix's rows switched on for the game in its Steam launch options, "
                                           + "which NotProton's options for the game write.")
+                            }
+                            // Its last log (the user, 2026-12-08): what MacGameFix or its agent last
+                            // did with the fix, and the log the fix writes as the game runs.
+                            if let hit = row.hit, !hit.crossOver {
+                                if let e = model.lastEvent(hit) {
+                                    Text("Last: " + e.date.formatted(date: .abbreviated, time: .shortened) + ", " + e.message)
+                                        .font(.appNote).foregroundStyle(e.failed ? Color.orange : Color.secondary).lineLimit(2)
+                                        .help(e.message)
+                                }
+                                ForEach(model.fixLogs[hit.id] ?? [], id: \.path) { log in
+                                    HStack(spacing: 6) {
+                                        Text(log.name + (log.modified.map { ", " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+                                             + (log.lines.last.map { ": " + $0 } ?? ""))
+                                            .font(.appNote).foregroundStyle(.secondary).lineLimit(1)
+                                            .help(log.error.map { "It cannot be read: " + $0 } ?? log.path)
+                                        if let url = log.url, log.error == nil {
+                                            Button("Open Log") { NSWorkspace.shared.open(url) }
+                                                .buttonStyle(.link).font(.appNote)
+                                        }
+                                    }
+                                }
                             }
                             if row.game.instructions != nil {
                                 Button("Special instructions…") { instructionsFor = row.game }

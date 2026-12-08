@@ -602,6 +602,8 @@ enum FixReport {
         let name: String
         /// Where it was found, from the game folder.
         let path: String
+        /// The file itself, to open it from Games.
+        var url: URL?
         var modified: Date?
         /// Its last lines, logLines at most, of `total`; nil when only its end was read.
         var lines: [String] = []
@@ -805,6 +807,7 @@ enum FixReport {
     /// as it is.
     static func ownLog(_ url: URL, name: String, path: String, lines: Int) -> OwnLog {
         var log = OwnLog(name: name, path: path)
+        log.url = url
         let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey])
         log.modified = values?.contentModificationDate
         guard values?.isRegularFile == true else { log.error = "it is not a file"; return log }
