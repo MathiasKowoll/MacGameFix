@@ -19,7 +19,9 @@
 //                 decoders CrossOver's GStreamer lacks, and where both have one (VP9) CrossOver's
 //                 own VideoToolbox decoder, vtdec_hw, ranks above the row's vp9dec.
 //   ahead         a game fix laid down before its game (GameFixesAhead, NotProtonPlugins.swift):
-//                 the Game fix row it uses, once Steam has the game. A row's "default" in its
+//                 the rows it uses, once Steam has the game: the Game fix row, a row the fix
+//                 brings with it (Engine fixes for Rayman Legends Retold) or a row of the game's
+//                 own (NINJA GAIDEN 3's DLLs; 2026-12-08). A row's "default" in its
 //                 record is only what the game's page shows; NotProton applies the row only with
 //                 its variable in the launch options (webpatch.c, feat_rows), so the fix laid down
 //                 ahead does nothing until this switches it on.
@@ -98,7 +100,7 @@ enum RowsByGame {
                 out.append(Want(appid: appid, id: controls, why: "Game Feel"))
             }
         }
-        // A game fix laid down before its game (GameFixesAhead): its row, once Steam has the game.
+        // A game fix laid down before its game (GameFixesAhead): its rows, once Steam has the game.
         for row in GameFixesAhead.rows() {
             out.append(Want(appid: row.appid, id: row.id, why: "ahead"))
         }

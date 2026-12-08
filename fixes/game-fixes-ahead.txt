@@ -4,22 +4,31 @@
 # files of the game's its installer looks for before it gets to the row, as
 # |<path>[,<path>...] from the folder the installer is given (made empty: their names only).
 #
-# Only fixes that go in by the "Game fix" row and need nothing of the game's own: not NINJA
-# GAIDEN 3 (DLLs of the prefix), NINJA GAIDEN 4 (renames files of the game's), RESIDENT EVIL 2,
-# RESIDENT EVIL 3 and Devil May Cry 5 (the Video codecs row plays their videos where the row is
-# offered, so the fix is not needed there). App ids: from Steam (store.steampowered.com/app/<id>).
+# Only fixes that go in by a NotProton row and need nothing of the game's own: the "Game fix"
+# row, or a row of the game's own whose DLLs NotProton copies into the prefix at each start
+# (NINJA GAIDEN 3; from 2026-12-08, nothing is written into a prefix ahead). Not NINJA GAIDEN 4
+# (renames files of the game's), RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5 (the Video
+# codecs row plays their videos where the row is offered, so the fix is not needed there). A fix
+# may bring another row with it (Rayman Legends Retold brings Engine fixes, without which it does
+# not start): the app switches on every row the game's note names once Steam has the game. The
+# Witcher 3's bin/x64 link is the game folder's: once Steam has the game, its installer's status
+# reads half until an install makes it. App ids: from Steam (store.steampowered.com/app/<id>).
 2835570|install-buckshot-fix.sh|Buckshot Roulette
 3669870|install-ctl-fix.sh|CONTROL Resonant
 2384580|install-dwo-bridge.sh|DYNASTY WARRIORS: ORIGINS|libxess.dll
 1448440|install-dwo-bridge.sh|Wo Long: Fallen Dynasty|libxess.dll
+1593500|install-gow-fix.sh|God of War
 2322010|install-gowr-triggers.sh|God of War Ragnarök
 2552440|install-kh-bridge.sh|KINGDOM HEARTS Dream Drop Distance
 2552430|install-kh-bridge.sh|KINGDOM HEARTS HD 1.5+2.5 ReMIX
+976310|install-mk11-fix.sh|Mortal Kombat 11|Binaries/Retail/MK11_DX12.exe
+1369760|install-ng3-fix.sh|NINJA GAIDEN 3: Razor's Edge
 1113560|install-nier-bridge.sh|NieR Replicant ver.1.22474487139
 485510|install-nioh-bridge.sh|Nioh
 1325200|install-nioh-bridge.sh|Nioh 2
 3681010|install-nioh3-bridge.sh|Nioh 3
 1382330|install-p5s-bridge.sh|Persona 5 Strikers
+4084710|install-rayman-retold-fix.sh|Rayman Legends Retold
 2713000|install-resonance-fix.sh|RESONANCE: A PLAGUE TALE LEGACY
 2584270|install-runtime-fix.sh|Mortal Shell 2|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll
 2001760|install-runtime-fix.sh|Beast of Reincarnation|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll
@@ -29,5 +38,6 @@
 3115220|install-runtime-fix.sh|Town to City|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll
 2996040|install-tmnt-fix.sh|TMNT: Splintered Fate
 2464280|install-tormented-fix.sh|Tormented Souls 2
+292030|install-w3-fix.sh|The Witcher 3: Wild Hunt|bin/x64_dx12/witcher3.exe
 1879330|install-wo3u-bridge.sh|WARRIORS OROCHI 3 Ultimate Definitive Edition
 3884860|install-wolf-fix.sh|The Wolf Among Us Remastered

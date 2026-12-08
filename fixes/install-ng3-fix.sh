@@ -115,6 +115,12 @@ elif is_bottle "${MGVF_BOTTLE:-}"; then
   BOTTLE="${MGVF_BOTTLE%/}"
 elif is_prefix "${MGVF_BOTTLE:-}"; then
   PFX="${MGVF_BOTTLE%/}"
+elif [ "${MGVF_FIX_AHEAD:-0}" = 1 ] && [ -n "${MGVF_BOTTLE:-}" ] && [ "$(basename "${MGVF_BOTTLE%/}")" = pfx ]; then
+  # Ahead of the game (game-fix-row.sh, "AHEAD OF THE GAME"; 2026-12-08): the prefix NotProton
+  # will make, which has no registry yet. Only the row's way goes in ahead, and it writes
+  # nothing into the prefix: its DLLs go into NotProton's plugins folder, and gfr_main below
+  # ends the run before anything here would read the prefix.
+  PFX="${MGVF_BOTTLE%/}"
 else
   echo "error: no bottle or Steam Play prefix to work on." >&2
   echo "       Pass one, e.g. ~/Library/Application Support/CrossOver/Bottles/Steam," >&2

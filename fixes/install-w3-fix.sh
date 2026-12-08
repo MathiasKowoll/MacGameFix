@@ -121,6 +121,11 @@ GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
 gfr_setup "$GAME" "witcher3.exe" "$PROXY"
+# AHEAD OF THE GAME (game-fix-row.sh, notproton-game-fixes-ahead.sh; 2026-12-08): only the row's
+# part, in NotProton's plugins folder, as for the installers that call gfr_main. The bin/x64
+# link is the game folder's, which is not there yet: this installer's own install makes it, and
+# its --status reads half until then.
+if gfr_ahead; then gfr_main_ahead "$MODE"; exit $?; fi
 # With no way named, an install keeps the way that is in place: the agent installs again after a
 # new catalog, and must not move a fix from NotProton's plugins folder into the game's. With
 # neither in place, beside the game.
@@ -170,7 +175,16 @@ case "$MODE" in
   if [ "$row" != absent ] && [ "$folder" != absent ]; then
     echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
     echo half
-  elif [ "$row" != absent ]; then echo "way: plugin"; echo "$row"
+  elif [ "$row" != absent ]; then
+    echo "way: plugin"
+    # The row's part may have been laid down before Steam had the game (notproton-game-fixes-ahead.sh),
+    # with no game folder to link in: the row alone would read installed, and nothing would run
+    # the install that makes the link (2026-12-08). Only a missing bin/x64 says so: a folder or a
+    # link of someone else's in its place is one the install leaves alone too.
+    if [ "$row" = installed ] && [ ! -e "$X64" ] && [ ! -L "$X64" ]; then
+      echo "Why: bin/x64 is missing, and a launch that asks for it fails: install again to link it" >&2
+      echo half
+    else echo "$row"; fi
   elif [ "$folder" != absent ]; then echo "way: folder"; folder_status
   else folder_status; fi
   exit 0

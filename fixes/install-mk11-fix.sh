@@ -109,6 +109,10 @@ GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
 gfr_setup "$GAME" "MK11_DX12.exe,MK11.exe" "$PROXY"
+# AHEAD OF THE GAME (game-fix-row.sh, notproton-game-fixes-ahead.sh; 2026-12-08): only the row's
+# part, in NotProton's plugins folder, as for the installers that call gfr_main. The proxy beside
+# the game needs the game's own DLL, so it never goes in ahead.
+if gfr_ahead; then gfr_main_ahead "$MODE"; exit $?; fi
 # With no way named, an install keeps the way that is in place: the agent installs again after a
 # new catalog, and must not move a fix from NotProton's plugins folder into the game's. With
 # neither in place, beside the game.

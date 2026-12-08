@@ -392,7 +392,8 @@ gfr_folder_word() {
 # AHEAD OF THE GAME. MGVF_FIX_AHEAD=1 (notproton-game-fixes-ahead.sh): the fix is laid down in
 # NotProton's plugins folder for a game Steam does not have yet, so that a game installed or
 # bought later finds it there. Only what goes into that folder: the fix's own folder, fix.txt,
-# the game's note of the row it uses and the shared rows' file with the game in it. Nothing
+# the game's note of the row it uses and the shared rows' file with the game in it (for a fix
+# that is a row of the game's own, gfs_setup below: its DLLs and the game's record). Nothing
 # goes into a prefix or Steam's launch options, which the game does not have yet: the row is
 # switched on once the game is in a Steam library, by the app (RowsByGame), and the tool the
 # game will run under is not asked. Status, install and restore of this part alone; the
@@ -534,7 +535,9 @@ gfs_template() {
 gfs_can() {
   GFR_WHY=""
   if [ -z "$GFR_APPID" ]; then GFR_WHY="the prefix is not one a Steam Play tool keeps, so NotProton has no page for the game"
-  elif [ ! -f "$(dirname "$GFS_PFX")/notproton-build" ]; then GFR_WHY="NotProton does not keep this game's prefix: run the game once with a NotProton tool"
+  # Ahead of the game (MGVF_FIX_AHEAD) there is no prefix yet: the row's DLLs go only into
+  # NotProton's plugins folder, and NotProton copies them into the prefix it makes (2026-12-08).
+  elif ! gfr_ahead && [ ! -f "$(dirname "$GFS_PFX")/notproton-build" ]; then GFR_WHY="NotProton does not keep this game's prefix: run the game once with a NotProton tool"
   elif [ ! -d "$NP_SUPPORT" ]; then GFR_WHY="NotProton's support folder is not there: open NotProton once"
   elif ! np_knows_field stage || ! np_knows_field overrides; then GFR_WHY="the NotProton in Steam does not copy a row's DLLs into a prefix: update NotProton"
   else

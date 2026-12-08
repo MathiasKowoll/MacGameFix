@@ -277,7 +277,8 @@ And one is for every game:
 And one is the place every NotProton game's fix is installed from:
 
 - **Game fixes** (`mgf-game-fixes/<app id>/`,
-  `mgf-<app id>.uses`, the Game fix rows in `mgf-shared.conf`): the fix of
+  `mgf-<app id>.uses`, the Game fix rows in `mgf-shared.conf`, and for NINJA
+  GAIDEN 3 a row of its own in `mgf-<app id>.conf`): the fix of
   every game in `fixes/game-fixes-ahead.txt` goes into NotProton's plugins
   folder before Steam has the game, so a game installed or bought later finds
   its fix there. NotProton's author suggested it on 2026-12-08. The catalog's
@@ -287,19 +288,23 @@ And one is the place every NotProton game's fix is installed from:
   install reads the fix as in place. Nothing goes into a prefix or into
   Steam's launch options before then: NotProton applies a row only with its
   variable in the game's launch options (a row's `default` is only what the
-  game's page shows), so the app switches the game's row on the first time it
+  game's page shows), so the app switches the game's rows on the first time it
   finds the game in a Steam library with Steam closed (`RowsByGame`, the
-  "ahead" source). For the games the app has found, installing Game fixes
-  (or Install All) runs each game's own installer as well, and marks the
-  game Keep, so the agent puts its fix back after a Steam update; removing
-  Game fixes takes those fixes out and stops keeping them. Games lists the
-  NotProton games and their state but has no Install for them, except the
+  "ahead" source): the Game fix row, a row the fix brings with it (Engine
+  fixes for Rayman Legends Retold, which does not start without it), or the
+  game's own row (NINJA GAIDEN 3's DLLs, which NotProton copies into the
+  prefix at each start). The Witcher 3's `bin/x64` link belongs to the game's
+  folder, so a fix laid down ahead does not make it: once Steam has the game,
+  its installer reads half until an install makes the link. For the games the
+  app has found, installing Game fixes (or Install All) runs each game's own
+  installer as well, and marks the game Keep, so the agent puts its fix back
+  after a Steam update; removing Game fixes takes those fixes out and stops
+  keeping them. Games lists the NotProton games and their state but has no Install for them, except the
   fixes installed only by hand (Ori's shaders, FC 27's Live Editor).
   The games that the table leaves out are installed this way too. Left out
-  of the table:
-  NINJA GAIDEN 3 (DLLs of the prefix), NINJA GAIDEN 4 (it renames the game's
-  own files) and RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5, whose
-  videos the Video codecs row plays where the Game fix row is offered.
+  of the table: NINJA GAIDEN 4 (it renames the game's own files) and
+  RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5, whose videos the Video
+  codecs row plays where the Game fix row is offered.
 
 **Installing them.** NotProton plugins is the first section of Improvements,
 and its first line says how the plugins stand beside one button: **Install

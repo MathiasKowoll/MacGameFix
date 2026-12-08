@@ -109,6 +109,10 @@ if [ -n "$GFR_APPID" ]; then
   NP_SHARED_USES="NOTPROTON_MGF_ENGINE $GFR_ROW"
   NP_SHARED_LIBRARIES=("$HERE/mgf-engine.dylib")
 fi
+# AHEAD OF THE GAME (game-fix-row.sh, notproton-game-fixes-ahead.sh; 2026-12-08): only the row's
+# part, in NotProton's plugins folder, as for the installers that call gfr_main, with the Engine
+# fixes row above: --list names both rows, and the app switches both on once Steam has the game.
+if gfr_ahead; then gfr_main_ahead "$MODE"; exit $?; fi
 # With no way named, an install keeps the way that is in place: the agent installs again after a
 # new catalog, and must not move a fix from NotProton's plugins folder into the game's. With
 # neither in place, beside the game.

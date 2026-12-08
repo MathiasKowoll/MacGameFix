@@ -82,6 +82,18 @@ GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
 gfr_setup "$GAME" "GoW.exe" "$PROXY"
+# AHEAD OF THE GAME (game-fix-row.sh, notproton-game-fixes-ahead.sh; 2026-12-08): only the row's
+# part, in NotProton's plugins folder, as gfr_main_ahead does it for the installers that call
+# gfr_main, and the settings file the DLL reads beside itself. One a later install finds there
+# is kept, with the value someone chose. There is no game folder to touch.
+if gfr_ahead; then
+  if [ "$MODE" = --install ]; then
+    out="$(gfr_main_ahead --install)" || { printf '%s\n' "$out"; exit 1; }
+    [ -f "$GFR_DIR/gow-depth-fix.ini" ] || default_ini > "$GFR_DIR/gow-depth-fix.ini" || exit 1
+    printf '%s\n' "$out"; exit 0
+  fi
+  gfr_main_ahead "$MODE"; exit $?
+fi
 # With no way named, an install keeps the way that is in place: the agent installs again after a
 # new catalog, and must not move a fix from NotProton's plugins folder into the game's. With
 # neither in place, beside the game.
@@ -141,7 +153,10 @@ if [ "$WAY" = plugin ]; then
   # One way at a time: the proxy beside the game goes first, or the fix would load twice.
   if [ "$(folder_status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | head -1)" != absent ]; then folder_restore || exit 1; fi
   gfr_install || exit 1
-  if [ ! -f "$GFR_DIR/gow-depth-fix.ini" ]; then
+  # The file beside the fix wins, unless it is still the default one: a fix laid down ahead
+  # (notproton-game-fixes-ahead.sh) writes that before anyone chose anything, and a library Steam
+  # could not see then may hold a copy beside the game with a setting someone chose (2026-12-08).
+  if [ ! -f "$GFR_DIR/gow-depth-fix.ini" ] || { [ -n "$kept_ini" ] && [ "$(cat "$GFR_DIR/gow-depth-fix.ini")" = "$(default_ini)" ]; }; then
     if [ -n "$kept_ini" ]; then printf '%s\n' "$kept_ini" > "$GFR_DIR/gow-depth-fix.ini"
     else default_ini > "$GFR_DIR/gow-depth-fix.ini"; fi
   fi
