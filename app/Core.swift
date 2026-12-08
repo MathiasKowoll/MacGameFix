@@ -373,6 +373,11 @@ struct Hit: Identifiable {
     /// The Steam Play tool Steam maps the game to, as the installer's "tool:" line says; nil
     /// when it does not say.
     var tool: String?
+    /// Whether the game is CrossOver's: in a bottle, or in a library of the Steam inside one.
+    /// Every other Windows game here runs under a Steam Play tool, NotProton, and gets its fix
+    /// from NotProton's plugins alone (the user, 2026-12-08); CrossOver's games are listed in
+    /// the CrossOver tab, which Settings shows.
+    var crossOver = false
 
     /// Whether the choice of NotProton's plugins is offered for this game here. A game that a
     /// Game Porting Toolkit fixes by itself (Game.notNeededFrom) needs its fix only under a
@@ -414,6 +419,11 @@ struct Hit: Identifiable {
         }
         if game.needsPrefix && chosen.isEmpty {
             return game.prefixDLLs ? "Choose at least one place for its DLLs." : "Choose at least one place for its registry keys."
+        }
+        // Under NotProton a fix goes in by NotProton's plugins alone (the user, 2026-12-08: no
+        // second way beside the game): where they cannot load it here, nothing is put in.
+        if !crossOver && game.hasRowWay && !rowCan && state == .absent {
+            return "NotProton's plugins cannot load this fix here" + (rowWhy.map { ": " + $0 } ?? "") + "."
         }
         return nil
     }
@@ -594,6 +604,13 @@ extension Libraries {
     static func find(_ games: [Game], extra: [URL]) -> (libraries: [URL], hits: [Hit]) {
         let fm = FileManager.default
         let libs = all(extra: extra)
+        // CrossOver's: the libraries of the Steam inside a bottle, and the bottles themselves
+        // (a folder the user added may be in one).
+        let crossOverRoots = (bottleLibraries() + bottles()).map { $0.standardizedFileURL.path }
+        func inCrossOver(_ folder: URL) -> Bool {
+            let path = folder.standardizedFileURL.path
+            return crossOverRoots.contains { path == $0 || path.hasPrefix($0 + "/") }
+        }
         var hits: [Hit] = []
         var seen = Set<String>()
         for lib in libs {
@@ -606,6 +623,7 @@ extension Libraries {
                     let key = folder.standardizedFileURL.path + "|" + g.name
                     guard seen.insert(key).inserted else { continue }
                     var h = Hit(game: g, folder: folder)
+                    h.crossOver = inCrossOver(folder)
                     if g.needsPrefix {
                         h.prefixes = g.places(among: prefixes(for: folder))
                         h.chosen = Array(h.prefixes.prefix(1))

@@ -605,7 +605,26 @@ final class Model: ObservableObject {
     /// use: the second notice above the tabs, with its Install.
     var behind: [Hit] {
         let listed = Set(games.map(\.name))
-        return hits.filter { $0.state == .outdated && $0.blocker == nil && listed.contains($0.game.name) }
+        return hits.filter { $0.state == .outdated && $0.blocker == nil && listed.contains($0.game.name)
+            && (!$0.crossOver || crossOverOn) }
+    }
+
+    /// Whether the CrossOver tab shows: as Settings › CrossOver says, and until that is chosen,
+    /// where MacGameFix already keeps something for CrossOver.
+    var crossOverOn: Bool { settings.crossOver ?? crossOverInUse }
+
+    /// Something of MacGameFix's for CrossOver on this Mac: the DualSense controllers kept in a
+    /// CrossOver app, or a game in CrossOver with its fix in place or kept. Someone who used
+    /// MacGameFix with CrossOver before the tab was behind a setting finds it there.
+    var crossOverInUse: Bool {
+        if !settings.modulesKept.isEmpty || !settings.rosettaKept.isEmpty { return true }
+        return hits.contains { $0.crossOver && ([.installed, .outdated, .half, .broken].contains($0.state) || isKept($0)) }
+    }
+
+    func setCrossOver(_ on: Bool) {
+        settings.crossOver = on
+        settings.save()
+        objectWillChange.send()
     }
 
     /// The window's Log (WindowLog), which a fix report takes a game's lines from.
@@ -703,6 +722,10 @@ final class Model: ObservableObject {
     /// else the way it is in place, else the one its installer starts from (a row's way not
     /// played yet), else NotProton's row where it can load the fix, else the game's folder. A choice of the row where it cannot be used falls back to the folder.
     func way(_ hit: Hit) -> String {
+        // Under NotProton, its plugins alone (the user, 2026-12-08): a fix still beside the game
+        // moves there at the next install. The choice of way is CrossOver's no longer either: a
+        // bottle has no NotProton.
+        if !hit.crossOver && hit.game.hasRowWay { return "plugin" }
         // Where the choice is not offered, the way in place, or the folder.
         guard hit.offersRowWay else { return hit.way ?? "folder" }
         let chosen = UserDefaults.standard.string(forKey: "fixWay." + hit.key) ?? hit.way
@@ -869,7 +892,7 @@ final class Model: ObservableObject {
 
     /// Whether Install would move this installed fix to the other way the person chose.
     func movesWay(_ hit: Hit) -> Bool {
-        guard hit.offersRowWay, let installed = hit.way else { return false }
+        guard hit.offersRowWay || (!hit.crossOver && hit.game.hasRowWay), let installed = hit.way else { return false }
         return installed != way(hit)
     }
 
@@ -1443,6 +1466,11 @@ struct ContentView: View {
                     .tabItem { Text("Games") }
                 EngineView(model: model).padding(.top, 6)
                     .tabItem { Text("Improvements") }
+                // CrossOver only where Settings asks for it (the user, 2026-12-08).
+                if model.crossOverOn {
+                    CrossOverView(model: model).padding(.top, 6)
+                        .tabItem { Text("CrossOver") }
+                }
                 NativeBuildsView(model: model).padding(.top, 6)
                     .tabItem { Text("Recomp") }
                 if model.padAvailable {
@@ -1468,7 +1496,8 @@ struct ContentView: View {
         .padding(16)
         // Six tabs of 107 pt each (the width "Improvements" sets), centred clear of the window's buttons:
         // at 620 pt they went behind the toolbar's overflow menu (seen 2026-10-20).
-        .frame(minWidth: 720, minHeight: 460)
+        // A seventh tab, CrossOver, needs 107 pt more.
+        .frame(minWidth: model.crossOverOn ? 830 : 720, minHeight: 460)
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { windowSize = $0 }
         .environment(\.windowSize, windowSize)
         // The plugins too, for the notice above the tabs: they were looked at only when Improvements opened.
@@ -1638,6 +1667,9 @@ struct PluginsBanner: View {
 /// The games and their fixes, which go into each game's own folder.
 struct GamesView: View {
     @ObservedObject var model: Model
+    /// Whose games: NotProton's (Games), or CrossOver's (the CrossOver tab, which Settings shows).
+    var scope: Scope = .notProton
+    enum Scope { case notProton, crossOver }
     /// Every supported game on this Mac first, whatever was chosen last time.
     @State private var filter = GamesFilter.all
     /// The game whose special instructions are open.
@@ -1658,6 +1690,8 @@ struct GamesView: View {
 
     /// Fixed counts a fix of an older build, a half one and one that needs repair: each is on disk.
     private func shows(_ hit: Hit) -> Bool {
+        guard hit.crossOver == (scope == .crossOver) else { return false }
+        if scope == .notProton && notNeeded(hit) { return false }
         if model.onlyReview && model.keptLine(hit)?.needsUser != true { return false }
         switch filter {
         case .all, .allFixes: return true
@@ -1666,13 +1700,22 @@ struct GamesView: View {
         }
     }
 
+    /// A game whose fix the D3DMetal of its NotProton tool makes unneeded (Game.notNeededFrom:
+    /// only the CrossOver 26 tool still needs it), with nothing of the fix in place: it plays as it
+    /// is, and is not listed (the user, 2026-12-08: a game that needs nothing does not show here).
+    private func notNeeded(_ hit: Hit) -> Bool {
+        guard !hit.game.notNeededFrom.isEmpty, let tool = hit.tool, !tool.hasPrefix("notproton-26") else { return false }
+        return hit.state == .absent
+    }
+
     private var shownHits: [Hit] { model.hits.filter(shows) }
 
     private var rows: [GameRow] {
         var rows = shownHits.map { GameRow(game: $0.game, hit: $0) }
         if filter == .allFixes && !model.onlyReview {
-            let found = Set(model.hits.map(\.game.name))
-            rows += model.games.filter { !found.contains($0.name) }.map { GameRow(game: $0, hit: nil) }
+            let found = Set(model.hits.filter { $0.crossOver == (scope == .crossOver) }.map(\.game.name))
+            rows += model.games.filter { !found.contains($0.name) && (scope == .notProton || !$0.notProtonOnly) }
+                .map { GameRow(game: $0, hit: nil) }
             rows.sort { $0.game.name.localizedCaseInsensitiveCompare($1.game.name) == .orderedAscending }
         }
         return rows
@@ -1691,11 +1734,12 @@ struct GamesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("MacGameFix").font(.title2.bold())
-                Text("Fixes go into each game's own folder, a few also into its prefix or bottle, one into a macOS game's app, and never change CrossOver. Quit a game before changing its fix.")
+                Text(scope == .crossOver ? "CrossOver" : "NotProton").font(.title2.bold())
+                Text(scope == .crossOver
+                     ? "The games in a CrossOver bottle. Their fixes go into each game's own folder, a few also into its bottle, and never change CrossOver. Quit a game before changing its fix."
+                     : "NotProton loads each game's fix from its plugins: nothing goes into the game's folder, so a file check or an update in Steam leaves it alone. A few fixes also go into the game's prefix, one into a macOS game's app. Quit a game before changing its fix.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .help("The Windows games' fixes work with CrossOver as it ships, CrossOver Preview, and Steam Play tools such as NotProton.")
             }
 
             HStack {
@@ -1724,10 +1768,10 @@ struct GamesView: View {
                 }
                 Spacer()
                 if filter == .allFixes {
-                    Text("\(model.games.count) fix(es), \(Set(model.hits.map(\.game.name)).count) of their games on this Mac")
+                    Text("\(model.games.count) fix(es), \(Set(model.hits.filter(shows).map(\.game.name)).count) of their games here")
                         .font(.caption).foregroundStyle(.secondary)
-                } else if !model.hits.isEmpty {
-                    Text("\(shownHits.count) of \(model.hits.count) game(s)").font(.caption).foregroundStyle(.secondary)
+                } else if !shownHits.isEmpty {
+                    Text("\(shownHits.count) game(s)").font(.caption).foregroundStyle(.secondary)
                 }
             }
             if rows.isEmpty {
@@ -1738,7 +1782,8 @@ struct GamesView: View {
                          : filter == .fixed ? "No game is fixed yet. Not fixed shows the supported games found."
                          : "No game here.")
                         .foregroundStyle(.secondary)
-                    Text("Supported: " + model.games.map(\.name).joined(separator: ", "))
+                    Text("Supported: " + model.games.filter { scope == .notProton || !$0.notProtonOnly }
+                            .map(\.name).joined(separator: ", "))
                         .font(.caption).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     Spacer()
@@ -1773,7 +1818,7 @@ struct GamesView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(row.game.requirementNote ?? "—").font(.caption).foregroundStyle(.secondary).lineLimit(3)
                                 .help(row.game.requirementNote ?? "")
-                            ForEach(model.missingImprovements(row.game)) { part in
+                            ForEach(scope == .crossOver ? model.missingImprovements(row.game) : []) { part in
                                 HStack(spacing: 4) {
                                     Label("\(part.title) is not installed", systemImage: "exclamationmark.triangle.fill")
                                         .labelStyle(.titleAndIcon).font(.caption).foregroundStyle(.orange).lineLimit(2)
@@ -1926,7 +1971,10 @@ struct GamePrefixCell: View {
 
     /// The places offered: a fix for NotProton alone offers no CrossOver bottle.
     private var places: [Prefix] {
-        hit.game.notProtonOnly ? hit.prefixes.filter { $0.kind == .steamPlay } : hit.prefixes
+        // A game of CrossOver's is fixed in its bottle; any other in the prefix NotProton keeps.
+        if hit.crossOver { return hit.prefixes.filter { $0.kind == .bottle } }
+        return hit.game.notProtonOnly || hit.prefixes.contains(where: { $0.kind == .steamPlay })
+            ? hit.prefixes.filter { $0.kind == .steamPlay } : hit.prefixes
     }
 
     /// Whether installing into this prefix puts rows into NotProton's plugins. Not for a fix
@@ -1949,7 +1997,7 @@ struct GamePrefixCell: View {
     /// choice were missing, 2026-12-04). The cause here, the whole sentence with what to do
     /// in the help.
     @ViewBuilder private var noPlugins: some View {
-        if hit.offersRowWay, !hit.rowCan, let why = hit.rowWhy {
+        if hit.offersRowWay || pluginsOnly, !hit.rowCan, let why = hit.rowWhy {
             Text("No plugins: " + (why.components(separatedBy: ": ").first ?? why))
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 .help("NotProton's plugins cannot be used here: " + why + ".")
@@ -2001,10 +2049,25 @@ struct GamePrefixCell: View {
         return text
     }
 
+    /// A NotProton game whose fix NotProton's row can load: it goes there alone (the user,
+    /// 2026-12-08), so there is no choice to offer.
+    private var pluginsOnly: Bool { !hit.crossOver && hit.game.hasRowWay }
+
     var body: some View {
         if hit.game.inApp {
             Text("Its app").font(.caption).foregroundStyle(.secondary)
                 .help("Changes the game's executable and signs it again ad hoc; the original is kept in MacGameFix's app-backup folder.")
+        } else if pluginsOnly {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("NotProton's plugins").font(.caption).foregroundStyle(.secondary)
+                    .help(wayHelp("plugin"))
+                // A fix put beside the game by an earlier MacGameFix: Install moves it.
+                if let way = hit.way, way != "plugin" {
+                    Text("Now " + (hit.game.inPrefix ? "in its prefix" : "beside the game") + "; Install moves it")
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+                noPlugins
+            }
         } else if hit.offersRowWay && (!hit.game.needsPrefix || hit.rowCan || hit.way == "plugin") {
             // Two ways in: the person chooses. What is checked is what the next install does.
             // (A prefix fix has the row's way only in a prefix NotProton keeps: elsewhere its
@@ -2092,23 +2155,6 @@ struct EngineView: View {
             // were the last but one section of the tab (the user, 2026-12-08).
             NotProtonPluginsSection(model: model)
 
-            // What MacGameFix keeps up for a CrossOver app. From 2.0.0 the other Wine modules for
-            // CrossOver are gone (the user, 2026-12-04: maintaining them for each CrossOver costs
-            // more than they give); the gamepad controls stay, for the stable CrossOver and the
-            // latest Preview (the user, 2026-12-06).
-            Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Kept up for the stable CrossOver and the latest Preview", systemImage: "checkmark.seal")
-                    Text("DualSense controllers, below, goes into a CrossOver app itself and stays kept up there. "
-                         + "The other fixes for CrossOver go beside a game, in Games. Under NotProton nothing "
-                         + "here is needed: a game gets the controllers from NotProton's plugins.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            // An improvement that is no longer offered (EnginePart.offered) has nothing here, also
-            // where a CrossOver still has it from an earlier version (the user, 2026-12-06).
-            ForEach(EnginePart.offered) { part in ImprovementSection(part: part, model: model) }
 
             Section {
                 // The switch turns the function on, which is the helper installed; a game is switched in
@@ -2168,6 +2214,67 @@ struct EngineView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+        }
+        .formStyle(.grouped)
+        .onAppear {
+            if model.engineRows.isEmpty { model.scanEngine() }
+            model.refreshFans()
+            model.refreshPlugins()
+            // With the option on the window does it too, for whoever keeps the menu bar item off.
+            model.refreshShaders(keep: model.settings.shaderCache)
+        }
+    }
+}
+
+/// The CrossOver tab, shown where Settings › CrossOver asks for it (the user, 2026-12-08):
+/// the games in a CrossOver bottle, with their fixes beside the game, and what MacGameFix keeps
+/// up in a CrossOver app itself.
+struct CrossOverView: View {
+    @ObservedObject var model: Model
+    @State private var part = Part.games
+    enum Part: String, CaseIterable, Identifiable {
+        case games = "Games", improvements = "Improvements"
+        var id: String { rawValue }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("", selection: $part) {
+                ForEach(Part.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            switch part {
+            case .games: GamesView(model: model, scope: .crossOver)
+            case .improvements: CrossOverImprovementsView(model: model)
+            }
+        }
+    }
+}
+
+/// What MacGameFix keeps up in a CrossOver app: the DualSense controllers, and the runners
+/// they go into. They were in Improvements until 2026-12-08.
+struct CrossOverImprovementsView: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        Form {
+            // What MacGameFix keeps up for a CrossOver app. From 2.0.0 the other Wine modules for
+            // CrossOver are gone (the user, 2026-12-04: maintaining them for each CrossOver costs
+            // more than they give); the gamepad controls stay, for the stable CrossOver and the
+            // latest Preview (the user, 2026-12-06).
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Kept up for the stable CrossOver and the latest Preview", systemImage: "checkmark.seal")
+                    Text("DualSense controllers, below, goes into a CrossOver app itself and stays kept up there. "
+                         + "The other fixes for CrossOver go beside a game, in Games above. Under NotProton nothing "
+                         + "here is needed: a game gets the controllers from NotProton's plugins.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            // An improvement that is no longer offered (EnginePart.offered) has nothing here, also
+            // where a CrossOver still has it from an earlier version (the user, 2026-12-06).
+            ForEach(EnginePart.offered) { part in ImprovementSection(part: part, model: model) }
             Section {
                 Toggle("Also into runners for new CrossOver builds", isOn: Binding(
                     get: { model.settings.modulesNewBuilds },
@@ -2193,13 +2300,7 @@ struct EngineView: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear {
-            if model.engineRows.isEmpty { model.scanEngine() }
-            model.refreshFans()
-            model.refreshPlugins()
-            // With the option on the window does it too, for whoever keeps the menu bar item off.
-            model.refreshShaders(keep: model.settings.shaderCache)
-        }
+        .onAppear { if model.engineRows.isEmpty { model.scanEngine() } }
     }
 }
 
@@ -3452,6 +3553,20 @@ struct SettingsView: View {
                 Text("Testing")
             } footer: {
                 Text("A fix being tested has not been played by MacGameFix yet. It joins the others once it has been.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            // Off for whoever never used CrossOver with MacGameFix; on by itself for whoever did
+            // (crossOverInUse), until they choose (the user, 2026-12-08).
+            Section {
+                Toggle("Install in CrossOver", isOn: Binding(get: { model.crossOverOn },
+                                                             set: { model.setCrossOver($0) }))
+                    .help("Adds a CrossOver tab: the games in a CrossOver bottle with their fixes, and the "
+                          + "DualSense controllers MacGameFix keeps up in a CrossOver app.")
+            } header: {
+                Text("CrossOver")
+            } footer: {
+                Text("Games on NotProton get their fixes from NotProton's plugins and need nothing here.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
