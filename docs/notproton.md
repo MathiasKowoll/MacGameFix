@@ -274,9 +274,9 @@ And one is for every game:
   app runs the catalog's `fixes/notproton-every-game.sh` rather than write it
   itself.
 
-And one is for the games that are not installed yet:
+And one is the place every NotProton game's fix is installed from:
 
-- **Game fixes, ready before the game** (`mgf-game-fixes/<app id>/`,
+- **Game fixes** (`mgf-game-fixes/<app id>/`,
   `mgf-<app id>.uses`, the Game fix rows in `mgf-shared.conf`): the fix of
   every game in `fixes/game-fixes-ahead.txt` goes into NotProton's plugins
   folder before Steam has the game, so a game installed or bought later finds
@@ -289,8 +289,14 @@ And one is for the games that are not installed yet:
   variable in the game's launch options (a row's `default` is only what the
   game's page shows), so the app switches the game's row on the first time it
   finds the game in a Steam library with Steam closed (`RowsByGame`, the
-  "ahead" source). A game Steam already has is left to its own install, and a
-  removal takes out only the fixes of games Steam does not have. Left out:
+  "ahead" source). For the games the app has found, installing Game fixes
+  (or Install All) runs each game's own installer as well, and marks the
+  game Keep, so the agent puts its fix back after a Steam update; removing
+  Game fixes takes those fixes out and stops keeping them. Games lists the
+  NotProton games and their state but has no Install for them, except the
+  fixes installed only by hand (Ori's shaders, FC 27's Live Editor).
+  The games that the table leaves out are installed this way too. Left out
+  of the table:
   NINJA GAIDEN 3 (DLLs of the prefix), NINJA GAIDEN 4 (it renames the game's
   own files) and RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5, whose
   videos the Video codecs row plays where the Game fix row is offered.

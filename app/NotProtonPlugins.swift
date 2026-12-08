@@ -949,7 +949,10 @@ enum EveryGameRows {
 /// its own install, as before; its row is switched on by RowsByGame once Steam has it.
 enum GameFixesAhead {
     static let id = "MGF_GAME_FIXES_AHEAD"
-    static let label = "Game fixes, ready before the game"
+    /// "Game fixes": one place to install every NotProton game's fix (the user, 2026-12-08).
+    /// The script lays down those of the games Steam does not have; the window installs those of
+    /// the games it found (Model.installPlugins).
+    static let label = "Game fixes"
 
     static var script: URL { Catalog.active(.fixes).dir.appendingPathComponent("notproton-game-fixes-ahead.sh") }
 

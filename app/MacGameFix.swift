@@ -326,6 +326,9 @@ final class Model: ObservableObject {
     /// the installed ones brought up to date as the agent's next pass would.
     func installPlugins(only id: String? = nil, remove: Bool = false) {
         busy = true
+        // The Game fixes entry is the one place a NotProton game's fix is installed or removed
+        // (the user, 2026-12-08): with it go the fixes of the games found here.
+        let games = id == nil || id == GameFixesAhead.id
         Task {
             let said = await Task.detached {
                 if let id, remove { return NotProtonPlugins.remove(id).said }
@@ -338,7 +341,29 @@ final class Model: ObservableObject {
             pluginVersions = await Task.detached { NotProtonPlugins.versions() }.value
             writePadOnce()
             busy = false
+            if games && !(remove && id == nil) { gameFixes(install: !remove) }
         }
+    }
+
+    /// The NotProton games' fixes the Game fixes entry installs: every game found outside
+    /// CrossOver, but those installed only from the window (Game.byHand), which keep their
+    /// Install in Games.
+    func notProtonFixes(install: Bool) -> [Hit] {
+        hits.filter {
+            !$0.crossOver && $0.game.byHand == nil
+                && (install ? $0.blocker == nil && [.absent, .outdated, .half, .broken].contains($0.state)
+                            : ![.absent, .notNeeded, .noCarrier].contains($0.state))
+        }
+    }
+
+    /// With the Game fixes entry: each NotProton game's fix installed and kept, so the agent puts
+    /// it back after an update; or taken out and no longer kept.
+    func gameFixes(install: Bool) {
+        let targets = notProtonFixes(install: install)
+        for hit in hits where !hit.crossOver && hit.game.byHand == nil && hit.keepable && isKept(hit) != install {
+            setKept(hit, install)
+        }
+        if !targets.isEmpty { apply(install: install, only: targets) }
     }
 
     /// Each game's compiled shaders kept whole, or left as macOS writes them. On, the games that are
@@ -1722,15 +1747,28 @@ struct GamesView: View {
         }
     }
 
-    /// A game whose fix the D3DMetal of its NotProton tool makes unneeded (Game.notNeededFrom:
-    /// only the CrossOver 26 tool still needs it), with nothing of the fix in place: it plays as it
-    /// is, and is not listed (the user, 2026-12-08: a game that needs nothing does not show here).
+    /// A game that needs nothing of its own where it runs, with nothing of its fix in place: it
+    /// plays as it is, and is not listed (the user, 2026-12-08: a game the codecs alone fix does
+    /// not show here). Two kinds:
+    /// - its installer says "notneeded": a fix that was only a decoder for the game's videos,
+    ///   where the Video codecs plugin plays them (RESIDENT EVIL 2 and 3, Devil May Cry 5);
+    /// - its fix is one the D3DMetal of its NotProton tool makes unneeded (Game.notNeededFrom:
+    ///   only the CrossOver 26 tool still needs it).
+    /// A fix still in place reads outdated, and stays listed until an install takes it out.
     private func notNeeded(_ hit: Hit) -> Bool {
+        if hit.state == .notNeeded { return true }
         guard !hit.game.notNeededFrom.isEmpty, let tool = hit.tool, !tool.hasPrefix("notproton-26") else { return false }
         return hit.state == .absent
     }
 
     private var shownHits: [Hit] { model.hits.filter(shows) }
+
+    /// A fix installed only from the window (Game.byHand).
+    private func byHand(_ hit: Hit) -> Bool { hit.game.byHand != nil }
+
+    /// Whether Install Selected acts on this game here: every CrossOver game in its tab; of the
+    /// NotProton games only those installed by hand, the rest going in with Game fixes.
+    private func installsHere(_ hit: Hit) -> Bool { scope == .crossOver ? hit.crossOver : !hit.crossOver && byHand(hit) }
 
     private var rows: [GameRow] {
         var rows = shownHits.map { GameRow(game: $0.game, hit: $0) }
@@ -1749,6 +1787,7 @@ struct GamesView: View {
                 set: { ids in
                     for i in model.hits.indices {
                         model.hits[i].selected = ids.contains(model.hits[i].id) && model.hits[i].selectable
+                            && installsHere(model.hits[i])
                     }
                 })
     }
@@ -1768,13 +1807,21 @@ struct GamesView: View {
                 Button("Scan") { model.scan() }.disabled(model.busy)
                 Button("Add Folder…") { model.addFolder() }.disabled(model.busy)
                 Spacer()
-                Button("Select All") { selection.wrappedValue = Set(shownHits.map(\.id)) }
-                    .disabled(model.busy || shownHits.isEmpty)
-                Button("Install Selected") { model.apply(install: true) }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(model.busy || model.selected.isEmpty)
-                Button("Remove Selected") { model.apply(install: false) }
-                    .disabled(model.busy || model.selected.isEmpty)
+                // A NotProton game's fix is installed with Game fixes, in Improvements (the user,
+                // 2026-12-08); here only those installed by hand (Game.byHand).
+                if scope == .notProton {
+                    Text("Game fixes, in Improvements › NotProton plugins, installs each game's fix.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if scope == .crossOver || shownHits.contains(where: byHand) {
+                    Button("Select All") { selection.wrappedValue = Set(shownHits.filter(installsHere).map(\.id)) }
+                        .disabled(model.busy || !shownHits.contains(where: installsHere))
+                    Button("Install Selected") { model.apply(install: true) }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(model.busy || model.selected.isEmpty)
+                    Button("Remove Selected") { model.apply(install: false) }
+                        .disabled(model.busy || model.selected.isEmpty)
+                }
             }
 
             HStack {
@@ -2427,8 +2474,8 @@ struct NotProtonPluginsSection: View {
                  + "Each one is off until you turn it on for a game, in NotProton's options for that game, under "
                  + "MacGameFix: Game fixes, Graphics, Controllers or Performance. "
                  + "DualSense controllers goes on for every game by itself, once Steam is closed; Game Feel turns it off for one. "
-                 + "Game fixes, ready before the game puts in the fixes of games Steam does not have yet, and turns one on "
-                 + "for its game once Steam has it and is closed. "
+                 + "Game fixes installs the fix of every game MacGameFix has one for, and keeps each up to date: of the games "
+                 + "found here at once, of those Steam does not have yet ahead, turned on for its game once Steam has it and is closed. "
                  + (ControlsChecks.summary().map { "Its checks passed on CrossOver \($0); it is for the NotProton tools of those builds. " } ?? "")
                  + "All but the Unreal one need NotProton's plugin host, which NotProton has from 1.3.0.")
                 .font(.appNote).foregroundStyle(.secondary)
