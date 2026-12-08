@@ -1276,7 +1276,9 @@ printf '[NOTPROTON_ENV_WINENCPU]\nlabel = Theirs\ntype = choice\nchoice = 4\n' >
 check 'has "$(MACGAMEFIX_CPUS=16,12 "$BIN" --cpu-row-keep)" "another plugin file has NOTPROTON_ENV_WINENCPU" && cmp -s "$NPR" "$T/ncpu-before"' "an id another file declares is left alone (NotProton would show neither)"
 rm -f "$NPP/someone-else.conf" "$NPR"
 for i in $(seq 1 32); do printf '[NOTPROTON_FULL_%s]\nlabel = Row %s\n' "$i" "$i"; done > "$NPP/full.conf"
-check 'has "$(MACGAMEFIX_CPUS=16,12 "$BIN" --cpu-row-keep)" "32 rows are taken" && [ ! -e "$NPR" ]' "with NotProton's 32 rows taken, it adds none"
+check 'has "$(MGVF_NOTPROTON_VERSION=1.2.9 MACGAMEFIX_CPUS=16,12 "$BIN" --cpu-row-keep)" "32 rows are taken" && [ ! -e "$NPR" ]' "with the 32 rows of a NotProton before 1.3.0 taken, it adds none"
+check 'MGVF_NOTPROTON_VERSION=1.3.0 MACGAMEFIX_CPUS=16,12 "$BIN" --cpu-row-keep >/dev/null && [ -f "$NPR" ]' "NotProton 1.3.0 reads 512 rows: with 32 there, the row is added"
+rm -f "$NPR"
 rm -f "$NPP/full.conf"
 echo "== NotProton's frame rate cap, ray tracing and NVIDIA driver rows"
 NPF="$NPP/mgf-fps.conf"; NPD="$NPP/mgf-dxr.conf"; NPV="$NPP/mgf-nvidia-driver.conf"
@@ -1354,6 +1356,7 @@ export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.
 NPNOTE="$SUPPORT/MacGameFix/notproton-plugins.installed"; rm -f "$NPNOTE"
 "$BIN" --rows-keep >/dev/null
 check '[ ! -e "$NPU" ] && [ ! -e "$NPC" ] && has "$("$BIN" --plugins-report)" "Unreal Engine videos: not installed"' "the agent's pass puts no plugin in that the player has not installed"
+check 'has "$("$BIN" --plugins-report)" "button: Install All, Not installed yet. Quit Steam and NotProton first."' "with none installed, the one button installs them all and says what has to be closed"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --plugins-install) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "Steam is open. Quit it, then install. Nothing was changed." && [ ! -e "$NPU" ]' "with Steam open the install is refused, and nothing is written"
 OUT=$(MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-install) && RC=0 || RC=$?
@@ -1375,7 +1378,7 @@ O=$(cat "$NPO" 2>/dev/null)
 check '[ -f "$NPLIB/libgstopus.dylib" ] && has "$(lipo -archs "$NPLIB/libgstvpx.dylib")" arm64 && has "$(lipo -archs "$NPLIB/libgstvpx.dylib")" x86_64 && cmp -s "$NPLIB/libgstopus.dylib" "$NPG/libgstopus.dylib" && cmp -s "$NPLIB/libgstvpx.dylib" "$NPG/libgstvpx.dylib" && cmp -s "$NPLIB/gst-codecs-LICENCES.md" "$NPG/gst-codecs-LICENCES.md" && [ ! -e "$NPHOST" ]' "the Opus and VP8/VP9 decoders the app carries go into one folder of NotProton's plugins, with no plugin host"
 check 'has "$O" "[NOTPROTON_OPUS_VP9]" && has "$O" "tools = notproton-fex*" && has "$O" "tools = notproton-preview*" && has "$O" "env = GST_PLUGIN_PATH=~/Library/Application Support/notproton/plugins/mgf-gstreamer" && ! has "$O" "apps = " && has "$O" "improves = 631510 " && has "$O" "improves = 3960600 " && has "$O" "requires = Library/Application Support/notproton/plugins/mgf-gstreamer/libgstopus.dylib" && has "$O" "requires = Library/Application Support/notproton/plugins/mgf-gstreamer/libgstvpx.dylib" && ! has "$O" "inject" && has "$("$BIN" --plugins-report)" "Opus, VP8 and VP9 videos: in place"' "their row points GStreamer at that folder, is offered for every game, names the two games it is known to help, and injects nothing"
 printf 'an older build' > "$NPG/libgstvpx.dylib"
-check 'has "$("$BIN" --plugins-report)" "Opus, VP8 and VP9 videos: not in place yet" && has "$("$BIN" --rows-keep)" "Opus and VP8/VP9 videos decoders: put in place" && cmp -s "$NPLIB/libgstvpx.dylib" "$NPG/libgstvpx.dylib"' "a decoder that differs from the carried one is replaced"
+check 'has "$("$BIN" --plugins-report)" "Opus, VP8 and VP9 videos: update available" && has "$("$BIN" --rows-keep)" "Opus and VP8/VP9 videos decoders: put in place" && cmp -s "$NPLIB/libgstvpx.dylib" "$NPG/libgstvpx.dylib"' "a decoder that differs from the carried one is replaced"
 OUT=$("$BIN" --plugins-remove NOTPROTON_OPUS_VP9)
 check 'has "$OUT" "Opus and VP8/VP9 videos row: removed" && has "$OUT" "Opus and VP8/VP9 videos decoders: removed" && [ ! -e "$NPO" ] && [ ! -e "$NPG" ] && [ -f "$NPU" ]' "removing it takes the row, the decoders and their folder, and leaves the other plugins"
 "$BIN" --plugins-install NOTPROTON_OPUS_VP9 >/dev/null
@@ -1429,6 +1432,7 @@ printf 123456789012 > "$SD/functions2.data"; printf abc > "$SD/functions2.list"
 HOME="$T" MGF_SHADERS_CACHE_DIR="$SC" MGF_SHADERS_BUNDLE=$SB "$T/load" "$NPLIB/mgf-shaders.dylib" 2>/dev/null
 check '( for k in "" 1 3; do [ "$(cat "$SD/functions$k.data")" = 123456789012 ] && [ "$(cat "$SD/functions$k.list")" = abc ] || exit 1; done )' "and the file written last wins over a larger one written before it"
 check '[ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 7 ]' "with the plugin host, the window shows all seven in place"
+check 'has "$("$BIN" --plugins-report)" "button: none, "' "with every plugin in place there is no button"
 check '[ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "plugins already right are left as they are"
 check 'has "$T6" "improves = 1174180 Red Dead Online can'"'"'t connect to Rockstar'"'"'s servers." && has "$T6" "improves = 1404210 Red Dead Online can'"'"'t connect to Rockstar'"'"'s servers." && ! has "$T6" "needed_for"' "a NotProton that reads improves is told the Red Dead Online row is for Red Dead Redemption 2 and Red Dead Online"
 check '! /usr/bin/grep -Eq "^(improves|needed_for)" "$NPU" "$NPZ" "$NPN" "$NPC"' "the rows whose games this repository does not name by Steam app name none"
@@ -1444,7 +1448,8 @@ cp "$T/run-with-fields" "$CT/notproton-a/run"
 OUT=$("$BIN" --rows-keep)
 check 'has "$OUT" "Red Dead Online row: written" && [ "$(/usr/bin/grep -v "^improves = " "$NPT")" = "$RDO0" ] && [ "$(/usr/bin/grep -c "^improves = " "$NPT")" = 2 ] && [ "$(/usr/bin/grep -c "^improves = " "$NPH")" = 3 ] && [ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "and one that reads it again gets the two lines back, and nothing else"
 printf 'an older build' > "$NPP/tcp-noopt.dylib"
-check 'has "$("$BIN" --plugins-report)" "Red Dead Online: not in place yet"' "a library that differs shows as not in place yet"
+check 'has "$("$BIN" --plugins-report)" "Red Dead Online: update available"' "a library that differs shows as having an update"
+check 'has "$("$BIN" --plugins-report)" "button: Update All, 1 has an update."' "with only an update waiting, the button updates"
 check '[ "$("$BIN" --rows-keep)" = "Red Dead Online library: put in place" ] && cmp -s "$NPLIB/tcp-noopt.dylib" "$NPP/tcp-noopt.dylib" && [ ! -e "$NPP/.tcp-noopt.dylib.mgf-new" ]' "a library that differs is replaced, through a rename, and nothing is left beside it"
 rm -f "$NPN"; printf 'theirs' > "$NPP/d3dmetal-notifier.dylib"
 printf '[NOTPROTON_D3DMETAL_NOTIFIER]\nlabel = Theirs\non = 1\n' > "$NPP/someone-else.conf"
@@ -1490,7 +1495,7 @@ check 'has "$(MGVF_NOTPROTON_VERSION=1.2.9 "$BIN" --rows-keep)" "put in place" &
 check 'MGVF_NOTPROTON_VERSION=1.3.0 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ]' "and into 1.3.0 it goes"
 # One plugin at a time: removed, it is out of NotProton and of the note, and stays out; installed by
 # its id, it alone comes back. Both want Steam and NotProton closed.
-check 'has "$("$BIN" --plugins-report | tail -1)" "rows: $(cat "$NPP"/*.conf | /usr/bin/grep -c "^\[") of 32"' "the report counts the rows in NotProton's folder, of the 32 it reads"
+check 'has "$("$BIN" --plugins-report | tail -1)" "rows: $(cat "$NPP"/*.conf | /usr/bin/grep -c "^\[") of 512"' "the report counts the rows in NotProton's folder, of the 512 NotProton 1.3.0 reads"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "Steam is open. Quit it, then remove it. Nothing was changed." && [ -f "$NPC" ] && [ -f "$NPP/mgf-controls.dylib" ]' "with Steam open a plugin is not removed"
 OUT=$("$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS)
@@ -1557,7 +1562,7 @@ mkdir -p "$SUPPORT/MacGameFix/catalog/4200000000"
 printf '{"version": 4200000000, "minimumApp": "1.0.0", "files": {}}\n' > "$SUPPORT/MacGameFix/catalog/4200000000/catalog.json"
 cp "$NPLIB/tcp-noopt.dylib" "$SUPPORT/MacGameFix/catalog/4200000000/mgf-shaders.dylib"
 ln -s 4200000000 "$SUPPORT/MacGameFix/catalog/current"
-check 'has "$("$BIN" --plugins-report)" "Shader cache: not in place yet" && has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Shaders kept whole library: put in place" && cmp -s "$SUPPORT/MacGameFix/catalog/4200000000/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib" && cmp -s "$NPLIB/tcp-noopt.dylib" "$NPP/tcp-noopt.dylib" && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib"' "a newer catalog with another build of a library puts that one into NotProton, with Steam open too; a library it does not have stays the one of the app"
+check 'has "$("$BIN" --plugins-report)" "Shader cache: update available" && has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Shaders kept whole library: put in place" && cmp -s "$SUPPORT/MacGameFix/catalog/4200000000/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib" && cmp -s "$NPLIB/tcp-noopt.dylib" "$NPP/tcp-noopt.dylib" && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib"' "a newer catalog with another build of a library puts that one into NotProton, with Steam open too; a library it does not have stays the one of the app"
 rm -rf "$SUPPORT/MacGameFix/catalog"
 check 'has "$("$BIN" --rows-keep)" "Shaders kept whole library: put in place" && cmp -s "$NPLIB/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib"' "and without that catalog the library of the app goes back"
 mv "$T/catalog-aside" "$SUPPORT/MacGameFix/catalog"
@@ -1579,7 +1584,7 @@ printf '# MacGameFix writes this file for app 4080220 and removes it with the fi
 check 'has "$("$BIN" --plugins-report)" "Engine fixes: in place" && has "$("$BIN" --plugins-remove NOTPROTON_MGF_ENGINE)" "Engine fixes: NotProton: the row stays, the fix of 1 game(s) uses it" && has "$(cat "$NPS")" "[NOTPROTON_MGF_ENGINE]" && [ -f "$NPE" ]' "installed by its id; and removed while a game's fix uses it, the row and the library stay for that game, and the removal says so"
 rm -f "$NPP/mgf-4080220.uses"; "$BIN" --plugins-install NOTPROTON_MGF_ENGINE >/dev/null
 echo "description = edited by hand" >> "$NPS"
-check 'has "$("$BIN" --plugins-report)" "Engine fixes: not in place yet" && has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Engine fixes: " && ! /usr/bin/grep -q "edited by hand" "$NPS" && has "$("$BIN" --plugins-report)" "Engine fixes: in place"' "once installed it is kept current by the agent's pass, with Steam open too"
+check 'has "$("$BIN" --plugins-report)" "Engine fixes: update available" && has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Engine fixes: " && ! /usr/bin/grep -q "edited by hand" "$NPS" && has "$("$BIN" --plugins-report)" "Engine fixes: in place"' "once installed it is kept current by the agent's pass, with Steam open too"
 printf 'not a build of ours' > "$NPE"
 check 'has "$("$BIN" --rows-keep)" "Engine fixes: error: mgf-engine.dylib in NotProton'"'"'s plugins folder is not one MacGameFix shipped; nothing was changed." && [ "$(cat "$NPE")" = "not a build of ours" ]' "a library there that MacGameFix never shipped is left as it is, and the pass says so"
 rm -f "$NPS" "$NPE"

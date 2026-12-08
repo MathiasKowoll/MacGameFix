@@ -97,7 +97,7 @@ final class Model: ObservableObject {
     @Published var fansLine = Fans.lastLine()
     @Published var fansError = ""
     /// The NotProton plugins MacGameFix carries (NotProtonPlugins.swift): how each stands, nil
-    /// when there is no NotProton, and what the last "Put in Place" did.
+    /// when there is no NotProton, and what the last install or update did.
     @Published var plugins: [(id: String, label: String, state: NotProtonPlugins.State)]? = nil
     @Published var pluginsLine = ""
     /// How the installed NotProton stands to the versions MacGameFix was tested with (NotProtonVersion.swift).
@@ -297,6 +297,19 @@ final class Model: ObservableObject {
             writePadOnce()
             notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
         }
+    }
+
+    /// Whether the notice above the tabs shows: NotProton is here, none of MacGameFix's plugins is
+    /// in it, and the person has not sent the notice away.
+    var pluginsNotice: Bool {
+        guard let plugins, !settings.pluginsNoticeOff else { return false }
+        return NotProtonPlugins.noneYet(plugins.map(\.state))
+    }
+
+    func dismissPluginsNotice() {
+        settings.pluginsNoticeOff = true
+        settings.save()
+        objectWillChange.send()
     }
 
     /// The plugins not installed yet put into NotProton, with Steam and NotProton closed, and
@@ -1407,6 +1420,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 10) {
             if model.hasBanner { UpdateBanner(model: model) }
             if !model.behind.isEmpty { FixesBanner(model: model) }
+            if model.pluginsNotice { PluginsBanner(model: model) }
             TabView {
                 GamesView(model: model).padding(.top, 6)
                     .tabItem { Text("Games") }
@@ -1440,7 +1454,8 @@ struct ContentView: View {
         .frame(minWidth: 720, minHeight: 460)
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { windowSize = $0 }
         .environment(\.windowSize, windowSize)
-        .onAppear { model.scan() }
+        // The plugins too, for the notice above the tabs: they were looked at only when Improvements opened.
+        .onAppear { model.scan(); model.refreshPlugins() }
     }
 }
 
@@ -1562,6 +1577,39 @@ struct FixesBanner: View {
             Button("Install") { model.apply(install: true, only: model.behind) }
                 .disabled(model.busy)
                 .help("Installs the newer build of the fix in each of these games, as Install Selected does in Games.")
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// NotProton is on this Mac and none of MacGameFix's plugins is in it: said above the tabs, where
+/// it is seen from any of them. The section was the last but one of Improvements, and nothing
+/// outside it said the plugins have to be installed (the user, 2026-12-08). Not Now sends it away
+/// for good; the section keeps its button.
+struct PluginsBanner: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: "puzzlepiece.extension.fill").foregroundStyle(.tint)
+                Text("NotProton's plugins are not installed: the game fixes and the DualSense controls for NotProton's games.")
+                    .lineLimit(2)
+                Spacer()
+                Button("Not Now") { model.dismissPluginsNotice() }
+                    .help("Hides this notice. The plugins stay in Improvements, NotProton plugins.")
+                Button(NotProtonPlugins.Step.install.rawValue) { model.installPlugins() }
+                    .disabled(model.busy)
+                    .help("Puts every plugin into NotProton. Quit Steam and NotProton first.")
+            }
+            // What the install said when it could not go ahead: Steam open, or a NotProton too old.
+            if !model.pluginsLine.isEmpty {
+                Text(model.pluginsLine).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .font(.callout)
         .padding(.horizontal, 12)
@@ -2023,6 +2071,10 @@ struct EngineView: View {
                 }
             }
 
+            // First: under NotProton the plugins are how a game gets MacGameFix's fixes, and they
+            // were the last but one section of the tab (the user, 2026-12-08).
+            NotProtonPluginsSection(model: model)
+
             // What MacGameFix keeps up for a CrossOver app. From 2.0.0 the other Wine modules for
             // CrossOver are gone (the user, 2026-12-04: maintaining them for each CrossOver costs
             // more than they give); the gamepad controls stay, for the stable CrossOver and the
@@ -2099,8 +2151,6 @@ struct EngineView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
-            NotProtonPluginsSection(model: model)
-
             Section {
                 Toggle("Also into runners for new CrossOver builds", isOn: Binding(
                     get: { model.settings.modulesNewBuilds },
@@ -2145,12 +2195,30 @@ struct NotProtonPluginsSection: View {
     var body: some View {
         Section {
             if let plugins = model.plugins {
+                // How they stand and the one button, first: it was at the foot of the list.
+                let states = plugins.map(\.state)
+                let step = NotProtonPlugins.step(states)
+                HStack {
+                    Text(NotProtonPlugins.standing(states))
+                        .foregroundStyle(step == .nothing ? .secondary : .primary)
+                    Spacer()
+                    if step == .install {
+                        Button(step.rawValue) { model.installPlugins() }
+                            .buttonStyle(.borderedProminent).disabled(model.busy)
+                            .help("Puts every plugin that is not installed into NotProton: quit Steam and NotProton first. "
+                                  + "The installed ones are brought up to date as well, and kept so on their own.")
+                    } else if step == .update {
+                        Button(step.rawValue) { model.installPlugins() }
+                            .disabled(model.busy)
+                            .help("Brings the installed plugins up to date now. The menu bar item does the same on its own.")
+                    }
+                }
                 ForEach(plugins, id: \.id) { plugin in
                     LabeledContent(plugin.label) {
                         HStack(spacing: 10) {
                             switch plugin.state {
                             case .inPlace: Text("In place")
-                            case .behind: Text("Not in place yet").foregroundStyle(.orange)
+                            case .behind: Text("Update available").foregroundStyle(.orange)
                             case .notInstalled: Text("Not installed").foregroundStyle(.secondary)
                             case .unworkable(let why): Text("Not offered: \(why)").foregroundStyle(.secondary)
                             case .foreign: Text("Another plugin file has it").foregroundStyle(.secondary)
@@ -2170,13 +2238,6 @@ struct NotProtonPluginsSection: View {
                             }
                         }
                     }
-                }
-                HStack {
-                    Spacer()
-                    Button(plugins.contains { $0.state == .notInstalled } ? "Install All" : "Put in Place") { model.installPlugins() }
-                        .disabled(model.busy || !plugins.contains { $0.state == .behind || $0.state == .notInstalled })
-                        .help("Puts every plugin that is not installed into NotProton: quit Steam and NotProton first. "
-                              + "The installed ones are then kept up to date on their own.")
                 }
                 if let version = model.notProtonVersion {
                     Text(version.text).font(.caption).foregroundStyle(version.warns ? .orange : .secondary)

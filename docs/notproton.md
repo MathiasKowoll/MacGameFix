@@ -214,7 +214,12 @@ And one is for every game:
   app runs the catalog's `fixes/notproton-every-game.sh` rather than write it
   itself.
 
-**Installing them.** Improvements, NotProton plugins, **Install**, with Steam
+**Installing them.** NotProton plugins is the first section of Improvements,
+and its first line says how the plugins stand beside one button: **Install
+All** while one is not installed, **Update All** when only updates wait, and
+none when all is as it should be. While none of them is in NotProton, a notice
+above the tabs says so from any tab, with the same **Install All**; **Not Now**
+sends the notice away for good. An install wants Steam
 and NotProton closed: Steam reads the plugins folder each time a game's page
 opens, and NotProton's app lists it and deletes from it. With either open the
 install says which and changes nothing. From then on the menu bar item and the
@@ -227,11 +232,12 @@ Each plugin has its own button too: **Install** puts in that one alone, and
 **Remove** takes it out, its row and its library, and it stays out. Both want
 Steam and NotProton closed. A game that had the row switched on keeps the
 variable in its launch options, which then names no row. Engine fixes removed
-while a game's fix uses it stays for that game, and the removal says so. `--plugins-report` ends with the count of rows in NotProton's folder,
-everyone's, of the 32 NotProton reads. `--plugins-install [<id>]` and `--plugins-remove <id>` do the
+while a game's fix uses it stays for that game, and the removal says so. `--plugins-report` ends with what the button says and the count of rows in
+NotProton's folder, everyone's, of the most NotProton reads: 512 from 1.3.0,
+32 before. `--plugins-install [<id>]` and `--plugins-remove <id>` do the
 same from the command line. On a Mac
 that had them before that, the ones already there count as installed. The tab
-shows how each one stands: in place, not in place yet, not installed, or why it
+shows how each one stands: in place, update available, not installed, or why it
 is not offered.
 
 **As packages, for someone without MacGameFix.** Not published yet. A plugin
