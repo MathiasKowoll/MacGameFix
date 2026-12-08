@@ -117,6 +117,15 @@ struct AutoSettings: Codable {
     /// shows only where it is asked for). Nil until it is chosen: then it is on where
     /// MacGameFix already keeps something for CrossOver (Model.crossOverInUse).
     var crossOver: Bool? = nil
+    /// Whether NotProton's Game fixes entry is installed (true) or was removed (false), as the
+    /// window last did it; nil until either was recorded, when the agent reads it once from the
+    /// entry itself (GameFixesAhead.state). While it is true the agent installs and keeps the fix
+    /// of a NotProton game Steam installs later (Agent.adoptFound).
+    var gameFixes: Bool? = nil
+    /// The games (KeptGame.key) whose Keep the user turned off: the agent never takes them up by
+    /// itself. Installing the Game fixes entry from the window keeps every game it finds again,
+    /// and takes each of those off the list (Model.gameFixes).
+    var keepDeclined: [String] = []
 
     init() {}
 
@@ -142,6 +151,16 @@ struct AutoSettings: Codable {
         shaderCache = try c.decodeIfPresent(Bool.self, forKey: .shaderCache) ?? true
         pluginsNoticeOff = try c.decodeIfPresent(Bool.self, forKey: .pluginsNoticeOff) ?? false
         crossOver = try c.decodeIfPresent(Bool.self, forKey: .crossOver)
+        gameFixes = try c.decodeIfPresent(Bool.self, forKey: .gameFixes)
+        keepDeclined = try c.decodeIfPresent([String].self, forKey: .keepDeclined) ?? []
+    }
+
+    /// The Game fixes entry installed or removed outside the window (--plugins-install,
+    /// --plugins-remove), recorded in the file as the window records it.
+    static func recordGameFixes(_ on: Bool) {
+        var settings = load()
+        settings.gameFixes = on
+        settings.save()
     }
 
     /// Whether the agent keeps an improvement in a CrossOver folder.
@@ -499,9 +518,12 @@ enum Agent {
         state.gamesCatalog = version
         state.fixesKnown = games.map(\.name)
         guard let known else { return [] }
-        let kept = Set(settings.kept.map(\.key))
+        let kept = Set(settings.kept.map(\.key)), declined = Set(settings.keepDeclined)
         var behind: [String] = [], added: [String] = []
         for hit in Libraries.find(games, extra: Libraries.extraFolders).hits where !kept.contains(hit.key) {
+            // While the Game fixes entry is installed, a NotProton game's fix is the agent's to
+            // install (adoptFound), not one to go and install from the window.
+            if settings.gameFixes == true && adoptable(hit) && !declined.contains(hit.key) { continue }
             if let steam = SteamApp.of(folder: hit.folder), !steam.settled { continue }
             if hit.game.needsPrefix && hit.chosen.isEmpty { continue }
             let word = await Fixer.status(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path), catalog: dir)
@@ -519,6 +541,189 @@ enum Agent {
                 + " Install it from MacGameFix's Games tab.", failed: false))
         }
         return events
+    }
+
+    /// A game whose fix the Game fixes entry installs and keeps: a NotProton game (not CrossOver's)
+    /// whose fix NotProton's Game fix row can load, and not one installed from the window only.
+    static func adoptable(_ hit: Hit) -> Bool {
+        !hit.crossOver && hit.game.byHand == nil && hit.game.hasRowWay
+    }
+
+    /// What the Game fixes entry is, on a Mac from before AutoSettings.gameFixes: read once from the
+    /// entry itself (its state runs a script, which is not something to do at every pass) and
+    /// recorded, before noteGames and adoptFound go by it. An earlier MacGameFix did not remember a
+    /// game whose Keep the user turned off, and the agent would take it up again: so every NotProton
+    /// game the agent once kept (its memory of a kept game, state.games, outlives Keep) and that is
+    /// not kept now is recorded as declined. A game it never kept, such as one Steam installed after
+    /// the entry, is still taken up. Returns the settings as saved, or those given when nothing was
+    /// recorded.
+    private static func seedGameFixes(_ games: [Game], settings: AutoSettings, state: AgentState) -> AutoSettings {
+        guard settings.gameFixes == nil, FileManager.default.fileExists(atPath: Engine.notproton.path) else { return settings }
+        let ahead = GameFixesAhead.state()
+        let on = ahead == .inPlace || ahead == .behind
+        let letGo: [String] = on ? Libraries.find(games, extra: Libraries.extraFolders).hits
+            .filter { adoptable($0) && state.games[$0.key] != nil }.map(\.key) : []
+        var fresh = AutoSettings.load()
+        guard fresh.gameFixes == nil else { return fresh }
+        fresh.gameFixes = on
+        let kept = Set(fresh.kept.map(\.key))
+        for key in letGo where !kept.contains(key) && !fresh.keepDeclined.contains(key) { fresh.keepDeclined.append(key) }
+        fresh.save()
+        settingsSaved()
+        return fresh
+    }
+
+    /// An open window reads what the agent saved from the file (Model.reloadKept), so that its next
+    /// save keeps it. Not from the tests, whose home is not the user's.
+    private static func settingsSaved() {
+        guard ProcessInfo.processInfo.environment["MACGAMEFIX_HOME"] == nil else { return }
+        DistributedNotificationCenter.default().postNotificationName(Model.settingsNotification, object: nil,
+                                                                     deliverImmediately: true)
+    }
+
+    /// The NotProton games Steam installed after the Game fixes entry, which installs and keeps
+    /// every NotProton game's fix (the user, 2026-12-08), each taken up once: its fix installed by
+    /// NotProton's Game fix row and the game marked Keep, so that the loop after this one puts it
+    /// back after Steam updates it. It is how a fix that cannot be laid down before its game
+    /// (game-fixes-ahead.txt) reaches it: Marvel's Spider-Man 2 rebuilds its shaders from the
+    /// game's own executable, and Forza Horizon 6 needs its prefix, which exists only after a
+    /// first start. A game whose fix was laid down ahead is marked Keep with nothing run. Only
+    /// while the entry is installed, with Steam and NotProton closed (an install switches the row
+    /// on in the game's launch options), the game closed and Steam done writing it; never a game
+    /// whose Keep the user turned off (AutoSettings.keepDeclined). A game is looked at again when
+    /// Steam's build or the catalog changes, or after `recheck`; what stops it is said once a
+    /// build, and a failure once a build and catalog. The settings are read again before each game
+    /// and just before they are saved, and only the games taken up are added, so neither the
+    /// window's save nor Engine.keep's is undone, and an entry removed meanwhile stops it. Returns
+    /// the settings saved, nil when nothing was taken up.
+    private static func adoptFound(_ games: [Game], catalog dir: URL, version: Int, settings: AutoSettings,
+                                   everything: Bool, state: inout AgentState, now: Date) async
+        -> (settings: AutoSettings?, events: [AgentEvent]) {
+        guard settings.gameFixes == true, FileManager.default.fileExists(atPath: Engine.notproton.path) else { return (nil, []) }
+        let kept = Set(settings.kept.map(\.key)), declined = Set(settings.keepDeclined)
+        var waiting: [(hit: Hit, steam: SteamApp, prefixes: [String], changed: Bool)] = []
+        for hit in Libraries.find(games, extra: Libraries.extraFolders).hits
+        where adoptable(hit) && !kept.contains(hit.key) && !declined.contains(hit.key) {
+            guard let steam = SteamApp.of(folder: hit.folder), steam.settled else { continue }
+            // The prefix NotProton keeps for the game: none before its first start, and the game
+            // waits for it (Forza Horizon 6).
+            let prefixes = hit.game.needsPrefix
+                ? Array(hit.prefixes.filter { $0.kind == .steamPlay }.prefix(1)).map(\.path.path) : []
+            if hit.game.needsPrefix && prefixes.isEmpty { continue }
+            let memory = state.games["adopt:" + hit.key] ?? GameMemory()
+            let changed = memory.build != steam.buildid || memory.catalog != version
+            guard changed || everything || now.timeIntervalSince(memory.checked) > recheck else { continue }
+            waiting.append((hit, steam, prefixes, changed))
+        }
+        // The plugin install rule: nothing goes into NotProton's folder or Steam's launch options
+        // while either is open. Looked at again at the next pass with both closed.
+        guard !waiting.isEmpty, NotProtonHost.open().isEmpty else { return (nil, []) }
+        struct Taken { let game: Game; let kept: KeptGame; let key: String; let build: String; let after: FixState; let ran: Bool }
+        var adopted: [Taken] = [], events: [AgentEvent] = []
+        for (hit, steam, prefixes, changed) in waiting {
+            let game = hit.game, build = steam.buildid
+            if isRunning(game) { continue } // Looked at again once it is closed.
+            // Read again before each game: while the games before it went in, the window may have
+            // removed the entry, which stops this, or the user turned this game's Keep off or on.
+            let current = AutoSettings.load()
+            guard current.gameFixes == true else { break }
+            if current.keepDeclined.contains(hit.key) || current.kept.contains(where: { $0.key == hit.key }) { continue }
+            let memoryKey = "adopt:" + hit.key
+            var memory = state.games[memoryKey] ?? GameMemory()
+            let (lines, look) = await Fixer.statusRun(game, folder: hit.folder, prefix: prefixes.first, catalog: dir)
+            let word = look.state
+            var take = false, ran = false, after = word
+            var event: AgentEvent?
+            if word == .installed || word == .notNeeded || word == .noRecipe {
+                // In place already (laid down ahead), not needed where the game runs, or waiting for
+                // a recipe for this build: kept, and the loop after this one says what there is to say.
+                take = true
+            } else if word == .blocked || word == .noCarrier || word == .unknown || !look.rowCan {
+                // Not a failure of the fix: the installer's reason, once a build.
+                let error = lines.map { $0.trimmingCharacters(in: .whitespaces) }.first { $0.hasPrefix("error: ") }
+                let why = word == .noCarrier
+                    ? look.note ?? error.map { String($0.dropFirst(7)) }
+                        ?? "The installer found nothing in the game folder for the fix to ride on."
+                    : word == .blocked || word == .unknown
+                    ? look.note ?? "The installer cannot install the fix here."
+                    : "NotProton's plugins cannot load this fix here" + (look.rowWhy.map { ": " + $0 } ?? "") + "."
+                if memory.state != "blocked" || memory.build != build {
+                    event = AgentEvent(date: now, game: game.name, message: why, failed: false)
+                }
+                memory.state = "blocked"
+            } else {
+                // Absent, half, an older build or broken: installed by the row, the one way under
+                // NotProton (Model.way).
+                let out = Collected()
+                let code = await Fixer.run(game, folder: hit.folder, prefixes: prefixes, catalog: dir, [], way: "plugin") {
+                    out.add($0)
+                }
+                after = await Fixer.status(game, folder: hit.folder, prefixes: prefixes, catalog: dir)
+                if code == 0 && (after == .installed || after == .notNeeded) {
+                    take = true
+                    ran = true
+                } else {
+                    if changed || memory.state != "failed" {
+                        event = failure(game, now,
+                                        code != 0 ? "The installer failed (status \(code))." : "The fix did not take.",
+                                        output: out.all, catalog: version)
+                    }
+                    memory.state = "failed"
+                }
+            }
+            if take {
+                adopted.append(Taken(game: game, kept: KeptGame(name: game.name, folder: hit.folder.path, prefixes: prefixes),
+                                     key: hit.key, build: build, after: after, ran: ran))
+            } else {
+                memory.build = build
+                memory.catalog = version
+                memory.checked = now
+                state.games[memoryKey] = memory
+            }
+            if let event { events.append(event) }
+        }
+        guard !adopted.isEmpty else { return (nil, events) }
+        // Read again: the window, or Engine.keep earlier in this pass, may have saved meanwhile.
+        var fresh = AutoSettings.load()
+        let on = fresh.gameFixes == true
+        var added = false, taken = false
+        for one in adopted {
+            if on && !fresh.keepDeclined.contains(one.key) {
+                if !fresh.kept.contains(where: { $0.key == one.key }) {
+                    fresh.kept.append(one.kept)
+                    added = true
+                }
+                taken = true
+                state.games["adopt:" + one.key] = nil
+                // What the loop after this one would find, so that it does not ask again in this pass.
+                // A game waiting for a recipe is left to it: it says so, once a build.
+                if one.after == .installed || one.after == .notNeeded {
+                    var keptMemory = GameMemory()
+                    keptMemory.build = one.build
+                    keptMemory.catalog = version
+                    keptMemory.checked = now
+                    keptMemory.state = one.after == .installed ? "installed" : "notneeded"
+                    state.games[one.key] = keptMemory
+                }
+                if one.ran {
+                    events.append(AgentEvent(date: now, game: one.game.name,
+                                             message: "The fix is installed by NotProton's Game fix row; MacGameFix keeps it "
+                                                 + "after updates.", failed: false))
+                }
+            } else if !on && one.ran {
+                // The entry was removed while this fix went in, and the window took out the fixes of
+                // the games it had found: this one goes out too, as the removal takes them out.
+                _ = await Fixer.run(one.game, folder: URL(fileURLWithPath: one.kept.folder), prefixes: one.kept.prefixes,
+                                    catalog: dir, ["--restore"]) { _ in }
+            }
+            // A game whose Keep the user turned off meanwhile is not kept, and its fix stays, as
+            // turning Keep off leaves it.
+        }
+        if added {
+            fresh.save()
+            settingsSaved()
+        }
+        return (taken ? fresh : nil, events)
     }
 
     /// One look at every marked game, and at the releases when it is time.
@@ -543,7 +748,17 @@ enum Agent {
         await lookForApp(now: now, force: appNow, on: settings.appUpdates, every: every, state: &state, events: &events)
         var kept = settings
         events += await Engine.keep(&kept, state: &state, now: now)
-        if kept.modulesKept != settings.modulesKept || kept.rosettaKept != settings.rosettaKept { kept.save() }
+        if kept.modulesKept != settings.modulesKept || kept.rosettaKept != settings.rosettaKept
+            || kept.modulesDeclined != settings.modulesDeclined || kept.rosettaDeclined != settings.rosettaDeclined {
+            // Onto the file as it is now, not the copy read at the start of the pass: the window may
+            // have saved since (a game kept, the Game fixes entry removed), and that stays.
+            var fresh = AutoSettings.load()
+            fresh.modulesKept = kept.modulesKept
+            fresh.rosettaKept = kept.rosettaKept
+            fresh.modulesDeclined = kept.modulesDeclined
+            fresh.rosettaDeclined = kept.rosettaDeclined
+            fresh.save()
+        }
         // What the Game Mode switch of an earlier version left (GameMode.swift): taken away, once.
         if GameMode.remove() { print("Game Mode for CrossOver's games is no longer part of MacGameFix: its links and helper apps were taken away") }
         // A game that was closed since the last look: its four cache files are made the same.
@@ -570,9 +785,15 @@ enum Agent {
 
         let (catalogDir, manifest) = Catalog.active()
         let games = Catalog.games(in: catalogDir)
-        events += await noteGames(games, catalog: catalogDir, version: manifest?.version ?? 0, settings: settings,
+        let seeded = seedGameFixes(games, settings: settings, state: state)
+        events += await noteGames(games, catalog: catalogDir, version: manifest?.version ?? 0, settings: seeded,
                                   state: &state, now: now)
-        for kept in settings.kept {
+        let adopted = await adoptFound(games, catalog: catalogDir, version: manifest?.version ?? 0, settings: seeded,
+                                       everything: everything, state: &state, now: now)
+        events += adopted.events
+        // With the games just taken up, whose memory adoptFound wrote: a game installed there is
+        // not asked again here.
+        for kept in (adopted.settings ?? seeded).kept {
             guard let game = games.first(where: { $0.name == kept.name }) else { continue }
             // Installed from the window only: it works for minutes (Game.byHand).
             guard game.byHand == nil else { continue }
@@ -590,14 +811,24 @@ enum Agent {
             guard changed || everything || now.timeIntervalSince(memory.checked) > recheck else { continue }
             if isRunning(game) { continue } // Looked at again once it is closed.
 
-            let look = game.needsPrefix
-                ? Fixer.Look(state: await Fixer.status(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir))
-                : await Fixer.look(game, folder: folder, prefix: nil, catalog: catalogDir)
+            // A NotProton game's fix goes in by NotProton's Game fix row alone (the user, 2026-12-08;
+            // Model.way). An install that names no way keeps the way in place, and with nothing in
+            // place that is the game's folder (game-fix-row.sh), so the row's way is named. A
+            // prefix fix with that way is asked whole for its one prefix, as the window asks it
+            // (Model.probe): the way it is in and whether the row can be used there.
+            let rowWay = game.hasRowWay && !Libraries.inCrossOver(folder)
+            let whole = !game.needsPrefix || (rowWay && kept.prefixes.count == 1)
+            let look = whole
+                ? await Fixer.look(game, folder: folder, prefix: game.needsPrefix ? kept.prefixes.first : nil, catalog: catalogDir)
+                : Fixer.Look(state: await Fixer.status(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir))
             let word = look.state
+            // Where the row cannot load a fix that is not in, nothing is put beside the game
+            // instead (Hit.blocker): the reason is said, as for a fix that is refused.
+            let noRow = rowWay && whole && !look.rowCan && word == .absent
             // A fix for a macOS game's app that its installer will not install
             // here: an executable changed outside MacGameFix, patched or not, or
             // a Mac the fix is not for. Running it would only fail again.
-            let refused = word == .blocked || (word == .half && game.inApp)
+            let refused = word == .blocked || (word == .half && game.inApp) || noRow
             var event: AgentEvent?
             if word == .installed {
                 if memory.state != "installed" && !memory.state.isEmpty {
@@ -612,7 +843,9 @@ enum Agent {
                 // shows it beside the game.
                 if memory.state != "blocked" || memory.build != build {
                     event = AgentEvent(date: now, game: game.name,
-                                       message: look.note ?? "The installer cannot install the fix here.", failed: false)
+                                       message: noRow
+                                           ? "NotProton's plugins cannot load this fix here" + (look.rowWhy.map { ": " + $0 } ?? "") + "."
+                                           : look.note ?? "The installer cannot install the fix here.", failed: false)
                 }
             } else if word == .notNeeded {
                 // The installer says the game needs no fix where it runs now (a codec-only fix
@@ -633,7 +866,8 @@ enum Agent {
                 }
             } else {
                 let out = Collected()
-                let code = await Fixer.run(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir, []) {
+                let code = await Fixer.run(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir, [],
+                                           way: rowWay && whole && look.rowCan ? "plugin" : nil) {
                     out.add($0)
                 }
                 let after = await Fixer.status(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir)

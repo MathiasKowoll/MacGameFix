@@ -185,14 +185,15 @@ final class Model: ObservableObject {
 
     /// Posted when the user has seen what the agent did; the menu bar drops its dot.
     static let seenNotification = Notification.Name("io.github.macgamefix.seen")
-    /// Posted when a setting the menu bar shows changes.
-    static let settingsNotification = Notification.Name("io.github.macgamefix.settings")
+    /// Posted when a setting the menu bar shows changes, and by the agent when it marks a game
+    /// Keep (Agent.adoptFound), which an open window then reads from the file (reloadKept).
+    nonisolated static let settingsNotification = Notification.Name("io.github.macgamefix.settings")
 
     init() {
         loadCatalog()
         refreshEvents()
         settings.seen = Date()
-        settings.save()
+        saveSettings()
         DistributedNotificationCenter.default().postNotificationName(Self.seenNotification, object: nil,
                                                                      deliverImmediately: true)
         // A moved app leaves the agent pointing at the old place, and an older
@@ -211,6 +212,14 @@ final class Model: ObservableObject {
         // A newer MacGameFix, now and for as long as the window stays open; and what
         // the agent found meanwhile, which it writes into its state.
         lookForApp()
+        // The agent marked a game Keep (Agent.adoptFound): taken from the file at once.
+        DistributedNotificationCenter.default().addObserver(forName: Self.settingsNotification, object: nil,
+                                                            queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.reloadKept()
+                self?.refreshEvents()
+            }
+        }
         updateTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.lookForApp()
@@ -251,11 +260,34 @@ final class Model: ObservableObject {
     func keptLine(_ hit: Hit) -> KeptLine? { keptLines.first { $0.key == hit.key } }
     var toReview: [KeptLine] { keptLines.filter(\.needsUser) }
 
-    /// Stops keeping a game whose folder is gone.
+    /// Stops keeping a game whose folder is gone. It is the user taking the game's Keep off, so
+    /// the agent does not take it up again by itself should Steam put it back (Agent.adoptFound).
     func forget(_ line: KeptLine) {
+        reloadKept()
         settings.kept.removeAll { $0.key == line.key }
+        if !settings.keepDeclined.contains(line.key) { settings.keepDeclined.append(line.key) }
         settings.save()
         refreshEvents()
+    }
+
+    /// What the agent may have written since the window read its settings: the games it marked
+    /// Keep (Agent.adoptFound) and the Game fixes entry it recorded. Read from the file before the
+    /// window changes them and when the agent says it saved, so that the window's next save, which
+    /// writes the whole file, does not take them out again. The window saves each change it makes
+    /// to these at once, so the file has those too.
+    func reloadKept() {
+        guard let data = try? Data(contentsOf: Paths.settings),
+              let disk = try? JSONDecoder().decode(AutoSettings.self, from: data) else { return }
+        settings.kept = disk.kept
+        settings.keepDeclined = disk.keepDeclined
+        settings.gameFixes = disk.gameFixes
+    }
+
+    /// The window's settings saved, with what the agent may have written meanwhile taken from the
+    /// file first (reloadKept): for every change that is not to those three.
+    func saveSettings() {
+        reloadKept()
+        settings.save()
     }
 
     // MARK: Automatic
@@ -264,14 +296,21 @@ final class Model: ObservableObject {
         settings.kept.contains { $0.key == hit.key }
     }
 
-    func setKept(_ hit: Hit, _ on: Bool) {
+    /// Keep turned on or off for a game. Off, by the user, is remembered (AutoSettings.keepDeclined):
+    /// the agent does not take the game up again by itself. `decline` false is the Game fixes entry
+    /// taken out, which lets go of every game and says nothing against any one of them.
+    func setKept(_ hit: Hit, _ on: Bool, decline: Bool = true) {
         // Keeping a fix that changes a macOS game's app lets the agent change
         // the app in the background, so it is asked about as installing is.
         if on, hit.game.inApp, !isKept(hit), !confirmGameApps([hit], keep: true) { objectWillChange.send(); return }
+        reloadKept()
         settings.kept.removeAll { $0.key == hit.key }
+        settings.keepDeclined.removeAll { $0 == hit.key }
         if on {
             settings.kept.append(KeptGame(name: hit.game.name, folder: hit.folder.path,
                                           prefixes: hit.game.needsPrefix ? hit.chosen.map(\.path.path) : []))
+        } else if decline {
+            settings.keepDeclined.append(hit.key)
         }
         settings.save()
         refreshEvents()
@@ -285,6 +324,7 @@ final class Model: ObservableObject {
         guard let i = hits.firstIndex(where: { $0.id == hit.id }) else { return }
         hits[i].chosen = hits[i].prefixes.filter { $0 == prefix ? on : hits[i].chosen.contains($0) }
         if !hits[i].selectable { hits[i].selected = false }
+        reloadKept()
         if let k = settings.kept.firstIndex(where: { $0.key == hit.key }) {
             settings.kept[k].prefixes = hits[i].chosen.map(\.path.path)
             settings.save()
@@ -299,7 +339,7 @@ final class Model: ObservableObject {
 
     func setBatteryIcon(_ icon: String) {
         settings.batteryIcon = icon
-        settings.save()
+        saveSettings()
         DistributedNotificationCenter.default().postNotificationName(Self.settingsNotification, object: nil,
                                                                      deliverImmediately: true)
         objectWillChange.send()
@@ -340,7 +380,7 @@ final class Model: ObservableObject {
 
     func dismissPluginsNotice() {
         settings.pluginsNoticeOff = true
-        settings.save()
+        saveSettings()
         objectWillChange.send()
     }
 
@@ -351,10 +391,14 @@ final class Model: ObservableObject {
         // The Game fixes entry is the one place a NotProton game's fix is installed or removed
         // (the user, 2026-12-08): with it go the fixes of the games found here.
         let games = id == nil || id == GameFixesAhead.id
+        // Install All with the entry installed already updates the plugins, and is not the user
+        // asking for every game's fix again (gameFixes).
+        let entry = plugins?.first { $0.id == GameFixesAhead.id }?.state
+        let everyGame = id == GameFixesAhead.id || (entry != .inPlace && entry != .behind)
         Task {
-            let said = await Task.detached {
-                if let id, remove { return NotProtonPlugins.remove(id).said }
-                return NotProtonPlugins.install(only: id).said
+            let (said, refused) = await Task.detached { () -> (said: [String], refused: Bool) in
+                if let id, remove { return NotProtonPlugins.remove(id) }
+                return NotProtonPlugins.install(only: id)
             }.value
             pluginsLine = said.isEmpty ? "Nothing to do." : said.joined(separator: "\n")
             let name = id.map { id in plugins?.first { $0.id == id }?.label ?? id }
@@ -363,7 +407,17 @@ final class Model: ObservableObject {
             pluginVersions = await Task.detached { NotProtonPlugins.versions() }.value
             writePadOnce()
             busy = false
-            if games && !(remove && id == nil) { gameFixes(install: !remove) }
+            // Refused (Steam or NotProton open), nothing was changed, and no game's Keep is either:
+            // a refused removal that let go of every game would have the agent take them all up
+            // again while the entry stays installed.
+            if games && !(remove && id == nil) && !refused {
+                // What the agent reads to install and keep the fix of a game Steam installs later
+                // (Agent.adoptFound): the entry as this install or removal left it.
+                reloadKept()
+                settings.gameFixes = !remove
+                settings.save()
+                gameFixes(install: !remove, everyGame: everyGame)
+            }
         }
     }
 
@@ -379,11 +433,22 @@ final class Model: ObservableObject {
     }
 
     /// With the Game fixes entry: each NotProton game's fix installed and kept, so the agent puts
-    /// it back after an update; or taken out and no longer kept.
-    func gameFixes(install: Bool) {
-        let targets = notProtonFixes(install: install)
-        for hit in hits where !hit.crossOver && hit.game.byHand == nil && hit.keepable && isKept(hit) != install {
-            setKept(hit, install)
+    /// it back after an update; or taken out and no longer kept. Installing the entry is the user
+    /// asking for every game's fix (`everyGame`: its own Install, or Install All with the entry not
+    /// installed before): a game whose Keep was turned off is kept again and no longer left out by
+    /// the agent (AutoSettings.keepDeclined). Taking it out lets go of every game without declining
+    /// any.
+    func gameFixes(install: Bool, everyGame: Bool) {
+        // An update of the plugins with the entry already installed is not that: a game whose Keep
+        // was turned off is left out, its fix too.
+        reloadKept()
+        let declined: Set<String> = install && !everyGame ? Set(settings.keepDeclined) : []
+        let targets = notProtonFixes(install: install).filter { !declined.contains($0.key) }
+        // setKept takes each game it keeps off the declined list; a declined game that is not
+        // found here, or cannot be kept, stays declined.
+        for hit in hits where !hit.crossOver && hit.game.byHand == nil && hit.keepable && isKept(hit) != install
+            && !declined.contains(hit.key) {
+            setKept(hit, install, decline: false)
         }
         if !targets.isEmpty { apply(install: install, only: targets) }
     }
@@ -392,7 +457,7 @@ final class Model: ObservableObject {
     /// closed are done at once; the agent does the rest as each game closes.
     func setShaderCache(_ on: Bool) {
         settings.shaderCache = on
-        settings.save()
+        saveSettings()
         WindowLog.shared.note("Shaders kept whole — " + (on ? "on" : "off"))
         objectWillChange.send()
         refreshShaders(keep: on)
@@ -410,7 +475,7 @@ final class Model: ObservableObject {
     /// Games lists the fixes still being tested too, or stops listing them.
     func setTestingFixes(_ on: Bool) {
         settings.testingFixes = on
-        settings.save()
+        saveSettings()
         loadCatalog()
         // Off: the fixes being tested leave the list at once, and with them their rows and
         // the notice above the tabs that names a game whose fix is behind. The look below
@@ -423,7 +488,7 @@ final class Model: ObservableObject {
 
     func setPadBattery(_ on: Bool) {
         settings.padBattery = on
-        settings.save()
+        saveSettings()
         DistributedNotificationCenter.default().postNotificationName(Self.settingsNotification, object: nil,
                                                                      deliverImmediately: true)
         objectWillChange.send()
@@ -468,7 +533,7 @@ final class Model: ObservableObject {
         settings.appUpdates = mode != .off
         settings.askFirst = mode == .ask
         settings.modulesAskFirst = mode == .ask
-        settings.save()
+        saveSettings()
         objectWillChange.send()
         if mode == .off { appOffer = nil; appReady = nil } else { lookForApp() }
     }
@@ -528,7 +593,7 @@ final class Model: ObservableObject {
     /// The agent reads the file at each pass, so the next one already goes by it.
     func setUpdateMinutes(_ minutes: Int) {
         settings.updateMinutes = minutes
-        settings.save()
+        saveSettings()
         objectWillChange.send()
     }
 
@@ -670,7 +735,7 @@ final class Model: ObservableObject {
 
     func setCrossOver(_ on: Bool) {
         settings.crossOver = on
-        settings.save()
+        saveSettings()
         objectWillChange.send()
     }
 
@@ -1061,7 +1126,7 @@ extension Model {
     /// Improvements sets this and also installs or removes it (setEngineOn).
     func setEngineKept(_ row: EngineRow, _ on: Bool) {
         settings.setKept(row.part, row.target.key, on)
-        settings.save()
+        saveSettings()
         objectWillChange.send()
     }
 
@@ -1195,7 +1260,7 @@ extension Model {
                 // earlier install put there: nothing of the improvement is left for it, and that
                 // is the update done, not a failure. The runner then leaves the list.
                 let retired = install && code == 0 && state == .noModules && row.target.app == nil
-                if retired { settings.forget(row.part, row.target.key); settings.save() }
+                if retired { settings.forget(row.part, row.target.key); saveSettings() }
                 let took = install ? state == .installed || retired : state == .absent
                 if let i = engineRows.firstIndex(where: { $0.id == row.id }) {
                     engineRows[i].state = state
@@ -2414,7 +2479,7 @@ struct CrossOverImprovementsView: View {
             Section {
                 Toggle("Also into runners for new CrossOver builds", isOn: Binding(
                     get: { model.settings.modulesNewBuilds },
-                    set: { model.settings.modulesNewBuilds = $0; model.settings.save(); model.objectWillChange.send() }))
+                    set: { model.settings.modulesNewBuilds = $0; model.saveSettings(); model.objectWillChange.send() }))
                     .help("With updates on Automatic: when NotProton adds a runner for a new CrossOver build and "
                           + "there are modules for it, each improvement goes there too, once a runner that is on has it.")
                 HStack {
@@ -4054,6 +4119,9 @@ enum Entry {
         if let i = args.firstIndex(of: "--plugins-remove"), i + 1 < args.count {
             // One NotProton plugin taken out, by its id, as the window's Remove does.
             let (said, refused) = NotProtonPlugins.remove(args[i + 1])
+            // The Game fixes entry, recorded as the window records it (Model.installPlugins): the agent
+            // no longer takes up a NotProton game Steam installs (Agent.adoptFound).
+            if !refused && args[i + 1] == GameFixesAhead.id { AutoSettings.recordGameFixes(false) }
             print(said.isEmpty ? "plugins: nothing to do" : said.joined(separator: "\n"))
             exit(refused ? 1 : 0)
         }
@@ -4062,6 +4130,9 @@ enum Entry {
             // whose id follows: Steam and NotProton closed.
             let only = i + 1 < args.count && !args[i + 1].hasPrefix("--") ? args[i + 1] : nil
             let (said, refused) = NotProtonPlugins.install(only: only)
+            // Recorded as the window records it: the agent installs and keeps the fixes of the
+            // NotProton games found here and of those Steam installs later (Agent.adoptFound).
+            if !refused && (only == nil || only == GameFixesAhead.id) { AutoSettings.recordGameFixes(true) }
             print(said.isEmpty ? "plugins: nothing to do" : said.joined(separator: "\n"))
             exit(refused ? 1 : 0)
         }

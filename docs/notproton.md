@@ -302,9 +302,19 @@ And one is the place every NotProton game's fix is installed from:
   keeping them. Games lists the NotProton games and their state but has no Install for them, except the
   fixes installed only by hand (Ori's shaders, FC 27's Live Editor).
   The games that the table leaves out are installed this way too. Left out
-  of the table: NINJA GAIDEN 4 (it renames the game's own files) and
+  of the table: NINJA GAIDEN 4 (it renames the game's own files),
   RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5, whose videos the Video
-  codecs row plays where the Game fix row is offered.
+  codecs row plays where the Game fix row is offered, Marvel's Spider-Man 2
+  (it rebuilds its shaders from the game's own executable), Forza Horizon 5
+  (it needs the game's prefix) and Forza Horizon 6 (it needs the game's prefix
+  and launch options); both prefixes are made at the game's first start.
+  A game Steam installs later gets its fix from the menu-bar agent while Game
+  fixes is installed: once Steam and NotProton are closed, the agent installs
+  the fix by the Game fix row and marks the game Keep (Forza Horizon 5 and 6
+  after their first start). Turning Keep off for a game stops that for that
+  game, and Update All leaves it alone too; installing Game fixes again (its
+  own Install, or Install All while it is not installed) takes every game up
+  again.
 
 **Installing them.** NotProton plugins is the first section of Improvements,
 and its first line says how the plugins stand beside one button: **Install

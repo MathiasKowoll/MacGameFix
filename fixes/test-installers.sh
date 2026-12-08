@@ -2602,6 +2602,18 @@ ahng="$W/ahead/ng4"; mkdir -p "$ahng"; : > "$ahng/NINJAGAIDEN4-Steam.exe"
 ahout="$(aenv env MGVF_FIX_AHEAD=1 MGVF_GAME_APPID=2627260 MGVF_BOTTLE="$W/ahead/ng4pfx/pfx" /bin/bash "$FIX/install-ng4-fix.sh" "$ahng" --install --plugin 2>&1)" && ahrc=0 || ahrc=$?
 [ "$ahrc" != 0 ] && [ ! -e "$ahp/mgf-game-fixes/2627260" ] && ! /usr/bin/grep -q '^2627260|' "$FIX/game-fixes-ahead.txt" \
   && say ok "fixes ahead: a fix that renames the game's own files is refused ahead, and is not in the table" || say FAIL "fixes ahead: NINJA GAIDEN 4 ($ahrc, $ahout)"
+# Nor Marvel's Spider-Man 2's, whose shaders are rebuilt from the game's own executable: an install
+# ahead is refused with nothing fetched or written, its status ahead is the row's, and it is not in
+# the table. The menu-bar agent installs it once Steam has the game (Agent.adoptFound).
+ahs2="$W/ahead/sm2"; ahs2t="$W/ahead/sm2-tools"; mkdir -p "$ahs2"
+ahs2env() { aenv env MGVF_FIX_AHEAD=1 MGVF_GAME_APPID=2651280 MGVF_BOTTLE="$W/ahead/sm2pfx/pfx" MGVF_SM2_TOOLS="$ahs2t" /bin/bash "$FIX/install-sm2-fix.sh" "$ahs2" "$@"; }
+ahs20="$(cd "$W/ahead" && find . | sort)"
+ahout="$(ahs2env --install --plugin 2>&1)" && ahrc=0 || ahrc=$?
+[ "$ahrc" = 1 ] && printf '%s\n' "$ahout" | /usr/bin/grep -qF "rebuilds its shaders from the game's own Spider-Man2.exe, so it cannot be laid down before the game" \
+  && [ "$(cd "$W/ahead" && find . | sort)" = "$ahs20" ] && [ ! -e "$ahs2t" ] && [ "$(ahs2env --status 2>/dev/null | tail -1)" = absent ] \
+  && ! /usr/bin/grep -q '^2651280|' "$FIX/game-fixes-ahead.txt" \
+  && say ok "fixes ahead: Spider-Man 2's fix, rebuilt from the game's executable, is refused ahead with nothing fetched or written, and is not in the table" \
+  || say FAIL "fixes ahead: Spider-Man 2 ($ahrc, $ahout)"
 # Every table line names a game its installer has an MGVF-GAME line for.
 ahbad=""; while IFS='|' read -r ahid ahinst ahtitle ahrest; do
   /usr/bin/grep -q "^# MGVF-GAME: $ahtitle |" "$FIX/$ahinst" 2>/dev/null || ahbad="$ahbad $ahid"

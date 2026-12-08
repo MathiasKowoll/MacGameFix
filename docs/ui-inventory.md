@@ -550,6 +550,7 @@ It only exists while the agent runs: "Run from the menu bar" is on.
 *The games on this Mac that new fixes touch* (`Agent.noteGames`). When another fixes catalog comes into use, however it came (taken by the agent, by "Update" in the window, or inside a new MacGameFix), once for each catalog:
 - "A newer fix is ready for: <games>. Install it from MacGameFix's Games tab; a game marked Keep gets it by itself." names the games not marked Keep whose installed fix has a newer build in the catalog. Nothing is installed in them.
 - "MacGameFix now has a fix for: <games>, on this Mac. Install it from MacGameFix's Games tab." names the games here that the catalog had no fix for before.
+- While the Game fixes entry is installed (`gameFixes`), neither names a NotProton game whose fix NotProton's Game fix row can load, unless the user turned its Keep off: the agent installs that one itself (below).
 - Both show the menu bar's dot. Each game's installer is only asked its state. A game Steam is still writing is not asked.
 - The first look only learns which fixes there are and says nothing. In "Ask first" mode no game is named while the catalog waits: it is not downloaded yet.
 - A game marked Keep is left to the look at each kept game, below, which installs the newer build.
@@ -571,6 +572,15 @@ It only exists while the agent runs: "Run from the menu bar" is on.
 - It refreshes `pad-exes.conf`, reads new lines from the modules' log, and asks the Steam store about new games.
 - If the store taught it anything, it rewrites `pad.conf` and `pad.d/`.
 
+*The NotProton games Steam installs after the Game fixes entry* (`Agent.adoptFound`). While `gameFixes` is true, with Steam and NotProton closed:
+- On a Mac from before the setting, the entry's state is read once and recorded (`notproton-game-fixes-ahead.sh --status`). A game the agent once kept and that is not kept then is recorded in `keepDeclined`, as an earlier MacGameFix did not remember a Keep turned off.
+- Each NotProton game found whose fix NotProton's Game fix row can load, not kept, not in `keepDeclined`, settled in Steam, not running and, for a fix that needs the prefix, with its Steam Play prefix made (Forza Horizon 5 and 6 after their first start), is looked at when its build or the catalog changed, or after 6 h.
+- A fix already in place (laid down ahead), not needed, or waiting for a recipe: the game is marked Keep, and nothing is said.
+- Otherwise its fix is installed by the row and the game is marked Keep: "The fix is installed by NotProton's Game fix row; MacGameFix keeps it after updates."
+- Refused, once for each Steam build, not kept: the installer's reason, "The installer cannot install the fix here.", or "NotProton's plugins cannot load this fix here: <why>."
+- A failed install, once for each build and catalog, with a report link, not kept: "The installer failed (status <n>)." or "The fix did not take."
+- The settings are read again before each game and before they are saved: a game whose Keep the user turned off meanwhile is not kept, and if the entry was removed meanwhile the fix just installed is taken out again and nothing is said.
+
 *Each kept game*
 - It skips a game that is not in the catalog, whose folder no longer matches, that Steam is still writing (StateFlags ≠ 4), or that is running.
 - It checks a game when its build or the catalog changed, when "everything" was asked for, or after 6 h.
@@ -580,6 +590,7 @@ It only exists while the agent runs: "Run from the menu bar" is on.
   - "Steam changed the game; the fix is back in place."
   - "The fix was missing and is back in place."
   - "A recipe for this build arrived; the fix is in place." (after waiting for one)
+- A NotProton game whose fix NotProton's Game fix row can load is put back by the row. Where the row cannot load it and the fix is not in, nothing is put beside the game instead, and it says once for each Steam build, not as a failure: "NotProton's plugins cannot load this fix here: <why>."
 - Waiting, not a failure, with no report link and no dot: "No recipe for this build yet; MacGameFix puts it back when one arrives." It runs the installer only to ask its state, never to install, and says this once for each Steam build, however many catalogs or rechecks come before a recipe (Automation.swift:351-360). The menu bar shows the game as "Waiting for a recipe".
 - Refused by the installer, not a failure, with no report link and no dot: for "Cannot be installed here", and for "Half installed" on a fix that changes a macOS game's app, the message is the installer's reason (see the blockers in 2.1), or "The installer cannot install the fix here." without one. It runs the installer only to ask its state, and says this once for each Steam build (Automation.swift:334-350). The menu bar shows the game as "Cannot be installed here", with that reason, and counts it to review.
 - Failures, which carry a report link:
@@ -597,7 +608,7 @@ It only exists while the agent runs: "Run from the menu bar" is on.
 
 | Path | Contents |
 |---|---|
-| `automatic.json` | Settings: kept games, update modes, which CrossOvers are on or off, battery and icon choice, last-seen date |
+| `automatic.json` | Settings: kept games, update modes, which CrossOvers are on or off, battery and icon choice, last-seen date, whether the Game fixes entry is installed (`gameFixes`) and the games whose Keep the user turned off (`keepDeclined`) |
 | `agent-state.json` | The agent's memory and its events |
 | `installer.lock` | Lock so the window and the agent never run an installer at once |
 | `catalog/<version>/`, `catalog/current` | Downloaded fixes catalogs; two versions are kept |
