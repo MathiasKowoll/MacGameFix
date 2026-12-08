@@ -110,6 +110,8 @@ struct AutoSettings: Codable {
     var testingFixes = false
     /// Each NotProton game's compiled shaders are kept whole (ShaderCache.swift).
     var shaderCache = true
+    /// The notice above the tabs that NotProton's plugins are not installed was sent away.
+    var pluginsNoticeOff = false
 
     init() {}
 
@@ -133,6 +135,7 @@ struct AutoSettings: Codable {
         batteryIcon = try c.decodeIfPresent(String.self, forKey: .batteryIcon) ?? "raccoon"
         testingFixes = try c.decodeIfPresent(Bool.self, forKey: .testingFixes) ?? false
         shaderCache = try c.decodeIfPresent(Bool.self, forKey: .shaderCache) ?? true
+        pluginsNoticeOff = try c.decodeIfPresent(Bool.self, forKey: .pluginsNoticeOff) ?? false
     }
 
     /// Whether the agent keeps an improvement in a CrossOver folder.

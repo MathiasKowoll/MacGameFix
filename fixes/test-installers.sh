@@ -336,6 +336,10 @@ npout="$(MGVF_NOTPROTON_MINIMUM=1.3.0 MGVF_NOTPROTON_VERSION=1.2.9 MGVF_STEAM_RU
   && ( export MGVF_NOTPROTON_VERSION=1.3.0; unset MGVF_NOTPROTON_MINIMUM; . "$FIX/notproton-plugins.sh"; [ "$(np_minimum)" = 1.3.0 ] && ! np_too_old 2>/dev/null ) \
   && ( export MGVF_NOTPROTON_VERSION=1.2.9; unset MGVF_NOTPROTON_MINIMUM; . "$FIX/notproton-plugins.sh"; np_too_old 2>/dev/null ) \
   && say ok "the minimum is the table's oldest (1.3.0): 1.2.9 is too old, 1.3.0 is not, and with no minimum to read nothing is refused" || say FAIL "np_too_old: the table's minimum"
+( export MGVF_NOTPROTON_VERSION=1.2.9; . "$FIX/notproton-plugins.sh"; [ "$(np_records_max)" = 32 ] ) \
+  && ( export MGVF_NOTPROTON_VERSION=1.3.0; . "$FIX/notproton-plugins.sh"; [ "$(np_records_max)" = 512 ] ) \
+  && ( export MGVF_NOTPROTON_VERSION=1.3.0-local.1; . "$FIX/notproton-plugins.sh"; [ "$(np_records_max)" = 512 ] ) \
+  && say ok "NotProton reads 512 plugin rows from 1.3.0 and 32 before" || say FAIL "np_records_max: 32 before 1.3.0, 512 from it"
 npbzr > "$W/pbzrows.install.log" 2>&1 && [ "$(npstr)" = installed ] \
   && cmp -s "$nplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" \
   && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE$' "$nplug/mgf-4115450.uses" \

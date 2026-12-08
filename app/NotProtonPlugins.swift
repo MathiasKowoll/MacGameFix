@@ -446,6 +446,34 @@ enum NotProtonPlugins {
     }
 
     /// Each plugin's id, label and state; nil when there is no NotProton in Steam.
+    /// What the section's one button does, and the notice's above the tabs. Install All while a
+    /// plugin is not installed, which also brings the installed ones up to date; Update All when
+    /// the installed ones alone are behind; none when all is as it should be. Its words were
+    /// "Put in Place" at the foot of the list, which did not say an update (the user, 2026-12-08).
+    enum Step: String { case install = "Install All", update = "Update All", nothing = "none" }
+
+    static func step(_ states: [State]) -> Step {
+        if states.contains(.notInstalled) { return .install }
+        return states.contains(.behind) ? .update : .nothing
+    }
+
+    /// Nothing of MacGameFix's is in NotProton yet and something can be: the notice above the tabs.
+    static func noneYet(_ states: [State]) -> Bool {
+        states.contains(.notInstalled) && !states.contains { $0 == .inPlace || $0 == .behind }
+    }
+
+    /// The line beside the button: how the plugins stand, and what an install wants first.
+    static func standing(_ states: [State]) -> String {
+        let missing = states.filter { $0 == .notInstalled }.count
+        let behind = states.filter { $0 == .behind }.count
+        if noneYet(states) { return "Not installed yet. Quit Steam and NotProton first." }
+        if missing > 0 { return "\(missing) not installed. Quit Steam and NotProton first." }
+        if behind > 0 { return behind == 1 ? "1 has an update." : "\(behind) have an update." }
+        if !states.contains(.inPlace) { return "None can be installed here." }
+        // Some are not offered on this NotProton, or another plugin file has them: not "all".
+        return states.allSatisfy { $0 == .inPlace } ? "All installed and up to date." : "The installed ones are up to date."
+    }
+
     static func states() -> [(id: String, label: String, state: State)]? {
         guard FileManager.default.fileExists(atPath: Engine.notproton.path) else { return nil }
         let list = Installed.load() ?? Installed.found()
@@ -462,12 +490,13 @@ enum NotProtonPlugins {
         return (NotProtonVersion.line().map { $0.text + "\n" } ?? "") + states.map { _, label, state in
             switch state {
             case .inPlace: return "\(label): in place"
-            case .behind: return "\(label): not in place yet"
+            case .behind: return "\(label): update available"
             case .notInstalled: return "\(label): not installed"
             case .unworkable(let why): return "\(label): not offered, \(why)"
             case .foreign: return "\(label): another plugin file has it"
             }
-        }.joined(separator: "\n") + "\nrows: \(rows()) of \(NotProtonRow.maxRows)"
+        }.joined(separator: "\n") + "\nbutton: \(step(states.map(\.state)).rawValue), \(standing(states.map(\.state)))"
+            + "\nrows: \(rows()) of \(NotProtonRow.maxRows)"
     }
 
     /// What to say, with nothing changed, while Steam or NotProton is open; nil when both are closed.
