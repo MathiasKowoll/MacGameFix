@@ -11,7 +11,7 @@
 //
 //   mgf-controls.conf          DualSense controllers     mgf-controls.dylib (fixes/controls)
 //   mgf-shaders.conf           Shader cache              mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
-//   45-opus-vp9.conf           Opus, VP8 and VP9 videos  libgstopus.dylib, libgstvpx.dylib
+//   45-opus-vp9.conf           Video codecs              libgstopus.dylib, libgstvpx.dylib, libgstlibav.dylib
 //
 // A CATALOG OF THEIR OWN. What each row says is data, fixes/notproton-plugins.json, and it
 // travels with every file a row brings in the plugins catalog (CatalogKind.plugins: plugins.zip,
