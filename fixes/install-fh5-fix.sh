@@ -429,8 +429,8 @@ status() {
     fh5_rows_plugin
     row="$(gfr_status)"
     fh5_rows_folder
-    if [ "$row" = installed ] && signin_present; then echo installed
-    elif [ "$row" = installed ]; then
+    if { [ "$row" = installed ] || [ "$row" = outdated ]; } && signin_present; then echo "$row"
+    elif [ "$row" = installed ] || [ "$row" = outdated ]; then
       echo "Why: the WebView2 values the Xbox sign-in page needs are not in the prefix: install again" >&2
       echo half
     else echo half; fi
