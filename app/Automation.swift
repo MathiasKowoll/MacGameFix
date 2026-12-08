@@ -112,6 +112,11 @@ struct AutoSettings: Codable {
     var shaderCache = true
     /// The notice above the tabs that NotProton's plugins are not installed was sent away.
     var pluginsNoticeOff = false
+    /// Settings › CrossOver: the CrossOver tab, with the fixes beside a game in a CrossOver
+    /// bottle and the DualSense controllers for CrossOver apps (the user, 2026-12-08: CrossOver
+    /// shows only where it is asked for). Nil until it is chosen: then it is on where
+    /// MacGameFix already keeps something for CrossOver (Model.crossOverInUse).
+    var crossOver: Bool? = nil
 
     init() {}
 
@@ -136,6 +141,7 @@ struct AutoSettings: Codable {
         testingFixes = try c.decodeIfPresent(Bool.self, forKey: .testingFixes) ?? false
         shaderCache = try c.decodeIfPresent(Bool.self, forKey: .shaderCache) ?? true
         pluginsNoticeOff = try c.decodeIfPresent(Bool.self, forKey: .pluginsNoticeOff) ?? false
+        crossOver = try c.decodeIfPresent(Bool.self, forKey: .crossOver)
     }
 
     /// Whether the agent keeps an improvement in a CrossOver folder.
