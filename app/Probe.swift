@@ -415,7 +415,7 @@ enum Probe {
     static func report(_ game: ProbeGame, symptom: String?, findings f: ProbeFindings, fix: String?,
                        engines: [(name: String, build: String, state: String)], padLines: [String],
                        title: String = "game report", given: [Prefix] = [], section: String = "",
-                       now: Date = Date()) -> String {
+                       rows: [String]? = nil, now: Date = Date()) -> String {
         func shell(_ args: [String]) -> String {
             let p = Process(), pipe = Pipe()
             p.executableURL = URL(fileURLWithPath: args[0])
@@ -445,6 +445,9 @@ enum Probe {
         if let others = others(found.others.count) { prefixes.append(others) }
         out += "- Runs in: " + (prefixes.isEmpty ? "no prefix or bottle found beside its library" : prefixes.joined(separator: "; ")) + "\n"
         out += "- MacGameFix: " + (fix.map { "has a fix for it (\($0))" } ?? "has no fix for it") + "\n"
+        // MacGameFix's rows switched on for the game in Steam (LaunchRows), the improvements chosen.
+        let on = rows ?? LaunchRows.on([game.appid])[game.appid] ?? []
+        out += "- MacGameFix's rows on in NotProton: " + (on.isEmpty ? "none" : on.joined(separator: ", ")) + "\n"
         out += section
 
         out += "\n## What the game is made of\n\n"
