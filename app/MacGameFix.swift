@@ -1811,7 +1811,7 @@ struct GamesView: View {
                 // 2026-12-08); here only those installed by hand (Game.byHand).
                 if scope == .notProton {
                     Text("Game fixes, in Improvements › NotProton plugins, installs each game's fix.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.appNote).foregroundStyle(.secondary)
                 }
                 if scope == .crossOver || shownHits.contains(where: byHand) {
                     Button("Select All") { selection.wrappedValue = Set(shownHits.filter(installsHere).map(\.id)) }
