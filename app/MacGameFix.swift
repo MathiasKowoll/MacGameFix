@@ -1111,7 +1111,9 @@ final class Model: ObservableObject {
         }
         busy = true
         Task {
-            var done = 0, failed = 0, stopped = false
+            // `halted`: a Stop was asked, and the fixes after it are not run; `stopped`: one ended
+            // stopped, with nothing changed, which the status line says.
+            var done = 0, failed = 0, stopped = false, halted = false
             var targets = targets
             // Whether this run quit Steam: "Before you play" offers to open it again.
             var steamQuit = false
@@ -1136,7 +1138,7 @@ final class Model: ObservableObject {
             }
             for hit in targets {
                 // A Stop ends the run: the fixes after it are not installed either.
-                if stopped { break }
+                if halted { break }
                 done += 1
                 let doing = "\(install ? "Installing" : "Removing") \(hit.game.name) (\(done) of \(targets.count))"
                 status = doing + "…"
@@ -1162,7 +1164,7 @@ final class Model: ObservableObject {
                         self.running?.lastMove = Date()
                     }
                 })
-                running = Running(id: id, game: hit.game, control: control)
+                running = Running(id: id, game: hit.game, install: install, control: control)
                 let code = await Fixer.run(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
                                            catalog: resources, install ? [] : ["--restore"],
                                            way: install && hit.game.hasRowWay ? way(hit) : nil,
@@ -1189,7 +1191,7 @@ final class Model: ObservableObject {
                 await Task.yield()
                 progress = nil
                 // The window's own flag says the run was stopped, not the exit code.
-                if control.stopped { stopped = true }
+                if control.stopped { halted = true }
                 running = nil
                 let long = install && Date().timeIntervalSince(started) >= Self.longInstall
                 if let i = hits.firstIndex(where: { $0.id == hit.id }) {
@@ -1201,9 +1203,12 @@ final class Model: ObservableObject {
                         : h.state == .absent || (hit.state == .noRecipe && h.state == .noRecipe))
                     // What went wrong, in the installer's words, with its lines behind Show Details…; a
                     // success is already in the state beside it, and in the status line.
-                    h.outcome = GameRowWords.failure(said.all, code: code, took: took, install: install, stopped: stopped)
+                    h.outcome = GameRowWords.failure(said.all, code: code, took: took, install: install, stopped: control.stopped)
                     h.outcomeLines = h.outcome == nil ? nil : said.all
-                    h.outcomeStopped = stopped && h.outcome != nil
+                    h.outcomeStopped = control.stopped && h.outcome != nil
+                    // The status line says Stopped only for one that did stop: one that got to its
+                    // end all the same is installed.
+                    if h.outcomeStopped { stopped = true }
                     if h.outcome != nil && !h.outcomeStopped { failed += 1 }
                     h.selected = false
                     hits[j] = h
@@ -1250,7 +1255,7 @@ final class Model: ObservableObject {
     /// Stop under a row whose fix is being installed: the installer gets a TERM and the row says
     /// "Stopping…" until it ends; only where its catalog says the step can stop (GameRowWords.canStop).
     func stopInstall() {
-        guard let r = running, !r.waiting, !r.stopping, GameRowWords.canStop(r.game, step: r.step) else { return }
+        guard let r = running, r.install, !r.waiting, !r.stopping, GameRowWords.canStop(r.game, step: r.step) else { return }
         running?.stopping = true
         r.control.stop()
     }
@@ -1306,23 +1311,28 @@ final class Model: ObservableObject {
         }
         let update = hit.state == .outdated
         let quits = steam == .quitOrCancel
+        // A repair of one that takes a folder, whose copy is still there: it can keep that copy, as
+        // the installer's own chooser let Cancel do until 2026-12-09.
+        let keeps = GameRowWords.keepsFolder(game, state: hit.state, note: hit.note)
+        var keep = false
         // A catalog without the alert's line: Steam is asked about by apply, as before.
         var asked = false
-        if !update, let ask = GameRowWords.ask(game, quitsSteam: quits) {
+        if !update, let ask = GameRowWords.ask(game, quitsSteam: quits, keeps: keeps) {
             let alert = NSAlert()
             alert.messageText = ask.title
             alert.informativeText = ask.text
             for title in ask.buttons { alert.addButton(withTitle: title) }
             let answer = alert.runModal()
-            if answer != .alertFirstButtonReturn {
-                if game.instructions != nil && answer == .alertSecondButtonReturn { instructionsAsked = game }
-                return
-            }
+            let index = answer.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            let chosen = ask.buttons.indices.contains(index) ? ask.buttons[index] : "Cancel"
+            if chosen == GameRowWords.keepInUse { keep = true }
+            else if chosen == "Special Instructions" { instructionsAsked = game; return }
+            else if chosen == "Cancel" { return }
             asked = true
         }
         var env: [String: String] = [:]
         if let folder = game.byHandFolder {
-            if update { env[folder.variable] = "keep" }
+            if update || keep { env[folder.variable] = "keep" }
             else {
                 guard let chosen = chooseFolder(folder, for: game) else { return }
                 env[folder.variable] = chosen.path
@@ -2064,7 +2074,7 @@ struct ContentView: View {
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { windowSize = $0 }
         .environment(\.windowSize, windowSize)
         // The plugins too, for the notice above the tabs: they were looked at only when Improvements opened.
-        .onAppear { model.scan(); model.refreshPlugins() }
+        .onAppear { WindowApp.closedWhileBusy = false; model.scan(); model.refreshPlugins() }
         .sheet(item: $model.whatHappened) { WhatHappenedSheet(what: $0, catalog: model.catalogVersion) }
         .sheet(item: $model.beforePlay) { BeforePlaySheet(what: $0) }
     }
@@ -2324,9 +2334,10 @@ enum GameRowWords {
     }
 
     /// What a row says while its fix is installed: "Step 3 of 4: compiling the shaders — 42 %";
-    /// before the first step, "Starting…".
-    static func stepText(_ step: Step?, fraction: Double?) -> String {
-        guard let step else { return "Starting…" }
+    /// before the first step, or from an installer that writes none (the CrossOver tab's), "Installing…",
+    /// or "Removing…" for a removal.
+    static func stepText(_ step: Step?, fraction: Double?, install: Bool = true) -> String {
+        guard let step else { return install ? "Installing…" : "Removing…" }
         return "Step \(step.n) of \(step.m): \(step.text)" + (fraction.map { " — \(Int($0 * 100)) %" } ?? "")
     }
 
@@ -2354,11 +2365,28 @@ enum GameRowWords {
     /// and its buttons. Where Steam quits first (a first install of a fix that changes the game's
     /// launch options, with Steam open), the text says so and the first button starts "Quit Steam
     /// and ". A fix with special instructions has a button for them. Nil for a catalog without the line.
-    static func ask(_ game: Game, quitsSteam: Bool) -> (title: String, text: String, buttons: [String])? {
+    /// With `keeps` (keepsFolder), a repair: the copy MacGameFix has of the person's folder can stay,
+    /// with Keep the One in Use first, and the text says so instead of what a first install takes.
+    static func ask(_ game: Game, quitsSteam: Bool, keeps: Bool = false) -> (title: String, text: String, buttons: [String])? {
         guard let a = game.byHandAsk, a.count == 3 else { return nil }
+        let steam = quitsSteam ? " Steam quits first: it rewrites the game's launch options." : ""
+        let more = (game.instructions != nil ? ["Special Instructions"] : []) + ["Cancel"]
+        if keeps {
+            return (a[0], keepText + steam, [keepInUse, a[2]] + more)
+        }
         let first = quitsSteam ? "Quit Steam and " + a[2] : a[2]
-        return (a[0], a[1] + (quitsSteam ? " Steam quits first: it rewrites the game's launch options." : ""),
-                [first] + (game.instructions != nil ? ["Special Instructions"] : []) + ["Cancel"])
+        return (a[0], a[1] + steam, [first] + more)
+    }
+    static let keepInUse = "Keep the One in Use"
+    static let keepText = "MacGameFix has a copy of the folder you chose before. Keep it, or choose a new one."
+
+    /// Whether installing again a fix that takes a folder of the person's (MGVF-BY-HAND-FOLDER) can
+    /// keep the copy in use: a repair (installed, or half: NotProton's update took its rows, Steam
+    /// wrote over its launch options) whose --status does not say MacGameFix has no copy of it
+    /// (FC 27's "MacGameFix has no copy of your Live Editor"). One to do again (broken) needs a new one.
+    static func keepsFolder(_ game: Game, state: FixState, note: String?) -> Bool {
+        guard game.byHandFolder != nil, state == .installed || state == .half else { return false }
+        return !(note ?? "").contains("MacGameFix has no copy of")
     }
 
     /// The alert for a fix that needs more free space than there is (MGVF-BY-HAND-SPACE), before
@@ -2372,9 +2400,10 @@ enum GameRowWords {
         return "Needs about \(want) GB free; this Mac has \(String(format: "%.1f", gb)) GB."
     }
 
-    /// The alert for a folder that is not the one asked for (MGVF-BY-HAND-FOLDER): its text.
+    /// The alert for a folder that is not the one asked for (MGVF-BY-HAND-FOLDER): its text, the
+    /// catalog's own sentence (FC 27's "That folder has no Live Editor in it. …"), else the files.
     static func notTheFolder(_ folder: ByHandFolder) -> String {
-        "It, or one folder inside it, has to hold " + ListFormatter.localizedString(byJoining: folder.files) + "."
+        folder.wrong ?? "That folder does not hold " + ListFormatter.localizedString(byJoining: folder.files) + "."
     }
 
     /// The alert when the game runs: a fix installed from the window only does not go in under it.
@@ -2391,14 +2420,15 @@ enum GameRowWords {
     /// Quitting while a fix is installed: the alert's title, text and buttons. A fix that can stop
     /// at this step is stopped first ("Stopped. Nothing was changed."); any other the app quits
     /// once it is done.
-    static func quitAsk(game: String, step: Step?, fraction: Double?, stoppable: Bool) -> (title: String, text: String, buttons: [String]) {
-        let now = step == nil ? "It is starting" : stepText(step, fraction: fraction)
-        if stoppable {
-            return ("The fix for \(game) is still being installed", now + ". Stop it and quit: nothing is changed.",
-                    ["Stop and Quit", "Keep Going"])
+    /// A removal (`install` false) is never stopped. With no step yet, or none from its installer,
+    /// the text says only when it quits.
+    static func quitAsk(game: String, step: Step?, fraction: Double?, stoppable: Bool, install: Bool = true) -> (title: String, text: String, buttons: [String]) {
+        let title = "The fix for \(game) is still being " + (install ? "installed" : "removed")
+        let now = step == nil ? "" : stepText(step, fraction: fraction) + ". "
+        if stoppable && install {
+            return (title, now + "Stop it and quit: nothing is changed.", ["Stop and Quit", "Keep Going"])
         }
-        return ("The fix for \(game) is still being installed", now + ". MacGameFix quits once it is done.",
-                ["Quit When Done", "Keep Going"])
+        return (title, now + "MacGameFix quits once it is done.", ["Quit When Done", "Keep Going"])
     }
 
     /// The Keep column's help for a fix installed from the window only, beside its hand symbol.
@@ -2987,6 +3017,8 @@ struct PrefixRunMenu: View {
 struct Running {
     let id: Hit.ID
     let game: Game
+    /// An install, not a removal: only an install offers Stop, and the row and the quit alert say which.
+    let install: Bool
     let control: RunControl
     let started = Date()
     var lastMove = Date()
@@ -3021,9 +3053,10 @@ struct RunningRow: View {
                 }
                 Text(running.waiting ? "Waiting for another install to finish…"
                      : running.stopping ? "Stopping…"
-                     : GameRowWords.stepText(running.step, fraction: running.fraction))
+                     : GameRowWords.stepText(running.step, fraction: running.fraction, install: running.install))
                     .font(.appNote).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                if running.game.byHandStop != nil {
+                // A removal has no Stop: only an install's steps say where nothing is changed yet.
+                if running.install && running.game.byHandStop != nil {
                     let can = GameRowWords.canStop(running.game, step: running.step)
                     Button("Stop") { model.stopInstall() }
                         .controlSize(.small)
@@ -3192,7 +3225,8 @@ struct GameStatusCell: View {
             if let o = hit.outcome {
                 Text(o).font(.appNote).foregroundStyle(hit.outcomeStopped ? Color.secondary : Color.orange).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true).help(o)
-                if hit.outcomeLines != nil {
+                // A Stop the person asked for is no failure to look into or report.
+                if hit.outcomeLines != nil && !hit.outcomeStopped {
                     Button("Show Details…") { model.whatHappened = WhatHappened(hit) }
                         .font(.appNote).buttonStyle(.link)
                 }
@@ -4908,9 +4942,10 @@ struct SettingsView: View {
 /// window only sat in the Dock. One that is installing or removing a fix
 /// finishes that first: its window can be closed (the row says so after 30 seconds), the app
 /// stays in the Dock, whose icon opens the window again on that install (Model.shared), and it
-/// quits once the install is done with no window open. Quitting while a fix is installed asks
-/// (GameRowWords.quitAsk): Stop and Quit where the step can stop, else Quit When Done; until
-/// 2026-12-09 it waited without a word, up to Ori's 30 minutes.
+/// quits once the install is done, if its window was closed meanwhile and not opened again
+/// (closedWhileBusy: a hidden app, Cmd-H, has no visible window either, and stays). Quitting while
+/// a fix is installed asks (GameRowWords.quitAsk): Stop and Quit where the step can stop, else Quit
+/// When Done; until 2026-12-09 it waited without a word, up to Ori's 30 minutes.
 @MainActor
 final class WindowApp: NSObject, NSApplicationDelegate {
     static var busy = false {
@@ -4919,15 +4954,23 @@ final class WindowApp: NSObject, NSApplicationDelegate {
             if quitWaiting {
                 quitWaiting = false
                 NSApp.reply(toApplicationShouldTerminate: true)
-            } else if !NSApp.windows.contains(where: { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) {
-                // Closed while it worked: the work is done, and nothing is left to show.
+            } else if closedWhileBusy
+                        && !NSApp.windows.contains(where: { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) {
+                // Closed while it worked: the work is done, and nothing is left to show. A hidden
+                // app (Cmd-H) has no visible window either, so only a close the app saw counts.
+                closedWhileBusy = false
                 NSApp.terminate(nil)
             }
         }
     }
     private static var quitWaiting = false
+    /// The last window was closed during a busy period; a window opened again clears it.
+    static var closedWhileBusy = false
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Self.busy }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        if Self.busy { Self.closedWhileBusy = true; return false }
+        return true
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard Self.busy else { return .terminateNow }
@@ -4936,9 +4979,12 @@ final class WindowApp: NSObject, NSApplicationDelegate {
             Self.quitWaiting = true
             return .terminateLater
         }
-        let stoppable = GameRowWords.canStop(running.game, step: running.step) && !running.waiting
+        let stoppable = running.install && GameRowWords.canStop(running.game, step: running.step) && !running.waiting
         let ask = GameRowWords.quitAsk(game: running.game.name, step: running.step, fraction: running.fraction,
-                                       stoppable: stoppable)
+                                       stoppable: stoppable, install: running.install)
+        // Asked from the menu bar's Quit, the window's process is behind the app in front: the alert
+        // comes forward with it, or the Quit seems to do nothing.
+        NSApp.activate()
         let alert = NSAlert()
         alert.messageText = ask.title
         alert.informativeText = ask.text
@@ -5158,9 +5204,16 @@ enum Entry {
             Catalog.games(in: URL(fileURLWithPath: dir), testing: true).first { $0.name == name }
         }
         if let i = args.firstIndex(of: "--by-hand-ask"), i + 3 < args.count {
-            // The alert before an install by hand (GameRowWords.ask): <catalog dir> <game> quits|stays.
-            guard let game = catalogGame(args[i + 1], args[i + 2]),
-                  let ask = GameRowWords.ask(game, quitsSteam: args[i + 3] == "quits") else { print("none"); exit(0) }
+            // The alert before an install by hand (GameRowWords.ask): <catalog dir> <game> quits|stays
+            // [<state> <note or ->]: with the fix's state and its --status note, a repair that keeps the
+            // folder in use (GameRowWords.keepsFolder) asks with Keep the One in Use.
+            guard let game = catalogGame(args[i + 1], args[i + 2]) else { print("none"); exit(0) }
+            let words: [String: FixState] = ["installed": .installed, "outdated": .outdated, "half": .half,
+                                             "broken": .broken, "absent": .absent]
+            let keeps = i + 5 < args.count
+                && GameRowWords.keepsFolder(game, state: words[args[i + 4]] ?? .absent,
+                                            note: args[i + 5] == "-" ? nil : args[i + 5])
+            guard let ask = GameRowWords.ask(game, quitsSteam: args[i + 3] == "quits", keeps: keeps) else { print("none"); exit(0) }
             print(([ask.title, ask.text] + ask.buttons).joined(separator: " | "))
             exit(0)
         }
@@ -5177,8 +5230,13 @@ enum Entry {
         }
         if let i = args.firstIndex(of: "--install-step"), i + 1 < args.count {
             // What a row says of an installer's line (GameRowWords.step, stepText), with a fraction
-            // after it ("-" for none): "none" for a line that is no step.
+            // after it ("-" for none): "none" for a line that is no step. "-" for the line: before any
+            // step, or from an installer that writes none; "remove" after it for a removal.
             let fraction = i + 2 < args.count ? Double(args[i + 2]) : nil
+            if args[i + 1] == "-" {
+                print(GameRowWords.stepText(nil, fraction: nil, install: !(i + 3 < args.count && args[i + 3] == "remove")))
+                exit(0)
+            }
             print(GameRowWords.step(args[i + 1]).map { GameRowWords.stepText($0, fraction: fraction) } ?? "none")
             exit(0)
         }
@@ -5204,10 +5262,11 @@ enum Entry {
             exit(0)
         }
         if let i = args.firstIndex(of: "--quit-ask"), i + 4 < args.count {
-            // Quitting while a fix is installed (GameRowWords.quitAsk): <game> stoppable|not <step line
-            // or -> <fraction or ->.
+            // Quitting while a fix is installed (GameRowWords.quitAsk): <game> stoppable|not|removing
+            // <step line or -> <fraction or ->; "removing" is a removal, which is never stopped.
             let ask = GameRowWords.quitAsk(game: args[i + 1], step: GameRowWords.step(args[i + 3]),
-                                           fraction: Double(args[i + 4]), stoppable: args[i + 2] == "stoppable")
+                                           fraction: Double(args[i + 4]), stoppable: args[i + 2] == "stoppable",
+                                           install: args[i + 2] != "removing")
             print(([ask.title, ask.text] + ask.buttons).joined(separator: " | "))
             exit(0)
         }

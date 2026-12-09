@@ -880,7 +880,7 @@ MGVF_LIVE_EDITOR=keep ewin > "$W/fc27.keep.log" 2>&1 && [ "$(e1st)" = installed 
   && /usr/bin/grep -qx '\[1/3\] keeping your Live Editor' "$W/fc27.keep.log" && /usr/bin/grep -qx '\[2/3\] the play script' "$W/fc27.keep.log" \
   && /usr/bin/grep -q "^\[3/3\] setting up Steam's Play: " "$W/fc27.keep.log" \
   && /usr/bin/grep -q '^  WARNING: AT YOUR OWN RISK\. .*Offline only\.' "$W/fc27.keep.log" && ! /usr/bin/grep -q '\*\*\*\*' "$W/fc27.keep.log" \
-  && /usr/bin/grep -q "choose it with this game's button in MacGameFix's Games" "$W/fc27.keep.log" \
+  && /usr/bin/grep -q "choose it with Install Again… or Choose New Live Editor… in Games" "$W/fc27.keep.log" \
   && say ok "fc 27 in NotProton: from the window, MGVF_LIVE_EDITOR=keep installs again with the Live Editor in use and opens no chooser; each step in plain words, the warning one plain line" \
   || say FAIL "fc 27: keep from the window ($(e1st), asked: $(cat "$ec/asked")): $(head -3 "$W/fc27.keep.log" | tr '\n' ' ')"
 MGVF_LIVE_EDITOR="$ec/newer/FC 27 LE v2" e1 > "$W/fc27.term.log" 2>&1 && /usr/bin/grep -qx '\[1/3\] copying your Live Editor' "$W/fc27.term.log" \

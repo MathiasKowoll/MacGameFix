@@ -271,7 +271,8 @@ final class MenuBarAgent: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openWindowItem() { openWindow() }
     @objc private func openReview() { openWindow(review: true) }
     /// Quitting from the menu bar quits the app: the window, its own process of
-    /// this bundle, is asked to quit too (one that is installing finishes first).
+    /// this bundle, is asked to quit too (one that is installing a fix asks first: Stop and Quit,
+    /// Quit When Done or Keep Going).
     @objc private func quit() {
         let me = ProcessInfo.processInfo.processIdentifier
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")

@@ -373,13 +373,16 @@ how far it is; "Waiting for another install to finish…" while the agent holds
 the lock the two share; after 30 seconds, that the window can be closed; and
 after a minute with nothing new, "Still working: a step can go quiet for a few
 minutes." Closing the window does not stop it: the app stays in the Dock, whose
-icon opens the window again on that install, and quits once it is done with no
-window open. Quitting asks first: *Stop and Quit* where it can stop, else *Quit
-When Done*. An installer whose steps stop cleanly up to a point says which with
+icon opens the window again on that install, and quits once it is done if the
+window was closed and not opened again (hiding the app does not count). Quitting
+asks first, with the app brought to the front: *Stop and Quit* where it can
+stop, else *Quit When Done*; a removal has no *Stop*. An installer whose steps stop cleanly up to a point says which with
 `# MGVF-BY-HAND-STOP: <n>`: its row then has *Stop*, which sends it a TERM up to
 that step and is off after it (Ori's step 4 puts the shaders in place). The row
 reads "Stopping…" until the installer ends, then "Stopped. Nothing was
-changed." in grey: the window's own flag says so, not the exit code.
+changed." in grey, with no *Show Details…*: the window's own flag says so, not
+the exit code, and one that got to its end all the same is installed. An
+installer that writes no steps reads "Installing…" (or "Removing…") all along.
 
 Such a fix is installed from the window only. Its installer says so with
 `# MGVF-BY-HAND: <why>`; `build-app.sh` puts it into `games.json`'s `byHand`
@@ -410,8 +413,12 @@ person's names it with `# MGVF-BY-HAND-FOLDER: <variable> | <prompt> | <file>,
 where the person last chose one, checks it as the installer would (each file
 not empty, in the folder or in exactly one folder inside it) and passes it in
 that variable, or "keep" when nothing is chosen (Update), so FC 27's installer
-never opens its own folder chooser from the window. A panel cancelled runs
-nothing. After an install that worked, a fix whose installer writes what to do
+never opens its own folder chooser from the window. A folder that is not the one
+gets the line's optional fourth field ("That folder has no Live Editor in it.
+…"). *Install Again…* on one in place or half in place offers *Keep the One in
+Use* beside *Choose Folder…*, unless `--status` says "MacGameFix has no copy of"
+the folder: a repair after NotProton's update or Steam took its rows or launch
+options needs no download again. A panel cancelled runs nothing. After an install that worked, a fix whose installer writes what to do
 before playing after its "installed" line says so in a sheet, titled by its `#
 MGVF-BY-HAND-AFTER: <title>` (FC 27's *Before you play*), with *Open Steam
 Again* where the install quit Steam. What its row says is what the person does:

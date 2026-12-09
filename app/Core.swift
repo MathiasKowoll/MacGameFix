@@ -178,6 +178,9 @@ struct ByHandFolder: Decodable, Hashable {
     let variable: String
     let prompt: String
     let files: [String]
+    /// What the alert says of a folder that is not the one (an optional fourth field): FC 27's
+    /// "That folder has no Live Editor in it. …"; without it, the files it lacks.
+    let wrong: String?
 
     /// The folder itself when it holds every file, non-empty; else the one folder inside it that
     /// does, when exactly one does; else nil. The download unpacks to a folder of its own, and either

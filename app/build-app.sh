@@ -161,8 +161,9 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
     by_hand_buttons = re.search(r"^# MGVF-BY-HAND-BUTTONS: (.*)$", text, re.M)
     by_hand_line = re.search(r"^# MGVF-BY-HAND-LINE: (.*)$", text, re.M)
     # A folder of the person's that the window asks for with its own panel and checks before the
-    # installer runs (MGVF-BY-HAND-FOLDER: <variable> | <prompt> | <file>, <file>…): each file
-    # non-empty, in the folder or in exactly one folder inside it. The variable gets the folder.
+    # installer runs (MGVF-BY-HAND-FOLDER: <variable> | <prompt> | <file>, <file>… [| <what the
+    # alert says of a wrong folder>]): each file non-empty, in the folder or in exactly one folder
+    # inside it. The variable gets the folder.
     by_hand_folder = re.search(r"^# MGVF-BY-HAND-FOLDER: (.*)$", text, re.M)
     # The last step a Stop ends cleanly (MGVF-BY-HAND-STOP: <n>): the window offers Stop until a
     # "[n+1/m]" line. Without it there is no Stop.
@@ -241,7 +242,8 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
             **({"byHandButtons": fields(by_hand_buttons, (2, 3))} if by_hand and by_hand_buttons else {}),
             **({"byHandLine": by_hand_line.group(1).strip()} if by_hand and by_hand_line else {}),
             **({"byHandFolder": (lambda f: {"variable": f[0], "prompt": f[1],
-                                            "files": [x.strip() for x in f[2].split(",") if x.strip()]})(fields(by_hand_folder, (3,)))}
+                                            "files": [x.strip() for x in f[2].split(",") if x.strip()],
+                                            **({"wrong": f[3]} if len(f) > 3 else {})})(fields(by_hand_folder, (3, 4)))}
                if by_hand and by_hand_folder else {}),
             **({"byHandStop": int(by_hand_stop.group(1))} if by_hand and by_hand_stop else {}),
             **({"byHandSpace": (lambda f: {"gb": float(f[0]), "under": f[1]})(fields(by_hand_space, (2,)))}
