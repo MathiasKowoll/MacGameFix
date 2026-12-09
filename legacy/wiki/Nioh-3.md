@@ -9,9 +9,36 @@ one its two predecessors use.
 | Video | VP9 in WebM, inside the game's own `.fdata` packages: cutscenes at 2560×1440, skill demonstrations at 960×540, 29.97 fps |
 | Played by | `IMFSourceReader` on Media Foundation, presented through the D3D11 video processor |
 | Symptom | `Failed to play movie.` |
-| Fix | The DYNASTY WARRIORS video bridge, on `amd_ags_x64.dll` |
+| Fix | The DYNASTY WARRIORS video bridge, on `amd_ags_x64.dll`; by NotProton's Game fix row also `setcursorpos.dll` (2026-12-09) |
 | Backend | **D3DMetal**, D3D12 — the opposite of Nioh and Nioh 2 |
 | CrossOver | Preview 27 through NotProton, with its VP9 decoded by the fix (2026-10-14, 2026-12-01). Stock 26.3 cannot open its WebM: the videos stay black |
+
+## The cursor, by NotProton's Game fix row (2026-12-09)
+
+In play, Nioh 3 moves the cursor back to the centre of its window again and
+again, as [A.O.T. 3 DEMO](A-O-T-3-Demo.md) does: both use Koei Tecmo's engine.
+Most of those calls ask for the position the cursor already has. Wine 11.21's
+server, which NotProton's runners are built from, queues a `WM_MOUSEMOVE` for
+each one, so the game has a message to handle for every call. In the demo the
+queue never empties and the picture stops. Nioh 3 never froze.
+
+`setcursorpos.dll` (`fixes/setcursorpos.c`, the demo's DLL, unchanged) skips a
+`SetCursorPos` whose target is where the cursor already is, and passes every
+other on to user32. Only NotProton's Game fix row can point the game's import at
+it: the installer adds the line
+`Nioh3.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos` to the game's
+`fix.txt`, beside the bridge's. Installed beside the game, or on CrossOver,
+there is the bridge alone.
+
+Measured by hand on 2026-12-08, with the line added to `fix.txt`: 34,603 calls
+skipped and 667 passed on in 16 minutes of play. The game felt smoother, and
+some crackle in its sound stayed. That was a test build of the DLL. The one in
+`fixes/` differs only in its log: `setcursorpos.log` beside the DLL, with the
+counts at minutes 1 to 5 and then every 5 minutes. Not yet played with it.
+
+The fix for every game is Proton's change to the server (ValveSoftware/wine
+`cb7dbb5605`, by Paul Gofman of CodeWeavers). Once NotProton's runners carry
+it, this DLL can go.
 
 ## Magenta blocks on CrossOver Preview 27, and the fix's own VP9 decoder (2026-10-14)
 
