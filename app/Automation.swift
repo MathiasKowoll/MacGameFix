@@ -1128,15 +1128,19 @@ enum Updater {
         try fm.createDirectory(at: flat, withIntermediateDirectories: true)
         var files: [String: String] = [:]
         for name in names {
+            // Copied as they are, extended attributes too: what goes into the zip is the zip step's
+            // to decide (below), and the tests can give a file an attribute to see it left out.
             let data = try Data(contentsOf: resources.appendingPathComponent(name))
-            try data.write(to: flat.appendingPathComponent(name))
+            try fm.copyItem(at: resources.appendingPathComponent(name), to: flat.appendingPathComponent(name))
             files[name] = hex(SHA256.hash(data: data))
         }
         let zip = out.appendingPathComponent("\(stem).zip")
         try? fm.removeItem(at: zip)
         let ditto = Process()
         ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        ditto.arguments = ["-c", "-k", flat.path, zip.path]
+        // Without the files' resource forks and extended attributes: ditto -k otherwise stores
+        // them as AppleDouble "._" entries, one beside every file (modules.zip carried 118).
+        ditto.arguments = ["-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl", flat.path, zip.path]
         try ditto.run()
         ditto.waitUntilExit()
         try? fm.removeItem(at: flat)

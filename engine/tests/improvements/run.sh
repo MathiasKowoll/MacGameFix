@@ -181,7 +181,10 @@ npdll3() { [ "$(cat "$R3/lib/wine/x86_64-windows/ntdll.dll")" = "NotProton's x86
 cwdw3() { [ "$(cat "$1/lib/wine/x86_64-windows/dwrite.dll")" = "CodeWeavers' x86_64-windows/dwrite.dll wine-11.21" ]; }
 E3 "$R3" --part=rosetta >/dev/null; E3 "$X3" --part=rosetta >/dev/null
 check 'cwso3 "$R3" && npdll3 && cwdw3 "$R3" && [ "$(st3 "$R3" --part=rosetta)" = nomodules ]' "41303, a NotProton runner: its Intel side keeps CodeWeavers' ntdll.so and dwrite.dll (F1 25 gets ours as a variant) and NotProton's ntdll.dll"
-check 'ours3 "$X3" x86_64-unix/ntdll.so && ours3 "$X3" x86_64-windows/ntdll.dll && ours3 "$X3" x86_64-windows/dwrite.dll && [ "$(st3 "$X3" --part=rosetta)" = installed ]' "41303, a CrossOver app: all go in, as before"
+# Rosetta's CPU no longer goes into a CrossOver app (2026-12-06), even where the catalog has the files
+# (a NotProton fix's payload) and it is asked for by name: nothing goes in.
+cwdll3() { [ "$(cat "$X3/lib/wine/x86_64-windows/ntdll.dll")" = "CodeWeavers' x86_64-windows/ntdll.dll" ]; }
+check 'cwso3 "$X3" && cwdll3 && cwdw3 "$X3" && [ "$(st3 "$X3" --part=rosetta)" = nomodules ] && ! E3 "$X3" --part=rosetta >/dev/null' "41303, a CrossOver app: Rosetta's goes in no more, asked by name or not"
 # A runner the modules gave both before this: ours in place and on the list, the runner's own kept.
 S3="$MGVF_ENGINE_BACKUP/crossover-$B3-fex"
 mkdir -p "$S3/x86_64-windows" "$S3/x86_64-unix"
@@ -247,10 +250,27 @@ E3 "$R7" --part=controls >/dev/null
 check 'cwca7 && cwfex7 && ! grep -q -e x86_64 -e aarch64 "$S7/installed.list" 2>/dev/null && [ "$(st3 "$R7" --part=controls)" = nomodules ]' "an install puts CodeWeavers' controls back on both sides and takes them off the list"
 E3 "$X3" --part=controls >/dev/null
 check 'ours3 "$X3" x86_64-unix/winecoreaudio.so && ours3 "$X3" x86_64-windows/winebus.sys && [ "$(st3 "$X3" --part=controls)" = installed ]' "41303, a CrossOver app: the Intel side's controls go in, as before"
-# 26.3 (CrossOver stable): the app gets the whole engine, ntdll.so, win32u.so, kernelbase.dll and
-# the rest, with the controls; NotProton's runner for 26.3 leaves all of it to CodeWeavers, as
-# 41303's does (its controls too from 2026-12-07: they are not made for NotProton's CrossOver 26
-# tool), and what earlier modules put in it goes back to CodeWeavers'.
+E3 "$X3" >/dev/null
+check 'cwso3 "$X3" && cwdll3 && cwdw3 "$X3" && ours3 "$X3" x86_64-unix/winecoreaudio.so && [ "$(st3 "$X3")" = installed ]' "41303, a CrossOver app: a plain install puts the controls alone in, which then read installed"
+# An app an earlier install gave Rosetta's (the user's Preview has fifteen such files): they are ours,
+# "left" in the status, kept on the list by the controls' install, and --restore takes them out.
+S3A="$MGVF_ENGINE_BACKUP/CrossOver Preview.app-$B3"
+for f in x86_64-unix/ntdll.so x86_64-windows/dwrite.dll; do
+  mkdir -p "$S3A/$(dirname "$f")"; cp "$X3/lib/wine/$f" "$S3A/$f"
+  printf 'earlier ours %s wine-11.21\n' "$f" >"$X3/lib/wine/$f"
+  printf '%s  %s\n' "$(shasum -a 256 "$X3/lib/wine/$f" | cut -d' ' -f1)" "$f" >>"$S3A/installed.list"
+done
+check 'E3 "$X3" --status --part=rosetta | grep -qx left && E3 "$X3" --status --part=rosetta | grep -q "x86_64-unix/ntdll.so is MacGameFix'"'"'s" && [ "$(st3 "$X3" --part=rosetta)" = nomodules ]' "41303, an app with Rosetta's from an earlier install: the status names the files as ours, left"
+check 'E3 "$X3" --status | grep -qx left && [ "$(st3 "$X3")" = installed ] && ! E3 "$X3" --status --part=controls | grep -qx left' "with the controls installed beside them, and nothing left of the controls"
+E3 "$X3" --part=controls >/dev/null
+check 'grep -q "  x86_64-unix/ntdll.so$" "$S3A/installed.list" && [ "$(cat "$X3/lib/wine/x86_64-unix/ntdll.so")" = "earlier ours x86_64-unix/ntdll.so wine-11.21" ]' "an install of the controls leaves them where they are and on the list"
+E3 "$X3" --restore --part=rosetta >/dev/null
+check 'cwso3 "$X3" && cwdw3 "$X3" && ours3 "$X3" x86_64-unix/winecoreaudio.so && ! E3 "$X3" --status | grep -qx left && [ "$(st3 "$X3" --part=controls)" = installed ]' "and --restore --part=rosetta puts CrossOver's own back by the backup, the controls left in"
+E3 "$X3" --restore >/dev/null
+# 26.3 (CrossOver stable), with a catalog that still has modules for it, as before 2026-12-08: the
+# app gets the controls; NotProton's runner for 26.3 leaves all of it to CodeWeavers, as 41303's
+# does (its controls too from 2026-12-07: they are not made for NotProton's CrossOver 26 tool), and
+# what earlier modules put in it goes back to CodeWeavers'.
 B5=26.3.0.39832
 F5="x86_64-unix/ntdll.so x86_64-unix/win32u.so x86_64-windows/kernelbase.dll x86_64-windows/user32.dll x86_64-unix/winebus.so x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll"
 for f in $F5; do printf 'ours %s wine-11.0-1\n' "$f" >"$CAT/engine-$B5-$(printf '%s' "$f" | tr / -)"; done
@@ -265,7 +285,7 @@ done
 ours5() { cmp -s "$1/lib/wine/$2" "$CAT/engine-$B5-$(printf '%s' "$2" | tr / -)"; }
 cw5() { [ "$(cat "$1/lib/wine/$2")" = "CodeWeavers' $2 wine-11.0-1" ]; }
 E3 "$X5" >/dev/null
-check 'ours5 "$X5" x86_64-unix/ntdll.so && ours5 "$X5" x86_64-unix/win32u.so && ours5 "$X5" x86_64-windows/kernelbase.dll && ours5 "$X5" x86_64-windows/user32.dll && ours5 "$X5" x86_64-unix/winebus.so && [ "$(st3 "$X5")" = installed ]' "26.3, the CrossOver app: the whole engine goes in"
+check 'cw5 "$X5" x86_64-unix/ntdll.so && cw5 "$X5" x86_64-unix/win32u.so && cw5 "$X5" x86_64-windows/kernelbase.dll && cw5 "$X5" x86_64-windows/user32.dll && ours5 "$X5" x86_64-unix/winebus.so && [ "$(st3 "$X5")" = installed ]' "26.3, the CrossOver app, with a catalog that still has 26.3: the controls go in, Rosetta's does not"
 # The runner with nothing of ours: nothing goes in, and there is nothing of either improvement for it.
 E3 "$R5" >/dev/null
 check 'cw5 "$R5" x86_64-unix/ntdll.so && cw5 "$R5" x86_64-unix/winebus.so && cw5 "$R5" x86_64-windows/winebus.sys && cw5 "$R5" x86_64-unix/winecoreaudio.so' "26.3, NotProton's runner: an install puts nothing in"
@@ -287,5 +307,84 @@ E3 "$R5" >/dev/null
 check 'cw5 "$R5" x86_64-unix/ntdll.so && cw5 "$R5" x86_64-unix/win32u.so && cw5 "$R5" x86_64-windows/kernelbase.dll && cw5 "$R5" x86_64-windows/user32.dll' "a plain install puts CodeWeavers' ntdll.so back as well, and leaves its win32u.so, kernelbase.dll and user32.dll"
 check '[ "$(st3 "$R5")" = nomodules ] && ! grep -q . "$S5/installed.list" 2>/dev/null' "then the runner has nothing of ours"
 check 'ours5 "$X5" x86_64-unix/winebus.so && ours5 "$X5" x86_64-windows/winebus.sys && [ "$(st3 "$X5" --part=controls)" = installed ]' "and the CrossOver 26.3 app keeps its controls"
+
+# From 2026-12-08 the catalog has no modules for 26.3 (the user: MacGameFix keeps up CrossOver Preview
+# alone) and its older Previews are kept for their NotProton runners only. The CrossOver 26.3 app as an
+# earlier install left it, the controls and Rosetta's in: nothing goes in or comes out unasked, the
+# status says plainly it is no longer kept up and names the files still ours, and --restore takes
+# them out by the backup.
+printf '{"builds": [{"build": "%s", "crossover": "Preview", "wine": "11.21", "files": {}, "support": "maintained", "appSupport": "maintained"}, {"build": "%s", "crossover": "Preview", "wine": "11.17", "files": {}, "support": "kept", "appSupport": "none"}]}\n' "$B3" "$B" >"$CAT/engine-modules.json"
+for f in "$CAT"/engine-$B5-*; do rm -f "$f"; done
+A8="$T/apps/CrossOver.app"; X8="$A8/Contents/SharedSupport/CrossOver"; S8="$MGVF_ENGINE_BACKUP/CrossOver.app-$B5"
+F8="x86_64-unix/winebus.so x86_64-windows/winebus.sys x86_64-unix/ntdll.so x86_64-windows/kernelbase.dll"
+mkdir -p "$X8/lib/wine/x86_64-unix" "$X8/lib/wine/x86_64-windows" "$X8/etc" "$S8/x86_64-unix" "$S8/x86_64-windows"
+/usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $B5" "$A8/Contents/Info.plist" >/dev/null
+printf '"BuildTag" = "cx-26.3.0-39832"\n' >"$X8/etc/CrossOver.conf"
+printf "CodeWeavers' x86_64-unix/winecoreaudio.so wine-11.0-1\n" >"$X8/lib/wine/x86_64-unix/winecoreaudio.so"
+for f in $F8; do
+  printf "CodeWeavers' %s wine-11.0-1\n" "$f" >"$S8/$f"
+  printf 'earlier %s wine-11.0-1\n' "$f" >"$X8/lib/wine/$f"
+  printf '%s  %s\n' "$(shasum -a 256 "$X8/lib/wine/$f" | cut -d' ' -f1)" "$f" >>"$S8/installed.list"
+done
+E8() { /bin/bash "$CAT/engine-modules.sh" "$X8" "$@" 2>&1; }
+check '[ "$(E8 --status | tail -1)" = nomodules ] && E8 --status | grep -qx left && E8 --status | grep -q "no longer keeps up the stable CrossOver" && E8 --status | grep -q "Install CrossOver Preview"' "26.3, the CrossOver app with nothing in the catalog: nomodules, its files of ours left, and it says to install CrossOver Preview"
+check 'E8 --status --part=controls | grep -q "x86_64-unix/winebus.so is MacGameFix" && ! E8 --status --part=controls | grep -q ntdll && E8 --status --part=rosetta | grep -q "x86_64-unix/ntdll.so is MacGameFix"' "each improvement names its own files"
+check '! E8 >/dev/null && ! E8 --part=controls >/dev/null && [ "$(cat "$X8/lib/wine/x86_64-unix/winebus.so")" = "earlier x86_64-unix/winebus.so wine-11.0-1" ]' "an install is refused and changes nothing"
+E8 --restore --part=controls >/dev/null
+check '[ "$(cat "$X8/lib/wine/x86_64-unix/winebus.so")" = "CodeWeavers'"'"' x86_64-unix/winebus.so wine-11.0-1" ] && [ "$(cat "$X8/lib/wine/x86_64-windows/winebus.sys")" = "CodeWeavers'"'"' x86_64-windows/winebus.sys wine-11.0-1" ] && [ "$(cat "$X8/lib/wine/x86_64-unix/ntdll.so")" = "earlier x86_64-unix/ntdll.so wine-11.0-1" ]' "--restore --part=controls puts CrossOver's own controls back, and leaves Rosetta's"
+check '! E8 --status --part=controls | grep -qx left && E8 --status --part=rosetta | grep -qx left' "then only Rosetta's is left"
+E8 --restore >/dev/null
+check '[ "$(cat "$X8/lib/wine/x86_64-unix/ntdll.so")" = "CodeWeavers'"'"' x86_64-unix/ntdll.so wine-11.0-1" ] && [ "$(cat "$X8/lib/wine/x86_64-windows/kernelbase.dll")" = "CodeWeavers'"'"' x86_64-windows/kernelbase.dll wine-11.0-1" ] && ! [ -d "$S8" ] && ! E8 --status | grep -qx left' "and a plain restore puts the rest back and leaves nothing behind"
+# NotProton's runner for 26.3 with the controls of an earlier install. The catalog has no modules for
+# 26.3 any more, but LEAVE still covers that runner: the status reads "leaving" and outdated, as it did
+# while the catalog had 26.3, and a plain install (the agent's) puts CodeWeavers' own back, after which
+# the runner has nothing of ours and reads nomodules, without promising modules that are not coming.
+R9="$T/notproton/runners/crossover-$B5-left/CrossOver"; S9="$MGVF_ENGINE_BACKUP/crossover-$B5-left"
+seed9() {
+  mkdir -p "$R9/lib/wine/x86_64-unix" "$R9/lib/wine/x86_64-windows" "$S9/x86_64-unix"
+  printf "CodeWeavers' x86_64-unix/ntdll.so wine-11.0-1\n" >"$R9/lib/wine/x86_64-unix/ntdll.so"
+  printf "CodeWeavers' x86_64-unix/winebus.so wine-11.0-1\n" >"$S9/x86_64-unix/winebus.so"
+  printf 'earlier x86_64-unix/winebus.so wine-11.0-1\n' >"$R9/lib/wine/x86_64-unix/winebus.so"
+  printf '%s  %s\n' "$(shasum -a 256 "$R9/lib/wine/x86_64-unix/winebus.so" | cut -d' ' -f1)" x86_64-unix/winebus.so >"$S9/installed.list"
+}
+cw9() { [ "$(cat "$R9/lib/wine/x86_64-unix/winebus.so")" = "CodeWeavers' x86_64-unix/winebus.so wine-11.0-1" ]; }
+seed9
+check '[ "$(E3 "$R9" --status --part=controls | tail -1)" = outdated ] && E3 "$R9" --status --part=controls | grep -qx leaving && ! E3 "$R9" --status | grep -qx left' "26.3, NotProton's runner with controls of an earlier install: an update takes them out (leaving), as before the catalog dropped 26.3"
+E3 "$R9" --part=controls >/dev/null
+check 'cw9 && [ "$(E3 "$R9" --status --part=controls | tail -1)" = nomodules ] && ! grep -q . "$S9/installed.list" 2>/dev/null && E3 "$R9" --status | grep -q "goes into NotProton.s runner for CrossOver $B5 any more" && ! E3 "$R9" --status | grep -q yet' "and a plain install puts CodeWeavers' own back; then nomodules, said without a yet"
+rm -rf "$S9"; seed9
+E3 "$R9" --retire >/dev/null
+check 'cw9 && [ "$(E3 "$R9" --status | tail -1)" = nomodules ]' "--retire does the same"
+rm -rf "$S9"; seed9
+E3 "$R9" --restore >/dev/null
+check 'cw9 && ! [ -d "$S9" ]' "and --restore puts CodeWeavers' own back too"
+# An app and a runner of a Preview older than the one maintained that the catalog has no build for
+# at all (41069): the app is told to update CrossOver Preview, the runner that its modules are gone;
+# neither is told modules are coming.
+A11="$T/apps/CrossOver Preview 41069.app"; X11="$A11/Contents/SharedSupport/CrossOver"
+R11="$T/notproton/runners/crossover-27.0.0.41069-fex/CrossOver"
+mkdir -p "$X11/lib/wine/x86_64-unix" "$X11/etc" "$R11/lib/wine/x86_64-unix"
+/usr/libexec/PlistBuddy -c "Add :CFBundleVersion string 27.0.0.41069" "$A11/Contents/Info.plist" >/dev/null
+printf '"BuildTag" = "cxpreview-20261006-rc2"\n' >"$X11/etc/CrossOver.conf"
+printf "CodeWeavers' x86_64-unix/ntdll.so wine-11.17-1\n" >"$X11/lib/wine/x86_64-unix/ntdll.so"
+printf "CodeWeavers' x86_64-unix/ntdll.so wine-11.17-1\n" >"$R11/lib/wine/x86_64-unix/ntdll.so"
+check '[ "$(E3 "$X11" --status | tail -1)" = nomodules ] && E3 "$X11" --status | grep -q "Update CrossOver Preview" && ! E3 "$X11" --status | grep -q yet' "41069, a CrossOver app the catalog no longer names: update CrossOver Preview, no yet"
+check '[ "$(E3 "$R11" --status | tail -1)" = nomodules ] && E3 "$R11" --status | grep -q "no modules for CrossOver 27.0.0.41069 any more"' "and its NotProton runner: no modules any more"
+# A Preview newer than the catalog's may still get modules: that one says yet.
+A12="$T/apps/CrossOver Preview Next.app"; X12="$A12/Contents/SharedSupport/CrossOver"
+mkdir -p "$X12/lib/wine/x86_64-unix" "$X12/etc"
+/usr/libexec/PlistBuddy -c "Add :CFBundleVersion string 27.0.0.41400" "$A12/Contents/Info.plist" >/dev/null
+printf '"BuildTag" = "cxpreview-20261220-rc1"\n' >"$X12/etc/CrossOver.conf"
+printf "CodeWeavers' x86_64-unix/ntdll.so wine-11.22-1\n" >"$X12/lib/wine/x86_64-unix/ntdll.so"
+check 'E3 "$X12" --status | grep -q "no modules for CrossOver 27.0.0.41400 yet"' "a Preview newer than the catalog's: no modules yet"
+# An app of an older Preview the catalog keeps for its NotProton runner alone (41073): no modules
+# for the app, said plainly, while that build's runner still gets them.
+A10="$T/apps/CrossOver Preview.app"; X10="$A10/Contents/SharedSupport/CrossOver"
+mkdir -p "$X10/lib/wine/x86_64-unix" "$X10/lib/wine/x86_64-windows" "$X10/etc"
+/usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $B" "$A10/Contents/Info.plist" >/dev/null
+printf '"BuildTag" = "cxpreview-20261015-rc1"\n' >"$X10/etc/CrossOver.conf"
+for f in $FILES; do printf "CodeWeavers' %s wine-11.17-1\n" "$f" >"$X10/lib/wine/$f"; done
+check '[ "$(/bin/bash "$CAT/engine-modules.sh" "$X10" --status | tail -1)" = nomodules ] && /bin/bash "$CAT/engine-modules.sh" "$X10" --status | grep -q "Update CrossOver Preview" && ! /bin/bash "$CAT/engine-modules.sh" "$X10" >/dev/null 2>&1 && [ "$(cat "$X10/lib/wine/x86_64-unix/winebus.so")" = "CodeWeavers'"'"' x86_64-unix/winebus.so wine-11.17-1" ]' "41073, a CrossOver app: nothing goes in, and it says to update CrossOver Preview"
+check '[ "$(st)" = absent ] && E >/dev/null && [ "$(st)" = installed ] && E --restore >/dev/null' "while NotProton's 41073 runner still gets its modules"
 echo "==> $fails failed"
 exit $((fails > 0))

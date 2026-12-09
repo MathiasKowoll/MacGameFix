@@ -193,6 +193,10 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
 - **"Open App Management…"** (Return): opens `x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles` (532-536).
 - How the refusal happens: the app creates and deletes `lib/wine/.macgamefix-access` inside the app (507-513). This runs once per launch for CrossOver apps that are on (824-828), and before every install or removal in a CrossOver app (541).
 
+**CrossOver tab, top section** (`CrossOverImprovementsView`; the same rows, from 2026-12-08)
+- Label "Kept up for the latest CrossOver Preview (<date>)", the date of the latest Preview the catalog maintains, as the rows name Preview apps ("Kept up for the latest CrossOver Preview" when the catalog names none; `Engine.keptUpPreview`), and under it "DualSense controllers, below, goes into the CrossOver Preview app itself and stays kept up there. The other fixes for CrossOver go beside a game, in Games above. Under NotProton nothing here is needed: a game gets the controllers from NotProton's plugins."
+- When a CrossOver app MacGameFix no longer keeps up is found, an orange warning: for one app, its reason (`Engine.notKeptUp`): "MacGameFix no longer keeps up CrossOver 26.3." (an older Preview: "MacGameFix no longer keeps up CrossOver Preview <date>: it keeps up the latest CrossOver Preview alone.") followed by "Install CrossOver Preview to keep using MacGameFix with CrossOver." (an older Preview: "Update CrossOver Preview …"), or, with a kept-up CrossOver Preview app installed, "It keeps up <that app>, which you have: play with that one, and turn DualSense controllers on for it in the CrossOver tab."; for several, the same in one sentence naming them all. Only where an earlier install left files of MacGameFix's in one of them: " What an earlier MacGameFix put there stays until you use Take Out on its row below."
+
 **2. Main section**
 - Header: "The DualSense's haptics and triggers, on a cable and over Bluetooth".
 - Caption: "On installs the Wine modules into that CrossOver; off puts CrossOver's own back."
@@ -204,7 +208,10 @@ One row per CrossOver app (in /Applications and ~/Applications) and per NotProto
 - **Caption**: "<build> · <state>", or "<build> · no modules for this build" when no modules exist (2071-2072).
   - States (Engine.swift:41-57): "…", "Installed" (green), "Older modules: install again" (orange), "Partly installed" (orange), "Not installed", "No modules for this build yet".
   - After a failed run, an orange "Failed — see the log in Settings" is added (563).
-  - Under a CrossOver whose modules are only kept (an older Preview; `engine/support.json`), an orange "No longer maintained", with the tooltip "Its modules stay as they were last built: nothing new is built or tested for this CrossOver. The stable CrossOver and the latest Preview are maintained." (`Engine.keptNote`, `Engine.keptDetail`). The reports the app writes add ", no longer maintained" to such a CrossOver's state.
+  - Under a NotProton runner whose modules are only kept (an older Preview; `engine/support.json`), an orange "No longer maintained", with the tooltip "Its modules stay as they were last built: nothing new is built or tested for this CrossOver. MacGameFix keeps up the latest CrossOver Preview alone." (`Engine.keptNote`, `Engine.keptDetail`). The reports the app writes add ", no longer maintained" to such a CrossOver's state.
+  - Under a CrossOver app MacGameFix no longer keeps up (the stable CrossOver, an older Preview's app; from 2026-12-08), "<build> · No longer kept up" (`Engine.notKeptUp`). What to do instead is said once, above the list (CrossOver tab, below). When an earlier install left files of MacGameFix's in it, the row adds, in orange, "What MacGameFix put in it earlier is still there. Take Out puts CrossOver's own files back." and a **Take Out** button. `--engine-report` adds " | not kept up" to the row and " left" to a part with such files.
+  - A NotProton runner the improvement has nothing for, with files of MacGameFix's an earlier install left (an older Preview's runner the catalog no longer has), reads "<build> · No longer put here", with the same orange line and **Take Out**.
+  - **Take Out** asks first: "Take MacGameFix's files out of <name>?", "CrossOver's own files go back in. In games you play with <name>, your DualSense loses haptics, adaptive triggers, Bluetooth as a cable and XInput vibration." plus, when Copy protection under Rosetta is also left there, that it goes too and a game that needed it may no longer start, and for an app the App Management and ad hoc signing sentence; buttons **Take Out** and **Cancel** (`Model.engineConfirmTakeOut`, `Model.engineTakeOut`).
 - **"Update"** (state Older modules) or **"Install Again"** (Not installed or Partly installed). These only appear when the switch is on but the modules are behind (797-799, 2080-2083).
 - **Switch**: on installs the modules, off removes them (470-474).
   - Turning on a CrossOver app first shows the "Change CrossOver itself?" alert (section 3). Turning on a runner, or turning anything off, shows no question.
@@ -212,7 +219,7 @@ One row per CrossOver app (in /Applications and ~/Applications) and per NotProto
   - Row tooltip: the install's root path (2089).
 
 Below the rows:
-- Empty state: "Looking…", "No CrossOver or NotProton runner found.", or, when the only ones found are NotProton runners the improvement has nothing for, "Nothing to install here. In NotProton each game gets this from its own options." Such a runner has no row; a CrossOver app without modules keeps its greyed row.
+- Empty state: "Looking…", "No CrossOver or NotProton runner found.", or, when the only ones found are NotProton runners the improvement has nothing for, "Nothing to install here. In NotProton each game gets this from its own options." Such a runner has no row, unless an earlier install left files of MacGameFix's in it: then it keeps a greyed row with **Take Out**. A CrossOver app without modules keeps its greyed row.
 - Toggle **"New CrossOver builds too"** (default on). Tooltip: "With updates on Automatic: when NotProton adds a runner for a new CrossOver build and there are modules for it, they go there too, once a runner that is on has them." (1167-1171)
 - Buttons, all disabled while busy (1172-1183):
   - **"All"** / **"None"**: each shows a confirmation alert, then installs into or removes from every row that has modules and is not already in that state.
@@ -222,7 +229,7 @@ Below the rows:
 **3. "Runners" section**
 - Toggle **"Also into runners for new CrossOver builds"**. Tooltip: "With updates on Automatic: when NotProton adds a runner for a new CrossOver build and there are modules for it, each improvement goes there too, once a runner that is on has it."
 - **"Update All (<n>)"**, only when some row is behind, and **"Look Again"**.
-- Footer: "New Wine modules come with MacGameFix's updates, in Settings. This MacGameFix has modules for: <CrossOver list>."
+- Footer: "New Wine modules come with MacGameFix's updates, in Settings. This MacGameFix has modules for: <CrossOver list>." A build kept for its NotProton runner alone (`appSupport` "none") reads "<CrossOver> (only for games on NotProton)".
 - The choice of how new modules arrive and their "Check Now" are no longer here: Settings › Updates has one of each for everything.
   - Getting a new catalog does not change any CrossOver. The rows then show "Older modules: install again", along with "Update" and "Update All".
 

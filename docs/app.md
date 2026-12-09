@@ -21,7 +21,7 @@ and where a fix that writes registry keys goes, shown *All* (every supported gam
 the table, **It Works…** and **Works Without the Fix…** report a game you played, one selected at a
 time (see [Reporting a problem](reporting.md));
 **Improvements**, the one part that changes CrossOver
-itself (kept up for the stable CrossOver and the latest Preview; the other fixes for CrossOver go
+itself (kept up for CrossOver Preview 27 alone from 2026-12-08; the other fixes for CrossOver go
 beside a game, and under NotProton a game gets the controllers from NotProton's plugins),
 with one section, *DualSense controllers* (patched Wine modules for a DualSense's haptics on a
 cable and over Bluetooth, the pad on Bluetooth as if on a cable, XInput, trigger effects for a game
@@ -34,10 +34,13 @@ runners keep CodeWeavers' and NotProton's files, and those games get the same fr
 earlier version keeps those files until it is updated or installed again; the
 games played, reported or in progress are in [`docs/improvements`](improvements)), see
 [`engine/README.md`](../engine/README.md), each with a switch and an Update button for every CrossOver
-app (the stable CrossOver and the latest Preview are maintained; a NotProton runner is listed only
-while it still has modules of an earlier version, which *Take Out* removes; an older
-Preview's modules are kept as they were last built, without support, and the tab says "No longer
-maintained" under it); then *Fans* and *Shaders* (see
+app (only the latest CrossOver Preview is maintained; a NotProton runner is listed only
+while it still has modules of an earlier version, which *Take Out* removes; the stable CrossOver
+and an older Preview's app read "No longer kept up", with what to install instead, and *Take Out*
+where an earlier install left files of MacGameFix's in it; the agent says so once for an app the
+controls were kept in, and takes nothing out by itself; an older Preview's modules are kept for
+its NotProton runner alone, as they were last built, and the tab says "No longer maintained" under
+that runner); then *Fans* and *Shaders* (see
 [Each game's compiled shaders, kept whole](notproton.md#each-games-compiled-shaders-kept-whole)), which change
 nothing in CrossOver, and the modules' own updates; **Game Feel**, the DualSense's options for every game
 and, in a table of the Steam games on this Mac, for each one, with what the
@@ -180,7 +183,9 @@ until you turn it on, and the fixes stay in the games' own folders as before.
   of an earlier version reads "No longer put here" and shows *Take Out*. The switch is the action: on installs that improvement there, off
   puts CrossOver's own files back, and the other improvement is left as it is.
   *Copy protection under Rosetta* is no longer installed, kept or put back, and
-  is not listed. A game whose fix needs an improvement that is in no
+  is not listed. A CrossOver app MacGameFix no longer keeps up (the stable CrossOver,
+  an older Preview) is listed greyed: "No longer kept up", why, and *Take Out* when
+  an earlier install left files of MacGameFix's in it. A game whose fix needs an improvement that is in no
   CrossOver says so in Games, beside the fix, with an *Install…* button. Only a CrossOver of a build and Wine the modules were built for can be
   turned on; the others say so. Turning on a CrossOver app asks first. With the
   Wine modules on automatic, the agent keeps them in the CrossOver installs that

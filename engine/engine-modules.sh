@@ -3,7 +3,10 @@
 #
 #   engine-modules.sh <CrossOver folder> --status    installed, outdated, half, absent or nomodules
 #                                                    ("leaving" on the line before "outdated" when
-#                                                    an update only takes the modules out)
+#                                                    an update only takes the modules out; "left"
+#                                                    on a line before the state when files of
+#                                                    ours from an earlier install are in it that
+#                                                    nothing here puts in any more)
 #   engine-modules.sh <CrossOver folder>             install
 #   engine-modules.sh <CrossOver folder> --restore   put CrossOver's own files back
 #   engine-modules.sh <CrossOver folder> --retire    only put back what this build retired (LEAVE)
@@ -21,10 +24,12 @@
 #             dwrite.dll and directmanipulation.dll, with which a program built on
 #             GPUI finds its fonts and opens its window (0039 and 0040), and kernel32.dll,
 #             which forwards to kernelbase.dll the function EA SPORTS FC 27's activation
-#             looks up (0041); and on 41073's Intel side, and in CrossOver apps, ntdll.dll (a
-#             NotProton runner of 41303 keeps NotProton's own ntdll.dll, and CodeWeavers' ntdll.so,
-#             kernel32.dll, kernelbase.dll, user32.dll, win32u.so, dwrite.dll and directmanipulation.dll
-#             on its Intel side, and one of 26.3 keeps CodeWeavers' on its only side: see LEAVE below)
+#             looks up (0041); and on 41073's Intel side ntdll.dll. It no longer goes into a
+#             CrossOver app (the user, 2026-12-06), and from 2026-12-08 the catalog ships none of
+#             it for 41303: a NotProton runner of 41303 keeps NotProton's own ntdll.dll and
+#             CodeWeavers' other files (see LEAVE below), and the few files of it that ship
+#             are a NotProton fix's payload (app/bundle-engine.py). It still goes into
+#             NotProton's runner of 41073, for Forza Horizon 6 (fixes/fh6-runtime.sh).
 # Without --part every improvement the build carries is meant, as before there were two.
 # An improvement is in when the list in the backup folder names one of its modules. One
 # that was never installed, or was taken out with --part, is absent whatever the other is.
@@ -35,10 +40,13 @@
 #   <app>/Contents/SharedSupport/CrossOver
 #
 # The modules sit beside this script, flat, as engine-<build>-<dir>-<file>
-# (engine-27.0.0.41069-x86_64-unix-winecoreaudio.so), and engine-modules.json says which
+# (engine-27.0.0.41303-x86_64-unix-winecoreaudio.so), and engine-modules.json says which
 # builds there are and which Wine each was built from. A build is installed only into a
 # CrossOver of that exact build running that Wine; both sides, Intel (x86_64) and FEX
-# (aarch64), where the CrossOver has the side and the build carries it.
+# (aarch64), where the CrossOver has the side and the build carries it. Of the CrossOver
+# apps only the latest CrossOver Preview's gets them (the user, 2026-12-08): a build kept for
+# its NotProton runner alone says "appSupport": "none" there, and the stable CrossOver has no
+# build in it any more.
 #
 # CrossOver's own files are kept under $MGVF_ENGINE_BACKUP/<runner, or app and build>,
 # with a list of what was put in their place; a file kept there is never replaced, since
@@ -85,24 +93,77 @@ case "$ROOT" in
 esac
 SAVE="$BACKUPS/$KEY"
 
-# Which Wine this build's modules were built from, from engine-modules.json.
-WINE=""; i=0
+# Which Wine this build's modules were built from, and whether a CrossOver app of it gets them
+# ("appSupport", "none" for an older Preview kept for its NotProton runner), from engine-modules.json;
+# and the builds it maintains, to tell a build older than those from a newer one.
+WINE=""; APPS=""; MAINT=""; i=0
 while b="$(plutil -extract "builds.$i.build" raw -o - "$MANIFEST" 2>/dev/null)"; do
-  [ "$b" = "$BUILD" ] && { WINE="$(plutil -extract "builds.$i.wine" raw -o - "$MANIFEST")"; break; }
+  [ "$(plutil -extract "builds.$i.support" raw -o - "$MANIFEST" 2>/dev/null)" = kept ] || MAINT="$MAINT $b"
+  [ "$b" = "$BUILD" ] && {
+    WINE="$(plutil -extract "builds.$i.wine" raw -o - "$MANIFEST")"
+    APPS="$(plutil -extract "builds.$i.appSupport" raw -o - "$MANIFEST" 2>/dev/null)"; }
   i=$((i + 1))
 done
 HAVE="$(LC_ALL=C grep -a -o -m1 -E 'wine-[0-9]+\.[0-9]+' "$LIB/x86_64-unix/ntdll.so")"
-if [ -z "$WINE" ] || [ "$HAVE" != "wine-$WINE" ]; then
-  if [ -z "$WINE" ]; then say "There are no modules for CrossOver $BUILD yet."
-  else say "The modules for CrossOver $BUILD are for Wine $WINE; this one runs $HAVE."; fi
-  [ "$MODE" = --status ] && { say nomodules; exit 0; }
-  [ "$MODE" = --restore ] || exit 1
+# Whether this build is older than every build the catalog maintains: dotted numbers compared one by one.
+vless() {
+  local IFS=. a b n
+  a=($1); b=($2)
+  for n in 0 1 2 3; do
+    [ "${a[$n]:-0}" -lt "${b[$n]:-0}" ] && return 0
+    [ "${a[$n]:-0}" -gt "${b[$n]:-0}" ] && return 1
+  done
+  return 1
+}
+older() {
+  local m
+  [ -n "$MAINT" ] || return 1
+  for m in $MAINT; do vless "$BUILD" "$m" || return 1; done
+  return 0
+}
+XINPUT_DLLS="xinput1_1.dll xinput1_2.dll xinput1_3.dll xinput1_4.dll xinput9_1_0.dll xinputuap.dll"
+LEAVE=""
+if [ -z "$APP" ]; then case "$BUILD" in 27.0.0.41303|26.3.0.39832)
+  LEAVE="x86_64-windows/ntdll.dll x86_64-unix/ntdll.so x86_64-windows/kernel32.dll x86_64-windows/kernelbase.dll x86_64-windows/user32.dll x86_64-unix/win32u.so x86_64-windows/dwrite.dll x86_64-windows/directmanipulation.dll"
+  LEAVE="$LEAVE x86_64-unix/winebus.so x86_64-unix/winecoreaudio.so x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-windows/hidclass.sys x86_64-windows/setupapi.dll x86_64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'x86_64-windows/%s ' "$x"; done)" ;; esac
+  case "$BUILD" in 27.0.0.41303)
+  LEAVE="$LEAVE aarch64-unix/ntdll.so aarch64-windows/kernel32.dll aarch64-windows/kernelbase.dll aarch64-windows/user32.dll aarch64-unix/win32u.so aarch64-windows/dwrite.dll aarch64-windows/directmanipulation.dll"
+  LEAVE="$LEAVE aarch64-unix/winebus.so aarch64-unix/winecoreaudio.so aarch64-windows/winebus.sys aarch64-windows/mmdevapi.dll aarch64-windows/hidclass.sys aarch64-windows/setupapi.dll aarch64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'aarch64-windows/%s ' "$x"; done)" ;; esac; fi
+leaves() { case " $LEAVE " in *" $1 "*) return 0 ;; esac; return 1; }
+# Why nothing goes into this CrossOver, if nothing does. MacGameFix keeps up one CrossOver app, the
+# latest CrossOver Preview (the user, 2026-12-08): an app of an older Preview, or of the stable
+# CrossOver, is told so, not that modules are coming. What an earlier install put in it stays until
+# --restore takes it out (--status says "left"): nothing is taken out of a CrossOver app unasked.
+# NotProton's runner for 26.3 is the exception: the catalog has no modules for 26.3 any more, but
+# what LEAVE names still goes back to CodeWeavers' there with the next install or --retire, as it
+# did from 2026-12-07 (RETIRE_ONLY), so the agent still takes an earlier install's controls out.
+NOMODS=""; RETIRE_ONLY=0
+preview() { grep -q '^"BuildTag" = "cxpreview-' "$ROOT/etc/CrossOver.conf" 2>/dev/null; }
+UPDATE_PREVIEW="Update CrossOver Preview to keep using MacGameFix with CrossOver."
+if [ -n "$APP" ] && [ "$APPS" = none ]; then
+  NOMODS="MacGameFix no longer keeps up CrossOver $BUILD: it keeps up the latest CrossOver Preview alone. $UPDATE_PREVIEW"
+elif [ -z "$WINE" ] && [ -n "$APP" ] && ! preview; then
+  NOMODS="MacGameFix no longer keeps up the stable CrossOver ($BUILD): it keeps up CrossOver Preview alone. Install CrossOver Preview to keep using MacGameFix with CrossOver."
+elif [ -z "$WINE" ] && [ -n "$APP" ] && older; then
+  NOMODS="MacGameFix no longer keeps up CrossOver $BUILD: it keeps up the latest CrossOver Preview alone. $UPDATE_PREVIEW"
+elif [ -z "$WINE" ] && [ -z "$APP" ] && [ -n "$LEAVE" ]; then
+  RETIRE_ONLY=1
+elif [ -z "$WINE" ] && older; then
+  NOMODS="MacGameFix has no modules for CrossOver $BUILD any more."
+elif [ -z "$WINE" ]; then
+  NOMODS="There are no modules for CrossOver $BUILD yet."
+elif [ "$HAVE" != "wine-$WINE" ]; then
+  NOMODS="The modules for CrossOver $BUILD are for Wine $WINE; this one runs $HAVE."
+fi
+if [ -n "$NOMODS" ]; then
+  say "$NOMODS"
+  case "$MODE" in --status|--restore) ;; *) exit 1 ;; esac
 fi
 
 src() { printf '%s/engine-%s-%s' "$HERE" "$BUILD" "$(printf '%s' "$1" | tr / -)"; }
-XINPUT_DLLS="xinput1_1.dll xinput1_2.dll xinput1_3.dll xinput1_4.dll xinput9_1_0.dll xinputuap.dll"
 FILES=""
 for side in x86_64 aarch64; do
+  [ -z "$NOMODS" ] && [ "$RETIRE_ONLY" = 0 ] || break
   [ -d "$LIB/$side-unix" ] || continue
   if [ -f "$(src "$side-unix/winecoreaudio.so")" ]; then
     FILES="$FILES $side-windows/winebus.sys $side-windows/mmdevapi.dll $side-unix/winecoreaudio.so"
@@ -144,7 +205,8 @@ done
 # dwrite.dll and directmanipulation.dll were for play on Rosetta. 0022 (an async status store
 # Apple silicon faults on, for Phantom Blade Zero) goes too: that game plays on Rosetta, and goes
 # back to FEX only once FEX runs D3D12 games; then 0022 comes back for it alone, as a variant.
-# A CrossOver app keeps every module. One put in before is retired: the kept file goes back, while
+# A CrossOver app is never given LEAVE: it keeps the controls, and Rosetta's no longer goes into one
+# (not_for_app below). In a runner, one put in before is retired: the kept file goes back, while
 # ours is still there.
 # NotProton's runner for CrossOver 26.3 leaves the same modules (26.3 has no ntdll.dll of ours):
 # from 2026-11-26 the modules that change Wine for a game go into the CrossOver 26.3 app alone, and
@@ -169,18 +231,22 @@ done
 # leaves 26 out, and Game Feel says so for a game on that tool), so the runner is no place for
 # them either. The modules an earlier install put there go back to CodeWeavers' with the next
 # install, and the runner then has nothing of ours. No row brings the controls to that tool: a
-# game on it has CodeWeavers' controls. The CrossOver 26.3 app keeps every module, as before.
-LEAVE=""
-if [ -z "$APP" ]; then case "$BUILD" in 27.0.0.41303|26.3.0.39832)
-  LEAVE="x86_64-windows/ntdll.dll x86_64-unix/ntdll.so x86_64-windows/kernel32.dll x86_64-windows/kernelbase.dll x86_64-windows/user32.dll x86_64-unix/win32u.so x86_64-windows/dwrite.dll x86_64-windows/directmanipulation.dll"
-  LEAVE="$LEAVE x86_64-unix/winebus.so x86_64-unix/winecoreaudio.so x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-windows/hidclass.sys x86_64-windows/setupapi.dll x86_64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'x86_64-windows/%s ' "$x"; done)" ;; esac
-  case "$BUILD" in 27.0.0.41303)
-  LEAVE="$LEAVE aarch64-unix/ntdll.so aarch64-windows/kernel32.dll aarch64-windows/kernelbase.dll aarch64-windows/user32.dll aarch64-unix/win32u.so aarch64-windows/dwrite.dll aarch64-windows/directmanipulation.dll"
-  LEAVE="$LEAVE aarch64-unix/winebus.so aarch64-unix/winecoreaudio.so aarch64-windows/winebus.sys aarch64-windows/mmdevapi.dll aarch64-windows/hidclass.sys aarch64-windows/setupapi.dll aarch64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'aarch64-windows/%s ' "$x"; done)" ;; esac; fi
-leaves() { case " $LEAVE " in *" $1 "*) return 0 ;; esac; return 1; }
+# game on it has CodeWeavers' controls.
+# From 2026-12-08 the catalog has no modules for 26.3 at all (the user: MacGameFix keeps up CrossOver
+# Preview alone). The CrossOver 26.3 app then reads nomodules, and what an earlier install left in it
+# is "left" for --restore to take out. NotProton's runner for 26.3 keeps LEAVE (RETIRE_ONLY above):
+# what an earlier install put there reads "leaving", and the next install or --retire puts
+# CodeWeavers' files back, as before.
+# (LEAVE itself is set further up, before what goes in is read: a runner of a build the catalog no
+# longer has, NotProton's for 26.3, still has what LEAVE names taken out.)
+# Rosetta's CPU for copy protection no longer goes into a CrossOver app (the user, 2026-12-06),
+# whatever is asked: from 2026-12-08 the catalog ships none of it for the latest Preview but files a
+# NotProton fix takes (app/bundle-engine.py). One an earlier install put in an app stays, "left",
+# until --restore takes it out.
+not_for_app() { [ -n "$APP" ] && [ "$(part_of "$1")" = rosetta ]; }
 # The improvement asked for alone.
 KEEP=""
-for f in $FILES; do in_part "$f" && ! leaves "$f" && KEEP="$KEEP $f"; done
+for f in $FILES; do in_part "$f" && ! leaves "$f" && ! not_for_app "$f" && KEEP="$KEEP $f"; done
 FILES="$KEEP"
 # The modules retired here that are still ours in this CrossOver.
 retired() {
@@ -194,6 +260,30 @@ retired() {
 }
 sha() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; }
 recorded() { [ -f "$SAVE/installed.list" ] && sed -n "s|^\([0-9a-f]*\)  $1\$|\1|p" "$SAVE/installed.list"; }
+# The files of this improvement an earlier install put here that are still ours, and that nothing
+# here puts in or retires now: a module the catalog no longer has for this CrossOver (the stable
+# CrossOver's and the older Previews' left it on 2026-12-08), or Rosetta's in a CrossOver app. They
+# stay until --restore puts CrossOver's own back. With no modules for this CrossOver at all, a
+# module LEAVE retires is one of them too: no install runs here to retire it.
+left() {
+  local h f
+  [ -f "$SAVE/installed.list" ] || return 0
+  while read -r h f; do
+    in_part "$f" || continue
+    case " $FILES " in *" $f "*) continue ;; esac
+    [ -z "$NOMODS" ] && leaves "$f" && continue
+    [ "$(sha "$LIB/$f")" = "$h" ] && printf '%s\n' "$f"
+  done <"$SAVE/installed.list"
+  return 0
+}
+# --status says each, then "left" on a line of its own, before the state.
+say_left() {
+  local l f
+  l="$(left)"
+  [ -n "$l" ] || return 0
+  for f in $l; do say "  $f is MacGameFix's, from an earlier install; --restore puts CrossOver's own back"; done
+  say left
+}
 # Whether the improvement a module belongs to is in: the list names one of its modules.
 part_in() {
   local p h f
@@ -231,7 +321,14 @@ if [ "$MODE" = --retire ]; then
 fi
 
 if [ "$MODE" = --status ]; then
-  [ -n "$FILES" ] || [ -n "$(retired)" ] || { say "There is nothing of this improvement for CrossOver $BUILD yet."; say nomodules; exit 0; }
+  say_left
+  [ -z "$NOMODS" ] || { say nomodules; exit 0; }
+  if [ -z "$FILES" ] && [ -z "$(retired)" ]; then
+    # A runner LEAVE covers has nothing coming: it is left to CodeWeavers' files.
+    if [ -n "$LEAVE" ]; then say "Nothing of this improvement goes into NotProton's runner for CrossOver $BUILD any more."
+    else say "There is nothing of this improvement for CrossOver $BUILD yet."; fi
+    say nomodules; exit 0
+  fi
   # Nothing of the improvement goes into this CrossOver any more, and what an earlier install put
   # there is still in it: an update only takes that out. Said on a line of its own before the
   # state, which stays "outdated" for an app that does not know this word.
