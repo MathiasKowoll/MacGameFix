@@ -28,11 +28,11 @@
 # entry is not tried: it was not out when this was written. Its executable is from Steam's own
 # launch config for the app (appinfo.vdf, 2026-12-08): AOT3.exe in the folder AOT3, as the
 # demo's names AOT3_Demo.exe. The debug executables the configs also name, AOT3D.exe (on
-# internal betas only) and AOT3D_Demo.exe, are left out. Same engine and studio as the demo. Beside the game the install
-# checks that its amd_ags_x64.dll exports nothing the bridge lacks (by the row the game
-# keeps its own); whether its window procedure re-centres the cursor as the demo's does is
-# only known once it is played. The game's folder holds one of the two executables, and
-# fix.txt names that one alone.
+# internal betas only) and AOT3D_Demo.exe, are left out. Same engine and studio as the demo.
+# Beside the game the install checks that its amd_ags_x64.dll exports nothing the bridge
+# lacks (by the row the game keeps its own); whether its window procedure re-centres the
+# cursor as the demo's does is only known once it is played. The game's folder holds one of
+# the two executables, and fix.txt names that one alone.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
