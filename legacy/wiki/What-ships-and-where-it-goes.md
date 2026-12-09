@@ -23,7 +23,7 @@ refuses a release where the shipped copy differs.
 | --- | --- | --- |
 | `GfeSDK.dll` | `p5s-video-bridge.c` | Nioh, Nioh 2 |
 | `amd_ags_x64.dll` | `p5s-video-bridge.c` | Persona 5 Strikers |
-| `amd_ags_x64-nioh3.dll` | `dwo-video-bridge.c` | Nioh 3, A.O.T. 3 DEMO |
+| `amd_ags_x64-nioh3.dll` | `dwo-video-bridge.c` | Nioh 3, A.O.T. 3 DEMO, A.O.T. 3 |
 | `libxess.dll` | `dwo-video-bridge.c` | Dynasty Warriors: Origins, Wo Long |
 | `dinput8-kh.dll` | `dwo-video-bridge.c` | Kingdom Hearts (both) |
 | `dinput8-nier.dll` | `dwo-video-bridge.c` | NieR Replicant |
@@ -37,7 +37,7 @@ refuses a release where the shipped copy differs.
 | `amd_fidelityfx_loader_dx12-w3.dll` | `w3-streamout-fix.c` | The Witcher 3: Wild Hunt |
 | `amd_ags_x64-mk11.dll` | `mk11-face-fix.c` | Mortal Kombat 11 |
 | `amd_ags_x64-rayman.dll` | `rayman-retold-fix.c` | Rayman Legends Retold |
-| `setcursorpos.dll` | `setcursorpos.c` | A.O.T. 3 DEMO; no proxy: loaded only by NotProton's Game fix row |
+| `setcursorpos.dll` | `setcursorpos.c` | A.O.T. 3 DEMO, A.O.T. 3; no proxy: loaded only by NotProton's Game fix row |
 
 **Where they go:** into the game's own folder, beside the executable, with the
 game's original renamed to `<name>_real.dll`. The installer for each title
