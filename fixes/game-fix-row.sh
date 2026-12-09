@@ -19,7 +19,13 @@
 #   gfr_also_install, gfr_also_restore, gfr_also_status   functions an installer may define
 #                  before gfr_main for what its fix needs beside the row, whichever way it is in
 #                  (a file of the game's that has to be renamed): run after the row's install and
-#                  restore, and asked for the word once the row itself reads installed
+#                  restore, and asked for the word once the row itself reads installed. A fix
+#                  with gfr_also_install cannot be laid down before the game (gfr_main_ahead)
+#                  unless it defines gfr_also_ahead as well. Since 2026-12-08, when NINJA GAIDEN
+#                  4's DLL began turning DirectStorage off itself, only Phantom Blade Zero's
+#                  installer defines gfr_also_install and gfr_also_status (its pipeline cache, with
+#                  gfr_also_ahead); NINJA GAIDEN 4's gfr_also_restore stays, for the rename an
+#                  older install made
 #   gfr_also_ahead install|restore|status   the part of that which can go into NotProton's
 #                  plugins folder before the game (AHEAD OF THE GAME, below); without it such a
 #                  fix is refused ahead
@@ -403,12 +409,12 @@ gfr_folder_word() {
 # installer's own way is not asked either, since there is no game folder.
 gfr_ahead() { [ "${MGVF_FIX_AHEAD:-0}" = 1 ]; }
 
-# A fix that needs something beside the row (gfr_also_install) is refused ahead, as NINJA GAIDEN 4's
-# renaming of the game's own files is, unless its installer also defines gfr_also_ahead: what of
-# that part goes into NotProton's plugins folder alone, called as "gfr_also_ahead install",
-# "restore" or "status" (which prints the word) after the row's own. Phantom Blade Zero's pipeline
-# cache lays its library and descriptor that way; its switch, a launch option, waits for the game
-# (2026-12-08).
+# A fix that needs something beside the row (gfr_also_install) is refused ahead, as NINJA GAIDEN
+# 4's renaming of the game's own files was until 2026-12-08, unless its installer also defines
+# gfr_also_ahead: what of that part goes into NotProton's plugins folder alone, called as
+# "gfr_also_ahead install", "restore" or "status" (which prints the word) after the row's own.
+# Phantom Blade Zero's pipeline cache lays its library and descriptor that way; its switch, a
+# launch option, waits for the game (2026-12-08).
 gfr_main_ahead() {
   local word
   case "$1" in

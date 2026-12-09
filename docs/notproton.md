@@ -277,11 +277,11 @@ And one is for every game:
 And one is the place every NotProton game's fix is installed from:
 
 - **Game fixes** (`mgf-game-fixes/<app id>/`, `mgf-<app id>.uses`, the Game
-  fix rows in `mgf-shared.conf`, and for NINJA GAIDEN 3 and Phantom Blade Zero
-  a row of its own in `mgf-<app id>.conf`): the fix of every game in
-  `fixes/game-fixes-ahead.txt` goes into NotProton's plugins folder before
-  Steam has the game, so a game installed or bought later finds its fix there.
-  NotProton's author suggested it on 2026-12-08. The catalog's
+  fix rows in `mgf-shared.conf`, and for NINJA GAIDEN 3, Phantom Blade Zero
+  and Forza Horizon 5 a row of their own in `mgf-<app id>.conf`): the fix of
+  every game in `fixes/game-fixes-ahead.txt` goes into NotProton's plugins
+  folder before Steam has the game, so a game installed or bought later finds
+  its fix there. NotProton's author suggested it on 2026-12-08. The catalog's
   `fixes/notproton-game-fixes-ahead.sh` runs each game's own installer ahead
   of the game (`MGVF_FIX_AHEAD=1`, `game-fix-row.sh`), so what goes in is what
   that installer writes for the game, and once Steam has the game its own
@@ -293,13 +293,17 @@ And one is the place every NotProton game's fix is installed from:
   "ahead" source): the Game fix row, a row the fix brings with it (Engine
   fixes for Rayman Legends Retold and Phantom Blade Zero, which do not start
   without it), or the game's own row (the DLLs of NINJA GAIDEN 3 and of
-  Phantom Blade Zero, which NotProton copies into the prefix at each start),
-  each only for a game on a NotProton tool its record names (from 2026-12-08;
-  Engine fixes is for the Rosetta tools). Those switches are the app's, in its
-  own journal: a game's restore leaves them in its launch options, where they
-  do nothing once the rows are gone. Phantom Blade Zero's pipeline cache goes
-  in ahead as its library and descriptor only: its switch is a launch option
-  of the game's, which the agent's install of the game adds once NotProton has
+  Phantom Blade Zero, which NotProton copies into the prefix at each start,
+  and Forza Horizon 5's Xbox Live sign in row), each only for a game on a
+  NotProton tool its record names (from 2026-12-08; Engine fixes is for the
+  Rosetta tools). Those switches are the app's, in its own journal: a game's
+  restore leaves them in its launch options, where they do nothing once the
+  rows are gone. Forza Horizon 5's fix also needs two WebView2 values in the
+  prefix for the Xbox sign-in page; laid down ahead, its DLL writes them at
+  the game's start where they are absent, and its installer's restore takes
+  them out again (2026-12-08). Phantom Blade Zero's pipeline cache goes in
+  ahead as its library and descriptor only: its switch is a launch option of
+  the game's, which the agent's install of the game adds once NotProton has
   made the prefix (until then its installer reads half). Where the Engine
   fixes row does not show the game the CPU (any runner but NotProton's 41303
   tool on Rosetta with the plugin host), that install also puts the CPUID
@@ -312,17 +316,22 @@ And one is the place every NotProton game's fix is installed from:
   those fixes out and stops keeping them.
   Games lists the NotProton games and their state but has no Install for them, except the
   fixes installed only by hand (Ori's shaders, FC 27's Live Editor).
-  The games that the table leaves out are installed this way too. Left out
-  of the table: NINJA GAIDEN 4 (it renames the game's own files),
+  The games that the table leaves out are installed this way too. NINJA
+  GAIDEN 4 is in the table since 2026-12-08: its fix's DLL turns DirectStorage
+  off in the game, so its row renames no file of the game's (beside the game,
+  on CrossOver, `DirectStorage/dstoragecore.dll` is renamed as well). Left out
+  of the table:
   RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5, whose videos the Video
   codecs row plays where the Game fix row is offered, Marvel's Spider-Man 2
-  (it rebuilds its shaders from the game's own executable), Forza Horizon 5
-  (it needs the game's prefix) and Forza Horizon 6 (it needs the game's prefix
-  and launch options); both prefixes are made at the game's first start.
+  (it rebuilds its shaders from the game's own executable) and Forza Horizon 6
+  (it needs the game's prefix and launch options, made at its first start).
   A game Steam installs later gets its fix from the menu-bar agent while Game
   fixes is installed: once Steam and NotProton are closed, the agent installs
   the fix by the Game fix row and marks the game Keep (Forza Horizon 5 and 6
-  after their first start). Turning Keep off for a game stops that for that
+  after their first start, as both installers look at the game's prefix;
+  Forza Horizon 5's fix, laid down ahead, then reads installed once its DLL
+  has written the sign-in values, and is kept with nothing run). Turning Keep
+  off for a game stops that for that
   game, and Update All leaves it alone too; installing Game fixes again (its
   own Install, or Install All while it is not installed) takes every game up
   again.
