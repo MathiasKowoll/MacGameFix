@@ -153,6 +153,31 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
     # The word its row shows when it must be done again by hand (MGVF-BY-HAND-BROKEN: <words>),
     # where --status answers "broken": "Compile again", not the global "Needs repair".
     by_hand_broken = re.search(r"^# MGVF-BY-HAND-BROKEN: (.*)$", text, re.M)
+    # What the window asks before such a fix is installed (MGVF-BY-HAND-ASK: <title> | <text> |
+    # <button>): how long it takes, what it will ask for. Its row's button verbs (MGVF-BY-HAND-BUTTONS:
+    # <not installed> | <installed> [| <to do again>]), and the grey line under a fix not installed
+    # yet (MGVF-BY-HAND-LINE: <sentence>).
+    by_hand_ask = re.search(r"^# MGVF-BY-HAND-ASK: (.*)$", text, re.M)
+    by_hand_buttons = re.search(r"^# MGVF-BY-HAND-BUTTONS: (.*)$", text, re.M)
+    by_hand_line = re.search(r"^# MGVF-BY-HAND-LINE: (.*)$", text, re.M)
+    # A folder of the person's that the window asks for with its own panel and checks before the
+    # installer runs (MGVF-BY-HAND-FOLDER: <variable> | <prompt> | <file>, <file>…): each file
+    # non-empty, in the folder or in exactly one folder inside it. The variable gets the folder.
+    by_hand_folder = re.search(r"^# MGVF-BY-HAND-FOLDER: (.*)$", text, re.M)
+    # The last step a Stop ends cleanly (MGVF-BY-HAND-STOP: <n>): the window offers Stop until a
+    # "[n+1/m]" line. Without it there is no Stop.
+    by_hand_stop = re.search(r"^# MGVF-BY-HAND-STOP: (\d+)$", text, re.M)
+    # The free space the install needs, looked at before the window asks (MGVF-BY-HAND-SPACE:
+    # <GB> | <folder under the home>).
+    by_hand_space = re.search(r"^# MGVF-BY-HAND-SPACE: (.*)$", text, re.M)
+    # The title of the sheet that shows, after an install that worked, the lines the installer
+    # wrote after "installed" (MGVF-BY-HAND-AFTER: Before you play).
+    by_hand_after = re.search(r"^# MGVF-BY-HAND-AFTER: (.*)$", text, re.M)
+    def fields(m, n):
+        parts = [x.strip() for x in m.group(1).split("|")]
+        if len(parts) not in n or not all(parts):
+            sys.exit(f"error: {script.name}: {m.group(0)!r} needs {' or '.join(map(str, n))} fields separated by |")
+        return parts
     for m in re.finditer(r"^# MGVF-GAME: (.*?) \| (.*?) \|(.*)$", text, re.M):
         # An optional fourth field names the other executables the title runs as
         # (MK11.exe beside MK11_DX12.exe), so the app knows it is running either way.
@@ -212,6 +237,16 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
             **({"byHand": by_hand.group(1).strip()} if by_hand else {}),
             **({"byHandRemove": by_hand_remove.group(1).strip()} if by_hand and by_hand_remove else {}),
             **({"byHandBroken": by_hand_broken.group(1).strip()} if by_hand and by_hand_broken else {}),
+            **({"byHandAsk": fields(by_hand_ask, (3,))} if by_hand and by_hand_ask else {}),
+            **({"byHandButtons": fields(by_hand_buttons, (2, 3))} if by_hand and by_hand_buttons else {}),
+            **({"byHandLine": by_hand_line.group(1).strip()} if by_hand and by_hand_line else {}),
+            **({"byHandFolder": (lambda f: {"variable": f[0], "prompt": f[1],
+                                            "files": [x.strip() for x in f[2].split(",") if x.strip()]})(fields(by_hand_folder, (3,)))}
+               if by_hand and by_hand_folder else {}),
+            **({"byHandStop": int(by_hand_stop.group(1))} if by_hand and by_hand_stop else {}),
+            **({"byHandSpace": (lambda f: {"gb": float(f[0]), "under": f[1]})(fields(by_hand_space, (2,)))}
+               if by_hand and by_hand_space else {}),
+            **({"byHandAfter": by_hand_after.group(1).strip()} if by_hand and by_hand_after else {}),
         })
 games.sort(key=lambda g: g["name"].lower())
 testing.sort(key=lambda g: g["name"].lower())

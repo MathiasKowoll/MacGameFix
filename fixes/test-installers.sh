@@ -871,11 +871,32 @@ eout="$(e1 --status 2>&1)"
 case "$eout" in *"Why: MacGameFix has a newer play script for the game."*) true ;; *) false ;; esac \
   && MGVF_UPDATE=1 ewin > /dev/null 2>&1 && [ "$(e1st)" = installed ] && [ ! -s "$ec/asked" ] && [ "$(cat "$estore/LiveEditor/FCLiveEditor.DLL")" = two ] \
   && say ok "fc 27 in NotProton: an older play script says why, and the window's Update brings the new one without asking for a folder" || say FAIL "fc 27: update ($(e1st), asked: $(cat "$ec/asked"))"
+# The window's own folder panel (step 3 of the Games redesign, 2026-12-09): the window always passes
+# MGVF_LIVE_EDITOR, the folder chosen or "keep" for the copy in use, so this script's own chooser
+# never opens from it. Each step is named in plain words, which the window shows in the game's row,
+# and the warning is one plain line for its "Before you play"; a terminal keeps the box.
+printf '#!/bin/sh\necho asked >> "%s/asked"\ncat "%s/answer"\n' "$ec" "$ec" > "$ec/chooser"; : > "$ec/asked"
+MGVF_LIVE_EDITOR=keep ewin > "$W/fc27.keep.log" 2>&1 && [ "$(e1st)" = installed ] && [ ! -s "$ec/asked" ] && [ "$(cat "$estore/LiveEditor/FCLiveEditor.DLL")" = two ] \
+  && /usr/bin/grep -qx '\[1/3\] keeping your Live Editor' "$W/fc27.keep.log" && /usr/bin/grep -qx '\[2/3\] the play script' "$W/fc27.keep.log" \
+  && /usr/bin/grep -q "^\[3/3\] setting up Steam's Play: " "$W/fc27.keep.log" \
+  && /usr/bin/grep -q '^  WARNING: AT YOUR OWN RISK\. .*Offline only\.' "$W/fc27.keep.log" && ! /usr/bin/grep -q '\*\*\*\*' "$W/fc27.keep.log" \
+  && /usr/bin/grep -q "choose it with this game's button in MacGameFix's Games" "$W/fc27.keep.log" \
+  && say ok "fc 27 in NotProton: from the window, MGVF_LIVE_EDITOR=keep installs again with the Live Editor in use and opens no chooser; each step in plain words, the warning one plain line" \
+  || say FAIL "fc 27: keep from the window ($(e1st), asked: $(cat "$ec/asked")): $(head -3 "$W/fc27.keep.log" | tr '\n' ' ')"
+MGVF_LIVE_EDITOR="$ec/newer/FC 27 LE v2" e1 > "$W/fc27.term.log" 2>&1 && /usr/bin/grep -qx '\[1/3\] copying your Live Editor' "$W/fc27.term.log" \
+  && /usr/bin/grep -q '^  \*  WARNING: AT YOUR OWN RISK' "$W/fc27.term.log" && [ ! -s "$ec/asked" ] \
+  && say ok "fc 27 in NotProton: a folder given is copied as the first step, and a terminal gets the warning in its box" || say FAIL "fc 27: terminal ($(e1st)): $(head -3 "$W/fc27.term.log" | tr '\n' ' ')"
 printf '#!/bin/sh\ncat "%s/answer" 2>/dev/null\n' "$ec" > "$ec/chooser"
 mv "$estore/LiveEditor" "$estore/LiveEditor.away"
 eout="$(e1 --status 2>&1)"
 [ "$(e1st)" = half ] && case "$eout" in *"Why: MacGameFix has no copy of your Live Editor"*) true ;; *) false ;; esac \
   && say ok "fc 27 in NotProton: without the copy of the Live Editor it is half, and says so in words" || say FAIL "fc 27: no copy ($(e1st)): $eout"
+# "keep" with no Live Editor in use: nothing to keep, so it stops, says so, and asks nothing.
+printf '#!/bin/sh\necho asked >> "%s/asked"\n' "$ec" > "$ec/chooser"; : > "$ec/asked"
+eout="$(MGVF_LIVE_EDITOR=keep ewin 2>&1)" && say FAIL "fc 27: keep with no Live Editor in use installed" || { case "$eout" in *'no Live Editor folder was given'*'Nothing was changed'*) true ;; *) false ;; esac \
+  && [ ! -s "$ec/asked" ] && [ ! -e "$estore/LiveEditor" ] \
+  && say ok "fc 27 in NotProton: keep with no Live Editor in use stops, says so and opens no chooser" || say FAIL "fc 27: keep with none: $eout"; }
+printf '#!/bin/sh\ncat "%s/answer" 2>/dev/null\n' "$ec" > "$ec/chooser"
 mv "$estore/LiveEditor.away" "$estore/LiveEditor"
 # The play script, with a tool that only says what it was given.
 printf '#!/bin/sh\nprintf "%%s|" "$@"; printf "\\nopens=%%s trace=%%s log=%%s\\n" "${NOTPROTON_ENV_FC27_OPENS:-}" "${WINEDEBUG:-}" "${NOTPROTON_ENV_MGF_D3DM_HOOKABLE_LOG:-}"\n' > "$ec/tool"; chmod +x "$ec/tool"
@@ -1901,6 +1922,8 @@ cat > "$oload" <<'SH'
 unix() { printf '%s' "${1#Z:}" | tr '\\' '/'; }
 exe="$(unix "$1")"; plan="$(unix "$4")"; skip="$6"; root="$CX_ROOT"
 echo "$skip" >> "$root/skips.txt"
+# A compile that takes its time, for Stop.
+while [ -f "$root/slow" ]; do sleep 0.2; done
 lines="$(wc -l < "$plan" | tr -d ' ')"
 stop="$lines"; [ -f "$root/stop-half-way" ] && { stop=$((lines / 2)); rm -f "$root/stop-half-way"; }
 out="$MGVF_ORI_CACHES/d3dm/$(basename "$exe")/shaders.cache"
@@ -1949,11 +1972,28 @@ echo "s1" > "$g/shaders.txt"
 ! ori > "$o/version.log" 2>&1 && /usr/bin/grep -q 'not the one the list was recorded from' "$o/version.log" && oriown \
   && say ok "ori shaders: refused for a game the list was not recorded from, nothing changed" || say FAIL "ori shaders: other version ($(tail -1 "$o/version.log"))"
 for n in 1 2 3 4 5 6; do echo "s$n"; done > "$g/shaders.txt"
+# The window's Stop (MGVF-BY-HAND-STOP: 3): a TERM while the shaders compile ends it with exit 2,
+# nothing the game reads changed and nothing left running or behind. The steps are named in plain
+# words, which the window shows in the row.
+touch "$orun/slow"
+# A simple command, so that $! is the installer itself and not a shell around the ori function.
+MGVF_ORI_RUNNER="$orun" MGVF_ORI_CACHES="$oc" MGVF_ORI_STORE="$o/store" MGVF_ORI_URL="file://$o/tools.zip" \
+  MGVF_ORI_SHA256="$osha" MGVF_ORI_POLL=1 /bin/bash "$FIX/install-ori-shaders.sh" "$g" > "$o/stop.log" 2>&1 & ostop=$!
+for _ in $(seq 1 100); do /usr/bin/grep -q '^\[3/4\]' "$o/stop.log" 2>/dev/null && break; sleep 0.1; done
+sleep 1; kill -TERM "$ostop"; ocode=0; wait "$ostop" || ocode=$?
+rm -f "$orun/slow"; sleep 0.3
+[ "$ocode" = 2 ] && /usr/bin/grep -q 'stopped; nothing the game reads was changed' "$o/stop.log" && oriown && [ ! -e "$o/store/work" ] \
+  && ! /usr/bin/pgrep -f "$oload" > /dev/null \
+  && /usr/bin/grep -qx '\[1/4\] getting the shader tool (first time only): .*' "$o/stop.log" && /usr/bin/grep -qx "\[2/4\] reading the game's shaders" "$o/stop.log" \
+  && /usr/bin/grep -q '^\[3/4\] compiling the shaders: ' "$o/stop.log" \
+  && say ok "ori shaders: stopped while compiling, nothing the game reads changed and nothing left; each step in plain words" \
+  || say FAIL "ori shaders: stop ($ocode, $(tail -2 "$o/stop.log" | tr '\n' ' '))"
 ori > "$o/install.log" 2>&1; ocode=$?
 osame=yes; for n in "" 1 2 3; do cmp -s "$om/functions$n.data" "$om/functions.data" && cmp -s "$om/functions$n.list" "$om/functions.list" || osame=no; done
 [ "$ocode" = 0 ] && [ "$(orist)" = installed ] && [ "$osame" = yes ] && [ "$(wc -l < "$om/functions.data" | tr -d ' ')" = 10 ] \
   && [ "$(cat "$oc/d3dm/oriwotw.exe/shaders.cache/MTLGPUFamilyTest/pipeline_cache.bin")" = "pipelines of mgf-oriwarm.exe" ] \
   && /usr/bin/grep -q '^combinations = 10$' "$g/mgf-shaders-compiled.txt" \
+  && /usr/bin/grep -qx '\[4/4\] putting them where the game reads them' "$o/install.log" \
   && say ok "ori shaders: installed, the four numbered files the same and D3DMetal's folder the new one" \
   || say FAIL "ori shaders: install ($ocode, $(orist), $(tail -2 "$o/install.log" | tr '\n' ' '))"
 [ ! -e "$oc/d3dm/mgf-oriwarm.exe" ] && [ ! -e "$o/store/work" ] && [ -z "$(find "$oc" -name '*.mgf-*')" ] && [ -x "$o/store/tools-${osha:0:12}/extract" ] \

@@ -59,8 +59,9 @@ final class LineBuffer: @unchecked Sendable {
 
 /// Runs a command, delivering each output line as it arrives, and returns the
 /// exit status (-1 when it could not be started).
+/// `control`, when given, can stop the run (RunControl.stop): the process gets a TERM.
 func runStreaming(_ executable: String, _ arguments: [String],
-                          environment extra: [String: String],
+                          environment extra: [String: String], control: RunControl? = nil,
                           onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
     await withCheckedContinuation { (cont: CheckedContinuation<Int32, Never>) in
         let proc = Process()
@@ -105,12 +106,39 @@ func runStreaming(_ executable: String, _ arguments: [String],
         }
         do {
             try proc.run()
+            control?.started(proc)
         } catch {
             pipe.fileHandleForReading.readabilityHandler = nil
             proc.terminationHandler = nil
             onLine("could not start \(executable): \(error.localizedDescription)")
             cont.resume(returning: -1)
         }
+    }
+}
+
+/// What the window holds of an installer it runs: a way to stop it, and whether it waits for another
+/// install to finish (InstallLock), which it says in the game's row. Stop sends the installer a TERM
+/// once it runs, and one asked for before then is sent as it starts; the window's own flag, not the
+/// exit code, says the run was stopped.
+final class RunControl: @unchecked Sendable {
+    private let lock = NSLock()
+    private var proc: Process?
+    private var stopAsked = false
+    /// Called with true while the install waits for another one to finish, and false once it goes on.
+    let onWaiting: @Sendable (Bool) -> Void
+
+    init(onWaiting: @escaping @Sendable (Bool) -> Void = { _ in }) { self.onWaiting = onWaiting }
+
+    var stopped: Bool { lock.lock(); defer { lock.unlock() }; return stopAsked }
+
+    func stop() {
+        lock.lock(); stopAsked = true; let p = proc; lock.unlock()
+        if let p, p.isRunning { p.terminate() }
+    }
+
+    func started(_ p: Process) {
+        lock.lock(); proc = p; let stop = stopAsked; lock.unlock()
+        if stop, p.isRunning { p.terminate() }
     }
 }
 
@@ -141,6 +169,45 @@ final class Collected: @unchecked Sendable {
 }
 
 // MARK: - Model
+
+/// A folder of the person's that a fix installed from the window only takes (MGVF-BY-HAND-FOLDER):
+/// the variable the installer reads it from, what the folder panel says, and the files that make it
+/// the right one. The window checks it as the installer would (FC 27's is_editor and editor_in), so
+/// a wrong folder is said before anything runs.
+struct ByHandFolder: Decodable, Hashable {
+    let variable: String
+    let prompt: String
+    let files: [String]
+
+    /// The folder itself when it holds every file, non-empty; else the one folder inside it that
+    /// does, when exactly one does; else nil. The download unpacks to a folder of its own, and either
+    /// is a fair thing to point at.
+    func find(in folder: URL) -> URL? {
+        // As bash's -s: there, through a link too, and not empty.
+        func holds(_ dir: URL) -> Bool {
+            files.allSatisfy { name in
+                let size = (try? FileManager.default.attributesOfItem(
+                    atPath: dir.appendingPathComponent(name).resolvingSymlinksInPath().path))?[.size] as? NSNumber
+                return (size?.intValue ?? 0) > 0
+            }
+        }
+        if holds(folder) { return folder }
+        // As bash's "$d"/*/: the folders inside, through a link too, not the hidden ones.
+        let inside = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
+                                                                    options: [.skipsHiddenFiles])) ?? [])
+            .filter { (try? $0.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            .filter(holds)
+        // Named under the folder as the person gave it, not as the listing resolves it (/private/var).
+        return inside.count == 1 ? folder.appendingPathComponent(inside[0].lastPathComponent, isDirectory: true) : nil
+    }
+}
+
+/// The free space a fix installed from the window only needs, in a folder under the home
+/// (MGVF-BY-HAND-SPACE): Ori's shaders, about 3 GB in ~/Library/Caches.
+struct ByHandSpace: Decodable, Hashable {
+    let gb: Double
+    let under: String
+}
 
 /// One title, as build-app.sh wrote it into games.json.
 struct Game: Decodable, Identifiable, Hashable {
@@ -216,6 +283,25 @@ struct Game: Decodable, Identifiable, Hashable {
     /// installer's MGVF-BY-HAND-BROKEN line): "Compile again", "Needs a new Live Editor". The
     /// global "Needs repair" says nothing of what to do. Absent from catalogs older than the field.
     var byHandBroken: String? = nil
+    /// What the window asks before installing such a fix (the installer's MGVF-BY-HAND-ASK line):
+    /// the alert's title, its text and its first button. Absent from catalogs older than the field.
+    var byHandAsk: [String]? = nil
+    /// Its row's button, by what is in place (MGVF-BY-HAND-BUTTONS): not installed, installed, and,
+    /// when it differs, to do again ("Compile Shaders…", "Compile Again…").
+    var byHandButtons: [String]? = nil
+    /// The grey line under such a fix not installed yet (MGVF-BY-HAND-LINE): what it does for the
+    /// person, how long it takes, what it needs.
+    var byHandLine: String? = nil
+    /// A folder of the person's the window asks for with its own panel before the installer runs
+    /// (MGVF-BY-HAND-FOLDER): FC 27's Live Editor.
+    var byHandFolder: ByHandFolder? = nil
+    /// The last step a Stop ends with nothing changed (MGVF-BY-HAND-STOP); nil: no Stop.
+    var byHandStop: Int? = nil
+    /// The free space the install needs, looked at before the window asks (MGVF-BY-HAND-SPACE).
+    var byHandSpace: ByHandSpace? = nil
+    /// The title of the sheet that shows, after an install that worked, what the installer wrote
+    /// after "installed" (MGVF-BY-HAND-AFTER): FC 27's "Before you play".
+    var byHandAfter: String? = nil
 
     var id: String { name }
 
@@ -430,6 +516,8 @@ struct Hit: Identifiable {
     var outcome: String?
     /// Every line that run wrote, for What happened (Show Details…); nil when it went well.
     var outcomeLines: [String]?
+    /// The outcome is a Stop the person asked for ("Stopped. Nothing was changed."): grey, not orange.
+    var outcomeStopped = false
     var key: String { gameKey(folder, game.name) }
 
     var id: String { folder.path + "|" + game.name }
@@ -1073,20 +1161,23 @@ enum Fixer {
     /// game: the agent names the row's way for a NotProton game whose fix the row can load.
     /// `env`: more for the installer's environment (MGVF_UPDATE=1 for a fix installed from the
     /// window only whose row says Update: MacGameFix's newer parts go in, what the person chose stays).
+    /// `control`: the window's Stop, and its row's "Waiting for another install to finish…".
     static func run(_ game: Game, folder: URL, prefixes: [String], catalog: URL, _ extra: [String], way: String? = nil,
-                    env more: [String: String] = [:],
+                    env more: [String: String] = [:], control: RunControl? = nil,
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
         guard game.needsPrefix, !prefixes.isEmpty else {
             return await run(game, folder: folder, prefix: nil, catalog: catalog, extra, way: way, env: more,
-                             onProgress: onProgress, onLine: onLine)
+                             control: control, onProgress: onProgress, onLine: onLine)
         }
         for p in prefixes {
+            // A stopped run goes into no other prefix.
+            if control?.stopped == true { return 2 }
             // The way goes with each prefix too. Without it the installer keeps the way in place,
             // and with nothing in place that is the game's folder: NieR, chosen for NotProton's
             // plugins in the window, went in beside the game (2026-12-05).
             let code = await run(game, folder: folder, prefix: p, catalog: catalog, extra, way: way, env: more,
-                                 onProgress: onProgress, onLine: onLine)
+                                 control: control, onProgress: onProgress, onLine: onLine)
             if code != 0 { return code }
         }
         return 0
@@ -1101,10 +1192,10 @@ enum Fixer {
     }
 
     static func run(_ game: Game, folder: URL, prefix: String?, catalog: URL, _ extra: [String], way: String? = nil,
-                    env more: [String: String] = [:],
+                    env more: [String: String] = [:], control: RunControl? = nil,
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
-        let lock = InstallLock()
+        let lock = InstallLock(onWaiting: control?.onWaiting)
         defer { lock.release() }
         let script = catalog.appendingPathComponent(game.script).path
         var env: [String: String] = ["MGVF_MODULES": Catalog.active(.modules).dir.path, "MGVF_PROGRESS": "1"]
@@ -1113,20 +1204,26 @@ enum Fixer {
         // Where a fix that changes a game's app keeps its original.
         if game.inApp { env["MGVF_APP_BACKUP"] = Paths.appBackup.path }
         if game.hasRowWay, let way { env["MGVF_FIX_WAY"] = way }
-        return await runStreaming("/bin/bash", [script, folder.path] + extra, environment: env) { line in
+        return await runStreaming("/bin/bash", [script, folder.path] + extra, environment: env, control: control) { line in
             if let fraction = progress(line) { onProgress?(fraction) } else { onLine(line) }
         }
     }
 }
 
 /// An exclusive lock on a file in MacGameFix's support folder, held for one
-/// installer run. Blocks until the other holder is done.
+/// installer run. Blocks until the other holder is done; `onWaiting` hears true when it has to
+/// wait (the agent or another window is installing) and false once the lock is taken.
 final class InstallLock: @unchecked Sendable {
     private var fd: Int32 = -1
-    init() {
+    init(onWaiting: (@Sendable (Bool) -> Void)? = nil) {
         try? FileManager.default.createDirectory(at: Paths.support, withIntermediateDirectories: true)
         fd = open(Paths.installLock.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        if fd >= 0 { flock(fd, LOCK_EX) }
+        guard fd >= 0 else { return }
+        if flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            onWaiting?(true)
+            flock(fd, LOCK_EX)
+            onWaiting?(false)
+        }
     }
     func release() {
         if fd >= 0 { flock(fd, LOCK_UN); close(fd); fd = -1 }

@@ -57,7 +57,12 @@
 #
 # HOW FAR IT IS. With MGVF_PROGRESS=1, as the app runs it, the compiling prints
 # lines of "MGVF-PROGRESS <done> <total>", which the app draws as a bar; without
-# it, a line in words at every twentieth of the way.
+# it, a line in words at every twentieth of the way. Each step starts with a line
+# "[n/4] <what, in plain words>", whose words up to the first ":" the window shows
+# in the game's row. Up to step 3 a TERM stops it with nothing the game reads
+# changed, which the window's Stop sends (MGVF-BY-HAND-STOP: 3); step 4 cannot be
+# stopped, since it puts the shaders in place. Before the window asks, it looks
+# for about 3 GB free in ~/Library/Caches (MGVF-BY-HAND-SPACE), as this does.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
@@ -69,6 +74,11 @@
 # MGVF-BY-HAND: It compiles for 5 to 30 minutes with the Mac working hard, so it is never run in the background: install it again from here after an update to macOS, the runner or the game.
 # MGVF-BY-HAND-REMOVE: MacGameFix forgets that the shaders were compiled; those already compiled stay until macOS clears its cache.
 # MGVF-BY-HAND-BROKEN: Compile again
+# MGVF-BY-HAND-ASK: Compile the shaders now? | It takes 5 to 30 minutes and the Mac works hard meanwhile. Keep the game closed until it is done. Do it again after an update to macOS, NotProton or the game. | Compile
+# MGVF-BY-HAND-BUTTONS: Compile Shaders… | Compile Again…
+# MGVF-BY-HAND-LINE: Stops the hitching when something new comes on screen. Takes 5 to 30 minutes; the Mac works hard.
+# MGVF-BY-HAND-STOP: 3
+# MGVF-BY-HAND-SPACE: 3 | Library/Caches
 
 set -euo pipefail
 
@@ -283,7 +293,7 @@ trap 'echo "stopped; nothing the game reads was changed" >&2; exit 2' INT TERM H
 rm -rf "$WORK" "$D3DM/$WARMER"
 mkdir -p "$WORK/run"
 
-echo "[1/4] macprotips' Ori Shader Warmer"
+echo "[1/4] getting the shader tool (first time only): macprotips' Ori Shader Warmer"
 tools_ok() { [ -x "$TOOLS/extract" ] && [ -s "$TOOLS/oriwarm_t.exe" ] && [ -s "$TOOLS/plan.txt.gz" ]; }
 if tools_ok; then
   echo "  kept in $TOOLS"
@@ -316,7 +326,7 @@ else
   echo "  kept in $TOOLS"
 fi
 
-echo "[2/4] reading the shaders out of your copy of the game"
+echo "[2/4] reading the game's shaders"
 "$TOOLS/extract" "$GAME" "$WORK/shaders" > "$WORK/extract.out" 2>&1 || {
   echo "error: could not read the game's files." >&2
   echo "       If macOS asked whether MacGameFix may reach the disk the game is on, allow it and install again." >&2
@@ -337,7 +347,7 @@ total="${counts% *}"; listed="${counts#* }"
 }
 echo "  $(wc -l < "$WORK/have.txt" | tr -d ' ') shaders, $total combinations to compile"
 
-echo "[3/4] compiling: this takes 5 to 30 minutes, and the Mac works hard meanwhile"
+echo "[3/4] compiling the shaders: this takes 5 to 30 minutes, and the Mac works hard meanwhile"
 cp "$TOOLS/oriwarm_t.exe" "$WORK/run/$WARMER"
 win() { printf 'Z:%s' "$(printf '%s' "$1" | tr '/' '\\')"; }
 drawn() { local n; n="$(LC_ALL=C grep -c '^DRAW' "$WORK/run/warm.log" 2>/dev/null)" || true; echo "${n:-0}"; }
@@ -389,7 +399,7 @@ wait "$pid" 2>/dev/null || true
 compiled=$((skip + $(drawn)))
 stop_wine
 
-echo "[4/4] putting the compiled shaders where the game reads them"
+echo "[4/4] putting them where the game reads them"
 # Metal names the folder after this Mac's GPU and macOS.
 data="$(ls "$BUILT"/*/functions.data 2>/dev/null | head -1)"
 [ -n "$data" ] && ls -d "$BUILT"/MTLGPUFamily* > /dev/null 2>&1 || {

@@ -255,8 +255,8 @@ until you turn it on, and the fixes stay in the games' own folders as before.
   - With a controller connected, its battery shows beside the raccoon (the
     lowest of several), and the menu lists each one. Settings chooses what
     stands beside it: the raccoon and a gamepad, a gamepad, or nothing.
-  - *Quit MacGameFix* stops the agent, and closes the window if it is open,
-    until you log in again or open the app. If it crashes, it starts again by
+  - *Quit MacGameFix* stops the agent, and closes the window if it is open
+    (a window installing a fix asks first), until you log in again or open the app. If it crashes, it starts again by
     itself.
 - **Updates: one for everything.** A release brings three things: MacGameFix
   itself, the game fixes (the installers and every file they use) and the Wine
@@ -364,8 +364,22 @@ installer with `MGVF_PROGRESS=1`, and one that prints lines of
 `MGVF-PROGRESS <done> <total>` then gets a bar in the window's status line,
 with the percentage, instead of those lines in the log. An install that took
 30 seconds or more ends with a notification: the fix is installed and the game
-is ready, or what went wrong, in the row's words (below). Closing the window does not stop it: the app
-quits once the install is done. Ori and the Will of the Wisps' is the first.
+is ready, or what went wrong, in the row's words (below). Ori and the Will of the Wisps' is the first.
+
+While it runs, the game's row says so under its name: the step, from the
+installer's lines `[n/m] <what>` (the words up to the first ":", which each
+installer writes in plain words), with the percentage and a bar while it says
+how far it is; "Waiting for another install to finish…" while the agent holds
+the lock the two share; after 30 seconds, that the window can be closed; and
+after a minute with nothing new, "Still working: a step can go quiet for a few
+minutes." Closing the window does not stop it: the app stays in the Dock, whose
+icon opens the window again on that install, and quits once it is done with no
+window open. Quitting asks first: *Stop and Quit* where it can stop, else *Quit
+When Done*. An installer whose steps stop cleanly up to a point says which with
+`# MGVF-BY-HAND-STOP: <n>`: its row then has *Stop*, which sends it a TERM up to
+that step and is off after it (Ori's step 4 puts the shaders in place). The row
+reads "Stopping…" until the installer ends, then "Stopped. Nothing was
+changed." in grey: the window's own flag says so, not the exit code.
 
 Such a fix is installed from the window only. Its installer says so with
 `# MGVF-BY-HAND: <why>`; `build-app.sh` puts it into `games.json`'s `byHand`
@@ -374,17 +388,38 @@ lists it. In Games its row has its own button in the Status cell, *Install…*,
 *Update* for an older build of it (*Update ready*: FC 27's older play script),
 or *Install Again…* once anything else of it is in place, which installs that
 game alone, an installed one too (a new Live Editor after a game update, the
-shaders after a macOS update). *Update* runs the installer with
-`MGVF_UPDATE=1`: MacGameFix's newer parts go in and nothing is asked again (FC
-27 keeps the Live Editor in use). What its row says is what the person does:
+shaders after a macOS update). Its verbs are the installer's `#
+MGVF-BY-HAND-BUTTONS: <not installed> | <installed> [| <to do again>]`: Ori's
+*Compile Shaders…* and *Compile Again…*, FC 27's *Choose Live Editor…*,
+*Install Again…* and *Choose New Live Editor…*. Under the button of one not
+installed yet, a grey line says what it does and takes (`#
+MGVF-BY-HAND-LINE`). *Update* runs the installer with `MGVF_UPDATE=1`:
+MacGameFix's newer parts go in and nothing is asked again (FC 27 keeps the Live
+Editor in use).
+
+Before anything runs, the button says what the installer would refuse at once:
+"Close <game> first" while the game runs, "A game is running" for a fix that
+changes the launch options while any game runs, and "Not enough free space"
+for a fix that names the space it needs (`# MGVF-BY-HAND-SPACE: <GB> | <folder
+under the home>`: Ori's 3 GB in ~/Library/Caches, counted as its df counts it).
+Then the installer's `# MGVF-BY-HAND-ASK: <title> | <text> | <button>` is asked:
+how long it takes and what it asks for; where Steam quits first, the text says
+so and its button reads "Quit Steam and …". A fix that takes a folder of the
+person's names it with `# MGVF-BY-HAND-FOLDER: <variable> | <prompt> | <file>,
+<file>…`: the window asks for it with its own panel (*Use This Folder*), opened
+where the person last chose one, checks it as the installer would (each file
+not empty, in the folder or in exactly one folder inside it) and passes it in
+that variable, or "keep" when nothing is chosen (Update), so FC 27's installer
+never opens its own folder chooser from the window. A panel cancelled runs
+nothing. After an install that worked, a fix whose installer writes what to do
+before playing after its "installed" line says so in a sheet, titled by its `#
+MGVF-BY-HAND-AFTER: <title>` (FC 27's *Before you play*), with *Open Steam
+Again* where the install quit Steam. What its row says is what the person does:
 "broken" reads the word of the installer's `# MGVF-BY-HAND-BROKEN: <words>`
 line (`byHandBroken`): *Compile again* for Ori, *Needs a new Live Editor* for
 FC 27; and "blocked" is orange, with the installer's reason ("Not installed"
 where that reason is the window's own "Start the game once from Steam for macOS
-with NotProton, then Scan again."). The button keeps *Install Again…* for now:
-a verb of each game's own (*Compile Again…*, *Choose New Live Editor…*) comes
-with the alert before an install (`MGVF-BY-HAND-ASK`), in step 3 of the Games
-redesign. Ori's `--status` answers "blocked", with nothing compiled, where
+with NotProton, then Scan again."). Ori's `--status` answers "blocked", with nothing compiled, where
 NotProton never started the game or its runner has no D3DMetal; shaders
 compiled before the runner went away read "broken", so *Remove Fix…* stays. It
 names what changed since the shaders were compiled. FC 27's, F1 25's and Red

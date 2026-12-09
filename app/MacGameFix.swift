@@ -93,7 +93,7 @@ final class Model: ObservableObject {
     /// How far the installer that is running says it is, from 0 to 1; nil for one that does not say.
     @Published var progress: Double?
     /// An install that took at least this long ends with a notification: the user has gone elsewhere.
-    static let longInstall: TimeInterval = 30
+    nonisolated static let longInstall: TimeInterval = 30
 
     @Published var games: [Game] = []
     @Published var catalogVersion = 0
@@ -144,6 +144,14 @@ final class Model: ObservableObject {
     @Published var tab = AppTab.games
     /// The failed install or removal whose lines Show Details… shows, in What happened.
     @Published var whatHappened: WhatHappened?
+    /// The fix being installed or removed, as its row shows it (RunningRow): its step, its progress,
+    /// whether it waits for another install, and its Stop.
+    @Published var running: Running?
+    /// After an install that worked of a fix whose catalog has MGVF-BY-HAND-AFTER: what to do before
+    /// playing, as the installer wrote it (BeforePlaySheet).
+    @Published var beforePlay: BeforePlay?
+    /// A fix's special instructions, asked for from the alert before its install: Games shows them.
+    @Published var instructionsAsked: Game?
     /// The CrossOver apps and NotProton runners the Wine modules can go into.
     @Published var engineRows: [EngineRow] = []
     /// The CrossOver apps macOS refused to let this app change, by name, from the
@@ -201,6 +209,9 @@ final class Model: ObservableObject {
     /// Posted when a setting the menu bar shows changes, and by the agent when it marks a game
     /// Keep (Agent.adoptFound), which an open window then reads from the file (reloadKept).
     nonisolated static let settingsNotification = Notification.Name("io.github.macgamefix.settings")
+
+    /// The window's model, one for the app (ContentView).
+    static let shared = Model()
 
     init() {
         loadCatalog()
@@ -334,6 +345,7 @@ final class Model: ObservableObject {
                 h.selected = hits[j].selected && h.selectable
                 h.outcome = hits[j].outcome
                 h.outcomeLines = hits[j].outcomeLines
+                h.outcomeStopped = hits[j].outcomeStopped
                 hits[j] = h
             }
         }
@@ -1066,7 +1078,11 @@ final class Model: ObservableObject {
     /// Installs or removes the selected games' fixes, or those of `only`: the games the
     /// notice above the tabs names. `again`: a fix installed from the window only is installed
     /// again although it is in place, from its row's Install Again… alone.
-    func apply(install: Bool, only: [Hit]? = nil, quitSteamFirst: Bool = false, again: Bool = false) {
+    /// `asked`: the caller asked about Steam already (installByHand's alert), so apply does not.
+    /// `env`: more for each installer's environment (the folder a fix installed from the window only
+    /// takes, MGVF-BY-HAND-FOLDER).
+    func apply(install: Bool, only: [Hit]? = nil, quitSteamFirst: Bool = false, again: Bool = false,
+               asked: Bool = false, env more: [String: String] = [:]) {
         guard !busy else { return }
         // A row waiting for a recipe is only removed: what MacGameFix kept for
         // the game's earlier builds goes.
@@ -1086,7 +1102,7 @@ final class Model: ObservableObject {
         // NotProton's rows are switched on in Steam's launch options, which Steam writes over
         // while it is open: the person is offered to quit it first.
         var quitSteam = quitSteamFirst
-        if install {
+        if install && !asked {
             switch confirmSteamClosed(targets.filter(usesRows)) {
             case .cancel: return
             case .quit: quitSteam = true
@@ -1095,11 +1111,16 @@ final class Model: ObservableObject {
         }
         busy = true
         Task {
-            var done = 0, failed = 0
+            var done = 0, failed = 0, stopped = false
             var targets = targets
+            // Whether this run quit Steam: "Before you play" offers to open it again.
+            var steamQuit = false
             if quitSteam {
                 status = "Quitting Steam…"
-                if await Self.quitSteam() { note(install ? "Steam quit, so the rows can be switched on." : "Steam quit, so the launch options can be put back.") }
+                if await Self.quitSteam() {
+                    steamQuit = true
+                    note(install ? "Steam quit, so the rows can be switched on." : "Steam quit, so the launch options can be put back.")
+                }
                 else if install {
                     // A fix installed from the window only that needs Steam closed is refused by its
                     // installer with Steam open (steam-launch-options.pl: "Quit Steam first"): not run.
@@ -1114,6 +1135,8 @@ final class Model: ObservableObject {
                 } else { note("Steam did not quit: the launch options stay as they are.") }
             }
             for hit in targets {
+                // A Stop ends the run: the fixes after it are not installed either.
+                if stopped { break }
                 done += 1
                 let doing = "\(install ? "Installing" : "Removing") \(hit.game.name) (\(done) of \(targets.count))"
                 status = doing + "…"
@@ -1129,21 +1152,45 @@ final class Model: ObservableObject {
                 // installer brings MacGameFix's newer parts and keeps what the person chose (FC 27's
                 // Live Editor folder is not asked for again).
                 let update = install && hit.game.byHand != nil && hit.state == .outdated
+                let env = Self.installEnv(hit.game, install: install, update: update, more: more)
+                // Its row shows the step, the progress, a wait for another install, and Stop (RunningRow).
+                let id = hit.id
+                let control = RunControl(onWaiting: { waiting in
+                    Task { @MainActor in
+                        guard self.running?.id == id else { return }
+                        self.running?.waiting = waiting
+                        self.running?.lastMove = Date()
+                    }
+                })
+                running = Running(id: id, game: hit.game, control: control)
                 let code = await Fixer.run(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
                                            catalog: resources, install ? [] : ["--restore"],
                                            way: install && hit.game.hasRowWay ? way(hit) : nil,
-                                           env: update ? ["MGVF_UPDATE": "1"] : [:],
+                                           env: env, control: control,
                                            onProgress: { fraction in
                     Task { @MainActor in
                         self.progress = fraction
                         self.status = doing + ": \(Int(fraction * 100)) %"
+                        guard self.running?.id == id else { return }
+                        self.running?.fraction = fraction
+                        self.running?.lastMove = Date()
                     }
                 }) { line in
                     said.add(line)
-                    Task { @MainActor in self.note("  " + line) }
+                    Task { @MainActor in
+                        self.note("  " + line)
+                        // "[n/m] …": the step the row shows, its progress from nothing again.
+                        guard self.running?.id == id, let step = GameRowWords.step(line) else { return }
+                        self.running?.step = step
+                        self.running?.fraction = nil
+                        self.running?.lastMove = Date()
+                    }
                 }
                 await Task.yield()
                 progress = nil
+                // The window's own flag says the run was stopped, not the exit code.
+                if control.stopped { stopped = true }
+                running = nil
                 let long = install && Date().timeIntervalSince(started) >= Self.longInstall
                 if let i = hits.firstIndex(where: { $0.id == hit.id }) {
                     var h = await probe(hits[i])
@@ -1154,15 +1201,26 @@ final class Model: ObservableObject {
                         : h.state == .absent || (hit.state == .noRecipe && h.state == .noRecipe))
                     // What went wrong, in the installer's words, with its lines behind Show Details…; a
                     // success is already in the state beside it, and in the status line.
-                    h.outcome = GameRowWords.failure(said.all, code: code, took: took, install: install)
+                    h.outcome = GameRowWords.failure(said.all, code: code, took: took, install: install, stopped: stopped)
                     h.outcomeLines = h.outcome == nil ? nil : said.all
-                    if h.outcome != nil { failed += 1 }
+                    h.outcomeStopped = stopped && h.outcome != nil
+                    if h.outcome != nil && !h.outcomeStopped { failed += 1 }
                     h.selected = false
                     hits[j] = h
+                    // What to do before playing, after an install that worked (MGVF-BY-HAND-AFTER): FC 27's
+                    // first Play, F9 and squads, and the warning, which only the log had. It takes
+                    // seconds, so no notification ever said it.
+                    if install, took, h.outcome == nil, let title = hit.game.byHandAfter {
+                        let after = GameRowWords.afterInstalled(said.all)
+                        if !after.isEmpty {
+                            beforePlay = BeforePlay(game: hit.game.name, title: title, lines: after, steamQuit: steamQuit)
+                        }
+                    }
                     // Minutes went by: said where the user is now, the window may be closed or behind.
                     // It is given a second: the window may be closed and waiting on this to quit, and
                     // a question about notifications nobody answers must not hold it.
-                    if long {
+                    // Not after a Stop: the person was there to ask for it.
+                    if long && !h.outcomeStopped {
                         let name = hit.game.name, failure = h.outcome
                         Task.detached {
                             await Notifier.say(name, failure ?? "The fix is installed: the game is ready to play.")
@@ -1172,8 +1230,29 @@ final class Model: ObservableObject {
                 }
             }
             busy = false
-            status = failed == 0 ? "Done: \(done) game(s)." : "Done, \(failed) of \(done) need attention."
+            status = stopped ? GameRowWords.stoppedLine
+                : failed == 0 ? "Done: \(done) game(s)." : "Done, \(failed) of \(done) need attention."
         }
+    }
+
+    /// What an installer run from the window gets in its environment besides Fixer.run's: `more`
+    /// (the folder the person chose), MGVF_UPDATE=1 for an Update of a fix installed from the window
+    /// only, and, for one that takes a folder of the person's (MGVF-BY-HAND-FOLDER) and was given
+    /// none, "keep": the folder in use stays, and its installer never opens a folder chooser of its
+    /// own from the window (FC 27's osascript, which could open behind it).
+    nonisolated static func installEnv(_ game: Game, install: Bool, update: Bool, more: [String: String]) -> [String: String] {
+        var env = more
+        if update { env["MGVF_UPDATE"] = "1" }
+        if install, let folder = game.byHandFolder, env[folder.variable] == nil { env[folder.variable] = "keep" }
+        return env
+    }
+
+    /// Stop under a row whose fix is being installed: the installer gets a TERM and the row says
+    /// "Stopping…" until it ends; only where its catalog says the step can stop (GameRowWords.canStop).
+    func stopInstall() {
+        guard let r = running, !r.waiting, !r.stopping, GameRowWords.canStop(r.game, step: r.step) else { return }
+        running?.stopping = true
+        r.control.stop()
     }
 
     /// What moves a fix that is in place the other way (movesWay), as the window says it: Install,
@@ -1204,10 +1283,97 @@ final class Model: ObservableObject {
                           declined: settings.keepDeclined.contains(hit.key))
     }
 
-    /// The Install… or Install Again… of a row installed from the window only: that game alone.
+    /// The button of a row installed from the window only: that game alone. What the installer would
+    /// refuse at once is said first, before anything is asked (the user, 2026-12-09: nobody should
+    /// click and think something is broken): the game running, any game running for a fix that
+    /// changes the launch options, too little free space (MGVF-BY-HAND-SPACE). Then the catalog's
+    /// alert (MGVF-BY-HAND-ASK), which says what it takes and, where Steam quits first, says that
+    /// too; then the person's folder, with the window's own panel (MGVF-BY-HAND-FOLDER). Update asks
+    /// nothing: MacGameFix's newer parts go in and the folder in use stays.
     func installByHand(_ hit: Hit) {
-        guard GameRowWords.button(hit) != nil else { return }
-        apply(install: true, only: [hit], again: true)
+        guard !busy, GameRowWords.button(hit) != nil else { return }
+        let game = hit.game
+        if isRunning(game) {
+            plainAlert(GameRowWords.closeFirst(game), GameRowWords.closeFirstText)
+            return
+        }
+        let steam = usesRows(hit) ? steamAsk([hit], install: true) : .none
+        if steam == .gameRunning { gameRunningAlert(install: true); return }
+        if let need = game.byHandSpace,
+           let text = GameRowWords.space(need, available: Self.freeSpace(under: need.under)) {
+            plainAlert("Not enough free space", text)
+            return
+        }
+        let update = hit.state == .outdated
+        let quits = steam == .quitOrCancel
+        // A catalog without the alert's line: Steam is asked about by apply, as before.
+        var asked = false
+        if !update, let ask = GameRowWords.ask(game, quitsSteam: quits) {
+            let alert = NSAlert()
+            alert.messageText = ask.title
+            alert.informativeText = ask.text
+            for title in ask.buttons { alert.addButton(withTitle: title) }
+            let answer = alert.runModal()
+            if answer != .alertFirstButtonReturn {
+                if game.instructions != nil && answer == .alertSecondButtonReturn { instructionsAsked = game }
+                return
+            }
+            asked = true
+        }
+        var env: [String: String] = [:]
+        if let folder = game.byHandFolder {
+            if update { env[folder.variable] = "keep" }
+            else {
+                guard let chosen = chooseFolder(folder, for: game) else { return }
+                env[folder.variable] = chosen.path
+            }
+        }
+        apply(install: true, only: [hit], quitSteamFirst: asked && quits, again: true, asked: asked, env: env)
+    }
+
+    /// The folder a fix installed from the window only takes, from the window's own panel, opened
+    /// where the person last chose one; checked as its installer checks it, and asked again when it
+    /// is not the one. Nil when the person cancels: nothing runs and the row stays as it was.
+    private func chooseFolder(_ folder: ByHandFolder, for game: Game) -> URL? {
+        var start = settings.chosenFolders[game.name].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        while true {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.allowsMultipleSelection = false
+            panel.prompt = "Use This Folder"
+            panel.message = folder.prompt
+            if let start, FileManager.default.fileExists(atPath: start.path) { panel.directoryURL = start }
+            guard panel.runModal() == .OK, let url = panel.url else { return nil }
+            start = url
+            settings.chosenFolders[game.name] = url.path
+            saveSettings()
+            if let found = folder.find(in: url) { return found }
+            let alert = NSAlert()
+            alert.messageText = "Not the right folder"
+            alert.informativeText = GameRowWords.notTheFolder(folder)
+            alert.addButton(withTitle: "Choose Again…")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        }
+    }
+
+    /// An alert with one button, OK.
+    private func plainAlert(_ title: String, _ text: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
+    /// The free space of the volume a folder under the home is on, in bytes, as df counts it (what
+    /// cannot be purged): the installer measures so too. The folder may not be there yet.
+    nonisolated static func freeSpace(under path: String) -> Int64 {
+        var url = Paths.home.appendingPathComponent(path)
+        while !FileManager.default.fileExists(atPath: url.path) && url.path != "/" { url.deleteLastPathComponent() }
+        let free = (try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity
+        return free.map(Int64.init) ?? Int64.max
     }
 
     /// Remove Fix… in the row's context menu of a fix installed from the window only: what stays
@@ -1847,7 +2013,9 @@ extension Font {
 enum AppTab: Hashable { case games, improvements, crossOver, recomp, gameFeel, report, settings }
 
 struct ContentView: View {
-    @StateObject private var model = Model()
+    /// One model for every window of the app: a window opened again from the Dock while a fix is
+    /// installed with none open (WindowApp) shows that install, not a new scan.
+    @StateObject private var model = Model.shared
     @State private var windowSize = CGSize.zero
 
     var body: some View {
@@ -1898,6 +2066,7 @@ struct ContentView: View {
         // The plugins too, for the notice above the tabs: they were looked at only when Improvements opened.
         .onAppear { model.scan(); model.refreshPlugins() }
         .sheet(item: $model.whatHappened) { WhatHappenedSheet(what: $0, catalog: model.catalogVersion) }
+        .sheet(item: $model.beforePlay) { BeforePlaySheet(what: $0) }
     }
 }
 
@@ -2016,7 +2185,11 @@ enum GameRowWords {
     /// - With no "error:" line (Steam's launch options refuse with a line of their own): the last
     ///   line that is not indented.
     /// - Exited well and the fix is not as asked: said so.
-    static func failure(_ lines: [String], code: Int32, took: Bool, install: Bool) -> String? {
+    /// - Stopped by the person (`stopped`, the window's own flag, not the exit code): "Stopped.
+    ///   Nothing was changed.", in grey; nil if it got to the end all the same.
+    static let stoppedLine = "Stopped. Nothing was changed."
+    static func failure(_ lines: [String], code: Int32, took: Bool, install: Bool, stopped: Bool = false) -> String? {
+        if stopped { return took ? nil : stoppedLine }
         if code == 0 {
             return took ? nil : install ? "It ran, but the fix is not in place." : "It ran, but the fix is still in place."
         }
@@ -2112,13 +2285,120 @@ enum GameRowWords {
     /// says what is missing first, nor for a game played in CrossOver, whose tab keeps Install Selected.
     /// An older build of it has Update: MacGameFix's newer parts go in, and nothing is asked again
     /// (Model.apply passes MGVF_UPDATE=1).
+    /// Its verbs are its catalog's (MGVF-BY-HAND-BUTTONS): Ori's "Compile Shaders…" and "Compile
+    /// Again…", FC 27's "Choose Live Editor…", "Install Again…" and, to do again, "Choose New Live
+    /// Editor…"; without the line, Install… and Install Again….
     static func button(_ hit: Hit) -> String? {
         guard !hit.crossOver, hit.game.byHand != nil, hit.blocker == nil, hit.state != .unknown else { return nil }
+        let verbs = hit.game.byHandButtons ?? []
         switch hit.state {
-        case .absent: return "Install…"
+        case .absent: return verbs.first ?? "Install…"
         case .outdated: return "Update"
-        default: return "Install Again…"
+        case .broken where verbs.count > 2: return verbs[2]
+        default: return verbs.count > 1 ? verbs[1] : "Install Again…"
         }
+    }
+
+    /// The grey line under a fix installed from the window only that is not installed yet, and that
+    /// nothing stops (MGVF-BY-HAND-LINE): what it does for the person and what it takes.
+    static func byHandLine(_ hit: Hit) -> String? {
+        guard !hit.crossOver, hit.state == .absent, hit.blocker == nil else { return nil }
+        return hit.game.byHandLine
+    }
+
+    /// A step of an installer, from its line "[n/m] <what>": the window shows the words up to the
+    /// first ":" (the rest is for a terminal).
+    struct Step: Equatable {
+        let n: Int, m: Int
+        let text: String
+    }
+    static func step(_ line: String) -> Step? {
+        let s = line.trimmingCharacters(in: .whitespaces)
+        guard s.hasPrefix("["), let close = s.firstIndex(of: "]") else { return nil }
+        let nm = s[s.index(after: s.startIndex)..<close].split(separator: "/")
+        guard nm.count == 2, let n = Int(nm[0]), let m = Int(nm[1]), n >= 1, m >= n else { return nil }
+        let rest = s[s.index(after: close)...].trimmingCharacters(in: .whitespaces)
+        let text = String(rest.prefix { $0 != ":" }).trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return nil }
+        return Step(n: n, m: m, text: text)
+    }
+
+    /// What a row says while its fix is installed: "Step 3 of 4: compiling the shaders — 42 %";
+    /// before the first step, "Starting…".
+    static func stepText(_ step: Step?, fraction: Double?) -> String {
+        guard let step else { return "Starting…" }
+        return "Step \(step.n) of \(step.m): \(step.text)" + (fraction.map { " — \(Int($0 * 100)) %" } ?? "")
+    }
+
+    /// The lines under a row whose fix is being installed: after 30 seconds, that the window can be
+    /// closed (the app goes on, and says when it is done); after a minute with no step and no
+    /// progress, that it still works (Ori's compiler can pause for minutes).
+    static func runningLines(sinceStart: TimeInterval, sinceMove: TimeInterval) -> [String] {
+        var lines: [String] = []
+        if sinceMove >= 60 { lines.append("Still working: a step can go quiet for a few minutes.") }
+        if sinceStart >= Model.longInstall {
+            lines.append("You can close the window: MacGameFix keeps going and says when it is done. Click its Dock icon to see it again.")
+        }
+        return lines
+    }
+
+    /// Stop under a row whose fix is being installed: offered for a fix whose catalog names the last
+    /// step a Stop ends with nothing changed (MGVF-BY-HAND-STOP), and enabled up to that step.
+    static let cannotStop = "It cannot stop now: this step puts the fix in place."
+    static func canStop(_ game: Game, step: Step?) -> Bool {
+        guard let last = game.byHandStop else { return false }
+        return (step?.n ?? 0) <= last
+    }
+
+    /// The alert before a fix installed from the window only (MGVF-BY-HAND-ASK): its title, its text
+    /// and its buttons. Where Steam quits first (a first install of a fix that changes the game's
+    /// launch options, with Steam open), the text says so and the first button starts "Quit Steam
+    /// and ". A fix with special instructions has a button for them. Nil for a catalog without the line.
+    static func ask(_ game: Game, quitsSteam: Bool) -> (title: String, text: String, buttons: [String])? {
+        guard let a = game.byHandAsk, a.count == 3 else { return nil }
+        let first = quitsSteam ? "Quit Steam and " + a[2] : a[2]
+        return (a[0], a[1] + (quitsSteam ? " Steam quits first: it rewrites the game's launch options." : ""),
+                [first] + (game.instructions != nil ? ["Special Instructions"] : []) + ["Cancel"])
+    }
+
+    /// The alert for a fix that needs more free space than there is (MGVF-BY-HAND-SPACE), before
+    /// anything is asked: `available` in bytes. Nil when there is enough. The installer measures it
+    /// as df does, in units of 1024 bytes.
+    static func space(_ need: ByHandSpace, available: Int64) -> String? {
+        let needed = Int64(need.gb * 1_000_000) * 1024
+        guard available < needed else { return nil }
+        let gb = Double(available) / 1_000_000_000
+        let want = need.gb == need.gb.rounded() ? String(Int(need.gb)) : String(format: "%.1f", need.gb)
+        return "Needs about \(want) GB free; this Mac has \(String(format: "%.1f", gb)) GB."
+    }
+
+    /// The alert for a folder that is not the one asked for (MGVF-BY-HAND-FOLDER): its text.
+    static func notTheFolder(_ folder: ByHandFolder) -> String {
+        "It, or one folder inside it, has to hold " + ListFormatter.localizedString(byJoining: folder.files) + "."
+    }
+
+    /// The alert when the game runs: a fix installed from the window only does not go in under it.
+    static func closeFirst(_ game: Game) -> String { "Close \(game.name) first" }
+    static let closeFirstText = "Its fix cannot go in while the game runs."
+
+    /// What the sheet after an install that worked shows (MGVF-BY-HAND-AFTER): the lines the
+    /// installer wrote after its "installed" line, each a paragraph.
+    static func afterInstalled(_ lines: [String]) -> [String] {
+        guard let i = lines.lastIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "installed" }) else { return [] }
+        return lines[(i + 1)...].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// Quitting while a fix is installed: the alert's title, text and buttons. A fix that can stop
+    /// at this step is stopped first ("Stopped. Nothing was changed."); any other the app quits
+    /// once it is done.
+    static func quitAsk(game: String, step: Step?, fraction: Double?, stoppable: Bool) -> (title: String, text: String, buttons: [String]) {
+        let now = step == nil ? "It is starting" : stepText(step, fraction: fraction)
+        if stoppable {
+            return ("The fix for \(game) is still being installed", now + ". Stop it and quit: nothing is changed.",
+                    ["Stop and Quit", "Keep Going"])
+        }
+        return ("The fix for \(game) is still being installed", now + ". MacGameFix quits once it is done.",
+                ["Quit When Done", "Keep Going"])
     }
 
     /// The Keep column's help for a fix installed from the window only, beside its hand symbol.
@@ -2493,6 +2773,11 @@ struct GamesView: View {
                                 }
                             }
                             Text(row.game.symptom).font(.appNote).foregroundStyle(.secondary).lineLimit(2)
+                            // Its fix being installed: the step, the progress and Stop, here, where there is
+                            // room (the Status column is about 120 pt).
+                            if let hit = row.hit, let running = model.running, running.id == hit.id {
+                                RunningRow(running: running, model: model)
+                            }
                             // What the game runs with in NotProton: MacGameFix's rows on for it.
                             if let hit = row.hit, !hit.crossOver, let on = model.rowsOn(hit) {
                                 Text(on.isEmpty ? "No row of MacGameFix's on in NotProton" : "On: " + on.joined(separator: ", "))
@@ -2636,6 +2921,12 @@ struct GamesView: View {
             }
         }
         .sheet(item: $instructionsFor) { InstructionsSheet(game: $0) }
+        // Special Instructions in the alert before an install by hand (Model.installByHand).
+        .onChange(of: model.instructionsAsked) { _, game in
+            guard let game, scope == .notProton else { return }
+            model.instructionsAsked = nil
+            instructionsFor = game
+        }
         // A row selected in the other tab is let go, so that nothing here acts on a game not shown.
         .onAppear {
             for i in model.hits.indices where model.hits[i].selected && model.hits[i].crossOver != (scope == .crossOver) {
@@ -2687,6 +2978,122 @@ struct PrefixRunMenu: View {
             .fixedSize()
             .disabled(model.busy)
             .help("Run a Windows program, such as a mod installer or a mod manager, in \(hit.game.name)'s NotProton prefix.")
+    }
+}
+
+/// A fix the window is installing or removing, as its row shows it (RunningRow): the installer's
+/// step ("[n/m] …") and progress (MGVF-PROGRESS), when either last moved, whether it waits for another
+/// install (InstallLock), and its Stop (RunControl).
+struct Running {
+    let id: Hit.ID
+    let game: Game
+    let control: RunControl
+    let started = Date()
+    var lastMove = Date()
+    var step: GameRowWords.Step?
+    var fraction: Double?
+    var waiting = false
+    var stopping = false
+}
+
+/// What the sheet after an install that worked shows (MGVF-BY-HAND-AFTER): the lines its installer
+/// wrote after "installed", and whether this install quit Steam, which the person opens again there.
+struct BeforePlay: Identifiable {
+    let id = UUID()
+    let game: String
+    let title: String
+    let lines: [String]
+    let steamQuit: Bool
+}
+
+/// Under the game's name while its fix is installed (the Status column is too narrow): the step and
+/// its progress, Stop where the catalog offers it, and, as time goes by, that it still works and
+/// that the window can be closed. Stop is not tied to busy: it is the one thing to do meanwhile.
+struct RunningRow: View {
+    let running: Running
+    @ObservedObject var model: Model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                if running.fraction == nil || running.waiting || running.stopping {
+                    ProgressView().controlSize(.small)
+                }
+                Text(running.waiting ? "Waiting for another install to finish…"
+                     : running.stopping ? "Stopping…"
+                     : GameRowWords.stepText(running.step, fraction: running.fraction))
+                    .font(.appNote).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                if running.game.byHandStop != nil {
+                    let can = GameRowWords.canStop(running.game, step: running.step)
+                    Button("Stop") { model.stopInstall() }
+                        .controlSize(.small)
+                        .disabled(running.waiting || running.stopping || !can)
+                        .help(can ? "Stops it. Nothing the game reads is changed." : GameRowWords.cannotStop)
+                }
+            }
+            if let fraction = running.fraction, !running.waiting, !running.stopping {
+                ProgressView(value: fraction).frame(maxWidth: 220)
+            }
+            // Read every five seconds: no timer of the model's.
+            TimelineView(.periodic(from: .now, by: 5)) { context in
+                let lines = running.waiting || running.stopping ? []
+                    : GameRowWords.runningLines(sinceStart: context.date.timeIntervalSince(running.started),
+                                                sinceMove: context.date.timeIntervalSince(running.lastMove))
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(lines, id: \.self) { line in
+                        Text(line).font(.appNote).foregroundStyle(.secondary)
+                            .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+}
+
+/// The sheet after an install that worked of a fix that asks something of the person before playing
+/// (MGVF-BY-HAND-AFTER, FC 27's "Before you play"): the installer's lines after "installed", each a
+/// paragraph, one that starts "WARNING: " in orange; Open Steam Again where the install quit Steam;
+/// and Done. Until 2026-12-09 these lines were in the log alone.
+struct BeforePlaySheet: View {
+    let what: BeforePlay
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("\(what.game): \(what.title.prefix(1).lowercased() + what.title.dropFirst())")
+                .font(.appTitle3.bold())
+                .padding([.horizontal, .top], 20).padding(.bottom, 12)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(what.lines.enumerated()), id: \.offset) { _, line in
+                        let warning = line.hasPrefix("WARNING: ")
+                        Text(warning ? String(line.dropFirst("WARNING: ".count)) : line)
+                            .foregroundStyle(warning ? Color.orange : Color.primary)
+                            .fontWeight(warning ? .semibold : .regular)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20).padding(.bottom, 12)
+            }
+            Divider()
+            HStack {
+                if what.steamQuit {
+                    Button("Open Steam Again") {
+                        if let steam = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.valvesoftware.steam") {
+                            NSWorkspace.shared.openApplication(at: steam, configuration: NSWorkspace.OpenConfiguration())
+                        }
+                    }
+                    .help("MacGameFix quit Steam to change the game's launch options.")
+                }
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .padding(12)
+        }
+        .frame(minWidth: 520, idealWidth: 620, minHeight: 320, idealHeight: 440)
     }
 }
 
@@ -2773,10 +3180,17 @@ struct GameStatusCell: View {
                     .controlSize(.mini).disabled(model.busy)
                     .help(hit.game.byHand ?? "")
             }
+            // What it does and what it takes, under a fix installed from the window only that is not
+            // in yet (MGVF-BY-HAND-LINE): Ori's "Stops the hitching… Takes 5 to 30 minutes…".
+            if let line = GameRowWords.byHandLine(hit) {
+                Text(line).font(.appNote).foregroundStyle(.secondary)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true).help(line)
+            }
             // What went wrong in the last install or removal, in the installer's words
-            // (GameRowWords.failure), and every line of that run behind Show Details….
+            // (GameRowWords.failure), and every line of that run behind Show Details…. A Stop the
+            // person asked for is grey: nothing went wrong.
             if let o = hit.outcome {
-                Text(o).font(.appNote).foregroundStyle(.orange).lineLimit(3)
+                Text(o).font(.appNote).foregroundStyle(hit.outcomeStopped ? Color.secondary : Color.orange).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true).help(o)
                 if hit.outcomeLines != nil {
                     Button("Show Details…") { model.whatHappened = WhatHappened(hit) }
@@ -4492,22 +4906,46 @@ struct SettingsView: View {
 /// The window's process ends with its window: the agent, when it is on, is a
 /// process of its own in the menu bar, and a window process left without a
 /// window only sat in the Dock. One that is installing or removing a fix
-/// finishes that first.
+/// finishes that first: its window can be closed (the row says so after 30 seconds), the app
+/// stays in the Dock, whose icon opens the window again on that install (Model.shared), and it
+/// quits once the install is done with no window open. Quitting while a fix is installed asks
+/// (GameRowWords.quitAsk): Stop and Quit where the step can stop, else Quit When Done; until
+/// 2026-12-09 it waited without a word, up to Ori's 30 minutes.
 @MainActor
 final class WindowApp: NSObject, NSApplicationDelegate {
     static var busy = false {
         didSet {
-            if !busy && quitWaiting {
+            guard oldValue && !busy else { return }
+            if quitWaiting {
                 quitWaiting = false
                 NSApp.reply(toApplicationShouldTerminate: true)
+            } else if !NSApp.windows.contains(where: { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) {
+                // Closed while it worked: the work is done, and nothing is left to show.
+                NSApp.terminate(nil)
             }
         }
     }
     private static var quitWaiting = false
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Self.busy }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard Self.busy else { return .terminateNow }
+        // A scan or a quick look: it ends in a moment, and the app quits then.
+        guard let running = Model.shared.running else {
+            Self.quitWaiting = true
+            return .terminateLater
+        }
+        let stoppable = GameRowWords.canStop(running.game, step: running.step) && !running.waiting
+        let ask = GameRowWords.quitAsk(game: running.game.name, step: running.step, fraction: running.fraction,
+                                       stoppable: stoppable)
+        let alert = NSAlert()
+        alert.messageText = ask.title
+        alert.informativeText = ask.text
+        for title in ask.buttons { alert.addButton(withTitle: title) }
+        guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        if stoppable { Model.shared.stopInstall() }
+        // It may have ended while the alert was open.
         guard Self.busy else { return .terminateNow }
         Self.quitWaiting = true
         return .terminateLater
@@ -4702,7 +5140,8 @@ enum Entry {
                     if let b = hit.blocker, !hit.notNeededHere { parts.append(GameRowWords.blockerTone(hit).rawValue + ": " + GameRowWords.sentence(b)) }
                     if let w = GameRowWords.why(hit) { parts.append("why: " + (w.orange ? "orange: " : "") + w.text) }
                     parts.append(GameRowWords.next(hit, entry: entry, agentOn: agentOn, kept: kept,
-                                                   declined: settings.keepDeclined.contains(hit.key)).map(said) ?? "no line")
+                                                   declined: settings.keepDeclined.contains(hit.key)).map(said)
+                                 ?? GameRowWords.byHandLine(hit) ?? "no line")
                     parts.append(GameRowWords.button(hit).map { "button " + $0 } ?? "no button")
                     parts.append(GameRowWords.byHandHelp(hit.game).map { "hand: " + $0 } ?? (kept ? "Keep on" : "Keep off"))
                     if GameRowWords.removable(hit) { parts.append("Remove Fix…: " + GameRowWords.removeText(hit.game)) }
@@ -4710,6 +5149,103 @@ enum Entry {
                     parts.append("in " + filters.map(\.rawValue).joined(separator: ", "))
                     print(parts.joined(separator: " | "))
                 }
+                return 0
+            }
+        }
+        // What the window says and asks around an install by hand (step 3 of the Games redesign, the
+        // user 2026-12-09), for the tests. A catalog folder's games.json is read with the testing ones.
+        func catalogGame(_ dir: String, _ name: String) -> Game? {
+            Catalog.games(in: URL(fileURLWithPath: dir), testing: true).first { $0.name == name }
+        }
+        if let i = args.firstIndex(of: "--by-hand-ask"), i + 3 < args.count {
+            // The alert before an install by hand (GameRowWords.ask): <catalog dir> <game> quits|stays.
+            guard let game = catalogGame(args[i + 1], args[i + 2]),
+                  let ask = GameRowWords.ask(game, quitsSteam: args[i + 3] == "quits") else { print("none"); exit(0) }
+            print(([ask.title, ask.text] + ask.buttons).joined(separator: " | "))
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--by-hand-folder"), i + 3 < args.count {
+            // The folder an install by hand takes (ByHandFolder.find): <catalog dir> <game> <folder>.
+            // Prints the variable and the folder found, or what the alert says.
+            guard let game = catalogGame(args[i + 1], args[i + 2]), let folder = game.byHandFolder else { print("none"); exit(0) }
+            if let found = folder.find(in: URL(fileURLWithPath: args[i + 3], isDirectory: true)) {
+                print("\(folder.variable) | \(found.path)")
+            } else {
+                print("Not the right folder | " + GameRowWords.notTheFolder(folder))
+            }
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--install-step"), i + 1 < args.count {
+            // What a row says of an installer's line (GameRowWords.step, stepText), with a fraction
+            // after it ("-" for none): "none" for a line that is no step.
+            let fraction = i + 2 < args.count ? Double(args[i + 2]) : nil
+            print(GameRowWords.step(args[i + 1]).map { GameRowWords.stepText($0, fraction: fraction) } ?? "none")
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--can-stop"), i + 3 < args.count {
+            // Whether Stop is enabled (GameRowWords.canStop): <catalog dir> <game> <step line or ->;
+            // "no Stop" for a fix whose catalog has none.
+            guard let game = catalogGame(args[i + 1], args[i + 2]) else { print("none"); exit(0) }
+            if game.byHandStop == nil { print("no Stop"); exit(0) }
+            print(GameRowWords.canStop(game, step: GameRowWords.step(args[i + 3])) ? "Stop" : "Stop off: " + GameRowWords.cannotStop)
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--running-lines"), i + 2 < args.count {
+            // The lines under a row while its fix is installed: <seconds since it started> <seconds
+            // since its step or progress last moved>.
+            let lines = GameRowWords.runningLines(sinceStart: Double(args[i + 1]) ?? 0, sinceMove: Double(args[i + 2]) ?? 0)
+            print(lines.isEmpty ? "none" : lines.joined(separator: " | "))
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--space-ask"), i + 2 < args.count {
+            // The free space alert (GameRowWords.space): <GB needed> <bytes free>.
+            print(GameRowWords.space(ByHandSpace(gb: Double(args[i + 1]) ?? 0, under: "Library/Caches"),
+                                     available: Int64(args[i + 2]) ?? 0) ?? "none")
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--quit-ask"), i + 4 < args.count {
+            // Quitting while a fix is installed (GameRowWords.quitAsk): <game> stoppable|not <step line
+            // or -> <fraction or ->.
+            let ask = GameRowWords.quitAsk(game: args[i + 1], step: GameRowWords.step(args[i + 3]),
+                                           fraction: Double(args[i + 4]), stoppable: args[i + 2] == "stoppable")
+            print(([ask.title, ask.text] + ask.buttons).joined(separator: " | "))
+            exit(0)
+        }
+        if args.contains("--after-installed") {
+            // What "Before you play" shows (GameRowWords.afterInstalled): the installer's lines on
+            // standard input, one paragraph a line.
+            var lines: [String] = []
+            while let line = readLine(strippingNewline: true) { lines.append(line) }
+            for line in GameRowWords.afterInstalled(lines) { print(line) }
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--install-run"), i + 2 < args.count {
+            // An install by hand as the window runs it, without the window: <game> <folder> [stop-at
+            // <step>]. The game's installer from the catalog in use, its environment as the window gives
+            // it (Model.installEnv), the lock shared with the agent; it prints "waiting" and "going on"
+            // around a wait for another install, each step as the row says it, and at the step given it
+            // asks Stop, as the row's Stop does. Then the row's line ("none") and the exit code.
+            let dir = Catalog.active().dir
+            guard let game = Catalog.games(in: dir, testing: true).first(where: { $0.name == args[i + 1] }) else {
+                print("no such game"); exit(1)
+            }
+            let stopAt = i + 4 < args.count && args[i + 3] == "stop-at" ? Int(args[i + 4]) : nil
+            wait {
+                let said = Collected()
+                let control = RunControl(onWaiting: { print($0 ? "waiting" : "going on") })
+                let code = await Fixer.run(game, folder: URL(fileURLWithPath: args[i + 2]), prefixes: [], catalog: dir, [],
+                                           env: Model.installEnv(game, install: true, update: false, more: [:]),
+                                           control: control) { line in
+                    said.add(line)
+                    if let step = GameRowWords.step(line) {
+                        print("step | " + GameRowWords.stepText(step, fraction: nil))
+                        if let stopAt, step.n == stopAt, GameRowWords.canStop(game, step: step) { control.stop() }
+                    }
+                }
+                let state = await Fixer.status(game, folder: URL(fileURLWithPath: args[i + 2]), prefixes: [], catalog: dir)
+                print("outcome | " + (GameRowWords.failure(said.all, code: code, took: state == .installed, install: true,
+                                                           stopped: control.stopped) ?? "none"))
+                print("code | \(code)")
                 return 0
             }
         }
@@ -4721,8 +5257,10 @@ enum Entry {
             // opens, on a line of its own after "report ".
             var lines: [String] = []
             while let line = readLine(strippingNewline: true) { lines.append(line) }
+            // "stopped" after them: the person asked Stop (the window's own flag).
             let line = GameRowWords.failure(lines, code: Int32(args[i + 1]) ?? 1, took: args[i + 2] == "yes",
-                                            install: args[i + 3] == "install")
+                                            install: args[i + 3] == "install",
+                                            stopped: i + 4 < args.count && args[i + 4] == "stopped")
             print(line ?? "none")
             if let line, i + 5 < args.count, args[i + 4] == "report" {
                 print("report " + Report.url(game: args[i + 5], problem: line, output: lines, catalog: 0).absoluteString)

@@ -301,13 +301,16 @@ a frame more than 50 ms late; 6 compiled and 1,092 taken from the cache in 158
 seconds after, 21 seconds with a frame that late. Compiling took 272 seconds.
 The games row reads **Compile again** once macOS, the game, NotProton's
 runner, D3DMetal or MacGameFix's list is not what the shaders were compiled
-with, says which under it, and has *Install Again…*. Before the game was
+with, says which under it, and has *Compile Again…*. Before the game was
 started once with NotProton, or with a runner that has no D3DMetal, the row says
 so instead, with no button. The CrossOver tab lists the game as *Works only with
 NotProton*. It cannot be marked
 Keep, so the agent never starts those minutes of compiling by itself while you
-may be about to play. While it compiles, the
-window shows a bar with the percentage, and a notification says when the game
+may be about to play. *Compile Shaders…* asks first, with how long it takes,
+and says so at once when the game is open or less than about 3 GB is free in
+~/Library/Caches. While it compiles, the game's row shows the step and a bar
+with the percentage, and *Stop* until the shaders are put in place, which
+leaves everything the game reads as it was; a notification says when the game
 is ready (see [A fix that takes minutes](app.md#a-fix-that-takes-minutes)).
 
 ## God of War: the specks without the solid grass
