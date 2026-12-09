@@ -153,7 +153,7 @@ PFX="${MGVF_BOTTLE:-}"; PFX="${PFX%/}"
 blocked() { echo "Why: $1" >&2; echo blocked; exit 0; }
 refuse() { echo "error: $1" >&2; echo "       Nothing was changed." >&2; exit 1; }
 if [ -z "$PFX" ] || [ ! -f "$PFX/system.reg" ] || [ ! -d "$PFX/drive_c" ]; then
-  [ "$MODE" = --status ] && blocked "Start the game once from Steam with NotProton, then Scan again."
+  [ "$MODE" = --status ] && blocked "Start the game once from Steam for macOS with NotProton, then Scan again."
   refuse "no prefix to work on: start the game once from Steam so NotProton makes its prefix, then install again."
 fi
 if [ -f "$PFX/cxbottle.conf" ] || [ ! -f "$(dirname "$PFX")/notproton-build" ]; then
@@ -263,7 +263,7 @@ stopped() {
 
 case "$MODE" in
 --status)
-  right_runner || blocked "Needs NotProton's runner for CrossOver Preview 41303, on Rosetta; the game runs on the one for CrossOver $BUILD${SIDE:+ (${SIDE##* - })}. Choose that runner for the game in NotProton, start the game once, then Scan again."
+  right_runner || blocked "Needs NotProton's runner for CrossOver Preview 41303 on Rosetta; the game runs on the one for CrossOver ${BUILD%-fex}${SIDE:+ (${SIDE##* - })}. Choose the Rosetta 41303 runner for the game in NotProton, start the game once, then Scan again."
   echo "looking at $STORE, NotProton's plugins and Steam's launch options"
   have=0; of=4; why=""; old_scripts=0
   miss() { why="${why:+$why; }$1"; }

@@ -215,7 +215,7 @@ printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$rc/not
 printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"1174180"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"NOTPROTON_ENV_WINE_TCP_NOOPT=1 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$rvdf"
 rvdf0="$(cat "$rvdf")"
 rdo() { HOME="$rh" MGVF_BOTTLE="$rp" /bin/bash "$rfix/install-rdo-tcp.sh" "$rg" "$@"; }
-rdost() { rdo --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half|norecipe)$' | tail -1; }
+rdost() { rdo --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half|norecipe|blocked)$' | tail -1; }
 [ "$(rdost)" = absent ] && say ok "rdo: absent before" || say FAIL "rdo: absent before ($(rdost))"
 ! rdo > "$W/rdo1.log" 2>&1 && [ "$(cat "$rvdf")" = "$rvdf0" ] && /usr/bin/grep -q 'Red Dead Online row is not' "$W/rdo1.log" \
   && say ok "rdo: refused while NotProton has no Red Dead Online row, nothing written" || say FAIL "rdo: refused without the row"
@@ -250,14 +250,20 @@ mv "$rw32" "$rw32.away"
   && say ok "rdo: a modules catalog without win32u.so is refused, nothing written" || say FAIL "rdo: no win32u ($(tail -1 "$W/rdo3.log"))"
 mv "$rw32.away" "$rw32"
 printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$rc/notproton-build"
-[ "$(rdost)" = norecipe ] && ! rdo > /dev/null 2>&1 && [ "$(cat "$rvdf")" = "$rvdf0" ] \
-  && say ok "rdo: the FEX side is norecipe, and refused" || say FAIL "rdo: FEX ($(rdost))"
+rout="$(rdo --status 2>&1)"
+[ "$(rdost)" = blocked ] && ! rdo > /dev/null 2>&1 && [ "$(cat "$rvdf")" = "$rvdf0" ] \
+  && case "$rout" in *"Why: Needs NotProton's runner for CrossOver Preview 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41303 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
+  && say ok "rdo: the FEX side is blocked, says which runner it needs and what to do, and is refused" || say FAIL "rdo: FEX ($(rdost)): $rout"
 printf '27.0.0.41073-fex\nCrossOver Preview 27.0.0.41073 - Rosetta\n' > "$rc/notproton-build"
-[ "$(rdost)" = norecipe ] && ! rdo > /dev/null 2>&1 \
-  && say ok "rdo: another runner build is norecipe, and refused" || say FAIL "rdo: another build ($(rdost))"
+rout="$(rdo --status 2>&1)"
+[ "$(rdost)" = blocked ] && ! rdo > /dev/null 2>&1 \
+  && case "$rout" in *"the game runs on the one for CrossOver 27.0.0.41073 (Rosetta). Choose"*) true ;; *) false ;; esac \
+  && say ok "rdo: another runner build is blocked, and refused" || say FAIL "rdo: another build ($(rdost)): $rout"
 : > "$rp/cxbottle.conf"
-[ "$(rdost)" = norecipe ] && ! rdo > /dev/null 2>&1 \
-  && say ok "rdo: a CrossOver bottle is norecipe, and refused" || say FAIL "rdo: a bottle ($(rdost))"
+rout="$(rdo --status 2>&1)"
+[ "$(rdost)" = blocked ] && ! rdo > /dev/null 2>&1 \
+  && case "$rout" in *"Why: The game runs in a CrossOver bottle, and this works only with NotProton."*) true ;; *) false ;; esac \
+  && say ok "rdo: a CrossOver bottle is blocked, says why, and is refused" || say FAIL "rdo: a bottle ($(rdost)): $rout"
 
 # Phantom Blade Zero's fix is registry values for PBZ.exe and the H.264 decoder
 # in system32: tried in a fake Steam Play prefix, as NINJA GAIDEN 3's.
@@ -744,9 +750,11 @@ fvdf_with 'MGF_FANS=max %command%'; mv "$fsteam/config/loginusers.vdf" "$fsteam/
 ! f1 > "$W/f125.refuse.log" 2>&1 && /usr/bin/grep -q 'signed in' "$W/f125.refuse.log" && [ ! -e "$fstore/launcher" ] \
   && say ok "f1 25 in NotProton: no signed-in Steam account stops the install" || say FAIL "f1 25: no account not refused"
 mv "$fsteam/config/loginusers.vdf.away" "$fsteam/config/loginusers.vdf"
-# The FEX side and a CrossOver bottle have no recipe.
+# The FEX side and a CrossOver bottle are blocked, with what to do: no catalog brings either.
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - FEX\n' > "$fc/compatdata/3059520/notproton-build"
-[ "$(f1st)" = norecipe ] && say ok "f1 25 in NotProton: the FEX side has no recipe" || say FAIL "f1 25: FEX ($(f1st))"
+fout="$(f1 --status 2>&1)"
+[ "$(f1st)" = blocked ] && case "$fout" in *"Why: Needs NotProton's runner for CrossOver Preview 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41303 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
+  && say ok "f1 25 in NotProton: the FEX side is blocked, and says which runner it needs and what to do" || say FAIL "f1 25: FEX ($(f1st)): $fout"
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$fc/compatdata/3059520/notproton-build"
 # The play script, with a tool that only says what it was given: the rows are variables in its
 # environment, and the profile row's choice reaches Swofty as its --profile.
@@ -769,7 +777,9 @@ fout="$(fplay NOTPROTON_MGF_MODTOOL=1)"; case "$fout" in "waitforexitandrun|cmd.
   && fout="$(fplay NOTPROTON_MGF_MODTOOL=1 NOTPROTON_RUNNER_VARIANT=other)" && case "$fout" in *" variant=other+mgf-f125-swofty-window") true ;; *) false ;; esac \
   && fout="$(fplay)" && case "$fout" in *variant=*) false ;; *) true ;; esac && rm -f "$fnp/variants/mgf-f125-swofty.conf" \
   && say ok "f1 25's play script: the batch file takes the command's place; with the window's variant written, NotProton is asked for it, after any other; Mod profile's vanilla or a profile's name reaches Swofty as its profile (active and a name it could not carry do not); Play opens' window opens its window and notes turns Wine's exception notes on" || say FAIL "f1 25 play: rows: $fout"
-touch "$fpfx/cxbottle.conf"; [ "$(f1st)" = norecipe ] && say ok "f1 25: a CrossOver bottle has no recipe" || say FAIL "f1 25: bottle ($(f1st))"; rm -f "$fpfx/cxbottle.conf"
+touch "$fpfx/cxbottle.conf"; fout="$(f1 --status 2>&1)"
+[ "$(f1st)" = blocked ] && case "$fout" in *"Why: The game runs in a CrossOver bottle, and this works only with NotProton."*) true ;; *) false ;; esac \
+  && say ok "f1 25: a CrossOver bottle is blocked, and says why" || say FAIL "f1 25: bottle ($(f1st)): $fout"; rm -f "$fpfx/cxbottle.conf"
 
 # EA SPORTS FC 27 with FC 27 Live Editor, in a NotProton prefix: the Live Editor folder the
 # player names copied to the store (nothing is downloaded or looked for), the play script beside
@@ -943,14 +953,14 @@ MGVF_NOTPROTON_GROUPS=1 e1 --restore > "$W/fc27.restore.log" 2>&1
 # What stops it is blocked, with what to do on its "Why:" line: no catalog brings any of it.
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - FEX\n' > "$ec/compatdata/4080220/notproton-build"
 eout="$(e1 --status 2>&1)"
-[ "$(e1st)" = blocked ] && case "$eout" in *"Why: Needs NotProton's runner for CrossOver Preview 41303, on Rosetta; the game runs on the one for CrossOver 27.0.0.41303-fex (FEX). Choose that runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
+[ "$(e1st)" = blocked ] && case "$eout" in *"Why: Needs NotProton's runner for CrossOver Preview 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41303 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
   && say ok "fc 27: the FEX side is blocked, and says which runner it needs and what to do" || say FAIL "fc 27: FEX ($(e1st)): $eout"
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$ec/compatdata/4080220/notproton-build"
 touch "$epfx/cxbottle.conf"; eout="$(e1 --status 2>&1)"
 [ "$(e1st)" = blocked ] && case "$eout" in *"Why: The game runs in a CrossOver bottle, and this works only with NotProton."*) true ;; *) false ;; esac \
   && say ok "fc 27: a CrossOver bottle is blocked, and says why" || say FAIL "fc 27: bottle ($(e1st))"; rm -f "$epfx/cxbottle.conf"
 eout="$(HOME="$ehome" MGVF_BOTTLE= MGVF_FC27_STORE="$estore" /bin/bash "$ec/fixes/install-fc27-live-editor.sh" "$ec/game" --status 2>&1)"
-case "$eout" in *"Why: Start the game once from Steam with NotProton, then Scan again."*blocked) true ;; *) false ;; esac \
+case "$eout" in *"Why: Start the game once from Steam for macOS with NotProton, then Scan again."*blocked) true ;; *) false ;; esac \
   && say ok "fc 27: with no prefix yet it is blocked, and says to start the game once" || say FAIL "fc 27: no prefix: $eout"
 
 # Need for Speed Unbound's fix changes the game's renderer DLL by recipe, keyed
@@ -994,7 +1004,8 @@ nfs > /dev/null 2>&1 && [ "$(nfsst)" = installed ] && cmp -s "$nd.mgvf-original"
   && say ok "nfs unbound: installing over the first fix undoes it, and keeps the true original" || say FAIL "nfs unbound: over the first fix ($(nfsst))"
 nfs --restore > /dev/null 2>&1
 printf x >> "$nd"
-[ "$(nfsst)" = norecipe ] && ! nfs > /dev/null 2>&1 && say ok "nfs unbound: another build waits for a recipe, untouched" || say FAIL "nfs unbound: unknown build ($(nfsst))"
+[ "$(nfsst)" = norecipe ] && ! nfs > /dev/null 2>&1 && nfsnr="$(nfs --status 2>&1)" && ! printf '%s\n' "$nfsnr" | /usr/bin/grep -q '^Why:' \
+  && say ok "nfs unbound: another build waits for a recipe, untouched, with no reason of its own (the window says a catalog brings one)" || say FAIL "nfs unbound: unknown build ($(nfsst))"
 
 # The Wolf Among Us Remastered's fix is a d3d11.dll beside the game and one
 # override in the prefix: tried in a fake Steam Play prefix.
@@ -1182,7 +1193,8 @@ cp2077 --restore > "$W/cp.restore.log" 2>&1 || say FAIL "cp2077: restore failed:
   && say ok "cp2077 on a fake app: the shared copy stays for the other copy, and goes when that one is removed" || say FAIL "cp2077: shared copy ($(cpst2))"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 43' "$app/Contents/Info.plist"
 [ "$(cpst)" = norecipe ] && ! cp2077 > "$W/cp.norecipe.log" 2>&1 && cmp -s "$exe" "$W/cp.orig" && [ ! -e "$MGVF_APP_BACKUP/io.github.macgamefix.test.cp2077-43" ] \
-  && say ok "cp2077 on a fake app: a build with no recipe is norecipe, and installing changes nothing" || say FAIL "cp2077: norecipe ($(cpst))"
+  && cpnr="$(cp2077 --status 2>&1)" && ! printf '%s\n' "$cpnr" | /usr/bin/grep -q '^Why:' && printf '%s\n' "$cpnr" | /usr/bin/grep -q '^Game build: ' \
+  && say ok "cp2077 on a fake app: a build with no recipe is norecipe with its build and no reason of its own (the window says a catalog brings one), and installing changes nothing" || say FAIL "cp2077: norecipe ($(cpst))"
 # After a game update with no recipe yet, removing is all that clears the copy
 # kept for the build before.
 mkdir -p "$kept"; cp "$W/cp.orig" "$kept/Cyberpunk2077"; echo "$canon" > "$kept/apps"
@@ -1303,7 +1315,7 @@ fnp --install > "$fn/install0.log" 2>&1 && [ "$(fnst)" = half ] && [ ! -e "$fnco
 [ "$(fnst)" = installed ] && fnp --install > /dev/null 2>&1 && [ ! -e "$fnconf" ] \
   && say ok "fh5 in NotProton: a NotProton that does not read patch gets no row either" || say FAIL "fh5 NotProton: no patch field ($(fnst))"
 fnrun_with " patch"
-[ "$(fnst)" = half ] && fnp --status 2>&1 | /usr/bin/grep -q "Xbox Live sign in row is not in place" \
+[ "$(fnst)" = half ] && fnout="$(fnp --status 2>&1)" && printf '%s\n' "$fnout" | /usr/bin/grep -q "Xbox Live sign in row is not in place" \
   && say ok "fh5 in NotProton: with the plugin host and patch, a fix without its row reads half and says why" || say FAIL "fh5 NotProton: half before the row ($(fnst))"
 fnp --install > "$fn/install.log" 2>&1 && [ "$(fnst)" = installed ] \
   && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" && /usr/bin/grep -qx 'label = Xbox Live sign in' "$fnconf" \
@@ -1917,7 +1929,7 @@ oriown() { [ "$(cat "$om/functions2.data")" = "the game's own 2" ] && [ "$(cat "
 [ "$(orist)" = absent ] && say ok "ori shaders: absent before" || say FAIL "ori shaders: absent before ($(orist))"
 # What stops a compile is said before a click: blocked, with what to do.
 ostat="$(MGVF_ORI_RUNNER="$o/none" MGVF_ORI_CACHES="$oc" MGVF_ORI_STORE="$o/store" /bin/bash "$FIX/install-ori-shaders.sh" "$g" --status 2>/dev/null)"
-[ "$(printf '%s\n' "$ostat" | tail -1)" = blocked ] && [ "$(printf '%s\n' "$ostat" | /usr/bin/sed -n 's/^Why: //p')" = "Start the game once with NotProton, close it, then Scan again." ] \
+[ "$(printf '%s\n' "$ostat" | tail -1)" = blocked ] && [ "$(printf '%s\n' "$ostat" | /usr/bin/sed -n 's/^Why: //p')" = "Start the game once from Steam for macOS with NotProton, then Scan again." ] \
   && say ok "ori shaders: where NotProton never started the game, --status is blocked and says to start it once" || say FAIL "ori shaders: no runner status ($ostat)"
 mv "$orun/lib/apple_gptk/external/D3DMetal.framework/D3DMetal" "$o/D3DMetal.away"
 [ "$(orist)" = blocked ] && [ "$(oriwhy)" = "NotProton's runner for this game has no D3DMetal: choose a D3DMetal runner for it in NotProton, start the game once, then Scan again." ] \
@@ -1963,6 +1975,15 @@ mkdir -p "$o/metal.away"; mv "$om"/functions*.data "$o/metal.away/"
 [ "$(orist)" = broken ] && [ "$(oriwhy)" = "The compiled shaders are gone from macOS's cache." ] && say ok "ori shaders: compiled shaders gone read broken, and say so" || say FAIL "ori shaders: gone ($(orist): $(oriwhy))"
 mv "$o/metal.away"/* "$om/"
 ori > /dev/null 2>&1
+# Compiled, then NotProton's runner for the game gone (another runner chosen): broken, not blocked,
+# so Remove Fix… stays in the row, and removing works with no runner.
+onone() { MGVF_ORI_RUNNER="$o/none" MGVF_ORI_CACHES="$oc" MGVF_ORI_STORE="$o/store" /bin/bash "$FIX/install-ori-shaders.sh" "$g" "$@"; }
+cp "$g/mgf-shaders-compiled.txt" "$o/marker.kept"
+onst="$(onone --status 2>/dev/null)"
+[ "$(printf '%s\n' "$onst" | tail -1)" = broken ] && printf '%s\n' "$onst" | /usr/bin/grep -q "^Why: .*NotProton's runner.* changed since the shaders were compiled.$" \
+  && onone --restore > /dev/null 2>&1 && [ ! -e "$g/mgf-shaders-compiled.txt" ] \
+  && say ok "ori shaders: compiled and then the runner gone reads broken, says so, and removing works" || say FAIL "ori shaders: runner gone after a compile ($onst)"
+cp "$o/marker.kept" "$g/mgf-shaders-compiled.txt"; ori > /dev/null 2>&1
 last="$(ori --restore 2>/dev/null | head -1)"
 [ "${last%% *}" = restored ] && [ "$(orist)" = absent ] && [ ! -e "$o/store" ] && [ "$(wc -l < "$om/functions.data" | tr -d ' ')" = 10 ] \
   && say ok "ori shaders: forgotten, the fetched programs gone and the compiled shaders left" || say FAIL "ori shaders: restore ($last, $(orist))"
@@ -2279,7 +2300,7 @@ dmon() { /usr/bin/perl -0pi -e 's/("990009"\s*\{\s*"LaunchOptions"\s*")/${1}NOTP
 dmok() { [ ! -e "$dmd" ] && [ "$(cat "$dmg/amd_ags_x64.dll")" = "$dmown" ] && [ ! -e "$dmg/amd_ags_x64_real.dll" ] && [ ! -e "$dmg/mgvf-asf-reader.dll" ]; }
 g="$dmg"; gmap ""
 dm --install --plugin > /dev/null 2>&1 && [ "$(dmw)" = installed ] && dmon && [ "$(dmw)" = outdated ] \
-  && dm --status 2>&1 | /usr/bin/grep -q "^Why: MacGameFix's Video codecs row plays this game's videos, so the fix is not needed; installing again takes it out$" \
+  && dm --status 2>&1 | /usr/bin/grep -q "^Why: MacGameFix's Video codecs row plays this game's videos, so the fix is no longer needed$" \
   && dm --install > "$W/dmc5-codecs1.log" 2>&1 && /usr/bin/grep -q '^notneeded -- ' "$W/dmc5-codecs1.log" && [ "$(dmw)" = notneeded ] && dmok \
   && [ "$(ncoff; cat "$gvdf")" = "$dmbefore" ] \
   && say ok "dmc5 by the row, then the Video codecs row on for the game: outdated, and the next install takes the fix and its switch out (notneeded)" \
@@ -2658,5 +2679,11 @@ ahbad=""; while IFS='|' read -r ahid ahinst ahtitle ahrest; do
   /usr/bin/grep -q "^# MGVF-GAME: $ahtitle |" "$FIX/$ahinst" 2>/dev/null || ahbad="$ahbad $ahid"
 done < <(/usr/bin/grep -v -E '^[[:space:]]*(#|$)' "$FIX/game-fixes-ahead.txt")
 [ -z "$ahbad" ] && say ok "fixes ahead: each game of the table is one its installer names" || say FAIL "fixes ahead: unknown titles:$ahbad"
+
+# A "Why:" of --status shows under a row of Games, and most rows have no Install: it says the
+# problem, never "install again" (the agent or the row's own button does that). F1 25's half
+# reason is built from its miss() calls.
+whybad="$(cd "$FIX" && /usr/bin/grep -n -E '(Why: |miss ").*[Ii]nstall(ing)? again' install-*.sh game-fix-row.sh notproton-plugins.sh)"
+[ -z "$whybad" ] && say ok "no installer's reason under a row says to install again" || say FAIL "reasons that say to install again: $whybad"
 
 if [ "$fails" = 0 ]; then echo "==> every installer: installed, outdated, updated, restored; Cyberpunk 2077's app patched, signed and put back"; else echo "==> $fails failed"; exit 1; fi

@@ -827,8 +827,8 @@ final class Model: ObservableObject {
     /// use: the second notice above the tabs, with its Install.
     var behind: [Hit] {
         let listed = Set(games.map(\.name))
-        // Not a fix installed from the window only: its row's Install Again… offers it, with what it
-        // asks first (FC 27's Live Editor folder, Steam closed), which this Install would skip.
+        // Not a fix installed from the window only: its row's Update offers it, with what it asks
+        // first (Steam closed), which this Install would skip.
         return hits.filter { $0.state == .outdated && $0.blocker == nil && listed.contains($0.game.name)
             && $0.game.byHand == nil && (!$0.crossOver || crossOverOn) }
     }
@@ -4717,10 +4717,16 @@ enum Entry {
             // The line a row of Games shows after an install or a removal (GameRowWords.failure), for
             // the tests: the exit code, yes|no for whether the fix is as asked afterwards, and
             // install|remove; the installer's lines come on standard input. "none" when it went well.
+            // With "report <game>" after them, also the address What happened's Report on GitHub…
+            // opens, on a line of its own after "report ".
             var lines: [String] = []
             while let line = readLine(strippingNewline: true) { lines.append(line) }
-            print(GameRowWords.failure(lines, code: Int32(args[i + 1]) ?? 1, took: args[i + 2] == "yes",
-                                       install: args[i + 3] == "install") ?? "none")
+            let line = GameRowWords.failure(lines, code: Int32(args[i + 1]) ?? 1, took: args[i + 2] == "yes",
+                                            install: args[i + 3] == "install")
+            print(line ?? "none")
+            if let line, i + 5 < args.count, args[i + 4] == "report" {
+                print("report " + Report.url(game: args[i + 5], problem: line, output: lines, catalog: 0).absoluteString)
+            }
             exit(0)
         }
         if let i = args.firstIndex(of: "--steam-ask"), i + 5 < args.count {

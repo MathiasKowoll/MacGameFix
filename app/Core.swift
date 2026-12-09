@@ -451,8 +451,11 @@ struct Hit: Identifiable {
         if state == .notNeeded {
             return note ?? "The installer says the fix is not needed where the game runs now."
         }
-        // The installer's reason first: one that has no recipe for a reason a catalog does not end
-        // says so on its "Why:" line.
+        // The installer's reason first, when it gives one: "norecipe" with a "Why:" says, in the
+        // person's words, which recipe a catalog brings (FH6's Xbox sign-in fix for another
+        // CrossOver). A plain missing recipe for the game's build gives no "Why:" (Cyberpunk 2077,
+        // Need for Speed Unbound, FH6), so this says the build and that a catalog brings it. What no
+        // catalog ends (a runner, a bottle, no prefix) is "blocked" (FC 27, F1 25, Red Dead).
         if state == .noRecipe {
             if let note, !note.isEmpty { return note }
             return "MacGameFix waits for a recipe for " + (build.map { "the game's build \($0)" } ?? "the game's new build")

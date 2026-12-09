@@ -122,8 +122,9 @@ case "$MODE" in
   case "$KIND" in
   patched) echo installed ;;
   original) echo absent ;;
-  older) echo "Why: the first fix shared for the game (shader pre-build off) is in place; installing replaces it"; echo half ;;
-  *) echo "Why: this build of $NAME (sha256 $H) has no recipe yet"; echo norecipe ;;
+  older) echo "Why: the first fix shared for the game (shader pre-build off) is in place"; echo half ;;
+  # No "Why:": the window says that MacGameFix waits for a recipe and a catalog update brings it.
+  *) echo "no recipe for $NAME, sha256 $H"; echo norecipe ;;
   esac
   exit 0
   ;;

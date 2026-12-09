@@ -255,7 +255,7 @@ gfr_codecs_cover() {
     gfr_say_tool
     folder="$(gfr_folder_word "$script" "$@")"
     if gfr_present || { [ -n "$folder" ] && [ "$folder" != absent ]; }; then
-      echo "Why: $why; installing again takes it out" >&2; echo outdated
+      echo "Why: MacGameFix's Video codecs row plays this game's videos, so the fix is no longer needed" >&2; echo outdated
     else
       echo "Why: $why" >&2; echo notneeded
     fi
@@ -332,7 +332,7 @@ gfr_status() {
     cmp -s "$f" "$GFR_DIR/$rows" || { echo "Why: $rows in NotProton's plugins folder is another build: install to update" >&2; stale=1; }
   done < <(gfr_payload)
   while IFS='|' read -r rows f; do
-    [ "$(cat "$GFR_DIR/$rows" 2>/dev/null)" = "$f" ] || { echo "Why: $rows in NotProton's plugins folder is missing; install again" >&2; echo half; return; }
+    [ "$(cat "$GFR_DIR/$rows" 2>/dev/null)" = "$f" ] || { echo "Why: $rows is missing from NotProton's plugins folder" >&2; echo half; return; }
   done < <(gfr_notes)
   [ "$(cat "$GFR_DIR/fix.txt" 2>/dev/null)" = "$(gfr_manifest)" ] || { echo "Why: fix.txt in NotProton's plugins folder is not what this fix writes" >&2; echo half; return; }
   if ! np_knows_dll_rows; then echo "Why: the NotProton in Steam does not load a Windows DLL from a row: update NotProton, or put the fix beside the game" >&2; echo half; return; fi
@@ -431,7 +431,7 @@ gfr_main() {
     # whole (installed or an older build) beside the row is both ways.
     if [ "${GFR_KIND:-load}" = stage ] && [ "$row" != absent ] && [ "$folder" != installed ] && [ "$folder" != outdated ]; then folder=absent; fi
     if [ "$row" != absent ] && [ -n "$folder" ] && [ "$folder" != absent ]; then
-      echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
+      echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder" >&2
       echo half
     elif [ "$row" != absent ]; then
       # What the installer itself needs beside the row (a file of the game's renamed): its word.

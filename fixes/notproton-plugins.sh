@@ -583,7 +583,7 @@ np_plugins_status() {
   local l
   if [ ! -f "$NP_CONF" ]; then
     if [ -f "$NP_CONF_OTHER" ]; then
-      echo "Why: plugins/$(basename "$NP_CONF_OTHER") is the name an earlier install gave this game's file: install again" >&2
+      echo "Why: plugins/$(basename "$NP_CONF_OTHER") is the name an earlier install gave this game's file" >&2
       echo half; return
     fi
     [ -f "$NP_SWITCHED" ] && { echo half; return; }
@@ -599,7 +599,7 @@ np_plugins_status() {
   # A row the fix gained that no install could switch on yet (Steam was open): installing
   # again with Steam closed does it. The rows the player switched off are in the list.
   if [ -f "$NP_SWITCHED" ] && [ -n "$(np_new_switches)" ]; then
-    echo "Why: a row new to this fix is not switched on yet: quit Steam and install again" >&2; echo half; return
+    echo "Why: a row new to this fix is not switched on yet" >&2; echo half; return
   fi
   echo installed
 }

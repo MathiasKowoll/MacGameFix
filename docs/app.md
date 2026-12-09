@@ -379,11 +379,17 @@ shaders after a macOS update). *Update* runs the installer with
 27 keeps the Live Editor in use). What its row says is what the person does:
 "broken" reads the word of the installer's `# MGVF-BY-HAND-BROKEN: <words>`
 line (`byHandBroken`): *Compile again* for Ori, *Needs a new Live Editor* for
-FC 27; and "blocked" is orange, with the installer's reason. Ori's `--status`
-answers "blocked" where NotProton never started the game or its runner has no
-D3DMetal, and names what changed since the shaders were compiled; FC 27's
-answers "blocked", not "norecipe", for a runner it is not for, a CrossOver
-bottle or no prefix. Ori's shaders are for NotProton alone (`# MGVF-ONLY:
+FC 27; and "blocked" is orange, with the installer's reason ("Not installed"
+where that reason is the window's own "Start the game once from Steam for macOS
+with NotProton, then Scan again."). The button keeps *Install Again…* for now:
+a verb of each game's own (*Compile Again…*, *Choose New Live Editor…*) comes
+with the alert before an install (`MGVF-BY-HAND-ASK`), in step 3 of the Games
+redesign. Ori's `--status` answers "blocked", with nothing compiled, where
+NotProton never started the game or its runner has no D3DMetal; shaders
+compiled before the runner went away read "broken", so *Remove Fix…* stays. It
+names what changed since the shaders were compiled. FC 27's, F1 25's and Red
+Dead Redemption 2's answer "blocked", not "norecipe", for a runner they are not
+for, a CrossOver bottle or no prefix: no catalog ends any of these. Ori's shaders are for NotProton alone (`# MGVF-ONLY:
 notproton`): the CrossOver tab lists the game as *Works only with NotProton*. Its Keep column shows a hand whose tooltip gives the
 reason, and the agent skips it even if an older setting kept it. *Remove Fix…*,
 in the row's context menu, takes it out after saying what stays behind, which
@@ -406,13 +412,20 @@ line and the indented lines that go on from it, three at most; with no `error:`
 line, its last line that is not indented; "It ran, but the fix is not in place."
 when it exited well and the fix is not as asked. *Show Details…* under it opens
 *What happened*, with every line that run wrote, *Copy*, *Report on GitHub…*
-(a filled-in issue, sent only when you submit it) and *Done*. Until 2026-12-09
-the row said "Failed — see the log", and the log was in Settings.
+(a filled-in issue, sent only when you submit it; the home folder and the
+user's names are taken out of its title and its *What happened* too, not only
+out of the lines) and *Done*. Until 2026-12-09 the row said "Failed — see the
+log", and the log was in Settings.
 
 Every row in Games shows the installer's reason, from the "Why:" line of its
 `--status`, under *Half installed*, a fix to do again and an older build, and
 in place of "a catalog update brings it" when a row with no recipe says why. A
-fix in a prefix keeps it too.
+fix in a prefix keeps it too. A reason says the problem only, never "install
+again": most rows have no Install, and the line below them says what happens
+next. A plain missing recipe for the game's build gives no "Why:" (Cyberpunk
+2077, Need for Speed Unbound, Forza Horizon 6), so the row says the build and
+that a catalog update brings it; one a catalog brings for another reason says
+so in the person's words.
 
 ## Opening it the first time
 

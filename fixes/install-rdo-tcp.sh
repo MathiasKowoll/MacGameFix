@@ -73,14 +73,16 @@ case "$MODE" in --install|install|--status|--restore) ;; *) usage ;; esac
 }
 
 PFX="${MGVF_BOTTLE:-}"; PFX="${PFX%/}"
-norecipe() { echo "Why: $1" >&2; echo norecipe; exit 0; }
+# What stops the install here, with what to do, for the window to show before a click. None of
+# it is a recipe a catalog brings, so none is "norecipe" (install-fc27-live-editor.sh says the same).
+blocked() { echo "Why: $1" >&2; echo blocked; exit 0; }
 refuse() { echo "error: $1" >&2; echo "       Nothing was changed." >&2; exit 1; }
 if [ -z "$PFX" ] || [ ! -f "$PFX/system.reg" ] || [ ! -d "$PFX/drive_c" ]; then
-  [ "$MODE" = --status ] && norecipe "no prefix to look at (MGVF_BOTTLE)"
+  [ "$MODE" = --status ] && blocked "Start the game once from Steam for macOS with NotProton, then Scan again."
   refuse "no prefix to work on: set MGVF_BOTTLE to the game's Steam Play prefix."
 fi
 if [ -f "$PFX/cxbottle.conf" ] || [ ! -f "$(dirname "$PFX")/notproton-build" ]; then
-  [ "$MODE" = --status ] && norecipe "this game runs in a CrossOver bottle; the fix is for NotProton only"
+  [ "$MODE" = --status ] && blocked "The game runs in a CrossOver bottle, and this works only with NotProton."
   refuse "$PFX is not a prefix NotProton keeps; the fix is for NotProton only."
 fi
 
@@ -135,7 +137,7 @@ NOROW="NotProton's Red Dead Online row is not in its plugins folder: it needs No
 
 case "$MODE" in
 --status)
-  right_runner || norecipe "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; the fix needs CrossOver Preview 41303's, on Rosetta"
+  right_runner || blocked "Needs NotProton's runner for CrossOver Preview 41303 on Rosetta; the game runs on the one for CrossOver ${BUILD%-fex}${SIDE:+ (${SIDE##* - })}. Choose the Rosetta 41303 runner for the game in NotProton, start the game once, then Scan again."
   echo "looking at $PFX"
   if options status >/dev/null 2>&1 && row_ok && window_ok; then echo installed
   elif options status >/dev/null 2>&1 && ! row_ok; then echo "Why: $NOROW" >&2; echo half

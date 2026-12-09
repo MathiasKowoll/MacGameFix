@@ -137,14 +137,16 @@ OVERRIDE_KEY='Software\Wine\AppDefaults\F1_25.exe\DllOverrides'
 ACTIVE_KEY='Software\Valve\Steam\ActiveProcess'
 
 PFX="${MGVF_BOTTLE:-}"; PFX="${PFX%/}"
-norecipe() { echo "Why: $1" >&2; echo norecipe; exit 0; }
+# What stops the install here, with what to do, for the window to show before a click. None of
+# it is a recipe a catalog brings, so none is "norecipe" (install-fc27-live-editor.sh says the same).
+blocked() { echo "Why: $1" >&2; echo blocked; exit 0; }
 refuse() { echo "error: $1" >&2; echo "       Nothing was changed." >&2; exit 1; }
 if [ -z "$PFX" ] || [ ! -f "$PFX/system.reg" ] || [ ! -d "$PFX/drive_c" ]; then
-  [ "$MODE" = --status ] && norecipe "no prefix to look at (MGVF_BOTTLE); start the game once from Steam so NotProton makes it"
+  [ "$MODE" = --status ] && blocked "Start the game once from Steam for macOS with NotProton, then Scan again."
   refuse "no prefix to work on: start the game once from Steam so NotProton makes its prefix, then install again."
 fi
 if [ -f "$PFX/cxbottle.conf" ] || [ ! -f "$(dirname "$PFX")/notproton-build" ]; then
-  [ "$MODE" = --status ] && norecipe "this game runs in a CrossOver bottle; this is for NotProton only"
+  [ "$MODE" = --status ] && blocked "The game runs in a CrossOver bottle, and this works only with NotProton."
   refuse "$PFX is not a prefix NotProton keeps; this is for NotProton only."
 fi
 
@@ -359,11 +361,11 @@ take_launcher() {  # <launcher folder>
 
 case "$MODE" in
 --status)
-  right_runner || norecipe "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41303's, on Rosetta"
+  right_runner || blocked "Needs NotProton's runner for CrossOver Preview 41303 on Rosetta; the game runs on the one for CrossOver ${BUILD%-fex}${SIDE:+ (${SIDE##* - })}. Choose the Rosetta 41303 runner for the game in NotProton, start the game once, then Scan again."
   echo "looking at $PFX, $STORE and Steam's launch options"
   have=0; of=9; why=""
   miss() { why="${why:+$why; }$1"; }
-  launcher_ok && have=$((have+1)) || miss "Swofty Launcher is not in $LAUNCHER: install again and choose your Swofty download"
+  launcher_ok && have=$((have+1)) || miss "Swofty Launcher is not in $LAUNCHER"
   scripts_ok && have=$((have+1)) || { scripts_any && old_scripts=1; miss "the play script is not in place"; }
   window_ok && have=$((have+1)) || miss "Swofty Launcher's window lacks MacGameFix's dwrite.dll and directmanipulation.dll (NotProton's runner variant)"
   o=0; reg_has "$OVERRIDE_KEY" version || o=$?

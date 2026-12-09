@@ -49,7 +49,7 @@
 #
 # Run it again after an update to macOS, to the runner or to the game: --status
 # says "broken" once any of them is not what the shaders were compiled with, and
-# its "Why:" line says which changed. Where nothing can be compiled yet, it says
+# its "Why:" line says which changed. Where nothing is compiled and nothing can be yet, it says
 # "blocked" with a "Why:" line, so the window shows the reason before a click:
 # NotProton has not started the game (there is no runner of the game's), or that
 # runner has no D3DMetal. Disk space and a running game are not looked at there:
@@ -189,13 +189,13 @@ changed() {
 
 case "$MODE" in
 --status)
-  compiled=0
-  [ -f "$MARKER" ] && [ "$(marked)" = "$(made_with)" ] && [ -n "$(metal_files)" ] && compiled=1
   # What stops a compile, said before anybody clicks: only what is there or not, never what
-  # changes by the minute (disk space, the game running), which the install itself says.
-  if [ "$compiled" = 0 ]; then
+  # changes by the minute (disk space, the game running), which the install itself says. Only
+  # with nothing compiled: shaders compiled before the runner went away read broken, with what
+  # changed, so Remove Fix… stays in the row.
+  if [ ! -f "$MARKER" ]; then
     if ! loader > /dev/null; then
-      echo "Why: Start the game once with NotProton, close it, then Scan again."
+      echo "Why: Start the game once from Steam for macOS with NotProton, then Scan again."
       echo blocked; exit 0
     fi
     if ! d3dmetal_version > /dev/null; then

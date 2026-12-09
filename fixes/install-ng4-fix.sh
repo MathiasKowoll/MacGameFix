@@ -156,7 +156,7 @@ gfr_also_restore() {
 }
 gfr_also_status() {
   if [ -f "$GAME/dstoragecore.dll" ]; then
-    echo "Why: dstoragecore.dll is back in the game's folder (a file verification?): install again to turn DirectStorage off" >&2
+    echo "Why: the game's own dstoragecore.dll is back in its folder, so DirectStorage is on again" >&2
     echo broken
   else echo installed; fi
 }
