@@ -95,19 +95,47 @@ for one:
   row patches that version to 999.99 in memory. EA SPORTS FC 27 1.0.143, which
   wants 610.62, started with no dialog (2026-11-26).
 
-Two rows for the recomps, the native ports in the Recomp tab that Steam starts
-through the NightSight Recomp tool (`nsr_proton`), where NotProton's own Metal
-HUD row is not shown:
+The recomps, the native ports in the Recomp tab that Steam starts through the
+NightSight Recomp tool (`nsr_proton`), get three kinds of rows and no others
+(the user, 2026-12-09): the Metal HUD, the fans and the shader cache.
+NotProton's own rows are not shown for a tool that is not its own.
 
 - **Metal HUD** (`mgf-recomp-hud.conf`, in MacGameFix / Recomp): On or Off.
 - **Metal HUD contents** (`mgf-recomp-hud-elements.conf`): everything, frame
   rate and GPU time, frame rate only, or Metal's own set.
+- **Metal shader cache** (`mgf-recomp-shaders.conf`, in MacGameFix / Recomp):
+  On (the default) or Off, `RT_METAL_CACHE`. On, KosmicKrisp keeps the Metal
+  binaries it compiled in the port's data folder: Detroit: Become Human's first
+  start took 597 s and the next 8.7 s (2026-12-08). Off compiles them at every
+  start, for when a cached shader is suspected. Only ports whose runtime has
+  the cache read it (Detroit, from Recomp-Framework's detroit-port branch).
+- **Max fan speed** (`mgf-fans.conf`, in MacGameFix / Performance, with the fan
+  helper in place): names NotProton's Rosetta and FEX tools and `nsr_proton`.
+  For a recomp the panel writes the row's env line, `MGF_FANS=max`. The helper
+  (version 4) finds the port's own process by `nsr_proton/games.conf`, as the
+  tool's `run` becomes the app. It counts only a launch line of NotProton's log
+  stamped near the port's start, handing `nsr_proton` a Windows program that
+  game's glob names: a port opened from the Finder never asks.
 
-A port shows the HUD with everything unless a game's row says otherwise. The
-row writes `NOTPROTON_ENV_MTL_HUD_ENABLED` or `NOTPROTON_ENV_MTL_HUD_ELEMENTS`
-into the game's launch options; the port's runtime reads them there also when
-the app is opened outside Steam. `RT_METAL_HUD=0` and `RT_METAL_HUD_ELEMENTS`
-in the environment still win over both.
+A port shows the HUD with everything unless a game's row says otherwise. For a
+tool that is not its own, NotProton's panel writes a row's variable without
+`NOTPROTON_ENV_` (`MTL_HUD_ENABLED`, `RT_METAL_CACHE`), and NSR's launcher
+turns `NOTPROTON_ENV_<NAME>` into `<NAME>` too; the port's runtime reads the HUD
+ones and `RT_METAL_CACHE` from the saved launch options also when the app is
+opened outside Steam (Recomp-Framework detroit-port, 2026-12-09).
+`RT_METAL_HUD=0` and `RT_METAL_HUD_ELEMENTS` in the environment still win.
+
+NotProton 1.3.0 shows no plugin row at all for a tool that is not its own and
+does not go from macOS to macOS, which `nsr_proton` (from Windows) does not.
+Its change 8c2e1d2 (2026-12-08, not in a release yet) shows the rows that name
+the tool and give the game something: these four.
+
+A game whose Steam tool becomes `nsr_proton` gets back the launch options the
+agent's rows had switched on for it (`RowsByGame.onRecomps`), with Steam
+closed: they do nothing there. A row the player had already taken out is
+noted as theirs, so it stays out if the game goes back to NotProton, and the
+report names no other row for a recomp. NSR's launcher takes only the rows that name its
+tool since 2026-12-09 (before, a row that named none went to every tool).
 
 MacGameFix also carries four of its fixes as NotProton plugins, which
 NotProton's creator ported and NotProton has not released yet

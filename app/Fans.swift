@@ -102,6 +102,12 @@ enum Fans {
     /// NOTPROTON_ (NotProton refuses the old MGF_FANS one), so switched on it writes
     /// NOTPROTON_MGF_FANS=1 into the game's launch options, which the helper reads from
     /// NotProton's log as it reads MGF_FANS=max (helper version 2). Whether it wrote the row.
+    /// It is for a recomp too (the user, 2026-12-09), started by NightSight Recomp's tool: a row
+    /// that names no tool is NotProton's Rosetta and FEX ones alone, so the three are named. For a
+    /// tool that is not its own NotProton's panel shows only a row that names it and gives the game
+    /// something, and switched on it writes the row's env lines, not its id: MGF_FANS=max, which
+    /// the helper reads, and which NotProton's own tools set too when the row is on (helper
+    /// version 4 finds the recomp's own process).
     @discardableResult
     static func stageNotProtonRow(_ on: Bool) -> Bool {
         let fm = FileManager.default
@@ -119,6 +125,10 @@ enum Fans {
             "section = dev",
             "on = 1",
             "requires = /Library/PrivilegedHelperTools/\(label)",
+            "env = MGF_FANS=max",
+            "tools = rosetta",
+            "tools = fex",
+            "tools = \(RecompHUDRows.tool)",
         ]
         let row = lines.joined(separator: "\n") + "\n"
         try? fm.createDirectory(at: notProtonRow.deletingLastPathComponent(), withIntermediateDirectories: true)

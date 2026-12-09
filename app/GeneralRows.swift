@@ -6,6 +6,7 @@
 //   RayTracingRow  "Ray tracing off"             D3DM_SUPPORT_DXR=0, in Graphics
 //   DriverVersionRow "NVIDIA driver version"     D3DMetal's driver version, patched in memory
 //   RecompHUDRows  "Metal HUD", "Metal HUD contents"  the Metal HUD of a recomp started by NSR
+//   RecompShaderRow "Metal shader cache"        RT_METAL_CACHE, a recomp's compiled shaders kept
 //
 // and the plugins NotProton's creator ported from MacGameFix's fixes (NotProtonPlugins.swift).
 //
@@ -136,7 +137,8 @@ enum NotProtonRow {
 
     /// Every row MacGameFix keeps, in the agent's pass and the window's scan.
     static func keepAll() -> [String] {
-        ([ProcessorsRow.keep(), FrameCapRow.keep(), RayTracingRow.keep(), DriverVersionRow.keep()] + RecompHUDRows.keep())
+        ([ProcessorsRow.keep(), FrameCapRow.keep(), RayTracingRow.keep(), DriverVersionRow.keep(), RecompShaderRow.keep()]
+            + RecompHUDRows.keep())
             .compactMap { $0 }
             + NotProtonPlugins.keep()
     }
@@ -343,5 +345,36 @@ enum RecompHUDRows {
          NotProtonRow.keep(name: "recomp Metal HUD contents", id: elementsID, file: elementsFile, written: "written") {
              .success(elementsText(grouped: $0))
          }]
+    }
+}
+
+/// A recomp's Metal shader cache: KosmicKrisp keeps the Metal binaries it compiled from the game's
+/// shaders in the port's data folder (Recomp-Framework runtime/vulkan.c), so only the first start
+/// compiles them. Detroit: Become Human's first start took 597 s and its second 8.7 s with it, on
+/// 2026-12-08. On by default; Off writes RT_METAL_CACHE=0, which only that runtime reads (also from
+/// the saved launch options when the app is opened outside Steam), for when
+/// a cached shader is suspected of a wrong picture. It is one of the three kinds of row a recomp
+/// gets (the user, 2026-12-09: the Metal HUD, the fans and the shaders). A size cap is not
+/// offered: 16 GB by default, and a smaller one would only compile again what it drops. Like the
+/// Metal HUD rows, NSR's launcher and the panel name it RT_METAL_CACHE for a tool that is not
+/// NotProton's.
+enum RecompShaderRow {
+    static let id = "NOTPROTON_ENV_RT_METAL_CACHE"
+    static let file = "mgf-recomp-shaders.conf"
+
+    static func text(grouped: Bool) -> String {
+        (["[\(id)]", NotProtonRow.label("Metal shader cache", grouped: grouped)]
+            + (grouped ? ["group = MacGameFix / Recomp"] : []) + [
+            "description = Keeps the shaders the game compiled, so only its first start compiles them. Off compiles them at every start.",
+            "type = choice",
+            "default = 1",
+            "choice = 1 = On",
+            "choice = 0 = Off",
+            "tools = \(RecompHUDRows.tool)",
+        ]).joined(separator: "\n") + "\n"
+    }
+
+    static func keep() -> String? {
+        NotProtonRow.keep(name: "recomp shader cache", id: id, file: file, written: "written") { .success(text(grouped: $0)) }
     }
 }
