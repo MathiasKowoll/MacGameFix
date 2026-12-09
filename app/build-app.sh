@@ -54,14 +54,20 @@ RES="$APP/Contents/Resources"
 CACHE="${TMPDIR:-/tmp}/mgf-swift-cache"
 VERSION="2.0.2"
 PRERELEASE_TAG=""
-# The oldest app that can use the catalogs this build writes. 2.0.0 for both: from it on a
+# The oldest app that can use the catalogs this build writes. 2.0.0 for the fixes: from it on a
 # NotProton runner of 41303 keeps its own Wine files, and what the modules and the fixes put
 # there before comes from NotProton's plugins, which an older app cannot install. An older
 # app that took these catalogs would take MacGameFix's files out of that runner and have
 # nothing to give in their place; refused, it keeps the catalogs it has and says the new
 # ones need 2.0.0, and 1.6.4 and later bring themselves to it.
 CATALOG_MIN_APP="2.0.0"
-MODULES_MIN_APP="2.0.0"
+# The modules' catalog asks for the app that knows a CrossOver MacGameFix no longer keeps up
+# (Engine.notKeptUp, "left" and Take Out): from 2026-12-08 the catalog has no modules for the stable
+# CrossOver 26.3 or the older Previews' apps (the user: CrossOver Preview alone), and a 2.0.2 app
+# would show such an app as "not available yet", say nothing and offer no Take Out. Refused, a 2.0.x
+# app keeps the modules' catalog it has, which still keeps 26.3 up, until it updates. 2.0.3 is the
+# next app; if the release that carries this code has another number, this rises with it.
+MODULES_MIN_APP="2.0.3"
 # The NotProton plugins' catalog (plugins.json): no app before the one that first reads it looks
 # for it, so this only has to rise when the definitions ask more of the app than their "schema" says.
 PLUGINS_MIN_APP="2.0.1"

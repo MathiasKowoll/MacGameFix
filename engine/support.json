@@ -1,7 +1,14 @@
 {
   "kept": {
-    "27.0.0.41069": "2026-11-18",
     "27.0.0.41073": "2026-11-18"
   },
-  "appsKept": {}
+  "fixFiles": {
+    "27.0.0.41303": [
+      "x86_64-unix/ntdll.so",
+      "x86_64-windows/ntdll.dll",
+      "x86_64-unix/win32u.so",
+      "x86_64-windows/dwrite.dll",
+      "x86_64-windows/directmanipulation.dll"
+    ]
+  }
 }

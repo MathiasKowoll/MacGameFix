@@ -1112,6 +1112,9 @@ struct EngineRow: Identifiable {
     /// The improvement no longer goes into this CrossOver, and an update only takes out what an
     /// earlier install put there (Engine.statusDetail).
     var leaving = false
+    /// Files of the improvement an earlier install put here are still in it, and nothing puts them
+    /// in any more: only Take Out (--restore) takes them out (Engine.statusDetail).
+    var left = false
     /// What the last install or removal left, when it needs the user.
     var outcome: String?
 
@@ -1137,6 +1140,49 @@ extension Model {
     func engineSelectable(_ row: EngineRow) -> Bool { row.state != .noModules && row.state != .unknown }
     /// Whether this CrossOver's modules are only kept (engine/support.json), not maintained.
     func engineOnlyKept(_ target: EngineTarget) -> Bool { engineBuilds.first { $0.build == target.build }?.kept(for: target) ?? false }
+    /// Why MacGameFix keeps nothing up any more in this CrossOver app, or nil (Engine.notKeptUp).
+    func engineNotKeptUp(_ target: EngineTarget) -> String? { Engine.notKeptUp(target, builds: engineBuilds, among: engineTargets) }
+    /// Every CrossOver listed, once.
+    var engineTargets: [EngineTarget] { engineRows.filter { $0.part == .controls }.map(\.target) }
+
+    /// Take Out asks first, saying what the player loses: CrossOver's own files go back, and with them
+    /// what MacGameFix's files did in games played with that CrossOver.
+    func engineConfirmTakeOut(_ target: EngineTarget) {
+        let parts = Set(engineRows.filter { $0.target.id == target.id && $0.left }.map(\.part))
+        guard !parts.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = "Take MacGameFix's files out of \(target.name)?"
+        var said = "CrossOver's own files go back in."
+        if parts.contains(.controls) {
+            said += " In games you play with \(target.name), your DualSense loses haptics, adaptive triggers, "
+                + "Bluetooth as a cable and XInput vibration."
+        }
+        if parts.contains(.rosetta) {
+            said += " Copy protection under Rosetta, which an earlier MacGameFix also put there, goes too: "
+                + "a game that needed it may no longer start with \(target.name)."
+        }
+        if target.app != nil {
+            said += " macOS may ask you to allow MacGameFix under App Management, and the app is signed again ad hoc."
+        }
+        alert.informativeText = said
+        alert.addButton(withTitle: "Take Out")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        engineTakeOut(target)
+    }
+
+    /// Take Out, on a CrossOver MacGameFix no longer puts anything into: CrossOver's own files back
+    /// in place of everything of ours an earlier install left there, each improvement's, and none of
+    /// them kept there any more. Only on the user's click: nothing is taken out of a CrossOver app
+    /// unasked (the user, 2026-12-08).
+    func engineTakeOut(_ target: EngineTarget) {
+        let rows = engineRows.filter { $0.target.id == target.id && $0.left }
+        guard !rows.isEmpty else { return }
+        for row in rows { settings.forget(row.part, row.target.key) }
+        saveSettings()
+        objectWillChange.send()
+        engineBatch(rows, install: false)
+    }
     /// A state as a report words it: a CrossOver that is no longer maintained says so.
     func engineStateLine(_ row: EngineRow) -> String {
         engineOnlyKept(row.target) ? "\(row.state.label), \(Engine.keptNote.lowercased())" : row.state.label
@@ -1255,16 +1301,18 @@ extension Model {
                 }
                 await Task.yield()
                 // As with the games, the state asked afterwards is the authority.
-                let (state, leaving) = await Engine.statusDetail(row.target, part: row.part, catalog: modulesDir)
+                let (state, leaving, left) = await Engine.statusDetail(row.target, part: row.part, catalog: modulesDir)
                 // An update of a NotProton runner the modules no longer go into takes out what an
                 // earlier install put there: nothing of the improvement is left for it, and that
                 // is the update done, not a failure. The runner then leaves the list.
                 let retired = install && code == 0 && state == .noModules && row.target.app == nil
                 if retired { settings.forget(row.part, row.target.key); saveSettings() }
-                let took = install ? state == .installed || retired : state == .absent
+                // Taken out of a CrossOver MacGameFix has no modules for: nothing of ours is left there.
+                let took = install ? state == .installed || retired : state == .absent || (state == .noModules && !left)
                 if let i = engineRows.firstIndex(where: { $0.id == row.id }) {
                     engineRows[i].state = state
                     engineRows[i].leaving = leaving
+                    engineRows[i].left = left
                     engineRows[i].outcome = code == 0 && took ? nil : "Failed — see the log in Settings"
                 }
                 if code != 0 || !took { failed += 1 }
@@ -1534,7 +1582,7 @@ extension Model {
             let found = await Task.detached { Engine.targets() }.value
             var rows = EnginePart.allCases.flatMap { part in found.map { EngineRow(target: $0, part: part) } }
             for i in rows.indices {
-                (rows[i].state, rows[i].leaving) = await Engine.statusDetail(rows[i].target, part: rows[i].part, catalog: modulesDir)
+                (rows[i].state, rows[i].leaving, rows[i].left) = await Engine.statusDetail(rows[i].target, part: rows[i].part, catalog: modulesDir)
             }
             engineRows = rows
             busy = false
@@ -2457,19 +2505,56 @@ struct CrossOverView: View {
 struct CrossOverImprovementsView: View {
     @ObservedObject var model: Model
 
+    /// "the latest CrossOver Preview (20261111)": the Preview the catalog maintains, named by its date
+    /// as the rows below name Preview apps. Not by its major version: every Preview MacGameFix ever had
+    /// modules for is a 27, the ones it no longer keeps up too.
+    private var keptUp: String {
+        "the latest CrossOver Preview" + (Engine.keptUpPreview(model.engineBuilds).map { " (\($0))" } ?? "")
+    }
+
+    /// What the warning says of the CrossOver apps MacGameFix no longer keeps up: for one, what its row's
+    /// reason says (Engine.notKeptUp); for several, the same in one sentence. And, only where an earlier
+    /// install left files of MacGameFix's in one of them, that Take Out puts CrossOver's own back.
+    private func behindNote(_ behind: [EngineTarget]) -> String {
+        let said: String
+        if behind.count == 1, let why = model.engineNotKeptUp(behind[0]) {
+            said = why
+        } else {
+            let head = "MacGameFix no longer keeps up " + ListFormatter.localizedString(byJoining: behind.map(\.name)) + "."
+            if let current = Engine.keptUpApp(among: model.engineTargets, builds: model.engineBuilds) {
+                said = head + " It keeps up \(current.name), which you have: play with that one, and turn DualSense controllers on for it below."
+            } else if behind.allSatisfy({ $0.release.hasPrefix("Preview") }) {
+                said = head + " Update CrossOver Preview to keep using MacGameFix with CrossOver."
+            } else {
+                said = head + " Install the latest CrossOver Preview to keep using MacGameFix with CrossOver."
+            }
+        }
+        let left = model.engineRows.contains { row in row.left && behind.contains { $0.id == row.target.id } }
+        return said + (left ? " What an earlier MacGameFix put there stays until you use Take Out on its row below." : "")
+    }
+
     var body: some View {
+        // The CrossOver apps found that MacGameFix no longer keeps up.
+        let behind = model.engineTargets.filter { $0.app != nil && model.engineNotKeptUp($0) != nil }
         Form {
             // What MacGameFix keeps up for a CrossOver app. From 2.0.0 the other Wine modules for
             // CrossOver are gone (the user, 2026-12-04: maintaining them for each CrossOver costs
-            // more than they give); the gamepad controls stay, for the stable CrossOver and the
-            // latest Preview (the user, 2026-12-06).
+            // more than they give); the gamepad controls stay (the user, 2026-12-06), for the latest
+            // CrossOver Preview alone from 2026-12-08 (the user: the stable CrossOver 26.3 and the
+            // older Previews are no longer kept up).
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("Kept up for the stable CrossOver and the latest Preview", systemImage: "checkmark.seal")
-                    Text("DualSense controllers, below, goes into a CrossOver app itself and stays kept up there. "
+                    Label("Kept up for \(keptUp)", systemImage: "checkmark.seal")
+                    Text("DualSense controllers, below, goes into the CrossOver Preview app itself and stays kept up there. "
                          + "The other fixes for CrossOver go beside a game, in Games above. Under NotProton nothing "
                          + "here is needed: a game gets the controllers from NotProton's plugins.")
                         .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                // A CrossOver MacGameFix no longer keeps up: said plainly, with what to do instead. Nothing
+                // is taken out of it unless the user asks, with Take Out on its row.
+                if !behind.isEmpty {
+                    Label(behindNote(behind), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -2495,8 +2580,10 @@ struct CrossOverImprovementsView: View {
             } header: {
                 Text("Runners")
             } footer: {
+                // A build kept for its NotProton runner alone says so: no CrossOver app of it gets modules.
                 Text("New Wine modules come with MacGameFix's updates, in Settings. This MacGameFix has modules for: "
-                     + model.engineBuilds.map(\.crossover).joined(separator: ", ") + ".")
+                     + model.engineBuilds.map { $0.appSupport == "none" ? "\($0.crossover) (only for games on NotProton)" : $0.crossover }
+                        .joined(separator: ", ") + ".")
                     .font(.appNote).foregroundStyle(.secondary)
             }
         }
@@ -2645,9 +2732,10 @@ struct ImprovementSection: View {
         // A NotProton runner the improvement has nothing for is not listed. From 2.0.0 that is how
         // it is meant to be: the runner keeps CodeWeavers' files and a game gets the same thing
         // from a row in its own options, so "Not available for this build yet" promised modules
-        // that are not coming. A CrossOver app without modules stays listed, greyed.
+        // that are not coming. A CrossOver app without modules stays listed, greyed, and so does
+        // a runner with files of ours an earlier install left, for Take Out.
         let all = model.engineRows(part)
-        let rows = all.filter { !($0.state == .noModules && $0.target.app == nil) }
+        let rows = all.filter { !($0.state == .noModules && $0.target.app == nil && !$0.left) }
         let available = rows.filter { model.engineSelectable($0) }
         Section {
             if rows.isEmpty {
@@ -3626,20 +3714,40 @@ struct EngineSwitch: View {
             EngineTargetIcon(target: row.target)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.target.name).lineLimit(1).truncationMode(.middle)
+                let notKeptUp = model.engineNotKeptUp(row.target)
                 HStack(spacing: 5) {
                     Circle().fill(selectable ? row.state.color : Color.secondary.opacity(0.4)).frame(width: 6, height: 6)
-                    Text(!selectable ? "\(row.target.build) · \(EngineState.noModules.label)"
+                    // A runner with files of ours left and nothing coming is "no longer put here", not
+                    // "not available yet": nothing more is coming for it.
+                    Text(notKeptUp != nil ? "\(row.target.build) · No longer kept up"
+                         : !selectable && row.left ? "\(row.target.build) · No longer put here"
+                         : !selectable ? "\(row.target.build) · \(EngineState.noModules.label)"
                          : row.leaving ? "\(row.target.build) · No longer put here"
                          : "\(row.target.build) · \(row.state.label)")
                         .foregroundStyle(selectable ? row.state.color : .secondary)
                     if let o = row.outcome { Text(o).foregroundStyle(.orange) }
                 }
                 .font(.appNote)
-                if model.engineOnlyKept(row.target) {
+                if notKeptUp != nil || (!selectable && row.left) {
+                    // What to do instead is said once, above the list (CrossOverImprovementsView); the row
+                    // says only whether something of ours is still in it.
+                    if row.left {
+                        Text("What MacGameFix put in it earlier is still there. Take Out puts CrossOver's own files back.")
+                            .font(.appNote).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    }
+                } else if model.engineOnlyKept(row.target) {
                     Text(Engine.keptNote).font(.appNote).foregroundStyle(.orange).help(Engine.keptDetail)
                 }
             }
             Spacer()
+            // Nothing goes into this CrossOver any more, and files of ours from an earlier install are
+            // still there: the user can put CrossOver's own back. Never done unasked.
+            if !selectable, row.left {
+                Button("Take Out") { model.engineConfirmTakeOut(row.target) }
+                    .controlSize(.small)
+                    .disabled(model.busy)
+                    .help("Puts CrossOver's own files back in place of everything MacGameFix put into it earlier.")
+            }
             // On, and something put CrossOver's own files back or newer modules came.
             if model.engineBehind(row) {
                 Button(row.leaving ? "Take Out" : row.state == .outdated ? "Update" : "Install Again") { model.engineBatch([row], install: true) }
@@ -4233,10 +4341,17 @@ enum Entry {
             let (dir, _) = Catalog.active(.modules)
             let builds = Engine.builds(in: dir)
             wait {
-                for t in Engine.targets() {
+                let targets = Engine.targets()
+                for t in targets {
                     var line = "\(t.name) | \(t.build)\(t.fex ? " | fex" : "") | \(await Engine.status(t, catalog: dir))"
                     if builds.first(where: { $0.build == t.build })?.kept(for: t) ?? false { line += " | kept" }
-                    for part in EnginePart.allCases { line += " | \(part.rawValue) \(await Engine.status(t, part: part, catalog: dir))" }
+                    // A CrossOver app MacGameFix no longer keeps up (Engine.notKeptUp).
+                    if Engine.notKeptUp(t, builds: builds, among: targets) != nil { line += " | not kept up" }
+                    // Each improvement, and "left" where files of it from an earlier install are still there.
+                    for part in EnginePart.allCases {
+                        let (state, _, left) = await Engine.statusDetail(t, part: part, catalog: dir)
+                        line += " | \(part.rawValue) \(state)\(left ? " left" : "")"
+                    }
                     print(line)
                 }
                 return 0

@@ -54,14 +54,14 @@ has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 # a fake NotProton runner of a build the catalog carries, with both sides, and
 # one of a build it does not.
 echo "== the Wine modules"
-RUNNER="$SUPPORT/notproton/runners/crossover-27.0.0.41069-fex/CrossOver"
+RUNNER="$SUPPORT/notproton/runners/crossover-27.0.0.41073-fex/CrossOver"
 OTHER="$SUPPORT/notproton/runners/crossover-27.0.0.1-fex/CrossOver"
 for side in x86_64 aarch64; do mkdir -p "$RUNNER/lib/wine/$side-unix" "$RUNNER/lib/wine/$side-windows"; done
 mkdir -p "$OTHER/lib/wine/x86_64-unix"
 printf 'x wine-11.17-8909 x' > "$RUNNER/lib/wine/x86_64-unix/ntdll.so"
 printf 'x wine-11.17-8909 x' > "$OTHER/lib/wine/x86_64-unix/ntdll.so"
 mkdir -p "$RUNNER/etc" "$OTHER/etc"
-printf '"BuildTag" = "cxpreview-20261006-rc2"\n' > "$RUNNER/etc/CrossOver.conf"
+printf '"BuildTag" = "cxpreview-20261015-rc1"\n' > "$RUNNER/etc/CrossOver.conf"
 printf '"BuildTag" = "cxpreview-20261099-rc1"\n' > "$OTHER/etc/CrossOver.conf"
 ENGINE_FILES="x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-windows/hidclass.sys x86_64-unix/winecoreaudio.so
   x86_64-unix/winebus.so aarch64-windows/winebus.sys aarch64-windows/mmdevapi.dll aarch64-windows/hidclass.sys
@@ -71,13 +71,13 @@ ENGINE_FILES="x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-wind
   aarch64-windows/xinput1_3.dll aarch64-windows/xinput1_4.dll aarch64-windows/xinput9_1_0.dll aarch64-windows/xinputuap.dll"
 for f in $ENGINE_FILES; do echo "CodeWeavers' $f" > "$RUNNER/lib/wine/$f"; done
 engine() { "$BIN" --engine-report 2>&1 | grep -F "runner · CrossOver Preview $1 |" || true; }
-check 'has "$(engine 20261006)" "| fex | absent"' "a runner of a carried build, both sides, is absent, named by its Preview's date"
+check 'has "$(engine 20261015)" "| fex | absent"' "a runner of a carried build, both sides, is absent, named by its Preview's date"
 check 'has "$(engine 20261099)" "noModules"' "a runner of a build with no modules says so"
-# 20261006 is an older Preview: its modules are kept (engine/support.json), not maintained.
-check 'has "$(engine 20261006)" "| kept" && ! has "$(engine 20261099)" "| kept"' "a runner of a Preview that is only kept says so, and one with no modules does not"
+# 20261015 (41073) is an older Preview: its modules are kept (engine/support.json) for its NotProton
+# runner alone, not maintained.
+check 'has "$(engine 20261015)" "| kept" && ! has "$(engine 20261099)" "| kept"' "a runner of a Preview that is only kept says so, and one with no modules does not"
 # 20261111 (41303): NotProton's runner and the CrossOver Preview app are both maintained
-# (2026-11-28: the latest Preview's app is maintained like the stable one's; it was only
-# kept, under engine/support.json's appsKept, from 2026-11-26).
+# (the latest Preview's app since 2026-11-28; from 2026-12-08 the only CrossOver app that is).
 KR="$SUPPORT/notproton/runners/crossover-27.0.0.41303-fex/CrossOver"
 KA="$MACGAMEFIX_HOME/Applications/CrossOver Preview Latest.app"; KX="$KA/Contents/SharedSupport/CrossOver"
 for root in "$KR" "$KX"; do
@@ -90,29 +90,45 @@ KREP="$("$BIN" --engine-report 2>&1)"
 krunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261111 |" || true)"
 kapp="$(printf '%s\n' "$KREP" | grep -F "CrossOver Preview 20261111" | grep -v -F "runner ·" || true)"
 check '[ -n "$krunner" ] && ! has "$krunner" "| kept" && [ -n "$kapp" ] && ! has "$kapp" "| kept"' "41303: NotProton's runner and the CrossOver Preview app are both maintained"
-rm -rf "$KA" "$SUPPORT/notproton/runners/crossover-27.0.0.41303-fex"
+check '! has "$kapp" "not kept up"' "and the CrossOver Preview app is kept up"
+# MacGameFix keeps up the latest CrossOver Preview alone (the user, 2026-12-08): the bundle has no
+# modules for the stable CrossOver 26.3, and 41073's are for its NotProton runner, not its app. Each
+# such app says so, with nothing to install.
+K26="$MACGAMEFIX_HOME/Applications/CrossOver.app"; K73="$MACGAMEFIX_HOME/Applications/CrossOver Preview Old.app"
+for app in "$K26" "$K73"; do mkdir -p "$app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix" "$app/Contents/SharedSupport/CrossOver/etc"; done
+printf 'x wine-11.0-1 x' > "$K26/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/ntdll.so"
+printf 'x wine-11.17-8909 x' > "$K73/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/ntdll.so"
+printf '"BuildTag" = "cxpreview-20261015-rc1"\n' > "$K73/Contents/SharedSupport/CrossOver/etc/CrossOver.conf"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 26.3.0.39832' "$K26/Contents/Info.plist" >/dev/null
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 27.0.0.41073' "$K73/Contents/Info.plist" >/dev/null
+KREP="$("$BIN" --engine-report 2>&1)"
+k26="$(printf '%s\n' "$KREP" | grep -F "CrossOver 26.3 |" | grep -v -F "runner ·" || true)"
+k73="$(printf '%s\n' "$KREP" | grep -F "CrossOver Preview 20261015 |" | grep -v -F "runner ·" || true)"
+check '[ -n "$k26" ] && has "$k26" "| not kept up" && has "$k26" "| controls noModules"' "the bundle keeps nothing up for a CrossOver 26.3 app: not kept up, nothing to install"
+check '[ -n "$k73" ] && has "$k73" "| not kept up" && has "$k73" "| controls noModules"' "nor for an app of the older Preview whose runner it keeps"
+rm -rf "$KA" "$K26" "$K73" "$SUPPORT/notproton/runners/crossover-27.0.0.41303-fex"
 "$BIN" --engine-install "$RUNNER" >/dev/null 2>&1 || true
 same=1
 for f in $ENGINE_FILES; do
-  cmp -s "$RUNNER/lib/wine/$f" "$HERE/MacGameFix.app/Contents/Resources/engine-27.0.0.41069-$(printf '%s' "$f" | tr / -)" || same=0
+  cmp -s "$RUNNER/lib/wine/$f" "$HERE/MacGameFix.app/Contents/Resources/engine-27.0.0.41073-$(printf '%s' "$f" | tr / -)" || same=0
 done
-check '[ "$same" = 1 ] && has "$(engine 20261006)" "installed"' "installing puts both sides' modules in"
-check '[ "$(cat "$SUPPORT/MacGameFix/engine-backup/crossover-27.0.0.41069-fex/x86_64-windows/winebus.sys")" = "CodeWeavers'"'"' x86_64-windows/winebus.sys" ]' "and keeps CrossOver's own"
+check '[ "$same" = 1 ] && has "$(engine 20261015)" "installed"' "installing puts both sides' modules in"
+check '[ "$(cat "$SUPPORT/MacGameFix/engine-backup/crossover-27.0.0.41073-fex/x86_64-windows/winebus.sys")" = "CodeWeavers'"'"' x86_64-windows/winebus.sys" ]' "and keeps CrossOver's own"
 printf 'x wine-11.0-1 x' > "$RUNNER/lib/wine/x86_64-unix/ntdll.so"
-check 'has "$(engine 20261006)" "noModules"' "a runner whose Wine is not the build's is refused"
+check 'has "$(engine 20261015)" "noModules"' "a runner whose Wine is not the build's is refused"
 printf 'x wine-11.17-8909 x' > "$RUNNER/lib/wine/x86_64-unix/ntdll.so"
 # A development build left in a runner is neither CrossOver's nor ours: installing
 # again replaces it and keeps CrossOver's own as it was.
 echo "a development build" > "$RUNNER/lib/wine/x86_64-unix/winebus.so"
 "$BIN" --engine-install "$RUNNER" >/dev/null 2>&1 || true
-check '[ "$(cat "$SUPPORT/MacGameFix/engine-backup/crossover-27.0.0.41069-fex/x86_64-unix/winebus.so")" = "CodeWeavers'"'"' x86_64-unix/winebus.so" ] && has "$(engine 20261006)" "installed"' "a development build in a module's place does not replace CrossOver's own kept file"
+check '[ "$(cat "$SUPPORT/MacGameFix/engine-backup/crossover-27.0.0.41073-fex/x86_64-unix/winebus.so")" = "CodeWeavers'"'"' x86_64-unix/winebus.so" ] && has "$(engine 20261015)" "installed"' "a development build in a module's place does not replace CrossOver's own kept file"
 "$BIN" --engine-remove "$RUNNER" >/dev/null 2>&1 || true
-check '[ "$(cat "$RUNNER/lib/wine/aarch64-unix/winecoreaudio.so")" = "CodeWeavers'"'"' aarch64-unix/winecoreaudio.so" ] && [ "$(cat "$RUNNER/lib/wine/x86_64-unix/winebus.so")" = "CodeWeavers'"'"' x86_64-unix/winebus.so" ] && has "$(engine 20261006)" "absent"' "removing puts CrossOver's own back"
+check '[ "$(cat "$RUNNER/lib/wine/aarch64-unix/winecoreaudio.so")" = "CodeWeavers'"'"' aarch64-unix/winecoreaudio.so" ] && [ "$(cat "$RUNNER/lib/wine/x86_64-unix/winebus.so")" = "CodeWeavers'"'"' x86_64-unix/winebus.so" ] && has "$(engine 20261015)" "absent"' "removing puts CrossOver's own back"
 # A CrossOver without one of the files: removing takes ours out again.
 rm -f "$RUNNER/lib/wine/aarch64-unix/winebus.so"
 "$BIN" --engine-install "$RUNNER" >/dev/null 2>&1 || true
 "$BIN" --engine-remove "$RUNNER" >/dev/null 2>&1 || true
-check '[ ! -e "$RUNNER/lib/wine/aarch64-unix/winebus.so" ] && has "$(engine 20261006)" "absent"' "a file CrossOver did not have is taken out again"
+check '[ ! -e "$RUNNER/lib/wine/aarch64-unix/winebus.so" ] && has "$(engine 20261015)" "absent"' "a file CrossOver did not have is taken out again"
 rm -rf "$SUPPORT/notproton"
 
 # A catalog with one fake fix: a marker in the game folder, or a failure when
@@ -855,7 +871,12 @@ json.dump({"version": 4000000010, "minimumApp": "1.5.0",
            "files": {n: hashlib.sha256(open(os.path.join(res, n), "rb").read()).hexdigest() for n in names}},
           open(os.path.join(res, "modules.json"), "w"))
 PY
+# A module with an extended attribute of its own, which --make-catalog copies with the file: without
+# ditto's --noextattr it would go into modules.zip as an AppleDouble "._" entry beside the file.
+xattr -w com.macgamefix.test 1 "$RESM/engine-27.0.0.41069-x86_64-windows-winebus.sys"
 "$BIN" --make-catalog "$T/mrelease" --key "$T/test.key" --from "$RESM" >/dev/null
+# No AppleDouble "._" entry beside each file (the released modules.zip of 2.0.2 carried 118).
+check '[ -f "$T/mrelease/modules.zip" ] && /usr/bin/unzip -Z1 "$T/mrelease/modules.zip" | grep -q "x86_64-windows-winebus.sys" && ! /usr/bin/unzip -Z1 "$T/mrelease/modules.zip" | grep -q "\._"' "modules.zip carries no AppleDouble entries, even for a file with an extended attribute"
 cp "$T/release2/"catalog.* "$T/mrelease/"
 modagent() { MACGAMEFIX_CATALOG_SOURCE="$T/mrelease" MACGAMEFIX_CATALOG_PUBKEY="$PUB" "$BIN" --agent-once 2>&1; }
 mdue() { /usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" <<'PY'
@@ -907,6 +928,54 @@ for f in $MODS; do echo "CodeWeavers' $f" > "$APPDIR/Contents/SharedSupport/Cros
 settings false "[\"$R1\", \"$APPDIR/Contents/SharedSupport/CrossOver\"]" "[]"
 OUT="$(modagent)"
 check 'has "$OUT" "needs the DualSense controllers improvement again" && ! ours "$APPDIR/Contents/SharedSupport/CrossOver"' "a CrossOver app is only reported, even on automatic"
+# A CrossOver app MacGameFix no longer keeps up (the stable CrossOver 26.3, which the catalog has no
+# modules for from 2026-12-08), as an earlier install left it: the controls kept there, ours in place.
+# The agent says so once, with what to install instead, and changes nothing in it; the report names
+# what of ours is left, and Take Out (--engine-remove) puts CrossOver's own back.
+STABLE="$MACGAMEFIX_HOME/Applications/CrossOver.app"; SX="$STABLE/Contents/SharedSupport/CrossOver"
+SB="$SUPPORT/MacGameFix/engine-backup/CrossOver.app-26.3.0.39832"
+mkdir -p "$SX/lib/wine/x86_64-unix" "$SX/lib/wine/x86_64-windows"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 26.3.0.39832' "$STABLE/Contents/Info.plist" >/dev/null
+printf 'x wine-11.0-8726 x' > "$SX/lib/wine/x86_64-unix/ntdll.so"
+for f in $MODS; do
+  mkdir -p "$SB/$(dirname "$f")"; echo "CodeWeavers' $f" > "$SB/$f"; echo "module $f" > "$SX/lib/wine/$f"
+  printf '%s  %s\n' "$(shasum -a 256 "$SX/lib/wine/$f" | cut -d' ' -f1)" "$f" >> "$SB/installed.list"
+done
+settings false "[\"$R1\", \"$SX\"]" "[]"
+OUT="$(modagent)"
+check 'has "$OUT" "MacGameFix no longer keeps up CrossOver 26.3. Install CrossOver Preview to keep using MacGameFix with CrossOver." && has "$OUT" "Take Out on its row" && ! has "$OUT" "CrossOver 26.3 needs" && ours "$SX"' "a CrossOver 26.3 app the controls were kept in: the agent says MacGameFix no longer keeps it up, to install CrossOver Preview and that Take Out takes ours out, and leaves it as it is"
+check '! has "$(modagent)" "no longer keeps up CrossOver 26.3"' "and says it once"
+s26="$("$BIN" --engine-report 2>&1 | grep -F "CrossOver 26.3 |" || true)"
+check 'has "$s26" "| not kept up" && has "$s26" "| controls noModules left"' "the report says it is not kept up and what of ours is left in it"
+"$BIN" --engine-remove "$SX" --part controls >/dev/null 2>&1 || true
+check '[ "$(cat "$SX/lib/wine/x86_64-windows/winebus.sys")" = "CodeWeavers'"'"' x86_64-windows/winebus.sys" ] && ! [ -d "$SB" ] && ! has "$("$BIN" --engine-report 2>&1 | grep -F "CrossOver 26.3 |")" "left"' "taking it out by hand puts CrossOver's own back from the backup"
+# Nothing of ours in it any more, the controls still kept there, and a CrossOver Preview app that
+# MacGameFix keeps up beside it: the agent says to play with that one, not to install it, says nothing
+# of MacGameFix's is left in CrossOver 26.3, and no longer counts the controls as kept there.
+PV="$MACGAMEFIX_HOME/Applications/CrossOver Preview.app"; PX="$PV/Contents/SharedSupport/CrossOver"
+mkdir -p "$PX/lib/wine/x86_64-unix" "$PX/lib/wine/x86_64-windows" "$PX/etc"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 27.0.0.41069' "$PV/Contents/Info.plist" >/dev/null
+printf '"BuildTag" = "cxpreview-20261006-rc1"\n' > "$PX/etc/CrossOver.conf"
+printf 'x wine-11.17-8909 x' > "$PX/lib/wine/x86_64-unix/ntdll.so"
+for f in $MODS; do echo "CodeWeavers' $f" > "$PX/lib/wine/$f"; done
+settings false "[\"$R1\", \"$SX\"]" "[]"
+OUT="$(modagent)"
+check 'has "$OUT" "It keeps up CrossOver Preview 20261006, which you have" && has "$OUT" "Nothing of MacGameFix'"'"'s is in CrossOver 26.3 any more" && ! has "$OUT" "Install CrossOver Preview" && ! grep -q "Applications/CrossOver.app" "$SUPPORT/MacGameFix/automatic.json"' "with a kept-up CrossOver Preview beside it and nothing of ours left: use that one, nothing is left, and it is no longer kept"
+rm -rf "$STABLE" "$PV"
+# NotProton's runner for 26.3, which the catalog has no build for any more, with the controls an
+# earlier install put there and kept: the agent still takes them out, as it did while the catalog had
+# 26.3 (engine-modules.sh, LEAVE), and the runner is no longer counted as kept.
+R26="$SUPPORT/notproton/runners/crossover-26.3.0.39832/CrossOver"; S26="$SUPPORT/MacGameFix/engine-backup/crossover-26.3.0.39832"
+mkdir -p "$R26/lib/wine/x86_64-unix" "$R26/lib/wine/x86_64-windows"
+printf 'x wine-11.0-8726 x' > "$R26/lib/wine/x86_64-unix/ntdll.so"
+for f in $MODS; do
+  mkdir -p "$S26/$(dirname "$f")"; echo "CodeWeavers' $f" > "$S26/$f"; echo "module $f" > "$R26/lib/wine/$f"
+  printf '%s  %s\n' "$(shasum -a 256 "$R26/lib/wine/$f" | cut -d' ' -f1)" "$f" >> "$S26/installed.list"
+done
+settings false "[\"$R1\", \"$R26\"]" "[]"
+OUT="$(modagent)"
+check 'has "$OUT" "DualSense controllers taken out of NotProton runner · CrossOver 26.3" && [ "$(cat "$R26/lib/wine/x86_64-windows/winebus.sys")" = "CodeWeavers'"'"' x86_64-windows/winebus.sys" ] && ! grep -q "crossover-26.3" "$SUPPORT/MacGameFix/automatic.json"' "NotProton's 26.3 runner with an earlier install's controls: the agent puts CodeWeavers' back and forgets it"
+rm -rf "$SUPPORT/notproton/runners/crossover-26.3.0.39832"
 for f in $MODS; do echo "CodeWeavers' $f" > "$R1/lib/wine/$f"; done
 settings true "[\"$R1\"]" "[]"
 OUT="$(modagent)"
