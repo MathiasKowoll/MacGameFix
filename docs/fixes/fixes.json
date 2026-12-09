@@ -35,8 +35,8 @@
           "language": "c",
           "startLine": 77,
           "endLine": 87,
-          "commit": "8a8bc5f570a6ab48faf0a3b977c4313e6a82c2cc",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/8a8bc5f570a6ab48faf0a3b977c4313e6a82c2cc/fixes/setcursorpos.c#L77-L87",
+          "commit": "804018d12a8dc18062d385b55c76b18b8d86ad0d",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/804018d12a8dc18062d385b55c76b18b8d86ad0d/fixes/setcursorpos.c#L77-L87",
           "code": "__declspec(dllexport) BOOL WINAPI SetCursorPos(int x, int y)\n{\n    POINT p;\n    if (GetCursorPos(&p) && p.x == x && p.y == y)\n    {\n        InterlockedIncrement(&skipped);\n        return TRUE;\n    }\n    InterlockedIncrement(&passed);\n    return real_set_cursor_pos ? real_set_cursor_pos(x, y) : FALSE;\n}"
         },
         {
