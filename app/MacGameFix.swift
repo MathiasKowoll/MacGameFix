@@ -68,6 +68,12 @@ final class WindowLog: ObservableObject {
 final class Model: ObservableObject {
     @Published var hits: [Hit] = []
     @Published var libraries: [URL] = []
+    /// Each searched folder's status (LibraryFolder.Status), by LibraryFolder.key: a disk
+    /// not connected, one macOS will not let this app read, one it cannot write.
+    @Published var libraryStatus: [String: LibraryFolder.Status] = [:]
+    /// The folders the user added, by the searched folder each one is (LibraryFolder.key of
+    /// LibraryFolder.common), from the last scan: a look at a disk is never made in the window.
+    @Published var extraByLibrary: [String: [URL]] = [:]
     @Published var busy = false {
         didSet {
             WindowApp.busy = busy
@@ -622,14 +628,32 @@ final class Model: ObservableObject {
         panel.message = "Choose a Steam library, its steamapps/common folder, or a game folder."
         guard panel.runModal() == .OK else { return }
         var list = extraFolders
-        for u in panel.urls where !list.contains(u) { list.append(u) }
+        var keys = Set(list.map(LibraryFolder.key)).union(extraByLibrary.keys)
+        for chosen in panel.urls {
+            // Kept as it is searched: a library's own folder or its steamapps is its steamapps/common.
+            let u = LibraryFolder.common(for: chosen)
+            if keys.insert(LibraryFolder.key(u)).inserted { list.append(u) }
+        }
         extraFolders = list
         scan()
     }
 
-    func removeExtra(_ url: URL) {
-        extraFolders = extraFolders.filter { $0 != url }
+    /// Whether a searched folder is one the user added, chosen as it is searched or, as a
+    /// library was kept before 2026-12-09, as its library's own folder.
+    func isExtra(_ lib: URL) -> Bool { extraByLibrary[LibraryFolder.key(lib)] != nil }
+
+    func removeExtra(_ lib: URL) {
+        let added = extraByLibrary[LibraryFolder.key(lib)] ?? [lib]
+        extraFolders = extraFolders.filter { u in !added.contains { $0.path == u.path } }
         scan()
+    }
+
+    /// How many of the games found are in this searched folder: in it, or the folder itself.
+    func gameCount(in lib: URL) -> Int {
+        let key = LibraryFolder.key(lib)
+        return Set(hits.filter { LibraryFolder.key($0.folder) == key
+                                 || LibraryFolder.key($0.folder.deletingLastPathComponent()) == key }
+                       .map(\.folder.path)).count
     }
 
     func scan() {
@@ -650,6 +674,13 @@ final class Model: ObservableObject {
             notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
             let (libs, found) = await Task.detached { Libraries.find(games, extra: extra) }.value
             libraries = libs
+            // A disk not connected, not readable or read-only is said, not taken for an empty library.
+            libraryStatus = await Task.detached {
+                Dictionary(libs.map { (LibraryFolder.key($0), LibraryFolder.status(of: $0)) }) { a, _ in a }
+            }.value
+            extraByLibrary = await Task.detached {
+                Dictionary(grouping: extra) { LibraryFolder.key(LibraryFolder.common(for: $0)) }
+            }.value
             hits = found
             // A game kept applied keeps the prefixes it was marked with, of those still there.
             for i in hits.indices where hits[i].game.needsPrefix {
@@ -668,6 +699,13 @@ final class Model: ObservableObject {
             }
             busy = false
             status = found.isEmpty ? "No supported game found in these folders." : "\(found.count) game(s) found."
+            // A library macOS's Steam lists on a disk that is not connected, or one this app may
+            // not read, is the usual reason a game on an external disk is missing: said here too.
+            let unread = libs.filter { libraryStatus[LibraryFolder.key($0)]?.readable == false }.count
+            if unread > 0 {
+                status += unread == 1 ? " One folder could not be searched: see Settings › Folders searched."
+                    : " \(unread) folders could not be searched: see Settings › Folders searched."
+            }
             // The CrossOver installs too, which a tab opened during this look could not ask for.
             if engineRows.isEmpty { scanEngine() }
         }
@@ -3477,10 +3515,22 @@ struct SettingsView: View {
             Section {
                 DisclosureGroup("Folders searched (\(model.libraries.count))") {
                     ForEach(model.libraries, id: \.self) { lib in
-                        HStack {
-                            Text(lib.path).font(.caption).lineLimit(1).truncationMode(.middle).help(lib.path)
+                        let state = model.libraryStatus[LibraryFolder.key(lib)]
+                        HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(lib.path).font(.caption).lineLimit(1).truncationMode(.middle).help(lib.path)
+                                if let words = state?.words {
+                                    Text(words).font(.caption)
+                                        .foregroundStyle(state?.readable == false ? .orange : .secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
                             Spacer()
-                            if model.extraFolders.contains(lib) {
+                            if state?.readable != false {
+                                let n = model.gameCount(in: lib)
+                                Text(n == 1 ? "1 game" : "\(n) games").font(.caption).foregroundStyle(.secondary)
+                            }
+                            if model.isExtra(lib) {
                                 Button("Remove") { model.removeExtra(lib) }.font(.caption).disabled(model.busy)
                             }
                         }

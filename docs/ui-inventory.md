@@ -70,7 +70,7 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
 
 **Button row** (962-971). All buttons are disabled while busy.
 - **"Scan"**: looks through the libraries again and asks each game's installer for its state.
-- **"Add Folder…"**: opens a folder picker (multiple folders allowed). Its message is "Choose a Steam library, its steamapps/common folder, or a game folder." (309-320). The chosen folders are saved and a scan runs.
+- **"Add Folder…"**: opens a folder picker (multiple folders allowed). Its message is "Choose a Steam library, its steamapps/common folder, or a game folder." (309-320). The chosen folders are saved and a scan runs. A library's own folder, or its `steamapps`, is saved and searched as its `steamapps/common` (`LibraryFolder.common`), so all three choices find the games.
 - **"Select All"**: selects every row the current filter shows.
 - **"Install Selected"**: installs on the selected rows that are not already "Installed", and skips a selected row waiting for a recipe (375). Its keyboard shortcut is Return (968).
   - When a selected row's fix changes a macOS game's app (Cyberpunk 2077), the "Change <game>'s app?" alert asks first (section 3, L; 380, 415-433). Cancel installs nothing, on any row.
@@ -323,7 +323,8 @@ Below the rows:
 - A **"Report…"** button when the event has a report link.
 
 **"Games"** (2187-2202)
-- A disclosure group **"Folders searched (<n>)"** listing every library path. The ones the user added have a **"Remove"** button.
+- A disclosure group **"Folders searched (<n>)"** listing every library path, with the number of games found in it. The ones the user added have a **"Remove"** button.
+- Under a path, a line when the folder could not be searched as usual (`LibraryFolder.Status`), in orange when no game in it can be found: the disk is not connected (a `/Volumes/<name>` that is not mounted), the folder is not there, macOS does not let MacGameFix read it (Privacy & Security, Removable or Network Volumes, or Full Disk Access), or the disk is read-only (NTFS, which macOS does not write, is named). After a scan with such a folder, the status line adds "One folder could not be searched: see Settings › Folders searched."
 - **"Add Folder…"**, the same as on the Games tab.
 
 **"Log"**, a disclosure group (2204-2214)
