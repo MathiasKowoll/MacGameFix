@@ -301,8 +301,11 @@ And one is the place every NotProton game's fix is installed from:
   after a Steam update; removing Game fixes takes those fixes out and stops
   keeping them. Games lists the NotProton games and their state but has no Install for them, except the
   fixes installed only by hand (Ori's shaders, FC 27's Live Editor).
-  The games that the table leaves out are installed this way too. Left out
-  of the table: NINJA GAIDEN 4 (it renames the game's own files),
+  The games that the table leaves out are installed this way too. NINJA
+  GAIDEN 4 is in the table since 2026-12-08: its fix's DLL turns DirectStorage
+  off in the game, so its row renames no file of the game's (beside the game,
+  on CrossOver, `DirectStorage/dstoragecore.dll` is renamed as well). Left out
+  of the table:
   RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5, whose videos the Video
   codecs row plays where the Game fix row is offered, Marvel's Spider-Man 2
   (it rebuilds its shaders from the game's own executable), Forza Horizon 5

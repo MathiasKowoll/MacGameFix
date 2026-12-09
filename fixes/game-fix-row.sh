@@ -19,7 +19,11 @@
 #   gfr_also_install, gfr_also_restore, gfr_also_status   functions an installer may define
 #                  before gfr_main for what its fix needs beside the row, whichever way it is in
 #                  (a file of the game's that has to be renamed): run after the row's install and
-#                  restore, and asked for the word once the row itself reads installed
+#                  restore, and asked for the word once the row itself reads installed. A fix
+#                  with gfr_also_install cannot be laid down before the game (gfr_main_ahead).
+#                  None defines it or gfr_also_status since 2026-12-08, when NINJA GAIDEN 4's
+#                  DLL began turning DirectStorage off itself; its gfr_also_restore stays, for
+#                  the rename an older install made
 #   gfr_main <this script> <mode> <way, or empty> <the installer's own arguments>...
 #                  the whole of it for an installer with nothing of its own to carry between
 #                  the ways: called once the game, its executables and the fix's DLL are known
