@@ -1023,12 +1023,22 @@ enum Agent {
         let macOS = ProcessInfo.processInfo.operatingSystemVersionString
         var events: [AgentEvent] = []
         for kept in recorded {
-            guard let game = games.first(where: { $0.name == kept.name && $0.byHand != nil }) else { continue }
+            let key = "hand:" + kept.key
+            // A fix the catalog no longer has, or a folder that is there without the game (Steam
+            // uninstalled it): nothing is left to say of it, and its memory goes. A folder that is
+            // not there at all may be on a disk that is away: kept, and the menu leaves it out
+            // meanwhile (KeptLine.byHand).
+            guard let game = games.first(where: { $0.name == kept.name && $0.byHand != nil }) else {
+                if !games.isEmpty { state.games[key] = nil }
+                continue
+            }
             let folder = URL(fileURLWithPath: kept.folder)
-            guard game.isRooted(at: folder) else { continue }
+            guard game.isRooted(at: folder) else {
+                if FileManager.default.fileExists(atPath: kept.folder) { state.games[key] = nil }
+                continue
+            }
             let steam = SteamApp.of(folder: folder)
             if let steam, !steam.settled { continue } // Steam is still writing the game.
-            let key = "hand:" + kept.key
             var memory = state.games[key] ?? GameMemory()
             // Recorded after an install that worked: in place until an installer says otherwise.
             let was = memory.state.isEmpty ? "installed" : memory.state

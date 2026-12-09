@@ -232,10 +232,11 @@ until you turn it on, and the fixes stay in the games' own folders as before.
   Wisps' compiles for minutes with the Mac working hard, and EA SPORTS FC 27's
   asks for your Live Editor folder, so each runs only when you press its own
   *Install…* in its row (*Install Again…* once it is in). Their Keep column
-  shows a hand. Every other game can be kept. The agent still watches these
-  two once they are in, without installing anything (below, *A fix installed
-  from the window only*): when one needs installing again it says so once, and
-  the menu bar reads *Needs you: <game>…*.
+  shows a hand. Every other game can be kept. With *Run in the background,
+  from the menu bar* on, the agent still watches these two once they are in,
+  without installing anything (below, *A fix installed from the window only*):
+  when one needs installing again it says so once, and the menu bar reads
+  *Needs you: <game>…*.
 
   Mark a game with *Keep it applied*, and turn on *Run in
   the background, from the menu bar*. That starts a small agent (a LaunchAgent,
@@ -446,16 +447,22 @@ a shader list for the new version. FC 27's installer writes
 build, FC27.exe's size and time) and answers "broken" with "Why: the game
 updated since your Live Editor was installed" once FC27.exe changed; a new build
 that leaves FC27.exe as it was is no game update, and keeping the Live Editor in
-use, *Update* or a cancelled panel leave it said. At Play, `fc27-le-play.sh`
+use, *Update*, a cancelled panel or the folder already in use chosen again (the
+panel opens where the last one was chosen) leave it said: only a folder that is
+copied writes the file again. At Play, `fc27-le-play.sh`
 compares the same file and `fc27-le-run.cmd` writes in its window "EA SPORTS FC
 27 updated after Live Editor was installed: Live Editor needs its version for
-this update (MacGameFix > Games)." No dialog. FC 27's, F1 25's and Red
+this update (MacGameFix > Games)." at the start, and again when the game ends,
+with a pause, since a game that ends right after its logo leaves no time to read
+the first one. No dialog. FC 27's, F1 25's and Red
 Dead Redemption 2's answer "blocked", not "norecipe", for a runner they are not
 for, a CrossOver bottle or no prefix: no catalog ends any of these. Ori's shaders are for NotProton alone (`# MGVF-ONLY:
 notproton`): the CrossOver tab lists the game as *Works only with NotProton*. Its Keep column shows a hand whose tooltip gives the
 reason, and the agent never installs it, even if an older setting kept it. After
 an install of it that worked the window records it, with its folder and prefix,
-in `automatic.json`'s `byHandInstalled` (and takes it out after a removal). The
+in `automatic.json`'s `byHandInstalled` (and takes it out after a removal); a
+Scan records one it finds in place that is not recorded yet, such as Ori's
+shaders compiled before the agent watched them. The
 agent asks such a fix's installer `--status` alone, with `MGVF_STATUS_ONLY=1`,
 when Steam's build of the game, the macOS build or the catalog changed, every
 6 hours (a new runner or D3DMetal), and at every pass while it needs the person,
@@ -463,8 +470,10 @@ but not while an installer holds the install lock. When it goes from in place
 to "broken" or an older build it posts one notification, titled with the game:
 "Its fix needs installing again: <the installer's reason>." The menu bar then
 has *Needs you: <game>…*, which opens the window on the games that need you
-(`--review`; the toggle *Only the games that need you*), until the agent sees it
-in place again. *Remove Fix…*,
+(`--review`; the toggle *Only the games that need you*, which goes off by itself
+once no game is left to review), until the agent sees it in place again. The line
+is left out while the game's folder is not there, and *Look at the Games Now*
+works for such a fix even with no game kept. *Remove Fix…*,
 in the row's context menu, takes it out after saying what stays behind, which
 the installer's `# MGVF-BY-HAND-REMOVE: <sentence>` line gives (`byHandRemove`).
 Such a fix is never offered *Install with Steam Open*: FC 27's installer

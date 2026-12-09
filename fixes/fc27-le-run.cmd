@@ -144,6 +144,13 @@ rem makes it put the game's own EA AntiCheat launcher back.
 taskkill /im Launcher.exe >> "%log%" 2>&1
 ping -n 4 127.0.0.1 > nul
 echo end %time% >> "%log%"
+rem After a game update the game most likely ended right after its logo, and the line said at the
+rem start was under the launcher and the game: said again, and the window waits to be read.
+if not "%FC27_UPDATED%"=="1" goto closed
+echo.
+echo EA SPORTS FC 27 updated after Live Editor was installed: Live Editor needs its version for this update (MacGameFix ^> Games).
+pause
+:closed
 exit /b 0
 
 :first

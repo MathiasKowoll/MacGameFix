@@ -880,14 +880,22 @@ eupd() { env -i HOME="$ehome" PATH=/usr/bin:/bin STEAM_COMPAT_APP_ID=4080220 NOT
 [ "$(eupd)" = "updated=1" ] && [ "$(eupd STEAM_COMPAT_INSTALL_PATH="$ec/game")" = "updated=1" ] \
   && /usr/bin/grep -q '^if not "%FC27_UPDATED%"=="1" goto updatedsaid' "$FIX/fc27-le-run.cmd" \
   && /usr/bin/grep -qF 'echo EA SPORTS FC 27 updated after Live Editor was installed: Live Editor needs its version for this update (MacGameFix ^> Games).' "$FIX/fc27-le-run.cmd" \
-  && say ok "fc 27's play script: after a game update it tells the batch file, which says it in its window at Play" || say FAIL "fc 27 play: updated ($(eupd))"
+  && [ "$(/usr/bin/sed -n '/^:close$/,/^exit \/b 0$/p' "$FIX/fc27-le-run.cmd" | /usr/bin/grep -c -e '^if not "%FC27_UPDATED%"=="1" goto closed$' -e '^echo EA SPORTS FC 27 updated after Live Editor was installed: ' -e '^pause$')" = 3 ] \
+  && say ok "fc 27's play script: after a game update it tells the batch file, which says it in its window at Play, and again when the game ends, with a pause" || say FAIL "fc 27 play: updated ($(eupd))"
 MGVF_LIVE_EDITOR=keep ewin > /dev/null 2>&1; ek="$(e1st)"; : > "$ec/answer"; ewin > /dev/null 2>&1; ec2="$(e1st)"
 MGVF_UPDATE=1 ewin > /dev/null 2>&1
 [ "$ek" = broken ] && [ "$ec2" = broken ] && [ "$(e1st)" = broken ] \
   && say ok "fc 27 in NotProton: keeping the Live Editor in use, a cancelled chooser or an Update leave the game update said" || say FAIL "fc 27: kept after an update ($ek, $ec2, $(e1st))"
-MGVF_LIVE_EDITOR="$ec/newer/FC 27 LE v2" e1 > /dev/null 2>&1
-[ "$(e1st)" = installed ] && /usr/bin/grep -qx 'buildid = 700' "$emark" && [ "$(eupd)" = "updated=" ] \
-  && say ok "fc 27 in NotProton: a Live Editor folder chosen after the update ends it, at Play too" || say FAIL "fc 27: chosen after the update ($(e1st), $(eupd))"
+# The chooser opens where the last folder was chosen: that folder again, the Live Editor in use,
+# is no new one, and the update stays said, in the install's words too.
+eout="$(MGVF_LIVE_EDITOR="$ec/newer/FC 27 LE v2" e1 2>&1)"
+[ "$(e1st)" = broken ] && ! /usr/bin/grep -qx 'buildid = 700' "$emark" && [ "$(eupd)" = "updated=1" ] \
+  && case "$eout" in *"the game update is still said: this is the Live Editor chosen before it"*) true ;; *) false ;; esac \
+  && say ok "fc 27 in NotProton: the Live Editor in use chosen again after the update leaves the update said" || say FAIL "fc 27: same folder after the update ($(e1st), $(eupd)): $eout"
+editor "$ec/newer/FC 27 LE v3" three 202612060000
+MGVF_LIVE_EDITOR="$ec/newer/FC 27 LE v3" e1 > /dev/null 2>&1
+[ "$(e1st)" = installed ] && /usr/bin/grep -qx 'buildid = 700' "$emark" && [ "$(eupd)" = "updated=" ] && [ "$(cat "$estore/LiveEditor/FCLiveEditor.DLL")" = three ] \
+  && say ok "fc 27 in NotProton: a new Live Editor folder chosen after the update ends it, at Play too" || say FAIL "fc 27: chosen after the update ($(e1st), $(eupd))"
 mv "$emark" "$emark.away"; printf 'older' >> "$ec/game/FC27.exe"
 [ "$(e1st)" = installed ] && [ "$(eupd)" = "updated=" ] && say ok "fc 27 in NotProton: an install from before the note reads as it did" || say FAIL "fc 27: no note ($(e1st))"
 mv "$emark.away" "$emark"; MGVF_LIVE_EDITOR="$ec/newer/FC 27 LE v2" e1 > /dev/null 2>&1; rm -f "$W/appmanifest_4080220.acf"

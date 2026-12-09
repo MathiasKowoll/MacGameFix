@@ -256,10 +256,16 @@ chosen() {
   [ -n "$d" ] && printf '%s\n' "$d"
   return 0
 }
+# TOOK=1 once a folder was copied; the Live Editor already in use chosen again copies nothing.
+TOOK=0
 take_editor() {  # <folder>
   local from="$1"
   if editor_ok && cmp -s "$from/FCLiveEditor.DLL" "$EDITOR/FCLiveEditor.DLL" && cmp -s "$from/Launcher.exe" "$EDITOR/Launcher.exe"; then
-    echo "  $from is the Live Editor already in use: kept in $EDITOR"; return 0
+    echo "  $from is the Live Editor already in use: kept in $EDITOR"
+    # The chooser opens where the last folder was chosen: that folder again is no Live Editor for
+    # a game update, and the update stays said.
+    game_updated && echo "  the game update is still said: this is the Live Editor chosen before it"
+    return 0
   fi
   mkdir -p "$STORE"
   rm -rf "$EDITOR.new"
@@ -268,6 +274,7 @@ take_editor() {  # <folder>
   rm -rf "$EDITOR.new/Logs"
   if [ -d "$EDITOR" ]; then rm -rf "$EDITOR.previous"; mv "$EDITOR" "$EDITOR.previous"; echo "  the copy that was in use is kept as $EDITOR.previous"; fi
   mv "$EDITOR.new" "$EDITOR"
+  TOOK=1
   echo "  copied from $from"
 }
 
@@ -380,8 +387,9 @@ fi
 # The steps in plain words: the window shows the words after "] " up to the first ":".
 if [ -n "$FROM" ]; then
   echo "[1/3] copying your Live Editor"; take_editor "$FROM" || exit 1
-  # A folder chosen is the Live Editor for the game as it is now; keeping the one in use is not.
-  write_installed_for
+  # A folder chosen and copied is the Live Editor for the game as it is now; keeping the one in
+  # use is not, nor choosing it again.
+  if [ "$TOOK" = 1 ]; then write_installed_for; fi
 else echo "[1/3] keeping your Live Editor"; echo "  kept in $EDITOR"; fi
 editor_ok || refuse "the Live Editor folder is not usable in $EDITOR."
 

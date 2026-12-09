@@ -1529,12 +1529,38 @@ check 'has "$OUT" "ok Fake Hand Word: Its fix needs installing again: the game c
 M="$(menu)"
 check 'has "$M" "needs you | Needs you: Fake Hand Word… | Its fix needs installing again: the game changed since it was done." && ! has "$M" "summary |"' "the menu bar says Needs you for it, apart from the games kept"
 check '! has "$(agent)" "Fake Hand Word" && has "$(menu)" "Needs you: Fake Hand Word…"' "it is said once, and the menu keeps saying it"
+check 'has "$(menu)" "look now | on" && has "$(handset "[]"; menu)" "look now | off"' "Look at the Games Now is there for a fix installed by hand alone, with no game kept"
+handset "[{\"name\":\"Fake Hand Word\",\"folder\":\"$HW\"}]"
+check '[ "$("$BIN" --games-rows --review 2>&1 | grep "^review |")" = "review | Only the games that need you (1) | on | Fake Hand Word" ]' "opened from Needs you, the window lists that game alone, with the toggle on"
+# Its folder gone (the game uninstalled, or its disk away): the menu leaves it out, and says it
+# again, with no second notification, once the folder is back.
+mv "$HW" "$HW.away"
+check '! has "$(agent)" "Fake Hand Word" && ! has "$(menu)" "Needs you"' "its folder gone, the menu stops saying Needs you for it"
+mv "$HW.away" "$HW"
+check '! has "$(agent)" "Fake Hand Word" && has "$(menu)" "Needs you: Fake Hand Word…"' "back again, it is said in the menu, and not notified twice"
 hand installed
+check '[ "$("$BIN" --games-rows --review 2>&1 | grep "^review |")" = "review | no toggle | off" ]' "installed again in that window, the toggle goes off by itself and every game is listed, before the agent's next pass"
 check '! has "$(agent)" "Fake Hand Word" && ! has "$(menu)" "Needs you"' "installed again from the window, the menu stops saying it at the agent's next pass"
+# A folder that is there without the game: Steam uninstalled it. Its memory goes, and the menu has
+# nothing to say of it even when the game comes back needing installing again; a new look does.
+hand broken "the game changed since it was done."; handsteam 4
+check 'has "$(agent)" "ok Fake Hand Word: Its fix needs installing again" && has "$(menu)" "Needs you: Fake Hand Word…"' "a new build needing it again is said again"
+mv "$HW/FakeHandWord.exe" "$HW/FakeHandWord.away"
+check '! has "$(agent)" "Fake Hand Word" && ! has "$(menu)" "Needs you"' "its game uninstalled with the folder left, the menu stops saying it and its memory goes"
+mv "$HW/FakeHandWord.away" "$HW/FakeHandWord.exe"; hand installed
+check '! has "$(agent)" "Fake Hand Word" && ! has "$(menu)" "Needs you"' "the game back and in place, nothing is said"
 hand outdated "MacGameFix has a newer part for the game."; handsteam 3
 check 'has "$(agent)" "ok Fake Hand Word: Its fix needs installing again: MacGameFix has a newer part for the game."' "an older build of it is said too, a name's capital kept"
 handset '[]'; rm -f "$HW/RUNS"
 check '! has "$(agent)" "Fake Hand Word" && [ ! -e "$HW/RUNS" ] && ! has "$(menu)" "Needs you"' "removed from the window, it is no longer asked or said"
+# A fix installed by hand before the agent watched such fixes (before step 4) is not recorded: a
+# look records it when it is in place, and only then.
+handrec() { /usr/bin/python3 -c 'import json,sys; print(";".join(g["name"] + " " + g["folder"] for g in json.load(open(sys.argv[1])).get("byHandInstalled", [])))' "$SUPPORT/MacGameFix/automatic.json"; }
+hand half "the second part is not in place"
+check '[ -z "$("$BIN" --by-hand-watch 2>&1)" ] && [ -z "$(handrec)" ]' "a fix installed by hand that is not in place is not recorded for the agent"
+hand installed
+check '[ "$("$BIN" --by-hand-watch 2>&1)" = "watched | Fake Hand Word" ] && [ "$(handrec)" = "Fake Hand Word $(cd "$HW" && pwd -P)" ] && [ -z "$("$BIN" --by-hand-watch 2>&1)" ] && [ "$(handrec)" = "Fake Hand Word $(cd "$HW" && pwd -P)" ]' "one in place from before is recorded at a look, once"
+handset '[]'
 rm -f "$SUPPORT/Steam/steamapps/appmanifest_5455.acf"; rowset '[]' '[]' true
 rm -f "$HW/WORD" "$HW/WHY"
 printf 'half\n' > "$PWX/WORD"; printf 'the second key is missing\n' > "$PWX/WHY"
