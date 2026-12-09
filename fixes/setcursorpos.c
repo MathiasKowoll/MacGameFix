@@ -41,7 +41,7 @@
  * game's import of that function here (mgf-game-fixes.c). The real one is
  * found by name in user32.dll, which the redirect does not touch. Logs to
  * setcursorpos.log beside itself: a line at load, the counts at minutes 1 to 5
- * and then every 5 minutes to 30 when they changed, and at exit.
+ * and then every 5 minutes to 130 when they changed, and at exit.
  *
  * Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
  * SPDX-License-Identifier: GPL-3.0-or-later
