@@ -5,16 +5,18 @@
   "executable": "Nioh3.exe",
   "carrierDirectory": null,
   "alsoRuns": [],
-  "summary": "Cutscene runs with sound, picture black. Same bridge as DYNASTY WARRIORS on a different carrier; its VP9 is decoded by the fix's own reader, since Preview's decoder draws magenta blocks into it.",
+  "summary": "Cutscene runs with sound, picture black. Same bridge as DYNASTY WARRIORS on a different carrier; its VP9 is decoded by the fix's own reader, since Preview's decoder draws magenta blocks into it. By NotProton's Game fix row, a SetCursorPos that is not made when the cursor is already there spares the game a message for each re-centring in play.",
   "page": "legacy/wiki/Nioh-3.md",
   "installs": [
     "amd_ags_x64-nioh3.dll",
     "mgvf-asf-reader-LICENCES.md",
     "mgvf-asf-reader.dll",
-    "pe.pl"
+    "pe.pl",
+    "setcursorpos.dll"
   ],
   "builtFrom": [
     "dwo-video-bridge.c",
+    "setcursorpos.c",
     "asf-reader.c",
     "wmv-dmo.c",
     "wm-reader.c",
@@ -32,9 +34,14 @@
       "file": "dwo-video-bridge.c",
       "symbol": "res_get_shared_handle",
       "note": "On the D3D11 side IDXGIResource::GetSharedHandle returns E_NOTIMPL; the bridge hands out a handle of its own that the D3D12 side recognises."
+    },
+    {
+      "file": "setcursorpos.c",
+      "symbol": "SetCursorPos",
+      "note": "A.O.T. 3 DEMO's fix, unchanged: by NotProton's Game fix row the game's import of SetCursorPos reaches this. A call that would not move the cursor returns TRUE and is not made, so Wine's server queues no WM_MOUSEMOVE for it; any other goes to user32's own."
     }
   ],
   "cause": "The cutscenes and skill demonstrations are VP9 in WebM, decoded by IMFSourceReader on a D3D11 device and presented by a D3D12 renderer: the frames the D3D11 decoder produces never reach the renderer; and a stock CrossOver 26.3 ships nothing that opens a WebM, so there the game never opens its videos.",
-  "fix": "A bridge in amd_ags_x64.dll carries each decoded frame across to the D3D12 renderer, and the fix's own reader decodes the VP9, since Preview's decoder draws magenta blocks into it. On CrossOver Preview 27 that is all it needs.",
+  "fix": "A bridge in amd_ags_x64.dll carries each decoded frame across to the D3D12 renderer, and the fix's own reader decodes the VP9, since Preview's decoder draws magenta blocks into it. On CrossOver Preview 27 that is all it needs. By NotProton's Game fix row, a SetCursorPos that would not move the cursor is not made, so the game's re-centring in play stops piling up messages (felt smoother, 2026-12-08).",
   "crossover": "Preview 27 (2026-12-01)"
 }

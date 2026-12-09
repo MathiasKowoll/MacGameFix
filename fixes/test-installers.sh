@@ -2170,11 +2170,16 @@ a3f --install --plugin > "$W/aot3full.more1.log" 2>&1 && [ "$(a3fst)" = installe
   || say FAIL "aot3full by the row: two DLLs ($(a3fst), $(tail -2 "$W/aot3full.more1.log"))"
 a3f --restore > "$W/aot3full.more2.log" 2>&1 && [ "$(a3fst)" = absent ] && [ ! -e "$a3fd" ] \
   && say ok "aot3full by the row: restore takes it out" || say FAIL "aot3full by the row: restore ($(a3fst), $(tail -2 "$W/aot3full.more2.log"))"
-# Nioh 3 shares the bridge and not the cursor fix: its fix.txt is the one line it always was.
+# Nioh 3 has the bridge and the cursor fix by the row, each on its line of fix.txt (2026-12-09).
+n3d="$gplug/mgf-game-fixes/990007"
 n3 --install --plugin > "$W/nioh3.more.log" 2>&1 && [ "$(n3st)" = installed ] \
-  && [ "$(/usr/bin/grep -v '^#' "$gplug/mgf-game-fixes/990007/fix.txt")" = 'Nioh3.exe|mgf-amd_ags_x64-nioh3.dll' ] \
-  && [ ! -e "$gplug/mgf-game-fixes/990007/mgf-setcursorpos.dll" ] \
-  && say ok "nioh3 by the row: still the bridge alone, no SetCursorPos fix" || say FAIL "nioh3 by the row: next to aot3 ($(n3st), $(tail -2 "$W/nioh3.more.log"))"
+  && [ "$(/usr/bin/grep -v '^#' "$n3d/fix.txt")" = "$(printf '%s\n' 'Nioh3.exe|mgf-amd_ags_x64-nioh3.dll' 'Nioh3.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos')" ] \
+  && cmp -s "$n3d/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" && cmp -s "$n3d/mgf-amd_ags_x64-nioh3.dll" "$FIX/amd_ags_x64-nioh3.dll" \
+  && say ok "nioh3 by the row: the bridge and the SetCursorPos fix, each on its line of fix.txt" || say FAIL "nioh3 by the row: two DLLs ($(n3st), $(tail -2 "$W/nioh3.more.log"))"
+rm -f "$n3d/mgf-setcursorpos.dll"
+[ "$(n3st)" = half ] && n3 --install --plugin > "$W/nioh3.more2.log" 2>&1 && [ "$(n3st)" = installed ] && cmp -s "$n3d/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" \
+  && say ok "nioh3 by the row: without the SetCursorPos fix it reads half, and installing again brings it" \
+  || say FAIL "nioh3 by the row: a missing second DLL ($(n3st), $(tail -2 "$W/nioh3.more2.log" 2>/dev/null))"
 n3 --restore > /dev/null 2>&1; [ "$(n3st)" = absent ] || say FAIL "nioh3 by the row: restore after the aot3 test ($(n3st))"
 # The second row's names: an installer has all of its executables there or none, since a game
 # uses one row, and NotProton reads 8 processes from a row.
