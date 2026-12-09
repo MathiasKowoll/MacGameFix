@@ -153,6 +153,11 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
     # The word its row shows when it must be done again by hand (MGVF-BY-HAND-BROKEN: <words>),
     # where --status answers "broken": "Compile again", not the global "Needs repair".
     by_hand_broken = re.search(r"^# MGVF-BY-HAND-BROKEN: (.*)$", text, re.M)
+    # What the row says under that word, in place of the installer's reason (MGVF-BY-HAND-BROKEN-LINE:
+    # <sentences>), and a page the person needs for it (MGVF-BY-HAND-PAGE: <button> | <url>): FC 27's
+    # "The game updated. Live Editor works only with…" and Live Editor's Page.
+    by_hand_broken_line = re.search(r"^# MGVF-BY-HAND-BROKEN-LINE: (.*)$", text, re.M)
+    by_hand_page = re.search(r"^# MGVF-BY-HAND-PAGE: (.*)$", text, re.M)
     # What the window asks before such a fix is installed (MGVF-BY-HAND-ASK: <title> | <text> |
     # <button>): how long it takes, what it will ask for. Its row's button verbs (MGVF-BY-HAND-BUTTONS:
     # <not installed> | <installed> [| <to do again>]), and the grey line under a fix not installed
@@ -238,6 +243,8 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
             **({"byHand": by_hand.group(1).strip()} if by_hand else {}),
             **({"byHandRemove": by_hand_remove.group(1).strip()} if by_hand and by_hand_remove else {}),
             **({"byHandBroken": by_hand_broken.group(1).strip()} if by_hand and by_hand_broken else {}),
+            **({"byHandBrokenLine": by_hand_broken_line.group(1).strip()} if by_hand and by_hand_broken_line else {}),
+            **({"byHandPage": fields(by_hand_page, (2,))} if by_hand and by_hand_page else {}),
             **({"byHandAsk": fields(by_hand_ask, (3,))} if by_hand and by_hand_ask else {}),
             **({"byHandButtons": fields(by_hand_buttons, (2, 3))} if by_hand and by_hand_buttons else {}),
             **({"byHandLine": by_hand_line.group(1).strip()} if by_hand and by_hand_line else {}),

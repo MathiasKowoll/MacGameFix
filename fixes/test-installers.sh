@@ -861,6 +861,36 @@ printf '%s\n' "$ec/newer/FC 27 LE v2" > "$ec/answer"; ewin > /dev/null 2>&1
 mkdir -p "$ec/notit"; echo x > "$ec/notit/Launcher.exe"
 eout="$(MGVF_LIVE_EDITOR="$ec/notit" e1 2>&1)" && say FAIL "fc 27: took a folder that is no Live Editor" || { case "$eout" in *'is not a Live Editor folder'*) true ;; *) false ;; esac && [ "$(cat "$estore/LiveEditor/FCLiveEditor.DLL")" = two ] \
   && say ok "fc 27 in NotProton: a folder that is no Live Editor is refused, and the one in use stays" || say FAIL "fc 27: notit: $eout"; }
+# A game update after the Live Editor was chosen (step 4 of the Games redesign, 2026-12-09): the
+# folder chosen writes installed-for.txt (Steam's build, FC27.exe's size and time); --status reads
+# broken with its reason only once FC27.exe changed, not for a new build alone, and only a folder
+# chosen again ends it. The play script hands the batch file FC27_UPDATED for its window.
+emark="$estore/installed-for.txt"
+[ -f "$emark" ] && [ "$(/usr/bin/sed -n 's/^exe = //p' "$emark")" = "$(stat -L -f '%z %m' "$ec/game/FC27.exe")" ] \
+  && /usr/bin/grep -qx "folder = $ec/game" "$emark" && /usr/bin/grep -qx 'buildid = ' "$emark" \
+  && say ok "fc 27 in NotProton: a Live Editor folder chosen notes FC27.exe as it is, beside the copy" || say FAIL "fc 27: installed-for: $(cat "$emark" 2>/dev/null | tr '\n' ' ')"
+printf '"AppState"\n{\n\t"appid"\t\t"4080220"\n\t"buildid"\t\t"700"\n}\n' > "$W/appmanifest_4080220.acf"
+[ "$(e1st)" = installed ] && say ok "fc 27 in NotProton: a new build from Steam that leaves FC27.exe as it was is no game update" || say FAIL "fc 27: build alone ($(e1st))"
+printf 'a new version' >> "$ec/game/FC27.exe"; touch -t 202612050000 "$ec/game/FC27.exe"
+eout="$(e1 --status 2>&1)"
+[ "$(e1st)" = broken ] && case "$eout" in *"Why: the game updated since your Live Editor was installed"*) true ;; *) false ;; esac \
+  && say ok "fc 27 in NotProton: FC27.exe changed after the Live Editor was chosen reads broken, and says the game updated" || say FAIL "fc 27: game updated ($(e1st)): $eout"
+printf '#!/bin/sh\nprintf "updated=%%s\\n" "${NOTPROTON_ENV_FC27_UPDATED:-}"\n' > "$ec/tool-upd"; chmod +x "$ec/tool-upd"
+eupd() { env -i HOME="$ehome" PATH=/usr/bin:/bin STEAM_COMPAT_APP_ID=4080220 NOTPROTON_MGF_MODTOOL=1 "$@" "$estore/fc27-le-play.sh" "$ec/tool-upd" waitforexitandrun 'steam2ea://launchgame/4080220?platform=steam'; }
+[ "$(eupd)" = "updated=1" ] && [ "$(eupd STEAM_COMPAT_INSTALL_PATH="$ec/game")" = "updated=1" ] \
+  && /usr/bin/grep -q '^if not "%FC27_UPDATED%"=="1" goto updatedsaid' "$FIX/fc27-le-run.cmd" \
+  && /usr/bin/grep -qF 'echo EA SPORTS FC 27 updated after Live Editor was installed: Live Editor needs its version for this update (MacGameFix ^> Games).' "$FIX/fc27-le-run.cmd" \
+  && say ok "fc 27's play script: after a game update it tells the batch file, which says it in its window at Play" || say FAIL "fc 27 play: updated ($(eupd))"
+MGVF_LIVE_EDITOR=keep ewin > /dev/null 2>&1; ek="$(e1st)"; : > "$ec/answer"; ewin > /dev/null 2>&1; ec2="$(e1st)"
+MGVF_UPDATE=1 ewin > /dev/null 2>&1
+[ "$ek" = broken ] && [ "$ec2" = broken ] && [ "$(e1st)" = broken ] \
+  && say ok "fc 27 in NotProton: keeping the Live Editor in use, a cancelled chooser or an Update leave the game update said" || say FAIL "fc 27: kept after an update ($ek, $ec2, $(e1st))"
+MGVF_LIVE_EDITOR="$ec/newer/FC 27 LE v2" e1 > /dev/null 2>&1
+[ "$(e1st)" = installed ] && /usr/bin/grep -qx 'buildid = 700' "$emark" && [ "$(eupd)" = "updated=" ] \
+  && say ok "fc 27 in NotProton: a Live Editor folder chosen after the update ends it, at Play too" || say FAIL "fc 27: chosen after the update ($(e1st), $(eupd))"
+mv "$emark" "$emark.away"; printf 'older' >> "$ec/game/FC27.exe"
+[ "$(e1st)" = installed ] && [ "$(eupd)" = "updated=" ] && say ok "fc 27 in NotProton: an install from before the note reads as it did" || say FAIL "fc 27: no note ($(e1st))"
+mv "$emark.away" "$emark"; MGVF_LIVE_EDITOR="$ec/newer/FC 27 LE v2" e1 > /dev/null 2>&1; rm -f "$W/appmanifest_4080220.acf"
 echo '# older' >> "$estore/fc27-le-play.sh"
 [ "$(e1st)" = outdated ] && e1 > /dev/null 2>&1 && [ "$(e1st)" = installed ] && say ok "fc 27 in NotProton: an older play script reads outdated, and installing again brings this one" || say FAIL "fc 27: outdated ($(e1st))"
 # The window's Update for that (MGVF_UPDATE=1): from the window, the chooser is not opened and the
@@ -2002,12 +2032,14 @@ osame=yes; for n in "" 1 2 3; do cmp -s "$om/functions$n.data" "$om/functions.da
 ori > "$o/again.log" 2>&1 && [ "$(tr '\n' ' ' < "$orun/skips.txt")" = "0 5 " ] && [ "$(wc -l < "$om/functions3.data" | tr -d ' ')" = 10 ] && [ "$(orist)" = installed ] \
   && say ok "ori shaders: a loader that stops half way is started again after its last draw" || say FAIL "ori shaders: restart ($(tr '\n' ' ' < "$orun/skips.txt"), $(tail -1 "$o/again.log"))"
 sed -i '' 's/"100"/"101"/' "$o/steamapps/appmanifest_1057090.acf"
-[ "$(orist)" = broken ] && [ "$(oriwhy)" = "the game changed since the shaders were compiled." ] && ori > /dev/null 2>&1 && [ "$(orist)" = installed ] \
-  && say ok "ori shaders: a game update shows broken and says the game changed, installing again compiles for it" || say FAIL "ori shaders: game update ($(orist): $(oriwhy))"
+[ "$(orist)" = broken ] && [ "$(oriwhy)" = "the game changed since the shaders were compiled. Compiling again may not work until macprotips publish a shader list for the new version of the game." ] && ori > /dev/null 2>&1 && [ "$(orist)" = installed ] \
+  && say ok "ori shaders: a game update shows broken, says the game changed and that compiling may wait for a list for its new version, and installing again compiles for it" || say FAIL "ori shaders: game update ($(orist): $(oriwhy))"
 echo "another" >> "$orun/lib/apple_gptk/external/D3DMetal.framework/D3DMetal"
-[ "$(orist)" = broken ] && [ "$(oriwhy)" = "D3DMetal changed since the shaders were compiled." ] && say ok "ori shaders: another D3DMetal shows broken, and says so" || say FAIL "ori shaders: other D3DMetal ($(orist): $(oriwhy))"
+[ "$(orist)" = broken ] && [ "$(oriwhy)" = "D3DMetal changed since the shaders were compiled." ] && say ok "ori shaders: another D3DMetal shows broken, and says so with no word of the list" || say FAIL "ori shaders: other D3DMetal ($(orist): $(oriwhy))"
+[ "$(OSHA=0123456789abcdef orist)" = broken ] && [ "$(OSHA=0123456789abcdef oriwhy)" = "D3DMetal and MacGameFix's shader list changed since the shaders were compiled." ] \
+  && say ok "ori shaders: a newer shader list from MacGameFix shows broken, and is named" || say FAIL "ori shaders: other list ($(OSHA=0123456789abcdef oriwhy))"
 sed -i '' 's/"101"/"102"/' "$o/steamapps/appmanifest_1057090.acf"
-[ "$(oriwhy)" = "the game and D3DMetal changed since the shaders were compiled." ] && say ok "ori shaders: two changes are named together" || say FAIL "ori shaders: two changes ($(oriwhy))"
+[ "$(oriwhy)" = "the game and D3DMetal changed since the shaders were compiled. Compiling again may not work until macprotips publish a shader list for the new version of the game." ] && say ok "ori shaders: two changes are named together" || say FAIL "ori shaders: two changes ($(oriwhy))"
 /usr/bin/sed -i '' 's/^compiled_with = .*/compiled_with = old/' "$g/mgf-shaders-compiled.txt"
 [ "$(orist)" = broken ] && [ "$(oriwhy)" = "Something changed since the shaders were compiled." ] && say ok "ori shaders: a marker of another form still reads broken, with a reason" || say FAIL "ori shaders: old marker ($(orist): $(oriwhy))"
 ori > /dev/null 2>&1

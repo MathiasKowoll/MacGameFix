@@ -1432,6 +1432,8 @@ mkdir -p "$T/res6"; cp "$T/res5"/* "$T/res6/"
 cat > "$T/res6/install-fakehand.sh" <<'SH'
 #!/bin/bash
 dir="$1"
+# Each run, with what it was asked and MGVF_STATUS_ONLY: the agent only ever asks --status.
+echo "${2:-install} ${MGVF_STATUS_ONLY:-}" >> "$dir/RUNS"
 case "${2:-}" in
   --status)
     if [ -f "$dir/WHY" ]; then echo "Why: $(cat "$dir/WHY")" >&2; fi
@@ -1463,6 +1465,12 @@ row = dict(table["byHand"][0]); row.update(name="Fake Hand Word", exe="FakeHandW
     byHand="It asks you something.", byHandRemove="Your own copy stays.", byHandBroken="Do it again",
     only=ori[0].get("only", "") if ori else "")
 table["byHand"].append(row)
+# One whose catalog says what to do when it must be done again, with a page for it
+# (MGVF-BY-HAND-BROKEN-LINE, MGVF-BY-HAND-PAGE), as FC 27's does.
+row = dict(table["byHand"][0]); row.update(name="Fake Hand Page", exe="FakeHandPage.exe", script="install-fakehand.sh",
+    byHand="It asks you for a folder.", byHandBroken="Needs a new one", byHandBrokenLine="The game updated. Choose a new one.",
+    byHandPage=["Its Page", "https://example.invalid/page"], byHandButtons=["Choose…", "Install Again…", "Choose New…"])
+table["byHand"].append(row)
 row = dict(table["games"][0]); row.update(name="Fake Prefix Why", exe="FakePrefixWhy.exe", script="install-fakepfxwhy.sh",
     needsPrefix=True, scope="prefix")
 table["games"].append(row)
@@ -1493,6 +1501,41 @@ hand blocked "Start the game once from Steam for macOS with NotProton, then Scan
 check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Not installed | orange: Start the game once from Steam for macOS with NotProton, then Scan again. | no line | no button |"' "one waiting for the game's first start reads Not installed, as the window's own first-start rows do"
 hand broken
 check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Do it again | no line | button Install Again… |"' "with no reason from its installer, only its word"
+# A catalog line for it to do again (MGVF-BY-HAND-BROKEN-LINE) says what to do in place of the
+# installer's reason, and its page (MGVF-BY-HAND-PAGE) is a button beside the row's own (step 4).
+HP="$LIB/Fake Hand Page"; mkdir -p "$HP"; touch "$HP/FakeHandPage.exe"
+printf 'broken\n' > "$HP/WORD"; printf 'the game updated since it was installed\n' > "$HP/WHY"
+check 'has "$(grow "Fake Hand Page")" "Fake Hand Page | Needs a new one | why: orange: The game updated. Choose a new one. | no line | button Choose New… | page Its Page https://example.invalid/page |"' "a fix installed by hand to do again says its catalog's line and has its page beside its button"
+printf 'installed\n' > "$HP/WORD"
+check 'L="$(grow "Fake Hand Page")"; has "$L" "Fake Hand Page | Installed |" && ! has "$L" "page " && ! has "$L" "Choose a new one"' "in place, neither the line nor the page"
+rm -rf "$HP"
+# The agent and a fix installed from the window only (step 4, the user 2026-12-09): recorded after an
+# install that worked (AutoSettings.byHandInstalled), it is never installed by the agent, only asked
+# --status with MGVF_STATUS_ONLY=1, when Steam's build, macOS or the catalog changed, at each recheck,
+# and at each pass while it needs the person. Going from in place to needing installing again is said
+# once, with the installer's reason, and the menu says "Needs you: <game>…" until it is in place again.
+handsteam() { printf '"AppState"\n{\n\t"appid"\t\t"5455"\n\t"name"\t\t"Fake Hand Word"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Hand Word"\n\t"buildid"\t\t"%s"\n}\n' "$1" > "$SUPPORT/Steam/steamapps/appmanifest_5455.acf"; }
+handset() { printf '{"kept":[],"byHandInstalled":%s,"updates":false,"modulesUpdates":false}' "$1" > "$SUPPORT/MacGameFix/automatic.json"; }
+handruns() { sort -u "$HW/RUNS" 2>/dev/null | tr '\n' ';'; }
+handsteam 1; handset "[{\"name\":\"Fake Hand Word\",\"folder\":\"$HW\"}]"
+hand installed; rm -f "$HW/RUNS"
+OUT="$(agent)"
+check '! has "$OUT" "Fake Hand Word" && [ "$(handruns)" = "--status 1;" ] && ! has "$(menu)" "Needs you"' "the agent asks a fix installed by hand --status alone, with MGVF_STATUS_ONLY=1, and says nothing while it is in place"
+hand broken "the game changed since it was done."; rm -f "$HW/RUNS"
+check '! has "$(agent)" "Fake Hand Word" && [ ! -e "$HW/RUNS" ]' "with nothing changed it is not asked again"
+handsteam 2
+OUT="$(agent)"
+check 'has "$OUT" "ok Fake Hand Word: Its fix needs installing again: the game changed since it was done." && [ "$(handruns)" = "--status 1;" ] && [ "$(cat "$HW/WORD")" = broken ]' "a new build of the game: asked again, read-only, and that it needs installing again is said with the installer's reason"
+M="$(menu)"
+check 'has "$M" "needs you | Needs you: Fake Hand Word… | Its fix needs installing again: the game changed since it was done." && ! has "$M" "summary |"' "the menu bar says Needs you for it, apart from the games kept"
+check '! has "$(agent)" "Fake Hand Word" && has "$(menu)" "Needs you: Fake Hand Word…"' "it is said once, and the menu keeps saying it"
+hand installed
+check '! has "$(agent)" "Fake Hand Word" && ! has "$(menu)" "Needs you"' "installed again from the window, the menu stops saying it at the agent's next pass"
+hand outdated "MacGameFix has a newer part for the game."; handsteam 3
+check 'has "$(agent)" "ok Fake Hand Word: Its fix needs installing again: MacGameFix has a newer part for the game."' "an older build of it is said too, a name's capital kept"
+handset '[]'; rm -f "$HW/RUNS"
+check '! has "$(agent)" "Fake Hand Word" && [ ! -e "$HW/RUNS" ] && ! has "$(menu)" "Needs you"' "removed from the window, it is no longer asked or said"
+rm -f "$SUPPORT/Steam/steamapps/appmanifest_5455.acf"; rowset '[]' '[]' true
 rm -f "$HW/WORD" "$HW/WHY"
 printf 'half\n' > "$PWX/WORD"; printf 'the second key is missing\n' > "$PWX/WHY"
 check 'has "$(grow "Fake Prefix Why")" "Fake Prefix Why | Half installed | why: orange: The second key is missing |"' "a fix in a prefix keeps its installer's reason: half in place, it says what is missing"
@@ -1552,6 +1595,7 @@ check '[ "$("$BIN" --by-hand-ask "$APPRES" "$FC" stays half "MacGameFix has no c
 bundledhand() { /usr/bin/python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); g=[r for r in t.get("byHand", []) if r["name"] == sys.argv[2]][0]; print(json.dumps([g.get(k) for k in sys.argv[3:]], ensure_ascii=False))' "$APPRES/games.json" "$@"; }
 check '[ "$(bundledhand "$ORI" byHandButtons byHandLine byHandStop byHandSpace byHandFolder byHandAfter)" = "[[\"Compile Shaders…\", \"Compile Again…\"], \"Stops the hitching when something new comes on screen. Takes 5 to 30 minutes; the Mac works hard.\", 3, {\"gb\": 3.0, \"under\": \"Library/Caches\"}, null, null]" ]' "Ori's catalog row: its verbs, its line, Stop up to step 3, about 3 GB in ~/Library/Caches"
 check '[ "$(bundledhand "$FC" byHandButtons byHandLine byHandStop byHandAfter)" = "[[\"Choose Live Editor…\", \"Install Again…\", \"Choose New Live Editor…\"], \"Needs your own Live Editor folder.\", null, \"Before you play\"]" ]' "FC 27's: its verbs, its line, no Stop, and Before you play"
+check '[ "$(bundledhand "$FC" byHandBrokenLine byHandPage)" = "[\"The game updated. Live Editor works only with the version it was made for: when its author has one for this update, download it and choose it here. Until then the game does not start with it.\", [\"Live Editor'"'"'s Page\", \"https://github.com/xAranaktu/FC-27-Live-Editor\"]]" ] && [ "$(bundledhand "$ORI" byHandBrokenLine byHandPage)" = "[null, null]" ]' "FC 27's game update: what to do, and Live Editor's Page; Ori says its installer's reason"
 # The folder: the one chosen or the one folder inside it holding the three files, none of them empty.
 LEF="$T/le"; mkle() { mkdir -p "$1/FakeEAACLauncher"; echo l > "$1/Launcher.exe"; echo d > "$1/FCLiveEditor.DLL"; echo s > "$1/FakeEAACLauncher/EAAntiCheat.GameServiceLauncher.exe"; }
 mkle "$LEF/around/LiveEditor"; mkle "$LEF/itself"; mkle "$LEF/two/a"; mkle "$LEF/two/b"; mkle "$LEF/empty/LiveEditor"; : > "$LEF/empty/LiveEditor/FCLiveEditor.DLL"

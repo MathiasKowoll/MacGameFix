@@ -31,6 +31,13 @@ set "le=%~dp0LiveEditor"
 set "config=C:\FC 27 Live Editor\le_config.json"
 echo start %date% %time% > "%log%"
 
+rem Steam updated the game after this Live Editor was chosen (fc27-le-play.sh compares FC27.exe with
+rem installed-for.txt): said here, in the window that is in sight at Play. No dialog; the start goes on.
+if not "%FC27_UPDATED%"=="1" goto updatedsaid
+echo the game updated after Live Editor was installed >> "%log%"
+echo EA SPORTS FC 27 updated after Live Editor was installed: Live Editor needs its version for this update (MacGameFix ^> Games).
+:updatedsaid
+
 rem "Play opens: Live Editor's launcher window". The window alone, for as long as it is open;
 rem closing it is what makes the launcher put the game's own file back and save its settings.
 rem Its own "Run Game" asks the EA app through another link and starts nothing here.

@@ -232,7 +232,10 @@ until you turn it on, and the fixes stay in the games' own folders as before.
   Wisps' compiles for minutes with the Mac working hard, and EA SPORTS FC 27's
   asks for your Live Editor folder, so each runs only when you press its own
   *Install…* in its row (*Install Again…* once it is in). Their Keep column
-  shows a hand. Every other game can be kept.
+  shows a hand. Every other game can be kept. The agent still watches these
+  two once they are in, without installing anything (below, *A fix installed
+  from the window only*): when one needs installing again it says so once, and
+  the menu bar reads *Needs you: <game>…*.
 
   Mark a game with *Keep it applied*, and turn on *Run in
   the background, from the menu bar*. That starts a small agent (a LaunchAgent,
@@ -424,16 +427,44 @@ MGVF-BY-HAND-AFTER: <title>` (FC 27's *Before you play*), with *Open Steam
 Again* where the install quit Steam. What its row says is what the person does:
 "broken" reads the word of the installer's `# MGVF-BY-HAND-BROKEN: <words>`
 line (`byHandBroken`): *Compile again* for Ori, *Needs a new Live Editor* for
-FC 27; and "blocked" is orange, with the installer's reason ("Not installed"
+FC 27; FC 27's *Needs a new Live Editor* shows, instead of the installer's
+reason, the line `# MGVF-BY-HAND-BROKEN-LINE: <sentences>` gives
+(`byHandBrokenLine`: "The game updated. Live Editor works only with the version
+it was made for: when its author has one for this update, download it and choose
+it here. Until then the game does not start with it."), and beside it the page
+`# MGVF-BY-HAND-PAGE: <button> | <url>` names (`byHandPage`: *Live Editor's
+Page*); and "blocked" is orange, with the installer's reason ("Not installed"
 where that reason is the window's own "Start the game once from Steam for macOS
 with NotProton, then Scan again."). Ori's `--status` answers "blocked", with nothing compiled, where
 NotProton never started the game or its runner has no D3DMetal; shaders
 compiled before the runner went away read "broken", so *Remove Fix…* stays. It
-names what changed since the shaders were compiled. FC 27's, F1 25's and Red
+names what changed since the shaders were compiled, field by field of its marker:
+the game, D3DMetal, NotProton's runner, macOS and MacGameFix's shader list; after
+a game update it adds that compiling again may not work until macprotips publish
+a shader list for the new version. FC 27's installer writes
+`installed-for.txt` beside the Live Editor copy when a folder is chosen (Steam's
+build, FC27.exe's size and time) and answers "broken" with "Why: the game
+updated since your Live Editor was installed" once FC27.exe changed; a new build
+that leaves FC27.exe as it was is no game update, and keeping the Live Editor in
+use, *Update* or a cancelled panel leave it said. At Play, `fc27-le-play.sh`
+compares the same file and `fc27-le-run.cmd` writes in its window "EA SPORTS FC
+27 updated after Live Editor was installed: Live Editor needs its version for
+this update (MacGameFix > Games)." No dialog. FC 27's, F1 25's and Red
 Dead Redemption 2's answer "blocked", not "norecipe", for a runner they are not
 for, a CrossOver bottle or no prefix: no catalog ends any of these. Ori's shaders are for NotProton alone (`# MGVF-ONLY:
 notproton`): the CrossOver tab lists the game as *Works only with NotProton*. Its Keep column shows a hand whose tooltip gives the
-reason, and the agent skips it even if an older setting kept it. *Remove Fix…*,
+reason, and the agent never installs it, even if an older setting kept it. After
+an install of it that worked the window records it, with its folder and prefix,
+in `automatic.json`'s `byHandInstalled` (and takes it out after a removal). The
+agent asks such a fix's installer `--status` alone, with `MGVF_STATUS_ONLY=1`,
+when Steam's build of the game, the macOS build or the catalog changed, every
+6 hours (a new runner or D3DMetal), and at every pass while it needs the person,
+but not while an installer holds the install lock. When it goes from in place
+to "broken" or an older build it posts one notification, titled with the game:
+"Its fix needs installing again: <the installer's reason>." The menu bar then
+has *Needs you: <game>…*, which opens the window on the games that need you
+(`--review`; the toggle *Only the games that need you*), until the agent sees it
+in place again. *Remove Fix…*,
 in the row's context menu, takes it out after saying what stays behind, which
 the installer's `# MGVF-BY-HAND-REMOVE: <sentence>` line gives (`byHandRemove`).
 Such a fix is never offered *Install with Steam Open*: FC 27's installer
