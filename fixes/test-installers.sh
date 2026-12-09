@@ -2471,20 +2471,67 @@ s2 --restore > "$W/s2.4.log" 2>&1; [ "$(s2st)" = absent ] && [ ! -e "$s2d" ] && 
   && say ok "sm2 by the row: restore takes it out" || say FAIL "sm2 by the row: restore ($(s2st), $(tail -2 "$W/s2.4.log"))"
 fi
 
-# NINJA GAIDEN 4 by the row. DirectStorage has to be off either way, which is a file of the game's renamed.
+# NINJA GAIDEN 4 by the row. DirectStorage has to be off either way, and either way the fix's DLL
+# does it in the game (2026-12-08): by the row nothing of the game's is renamed, beside the game
+# its core is renamed as well. The core is in the game's DirectStorage folder, as in Steam's copy;
+# until 2026-12-08 the installer looked for it beside the exe, where a file of that name here
+# shows the row and the folder way now leave alone.
 rowcycle ng4 install-ng4-fix.sh 2627260 "NINJAGAIDEN4" "" NINJAGAIDEN4-Steam.exe dstorage.dll dstorage-ng4.dll NINJAGAIDEN4-Steam.exe
-n4g="$gl/common/NINJAGAIDEN4"; g="$n4g"; echo "the game's DirectStorage core" > "$n4g/dstoragecore.dll"
+n4g="$gl/common/NINJAGAIDEN4"; g="$n4g"; n4c="$n4g/DirectStorage/dstoragecore.dll"; n4o="$n4g/dstoragecore.dll"
+mkdir -p "$n4g/DirectStorage"; echo "the game's DirectStorage core" > "$n4c"; echo "a file of the game's" > "$n4o"
 n4() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0 /bin/bash "$gfix/install-ng4-fix.sh" "$n4g" "$@"; }
 n4st() { n4 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
-n4 --install --plugin > "$W/n4.1.log" 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4g/dstoragecore.dll" ] \
-  && [ "$(cat "$n4g/dstoragecore.dll.mgvf-off")" = "the game's DirectStorage core" ] && cmp -s "$n4g/dstorage.dll" "$W/gfr/own-2627260.dll" \
-  && say ok "ng4 by the row: installed, DirectStorage turned off by renaming the game's file, its dstorage.dll the game's own" \
-  || say FAIL "ng4 by the row: DirectStorage ($(n4st), $(tail -2 "$W/n4.1.log"))"
-echo "the game's DirectStorage core" > "$n4g/dstoragecore.dll"
-[ "$(n4st)" = broken ] && n4 > /dev/null 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4g/dstoragecore.dll" ] \
-  && say ok "ng4 by the row: the file back after a verification is broken, and installing again turns it off" || say FAIL "ng4 by the row: verification ($(n4st))"
-n4 --restore > "$W/n4.2.log" 2>&1; [ "$(n4st)" = absent ] && [ "$(cat "$n4g/dstoragecore.dll")" = "the game's DirectStorage core" ] && [ ! -e "$n4g/dstoragecore.dll.mgvf-off" ] \
-  && say ok "ng4 by the row: restore gives the game its DirectStorage file back" || say FAIL "ng4 by the row: restore ($(n4st), $(tail -2 "$W/n4.2.log"))"
+n4words() { n4 --status 2>/dev/null | /usr/bin/grep -E '^(way: .*|installed|outdated|absent|half|broken)$' | tr '\n' '|'; }
+n4same() { [ "$(cat "$n4c")" = "the game's DirectStorage core" ] && [ "$(cat "$n4o")" = "a file of the game's" ] \
+  && [ ! -e "$n4c.mgvf-off" ] && [ ! -e "$n4o.mgvf-off" ]; }
+# With neither way in, the app is handed the folder way's status whole: it must not tell a person
+# on NotProton to rename a file the row's way leaves alone.
+n4out="$(n4 --status 2>&1)"
+[ "$(n4st)" = absent ] && ! printf '%s\n' "$n4out" | /usr/bin/grep -qi 'rename' \
+  && say ok "ng4 by the row: before an install the status asks for no rename" || say FAIL "ng4 by the row: status before ($(printf '%s' "$n4out" | tr '\n' '|'))"
+n4 --install --plugin > "$W/n4.1.log" 2>&1 && [ "$(n4words)" = "way: plugin|installed|" ] && n4same && cmp -s "$n4g/dstorage.dll" "$W/gfr/own-2627260.dll" \
+  && say ok "ng4 by the row: installed with the core in place, DirectStorage turned off by the fix in the game, nothing of the game's renamed" \
+  || say FAIL "ng4 by the row: install ($(n4words), $(ls "$n4g" "$n4g/DirectStorage" | tr '\n' ' '), $(tail -2 "$W/n4.1.log"))"
+# An older row install, as every NotProton player of the game has: an older DLL in the plugins
+# folder, and the rename it made of dstoragecore.dll beside the exe. The agent installs again with
+# no way named; the rename is left for a restore, and nothing is renamed anew.
+printf x >> "$gplug/mgf-game-fixes/2627260/mgf-dstorage-ng4.dll"; mv "$n4o" "$n4o.mgvf-off"
+n4up="$(n4st)"
+n4 --install > "$W/n4.2.log" 2>&1 && [ "$n4up" = outdated ] && [ "$(n4words)" = "way: plugin|installed|" ] \
+  && cmp -s "$gplug/mgf-game-fixes/2627260/mgf-dstorage-ng4.dll" "$FIX/dstorage-ng4.dll" && [ -f "$n4o.mgvf-off" ] && [ ! -e "$n4o" ] \
+  && [ "$(cat "$n4c")" = "the game's DirectStorage core" ] && [ ! -e "$n4c.mgvf-off" ] \
+  && say ok "ng4 by the row: an older row install is outdated, and installing again updates the DLL and renames nothing" \
+  || say FAIL "ng4 by the row: update ($n4up, $(n4words), $(tail -2 "$W/n4.2.log"))"
+n4 --restore > "$W/n4.3.log" 2>&1; [ "$(n4st)" = absent ] && n4same \
+  && say ok "ng4 by the row: restore gives back the file an older install renamed" || say FAIL "ng4 by the row: restore ($(n4st), $(tail -2 "$W/n4.3.log"))"
+# Beside the game the core in DirectStorage/ is renamed, and a verification that brings it back is
+# broken, said.
+n4 --install --folder > "$W/n4.4.log" 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4c" ] && [ "$(cat "$n4c.mgvf-off")" = "the game's DirectStorage core" ] \
+  && [ "$(cat "$n4o")" = "a file of the game's" ] && [ ! -e "$gplug/mgf-game-fixes/2627260" ] \
+  && say ok "ng4 beside the game: DirectStorage/dstoragecore.dll renamed as well" || say FAIL "ng4 beside the game: install ($(n4st), $(tail -2 "$W/n4.4.log"))"
+echo "the game's DirectStorage core" > "$n4c"
+[ "$(n4st)" = broken ] && n4 --status 2>&1 | /usr/bin/grep -q 'install again to rename it' && n4 > /dev/null 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4c" ] \
+  && say ok "ng4 beside the game: the core back after a verification is broken, said, and installing again renames it" \
+  || say FAIL "ng4 beside the game: verification ($(n4st))"
+n4 --restore > "$W/n4.5.log" 2>&1; [ "$(n4st)" = absent ] && n4same && cmp -s "$n4g/dstorage.dll" "$W/gfr/own-2627260.dll" \
+  && say ok "ng4 beside the game: restore gives the game its own files back" || say FAIL "ng4 beside the game: restore ($(n4st), $(tail -2 "$W/n4.5.log"))"
+# The shipped DLL turns DirectStorage off itself, before the game can ask for it: on in the
+# NG4_FIX build, hooked from DllMain and through GetProcAddress, and each of the four entry points
+# refused with E_NOTIMPL before anything of DirectStorage's is called. (What the game does with it
+# only a run can say: docs/games.md, NINJA GAIDEN 4.)
+n4src="$FIX/../tools/ng4-observe.c"
+n4first() { /usr/bin/sed -n "/^static HRESULT WINAPI my_$1(/,/^}/p" "$n4src" | /usr/bin/grep -m1 -oE 'refuse_dstorage_factory|real_DStorage[A-Za-z0-9]*|set_config1_cpu_only'; }
+n4bad=""; for n4fn in DStorageGetFactory DStorageSetConfiguration DStorageSetConfiguration1 DStorageCreateCompressionCodec; do
+  [ "$(n4first "$n4fn")" = refuse_dstorage_factory ] || n4bad="$n4bad $n4fn"; done
+/usr/bin/grep -qx 'static BOOL refuse_dstorage_factory = TRUE;  /\* NG4_FIX: DirectStorage off \*/' "$n4src" && [ -z "$n4bad" ] \
+  && /usr/bin/sed -n '/^static HRESULT ds_refuse(/,/^}/p' "$n4src" | /usr/bin/grep -qx '    return E_NOTIMPL;' \
+  && /usr/bin/sed -n '/^BOOL WINAPI DllMain/,/^}/p' "$n4src" | /usr/bin/grep -q 'hook_dstorage_early()' \
+  && /usr/bin/sed -n '/^static FARPROC WINAPI my_GetProcAddress/,/^}/p' "$n4src" | /usr/bin/grep -q 'SWAP(DStorageGetFactory)' \
+  && LC_ALL=C /usr/bin/grep -qa 'refused without asking DirectStorage -> 0x%08lx (E_NOTIMPL' "$FIX/dstorage-ng4.dll" \
+  && ! LC_ALL=C /usr/bin/grep -qa 'its answer with dstoragecore.dll renamed' "$FIX/dstorage-ng4.dll" \
+  && LC_ALL=C /usr/bin/grep -qa 'ng4-keep-dstorage.txt' "$FIX/dstorage-ng4.dll" \
+  && say ok "ng4: the shipped fix refuses DirectStorage's four entry points with E_NOTIMPL, hooked from DllMain and through GetProcAddress" \
+  || say FAIL "ng4: DirectStorage is not turned off by the shipped fix (first call before the refusal in:${n4bad:- none})"
 # The Wolf Among Us: macprotips' d3d11.dll, built to stand in d3d11.dll's place beside the game. By the row it is loaded
 # as it is and the loader is told which of the game's imports to point at it.
 wfapp=990030; wfg="$gl/common/TheWolfAmongUs"; wfp="$gl/compatdata/$wfapp/pfx"; wfd="$gplug/mgf-game-fixes/$wfapp"
@@ -2552,6 +2599,11 @@ ahw3="$ahp/mgf-game-fixes/292030"
 cmp -s "$ahw3/mgf-amd_fidelityfx_loader_dx12-w3.dll" "$FIX/amd_fidelityfx_loader_dx12-w3.dll" && /usr/bin/grep -qx 'witcher3.exe|mgf-amd_fidelityfx_loader_dx12-w3.dll' "$ahw3/fix.txt" \
   && /usr/bin/grep -qx '292030 NOTPROTON_MGF_GAME_FIX_LAUNCHED_2' <(ahead --list) \
   && say ok "fixes ahead: The Witcher 3 is laid down, in the launched row that names witcher3.exe" || say FAIL "fixes ahead: The Witcher 3 ($(ahead --list | /usr/bin/grep '^292030 '))"
+ahn4="$ahp/mgf-game-fixes/2627260"
+cmp -s "$ahn4/mgf-dstorage-ng4.dll" "$FIX/dstorage-ng4.dll" && /usr/bin/grep -qx 'NINJAGAIDEN4-Steam.exe|mgf-dstorage-ng4.dll' "$ahn4/fix.txt" \
+  && /usr/bin/grep -qx '2627260 NOTPROTON_MGF_GAME_FIX' <(ahead --list) \
+  && say ok "fixes ahead: NINJA GAIDEN 4 is laid down by the row alone, its DLL turning DirectStorage off in the game" \
+  || say FAIL "fixes ahead: NINJA GAIDEN 4 ($(ls "$ahn4" 2>/dev/null | tr '\n' ' '))"
 ahrm="$ahp/mgf-game-fixes/4084710"
 cmp -s "$ahrm/mgf-amd_ags_x64-rayman.dll" "$FIX/amd_ags_x64-rayman.dll" && cmp -s "$ahp/mgf-engine.dylib" "$FIX/mgf-engine.dylib" \
   && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX' "$ahp/mgf-4084710.uses" && /usr/bin/grep -qx '\[NOTPROTON_MGF_ENGINE\]' "$ahp/mgf-shared.conf" \
@@ -2652,7 +2704,7 @@ ahd="$W/ahead/direct"; ahdh="$ahd/home"; ahdl="$ahd/steamapps"
 mkdir -p "$ahdh/Library/Application Support/notproton"; echo host > "$ahdh/Library/Application Support/notproton/plugin-host.dylib"
 ahdv="$ahdh/Library/Application Support/Steam/userdata/1/config/localconfig.vdf"; mkdir -p "$(dirname "$ahdv")"
 { printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n'
-  for ahid in 1593500 976310 4084710 292030 1369760; do printf '\t\t"%s"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%%command%%"\n\t\t}\n' "$ahid"; done
+  for ahid in 1593500 976310 4084710 292030 1369760 2627260; do printf '\t\t"%s"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"%%command%%"\n\t\t}\n' "$ahid"; done
   printf '\t} } } }\n}\n'; } > "$ahdv"
 ahdv0="$(cat "$ahdv")"
 ahdrun() { HOME="$ahdh" MGVF_NOTPROTON_VERSION=1.3.0 MGVF_NOTPROTON_FIELDS=all MGVF_NOTPROTON_GROUPS=1 MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 \
@@ -2671,13 +2723,19 @@ done <<'AHEOF'
 4084710|install-rayman-retold-fix.sh|RaymanLegendsRetold_steam.exe
 292030|install-w3-fix.sh|bin/x64_dx12/witcher3.exe
 1369760|install-ng3-fix.sh|NINJA GAIDEN 3 Razor's Edge.exe
+2627260|install-ng4-fix.sh|NINJAGAIDEN4-Steam.exe
 1551360|install-fh5-fix.sh|ForzaHorizon5.exe
 AHEOF
-# A fix that needs the game's own files as well cannot be laid down ahead (NINJA GAIDEN 4's renames).
-ahng="$W/ahead/ng4"; mkdir -p "$ahng"; : > "$ahng/NINJAGAIDEN4-Steam.exe"
-ahout="$(aenv env MGVF_FIX_AHEAD=1 MGVF_GAME_APPID=2627260 MGVF_BOTTLE="$W/ahead/ng4pfx/pfx" /bin/bash "$FIX/install-ng4-fix.sh" "$ahng" --install --plugin 2>&1)" && ahrc=0 || ahrc=$?
-[ "$ahrc" != 0 ] && [ ! -e "$ahp/mgf-game-fixes/2627260" ] && ! /usr/bin/grep -q '^2627260|' "$FIX/game-fixes-ahead.txt" \
-  && say ok "fixes ahead: a fix that renames the game's own files is refused ahead, and is not in the table" || say FAIL "fixes ahead: NINJA GAIDEN 4 ($ahrc, $ahout)"
+# A fix that needs the game's own files as well (gfr_also_install) cannot be laid down ahead. No
+# installer has one since NINJA GAIDEN 4's DLL turns DirectStorage off itself (2026-12-08), so a
+# stub of one keeps the refusal tested: nothing written, not even the prefix's folder.
+ahstub="$W/ahead/stub"; mkdir -p "$ahstub/game"; : > "$ahstub/game/Stub.exe"
+printf '%s\n' 'set -euo pipefail' '. "$1/game-fix-row.sh"' 'gfr_setup "$2" Stub.exe "$1/dstorage-ng4.dll"' \
+  'gfr_also_install() { :; }' 'gfr_main "$0" "$3" "$4" "$2"' 'echo "the installer'"'"'s own way"' > "$ahstub/stub.sh"
+ahout="$(aenv env MGVF_FIX_AHEAD=1 MGVF_GAME_APPID=990099 MGVF_BOTTLE="$ahstub/pfx/pfx" /bin/bash "$ahstub/stub.sh" "$FIX" "$ahstub/game" --install --plugin 2>&1)" && ahrc=0 || ahrc=$?
+[ "$ahrc" != 0 ] && printf '%s\n' "$ahout" | /usr/bin/grep -q 'cannot be laid down before the game' && [ ! -e "$ahp/mgf-game-fixes/990099" ] \
+  && [ ! -e "$ahstub/pfx" ] && [ "$(ls -A "$ahstub/game")" = Stub.exe ] \
+  && say ok "fixes ahead: a fix that needs the game's own files as well is refused ahead, with nothing written" || say FAIL "fixes ahead: gfr_also_install ahead ($ahrc, $ahout)"
 # Nor Marvel's Spider-Man 2's, whose shaders are rebuilt from the game's own executable: an install
 # ahead is refused with nothing fetched or written, its status ahead is the row's, and it is not in
 # the table. The menu-bar agent installs it once Steam has the game (Agent.adoptFound).

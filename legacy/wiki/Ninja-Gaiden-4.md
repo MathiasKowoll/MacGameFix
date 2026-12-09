@@ -71,10 +71,16 @@ run reaches the video and dies inside Metal, with
 `gst_video_info_from_caps: assertion 'gst_caps_is_fixed (caps)' failed` followed
 by a texture-descriptor assertion.
 
-**DirectStorage off.** Rename `dstoragecore.dll` beside the game.
-`DStorageGetFactory` returns `DXGI_ERROR_UNSUPPORTED` regardless and the title
-takes its other I/O path -- it does this identically in a configuration that
-plays, so it is a precondition rather than a repair.
+**DirectStorage off.** Rename `DirectStorage/dstoragecore.dll` in the game
+folder. `DStorageGetFactory` then returns `E_NOTIMPL` (0x80004001) with no
+factory, as do the game's other DirectStorage calls, and the title takes its
+other I/O path -- it does this identically in a configuration that plays, so it
+is a precondition rather than a repair. (This page used to say
+`DXGI_ERROR_UNSUPPORTED`; every logged run says `E_NOTIMPL`.) From 2026-12-08
+the fix's DLL gives those same answers itself without asking DirectStorage, so
+by NotProton's Game fix row nothing is renamed; the installer still renames the
+core beside the game. `ng4-keep-dstorage.txt` beside the fix's DLL passes the
+calls on to DirectStorage instead.
 
 No registry key is needed. No CrossOver file is touched.
 
