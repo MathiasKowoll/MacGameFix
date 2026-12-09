@@ -25,6 +25,8 @@
 # The Witcher 3's bin/x64 link is the game folder's: once Steam has the game, its installer's
 # status reads half until an install makes it. App ids: from Steam
 # (store.steampowered.com/app/<id>).
+2916700|install-aot3-fix.sh|A.O.T. 3
+4517540|install-aot3-fix.sh|A.O.T. 3 DEMO
 2835570|install-buckshot-fix.sh|Buckshot Roulette
 3669870|install-ctl-fix.sh|CONTROL Resonant
 2384580|install-dwo-bridge.sh|DYNASTY WARRIORS: ORIGINS|libxess.dll
