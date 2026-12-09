@@ -8,6 +8,7 @@
 # GAIDEN 3 (DLLs of the prefix), NINJA GAIDEN 4 (renames files of the game's), RESIDENT EVIL 2,
 # RESIDENT EVIL 3 and Devil May Cry 5 (the Video codecs row plays their videos where the row is
 # offered, so the fix is not needed there). App ids: from Steam (store.steampowered.com/app/<id>).
+2916700|install-aot3-fix.sh|A.O.T. 3
 4517540|install-aot3-fix.sh|A.O.T. 3 DEMO
 2835570|install-buckshot-fix.sh|Buckshot Roulette
 3669870|install-ctl-fix.sh|CONTROL Resonant

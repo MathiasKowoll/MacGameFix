@@ -8,6 +8,15 @@
     "game.exe"
   ],
   "processes": {
+    "AOT3.exe": {
+      "title": "A.O.T. 3",
+      "backend": "d3dmetal",
+      "codec": "libgstmatroska",
+      "gptk": "",
+      "env": {},
+      "symptom": "As in its demo: menu video runs with sound, picture black; in play the picture stops while the sound goes on",
+      "codec_shipped_by": "CrossOver Preview 27"
+    },
     "AOT3_Demo.exe": {
       "title": "A.O.T. 3 DEMO",
       "backend": "d3dmetal",
