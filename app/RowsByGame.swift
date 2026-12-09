@@ -153,6 +153,20 @@ enum RowsByGame {
         return tools.isEmpty ? tool.hasPrefix("notproton") : tools.contains { tool.hasPrefix($0) }
     }
 
+    /// The rows this pass switched on for a game Steam now starts through the recomp tool
+    /// (nsr_proton): a port of the game took its place. Their switches do nothing there (NSR's
+    /// launcher takes only the rows that name its tool, since 2026-12-09; before, a row that named
+    /// none went to every tool). A recomp's rows are its own three, the Metal HUD, the fans and the
+    /// shader cache (the user, 2026-12-09), so each is given back, and none is switched on again
+    /// while the game stays there (runsOn).
+    static func onRecomps(_ done: [String: String]) -> [String] {
+        let map = PrefixRunner.toolMap()
+        return done.filter { $0.value == "on" }.keys.sorted().filter { key in
+            let appid = String(key.split(separator: " ")[0])
+            return PrefixRunner.mappedTool(appid, in: map)?.lowercased() == RecompHUDRows.tool
+        }
+    }
+
     /// What Game Feel did for a game and a row, "on" or "off", noted where the pass reads it.
     static func note(_ appid: String, _ id: String, _ what: String) {
         var all = done()
@@ -187,9 +201,28 @@ enum RowsByGame {
         let todo = wanted().filter {
             (ready.contains($0.id) || $0.why == "ahead") && done["\($0.appid) \($0.id)"] == nil && installed($0.appid) && runsOn($0.appid, $0.id)
         }
-        guard !todo.isEmpty || !stale.isEmpty, !NotProtonHost.open().contains("Steam") else { return [] }
+        let recomps = onRecomps(done)
+        guard !todo.isEmpty || !stale.isEmpty || !recomps.isEmpty, !NotProtonHost.open().contains("Steam") else { return [] }
         var said = stale.flatMap(undo)
         done = Self.done()
+        for key in recomps where done[key] == "on" {
+            let parts = key.split(separator: " ").map(String.init)
+            if options("status", parts[0], parts[1]).0 != 0 {
+                // The player took it out in Steam already: nothing to give back, and it stays out
+                // if the game goes back to a NotProton tool.
+                try? FileManager.default.removeItem(at: journal(parts[0], parts[1]))
+                done[key] = "refused the player took it out of the launch options"
+                continue
+            }
+            let (status, output) = options("restore", parts[0], parts[1])
+            guard status == 0 else {
+                said.append("\(key): launch options not given back, \(output.split(separator: "\n").last.map(String.init) ?? "it failed")")
+                continue
+            }
+            done[key] = nil
+            said.append("\(key): launch options given back, the game is a recomp now")
+        }
+        save(done)
         try? FileManager.default.createDirectory(at: journals, withIntermediateDirectories: true)
         for want in todo {
             let (status, output) = options("install", want.appid, want.id)
@@ -232,8 +265,12 @@ enum RowsByGame {
 
     /// One line for each wanted row, for --rows-by-game-report and the tests.
     static func report() -> String {
-        let ready = ready(), done = done()
-        let lines = wanted().map { want -> String in
+        let ready = ready(), done = done(), map = PrefixRunner.toolMap()
+        // A recomp's rows are its own three: the others are not named for it, unless one is still
+        // switched on there, to be given back.
+        let lines = wanted().filter {
+            done["\($0.appid) \($0.id)"] == "on" || PrefixRunner.mappedTool($0.appid, in: map)?.lowercased() != RecompHUDRows.tool
+        }.map { want -> String in
             let key = "\(want.appid) \(want.id)"
             let state: String
             if let d = done[key] {
