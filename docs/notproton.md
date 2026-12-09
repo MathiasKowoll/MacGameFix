@@ -276,12 +276,12 @@ And one is for every game:
 
 And one is the place every NotProton game's fix is installed from:
 
-- **Game fixes** (`mgf-game-fixes/<app id>/`,
-  `mgf-<app id>.uses`, the Game fix rows in `mgf-shared.conf`, and for NINJA
-  GAIDEN 3 a row of its own in `mgf-<app id>.conf`): the fix of
-  every game in `fixes/game-fixes-ahead.txt` goes into NotProton's plugins
-  folder before Steam has the game, so a game installed or bought later finds
-  its fix there. NotProton's author suggested it on 2026-12-08. The catalog's
+- **Game fixes** (`mgf-game-fixes/<app id>/`, `mgf-<app id>.uses`, the Game
+  fix rows in `mgf-shared.conf`, and for NINJA GAIDEN 3 and Phantom Blade Zero
+  a row of its own in `mgf-<app id>.conf`): the fix of every game in
+  `fixes/game-fixes-ahead.txt` goes into NotProton's plugins folder before
+  Steam has the game, so a game installed or bought later finds its fix there.
+  NotProton's author suggested it on 2026-12-08. The catalog's
   `fixes/notproton-game-fixes-ahead.sh` runs each game's own installer ahead
   of the game (`MGVF_FIX_AHEAD=1`, `game-fix-row.sh`), so what goes in is what
   that installer writes for the game, and once Steam has the game its own
@@ -291,15 +291,26 @@ And one is the place every NotProton game's fix is installed from:
   game's page shows), so the app switches the game's rows on the first time it
   finds the game in a Steam library with Steam closed (`RowsByGame`, the
   "ahead" source): the Game fix row, a row the fix brings with it (Engine
-  fixes for Rayman Legends Retold, which does not start without it), or the
-  game's own row (NINJA GAIDEN 3's DLLs, which NotProton copies into the
-  prefix at each start). The Witcher 3's `bin/x64` link belongs to the game's
-  folder, so a fix laid down ahead does not make it: once Steam has the game,
-  its installer reads half until an install makes the link. For the games the
-  app has found, installing Game fixes (or Install All) runs each game's own
-  installer as well, and marks the game Keep, so the agent puts its fix back
-  after a Steam update; removing Game fixes takes those fixes out and stops
-  keeping them. Games lists the NotProton games and their state but has no Install for them, except the
+  fixes for Rayman Legends Retold and Phantom Blade Zero, which do not start
+  without it), or the game's own row (the DLLs of NINJA GAIDEN 3 and of
+  Phantom Blade Zero, which NotProton copies into the prefix at each start),
+  each only for a game on a NotProton tool its record names (from 2026-12-08;
+  Engine fixes is for the Rosetta tools). Those switches are the app's, in its
+  own journal: a game's restore leaves them in its launch options, where they
+  do nothing once the rows are gone. Phantom Blade Zero's pipeline cache goes
+  in ahead as its library and descriptor only: its switch is a launch option
+  of the game's, which the agent's install of the game adds once NotProton has
+  made the prefix (until then its installer reads half). Where the Engine
+  fixes row does not show the game the CPU (any runner but NotProton's 41303
+  tool on Rosetta with the plugin host), that install also puts the CPUID
+  value for `PBZ.exe` into the prefix's registry. The Witcher 3's `bin/x64`
+  link belongs to the game's folder, so a fix laid down ahead does not make
+  it: once Steam has the game, its installer reads half until an install makes
+  the link. For the games the app has found, installing Game fixes (or Install
+  All) runs each game's own installer as well, and marks the game Keep, so the
+  agent puts its fix back after a Steam update; removing Game fixes takes
+  those fixes out and stops keeping them.
+  Games lists the NotProton games and their state but has no Install for them, except the
   fixes installed only by hand (Ori's shaders, FC 27's Live Editor).
   The games that the table leaves out are installed this way too. Left out
   of the table: NINJA GAIDEN 4 (it renames the game's own files),

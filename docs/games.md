@@ -140,6 +140,30 @@ is not changed, and the one file serves CrossOver 26.3 and Preview 27, whose
 decoder code is the same there. CrossOver's file stays beside it as
 `msmpeg2vdec.dll.mgvf-stock`.
 
+Under NotProton, from 2026-12-08, the runtime and the decoder go in by a
+NotProton row of the game's own instead (`NOTPROTON_MGF_PBZ_DLLS_4115450`, as
+NINJA GAIDEN 3's; the app names this way for every NotProton game): the
+decoder waits in NotProton's plugins folder
+(`mgf-game-fixes/4115450/system32`), NotProton copies it into the prefix's
+`system32` at each start and loads it and the Visual C++ runtime before
+Wine's, and on NotProton's 41303 tool on Rosetta, with the plugin host, the
+Engine fixes row shows the game the CPU, so nothing of the fix is in the
+prefix's registry. Wherever the Engine fixes row does not show the game the
+CPU (any other runner, the FEX side, or 41303 without the plugin host), the
+row's way still writes the CPUID value for `PBZ.exe` into the prefix's
+registry, and reads half until it is there. MacGameFix lays this row, Engine
+fixes and the pipeline cache down before Steam has the game
+(`fixes/game-fixes-ahead.txt`), and switches the rows on once the game is
+installed; the cache's switch follows with the agent's install after the
+first start. An install made the registry way, as the one played on
+2026-11-25, reads installed and is left as it is while it does. Once it reads
+half (a prefix update puts CrossOver's decoder back, or a catalog brings
+another build of the Engine fixes library), the agent's repair, or an install
+from the window, moves it to the row's way: the registry values go,
+CrossOver's decoder is put back in `system32` and kept in the row's `stock`
+folder for a removal. The row's way has not been played yet; until it has,
+`install-pbz-fix.sh <prefix> install --folder` puts the registry way back.
+
 TSR is the recommended upscaler: played on an M4 Max, it ran better than DLSS
 (as felt in play, not measured). Either way one D3DMetal variable is needed.
 With DLSS available (D3DMetal's default) PBZ turns on NVIDIA's opacity
