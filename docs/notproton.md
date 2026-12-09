@@ -315,6 +315,21 @@ And one is the place every NotProton game's fix is installed from:
   game, and Update All leaves it alone too; installing Game fixes again (its
   own Install, or Install All while it is not installed) takes every game up
   again.
+  Every game the Steam of macOS can see is a NotProton game, also in a
+  library the Steam inside a CrossOver bottle lists too (the user,
+  2026-12-08): Game fixes and the agent take it up, and a fix an earlier
+  MacGameFix put beside it is installed again by the Game fix row, which takes
+  it from beside the game, since under NotProton the plugin is the one way.
+  Not for a game whose Keep was turned off: its fix stays where it is until
+  Keep is turned on again (Games' *Goes into* says what moves it). Where the
+  row cannot load the fix, it stays beside the game and the agent says why
+  once. A fix with no plugin form yet (Need for Speed Unbound's) still goes
+  beside the game, its one way.
+  A game in such a library whose fix goes beside the game can be moved to
+  CrossOver instead, game by game (Play in CrossOver Instead, in Games): it
+  leaves Game fixes and the agent, and Install in the CrossOver tab puts its
+  fix beside the game and takes the plugin out (see
+  [NotProton or CrossOver](app.md#notproton-or-crossover-where-a-game-is-played)).
 
 **Installing them.** NotProton plugins is the first section of Improvements,
 and its first line says how the plugins stand beside one button: **Install
