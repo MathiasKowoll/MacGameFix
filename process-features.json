@@ -8,6 +8,15 @@
     "game.exe"
   ],
   "processes": {
+    "AOT3_Demo.exe": {
+      "title": "A.O.T. 3 DEMO",
+      "backend": "d3dmetal",
+      "codec": "libgstmatroska",
+      "gptk": "",
+      "env": {},
+      "symptom": "Menu video runs with sound, picture black; in play the picture stops while the sound goes on",
+      "codec_shipped_by": "CrossOver Preview 27"
+    },
     "BeastOfReincarnation-Win64-Shipping.exe": {
       "title": "Beast of Reincarnation",
       "backend": "d3dmetal",
