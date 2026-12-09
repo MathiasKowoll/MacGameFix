@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Install A.O.T. 3 DEMO's fixes: the Nioh 3 video bridge, and a SetCursorPos of its own.
+# Install A.O.T. 3 DEMO's fixes, and the full game's: the Nioh 3 video bridge, and a SetCursorPos
+# of its own.
 #
 #     install-aot3-fix.sh <game folder>            install
 #     install-aot3-fix.sh <game folder> --status   report
@@ -23,6 +24,16 @@
 #   game's import of SetCursorPos, which only NotProton's Game fix row does (GFR_MORE): beside
 #   the game, and on CrossOver, there is the bridge alone and the freeze stays.
 #
+# THE FULL GAME. A.O.T. 3 (Steam app 2916700, out 2026-12-09) gets the same two fixes, and its
+# entry is not tried: it was not out when this was written. Its executable is from Steam's own
+# launch config for the app (appinfo.vdf, 2026-12-08): AOT3.exe in the folder AOT3, as the
+# demo's names AOT3_Demo.exe. The debug executables the configs also name, AOT3D.exe (on
+# internal betas only) and AOT3D_Demo.exe, are left out. Same engine and studio as the demo. Beside the game the install
+# checks that its amd_ags_x64.dll exports nothing the bridge lacks (by the row the game
+# keeps its own); whether its window procedure re-centres the cursor as the demo's does is
+# only known once it is played. The game's folder holds one of the two executables, and
+# fix.txt names that one alone.
+#
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # WHAT THIS SCRIPT IS FOR, in a form something other than a human can read.
@@ -39,6 +50,7 @@
 #
 # MGVF-SCOPE: folder
 # MGVF-GAME: A.O.T. 3 DEMO | AOT3_Demo.exe | 
+# MGVF-GAME: A.O.T. 3 | AOT3.exe | 
 # MGVF-WHY: Menu video runs with sound, picture black, and in play the picture stops while the sound goes on. Nioh 3's video bridge shows the video; a SetCursorPos that is not made when the cursor is already there ends the freeze, by NotProton's Game fix row only.
 # MGVF-WAYS: folder plugin
 # MGVF-LOG: setcursorpos.log
@@ -75,9 +87,16 @@ MARKER='dwo-video-bridge.log'
 
 is_ours() { [ -f "$1" ] && LC_ALL=C grep -qa "$MARKER" "$1"; }
 
-[ -f "$GAME/AOT3_Demo.exe" ] || {
-  echo "error: no AOT3_Demo.exe in $GAME" >&2
-  echo "       Pick the folder A.O.T. 3 DEMO is installed in." >&2
+# The demo or the full game, by the executable in the folder: fix.txt names that one alone.
+# Plain if rather than [ -f ] && assignment: under set -e a failing test as the last command of
+# the loop body would end the script here.
+GAME_EXE=""
+for e in AOT3.exe AOT3_Demo.exe; do
+  if [ -z "$GAME_EXE" ] && [ -f "$GAME/$e" ]; then GAME_EXE="$e"; fi
+done
+[ -n "$GAME_EXE" ] || {
+  echo "error: no AOT3.exe or AOT3_Demo.exe in $GAME" >&2
+  echo "       Pick the folder A.O.T. 3 or A.O.T. 3 DEMO is installed in." >&2
   exit 1
 }
 
@@ -93,8 +112,8 @@ GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-
 GFR_NOTES=("$(basename "$FIRST")|$FIRST_TEXT")
 . "$HERE/game-fix-row.sh"
 # The freeze's fix, loaded beside the bridge with the game's import of SetCursorPos pointed at it.
-GFR_MORE=("$HERE/setcursorpos.dll|AOT3_Demo.exe|user32.dll:SetCursorPos")
-gfr_setup "$GAME" "AOT3_Demo.exe" "$PROXY" "$READER"
+GFR_MORE=("$HERE/setcursorpos.dll|$GAME_EXE|user32.dll:SetCursorPos")
+gfr_setup "$GAME" "$GAME_EXE" "$PROXY" "$READER"
 gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
@@ -171,7 +190,7 @@ missing="$(comm -23 <(printf '%s\n' "$live_exports" | sort) \
 if [ -n "$missing" ]; then
   echo "error: this build's amd_ags exports symbols the shipped proxy does not:" >&2
   echo "$missing" | sed 's/^/       /' >&2
-  echo "       The bridge was checked against the demo's AGS build; another build" >&2
+  echo "       The bridge was checked against the demo's AGS build; this one" >&2
   echo "       would need it checked again." >&2
   exit 1
 fi

@@ -143,6 +143,10 @@ cycle nioh3 install-nioh3-bridge.sh "$g" "$g/amd_ags_x64.dll" "$FIX/amd_ags_x64-
 g="$W/aot3"; mkdir -p "$g"; touch "$g/AOT3_Demo.exe"
 fake "$FIX/amd_ags_x64-nioh3.dll" "$g/amd_ags_x64.dll" dwo-video-bridge.log
 cycle aot3 install-aot3-fix.sh "$g" "$g/amd_ags_x64.dll" "$FIX/amd_ags_x64-nioh3.dll" "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll"
+# The full game, A.O.T. 3: the same installer, found by its own executable.
+g="$W/aot3full"; mkdir -p "$g"; touch "$g/AOT3.exe"
+fake "$FIX/amd_ags_x64-nioh3.dll" "$g/amd_ags_x64.dll" dwo-video-bridge.log
+cycle aot3full install-aot3-fix.sh "$g" "$g/amd_ags_x64.dll" "$FIX/amd_ags_x64-nioh3.dll" "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll"
 
 g="$W/dmc5"; mkdir -p "$g"; touch "$g/DevilMayCry5.exe"
 fake "$FIX/amd_ags_x64-dmc5.dll" "$g/amd_ags_x64.dll" mgvf-mf-fallback.log
@@ -2116,6 +2120,7 @@ rowcycle nioh install-nioh-bridge.sh 990005 "Nioh" "" nioh.exe GfeSDK.dll GfeSDK
 rowcycle wo3u install-wo3u-bridge.sh 990006 "WO3U" "" WO3U.exe steam_api64.dll steam_api64-wo3u.dll WO3U.exe p5s-video-bridge.log
 rowcycle nioh3 install-nioh3-bridge.sh 990007 "Nioh3" "" Nioh3.exe amd_ags_x64.dll amd_ags_x64-nioh3.dll Nioh3.exe dwo-video-bridge.log
 rowcycle aot3 install-aot3-fix.sh 4517540 "AOT3_Demo" "" AOT3_Demo.exe amd_ags_x64.dll amd_ags_x64-nioh3.dll AOT3_Demo.exe dwo-video-bridge.log
+rowcycle aot3full install-aot3-fix.sh 2916700 "AOT3" "" AOT3.exe amd_ags_x64.dll amd_ags_x64-nioh3.dll AOT3.exe dwo-video-bridge.log
 rowcycle wolong install-dwo-bridge.sh 990008 "WoLong" "" WoLong.exe libxess.dll libxess.dll "DWORIGINS.exe,WoLong.exe" dwo-video-bridge.log
 rowcycle dmc5 install-re-vc1-fix.sh 990009 "Devil May Cry 5" "" DevilMayCry5.exe amd_ags_x64.dll amd_ags_x64-dmc5.dll "DevilMayCry5.exe,re2.exe,re3.exe" mgvf-mf-fallback.log
 # Nioh 3's marker: the bridge asks the fix's own reader first only with this file beside it, and
@@ -2153,6 +2158,18 @@ rm -f "$a3d/mgf-setcursorpos.dll"
   || say FAIL "aot3 by the row: a missing second DLL ($(a3st), $(tail -2 "$W/aot3.more2.log" 2>/dev/null))"
 a3 --restore > "$W/aot3.more3.log" 2>&1 && [ "$(a3st)" = absent ] && [ ! -e "$a3d" ] \
   && say ok "aot3 by the row: restore takes both DLLs out with the folder" || say FAIL "aot3 by the row: restore ($(a3st), $(tail -2 "$W/aot3.more3.log"))"
+# The full game: the same two lines under its own executable and app id, and not the demo's.
+a3f() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0 /bin/bash "$gfix/install-aot3-fix.sh" "$gl/common/AOT3" "$@"; }
+a3fst() { a3f --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+a3fd="$gplug/mgf-game-fixes/2916700"
+a3f --install --plugin > "$W/aot3full.more1.log" 2>&1 && [ "$(a3fst)" = installed ] \
+  && [ "$(/usr/bin/grep -v '^#' "$a3fd/fix.txt")" = "$(printf '%s\n' 'AOT3.exe|mgf-amd_ags_x64-nioh3.dll' 'AOT3.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos')" ] \
+  && cmp -s "$a3fd/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" && /usr/bin/grep -q "own reader" "$a3fd/mgvf-own-decoder-first.txt" \
+  && [ ! -e "$a3d" ] && [ ! -e "$gl/common/AOT3/amd_ags_x64_real.dll" ] \
+  && say ok "aot3full by the row: fix.txt names AOT3.exe alone, for the bridge and the SetCursorPos fix, under the full game's app id" \
+  || say FAIL "aot3full by the row: two DLLs ($(a3fst), $(tail -2 "$W/aot3full.more1.log"))"
+a3f --restore > "$W/aot3full.more2.log" 2>&1 && [ "$(a3fst)" = absent ] && [ ! -e "$a3fd" ] \
+  && say ok "aot3full by the row: restore takes it out" || say FAIL "aot3full by the row: restore ($(a3fst), $(tail -2 "$W/aot3full.more2.log"))"
 # Nioh 3 shares the bridge and not the cursor fix: its fix.txt is the one line it always was.
 n3 --install --plugin > "$W/nioh3.more.log" 2>&1 && [ "$(n3st)" = installed ] \
   && [ "$(/usr/bin/grep -v '^#' "$gplug/mgf-game-fixes/990007/fix.txt")" = 'Nioh3.exe|mgf-amd_ags_x64-nioh3.dll' ] \
