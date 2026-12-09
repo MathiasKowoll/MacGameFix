@@ -385,7 +385,7 @@ Below the rows:
 
 **"CrossOver"**
 - Toggle **"Show CrossOver Tab"**. It shows the tab ("Install in CrossOver" until 2026-12-08, which read as if it installed something). Tooltip: "For the games you play in CrossOver, and the DualSense controllers MacGameFix keeps in CrossOver Preview. Off, the games you moved to CrossOver go back to NotProton, and their fixes move into NotProton's plugins, which CrossOver cannot load." Turning it off empties `crossOverGames`, so a game Games can list is never in neither tab; the agent then moves those games' fixes into the plugins as for any NotProton game.
-- Until it is chosen it is on where MacGameFix keeps something for CrossOver (`Model.crossOverInUse`): the controllers kept in a CrossOver app (not a NotProton runner, and not the retired Rosetta part), a game played in CrossOver with its fix beside it or kept, or a game that works only with NotProton with part of its fix left in place.
+- Off until the person turns it on, for everyone (`Model.crossOverShown`; the user, 2026-12-09). From 2026-12-08 until then it was on by itself where MacGameFix kept something for CrossOver (the controllers in a CrossOver app, a game in CrossOver with its fix). **Play in CrossOver Instead** turns it on. `--games-rows` prints `crossover tab | shown` or `hidden`.
 - Footer: "Every game Steam for macOS has gets its fix from NotProton's plugins. A game only the Steam in CrossOver has, or one you chose to play there, is listed in the CrossOver tab, with its fix beside the game. MacGameFix works with CrossOver Preview only."
 
 **The notice above the tabs** (`UpdateBanner`), in every tab, only while something waits:

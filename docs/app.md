@@ -76,12 +76,13 @@ every game in such a library counted as CrossOver's.
   Unbound's), which Game fixes puts beside the game, its only way.
 - **A game macOS's Steam cannot see**, in a bottle or in a library only a
   bottle's Steam lists, is a CrossOver game, listed in the CrossOver tab
-  (Settings › CrossOver › *Show CrossOver Tab*). MacGameFix does only one thing
+  (Settings › CrossOver › *Show CrossOver Tab*, off until it is turned on).
+  MacGameFix does only one thing
   for it: a fix that goes beside the game. Any other fix (DLLs or registry keys
   in the bottle, the game's prefix) works only with NotProton, and the game is
   listed greyed with "Works only with NotProton", with no Install or Keep.
   When an earlier MacGameFix put part of such a fix in place, the row says so
-  and can still be selected for Remove Selected, and the tab is shown for it.
+  and can still be selected for Remove Selected, once the tab is turned on.
   MacGameFix works with CrossOver Preview only; where none is installed the
   tab says to install it.
 - **In a library both Steams list**, a game whose fix can go beside the game
