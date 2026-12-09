@@ -3293,15 +3293,17 @@ struct GameStatusCell: View {
             // A fix installed from the window only has its button here, as Requires has Install…
             // for an improvement (the user, 2026-12-09): no selecting and no Install Selected.
             if let title = GameRowWords.button(hit) {
+                // Bordered: in a Table row a plain button draws as grey text, which read as a label
+                // and not as something to click (seen in a dev build, 2026-12-09).
                 Button(title) { model.installByHand(hit) }
-                    .controlSize(.mini).disabled(model.busy)
+                    .buttonStyle(.bordered).controlSize(.small).disabled(model.busy)
                     .help(hit.game.byHand ?? "")
             }
             // What it does and what it takes, under a fix installed from the window only that is not
             // in yet (MGVF-BY-HAND-LINE): Ori's "Stops the hitching… Takes 5 to 30 minutes…".
             if let line = GameRowWords.byHandLine(hit) {
                 Text(line).font(.appNote).foregroundStyle(.secondary)
-                    .lineLimit(3).fixedSize(horizontal: false, vertical: true).help(line)
+                    .fixedSize(horizontal: false, vertical: true).help(line)
             }
             // What went wrong in the last install or removal, in the installer's words
             // (GameRowWords.failure), and every line of that run behind Show Details…. A Stop the
