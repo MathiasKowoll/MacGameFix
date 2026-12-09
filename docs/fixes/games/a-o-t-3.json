@@ -1,0 +1,34 @@
+{
+  "title": "A.O.T. 3",
+  "installer": "install-aot3-fix.sh",
+  "scope": "folder",
+  "executable": "AOT3.exe",
+  "carrierDirectory": null,
+  "alsoRuns": [],
+  "summary": "Menu video runs with sound, picture black, and in play the picture stops while the sound goes on. Nioh 3's video bridge shows the video; a SetCursorPos that is not made when the cursor is already there ends the freeze, by NotProton's Game fix row only.",
+  "page": "legacy/wiki/A-O-T-3.md",
+  "installs": [
+    "amd_ags_x64-nioh3.dll",
+    "mgvf-asf-reader-LICENCES.md",
+    "mgvf-asf-reader.dll",
+    "pe.pl",
+    "setcursorpos.dll"
+  ],
+  "builtFrom": [
+    "dwo-video-bridge.c",
+    "setcursorpos.c",
+    "asf-reader.c",
+    "wmv-dmo.c",
+    "wm-reader.c",
+    "dshow-graph.c"
+  ],
+  "license": "GPL-3.0-or-later",
+  "credits": [],
+  "excerpts": [
+    {
+      "file": "setcursorpos.c",
+      "symbol": "SetCursorPos",
+      "note": "The demo's fix, unchanged: the game's import of SetCursorPos reaches this. A call that would not move the cursor returns TRUE and is not made, so Wine's server queues no WM_MOUSEMOVE for it; any other goes to user32's own."
+    }
+  ]
+}

@@ -4,4 +4,4 @@
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
 NotProton 1.3.0 and later read 512 plugin rows where earlier ones read 32: with one of those, a fix by NotProton's plugins is no longer refused at 32 rows.
-A.O.T. 3 DEMO: the menu video shows its picture, and play no longer freezes while the sound goes on. Install the fix from Games; the freeze is fixed when NotProton's plugins load it.
+A.O.T. 3 DEMO: the menu video shows its picture, and play no longer freezes while the sound goes on. Install the fix from Games; the freeze is fixed when NotProton's plugins load it. The full game, A.O.T. 3, gets the same fix, not yet tried with it.
