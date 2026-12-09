@@ -229,11 +229,30 @@ the game reaches its menu with every video missing; MacGameVideoFix staged the
 codec for it, which this app does not do. CrossOver Preview 27 ships what it
 needs: its own GStreamer opens the WebM and VideoToolbox decodes the VP9.
 
-The fix itself does three things, all in the game folder. It answers the game's
-question about a VP9 decoder, which a Windows install answers with a codec pack.
-It renames `dstoragecore.dll`, so DirectStorage is off, and removing the fix
-renames it back. And it repairs two faults in how D3DMetal 4 handles D3D12
+The fix itself does three things. It answers the game's question about a VP9
+decoder, which a Windows install answers with a codec pack. It turns
+DirectStorage off. And it repairs two faults in how D3DMetal 4 handles D3D12
 fences, without which the game runs with sound and never draws a frame.
+
+From 2026-12-08 the fix's DLL turns DirectStorage off itself, whichever way it
+is in: it answers the game's DirectStorage calls with `E_NOTIMPL` and no factory,
+which is what DirectStorage answered in every run logged so far, all of them
+made with its core, `DirectStorage/dstoragecore.dll`, disabled. On NotProton the
+fix goes in by the Game fix row and nothing is put in or renamed in the game
+folder, so a file verification in Steam cannot undo it and the fix can be laid
+down before Steam has the game. The game has not yet been played with the core
+in place.
+
+Beside the game, on CrossOver, the fix is a `dstorage.dll` in the game folder,
+and the installer also renames `DirectStorage/dstoragecore.dll`; removing the
+fix renames it back. Until 2026-12-08 it looked for `dstoragecore.dll` in the
+game folder itself, where Steam's copy of the game has none, so it never renamed
+anything there.
+
+A file named `ng4-keep-dstorage.txt` beside the fix's DLL passes the game's
+calls on to DirectStorage. That turns DirectStorage on only where its core is in
+place: not beside the game once the installer has renamed it. By the row the
+DLL is in `~/Library/Application Support/notproton/plugins/mgf-game-fixes/2627260/`.
 
 Measured on 2026-10-14: on CrossOver Preview 27 through NotProton, with D3DMetal
 4.0b3 and Metal 4 on, the intro video played and the menu came up. The same
