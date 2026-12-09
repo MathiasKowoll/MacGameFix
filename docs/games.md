@@ -422,7 +422,8 @@ nothing goes beside the app.
   it applied* on, the agent says it once for that build, with no failure and
   no report, and the menu bar counts the game to review. Steam's verify should
   put CD PROJEKT's executable back (not tried), and the fix installs from there.
-- **Asked first.** *Install Selected* asks before it changes the app, as
+- **Asked first.** Installing it, with Game fixes in Improvements or the
+  notice's *Install*, asks before it changes the app, as
   turning on the Wine modules in a CrossOver app does, and so does turning on
   *Keep it applied*, since the agent then changes the app in the background. macOS may ask you to
   allow MacGameFix under System Settings › Privacy & Security › App

@@ -126,8 +126,14 @@ cannot be done here.
   the agent on; "MacGameFix puts it in by itself, with the game closed." for a
   kept game; "Goes in by itself once Steam and NotProton are closed." for one
   the agent takes up by itself; "Turn Keep on to have it installed." for one
-  whose Keep you turned off; "After a game update it is not put back." for one
-  installed and not kept. An older build reads *Newer fix ready*.
+  whose Keep you turned off, whether the agent runs or not; "NotProton's
+  plugins cannot load this fix here: …" for one the agent leaves alone for that
+  reason; "After a game update it is not put back." for one installed and not
+  kept. Keep is looked at before the agent, so "Turn on Run from the menu
+  bar…" shows only where turning the agent on would install something. An
+  older build reads *Newer fix ready*, and the notice above the tabs never
+  names a fix installed from the window only: its row's *Install Again…*
+  offers it.
 - **A fix installed from the window only** has its own button (see below).
 - **A game waiting for its first start** says "Start the game once from Steam
   for macOS with NotProton, then Scan again." in orange; the window looks again
@@ -135,7 +141,8 @@ cannot be done here.
 - **A game that plays without its fix** ("Not needed here") is listed under *All
   fixes* alone, greyed, with "Plays without a fix here.".
 - When the agent does something to a game, the window asks that game's
-  installer again, so the row changes without a Scan.
+  installer again, so the row changes without a Scan. While the window is
+  busy, the game waits and its row is asked once that ends.
 
 `MacGameFix --games-rows` prints what each NotProton row says, for the tests.
 
@@ -296,7 +303,8 @@ until you turn it on, and the fixes stay in the games' own folders as before.
     installed for it until you mark it.
   - A newer build of a fix already in a marked game replaces the older one.
     The installers compare the files they put in place with the catalog's, and
-    the window shows *Older build: install to update*; the agent installs it
+    the window shows *Newer fix ready* (in the CrossOver tab, and for a fix
+    installed from the window only, *Older build: install to update*); the agent installs it
     again once the game is closed. Spider-Man 2's says *Needs repair* instead,
     since its shaders are rebuilt for each game build as well.
   - A newer build of a fix in a game that is not marked is not installed by
@@ -371,9 +379,13 @@ in the row's context menu, takes it out after saying what stays behind, which
 the installer's `# MGVF-BY-HAND-REMOVE: <sentence>` line gives (`byHandRemove`).
 Such a fix is never offered *Install with Steam Open*: FC 27's installer
 refuses with Steam open when it has to change the launch options. A first
-install quits Steam or does nothing; an install again, with the launch options
-already in place, goes in with Steam open; and with a game running the window
-says "A game is running" and runs nothing.
+install quits Steam or does nothing, and if Steam does not quit, nothing is
+installed; an install again, with the launch options already in place, goes in
+with Steam open; and with a game running the window says "A game is running"
+("Quit it, then Steam, and install again.", or "… remove the fix again." from
+*Remove Fix…*) and runs nothing. Only the row's button installs an installed
+one again: the CrossOver tab's *Install Selected* skips it, and the notice
+above the tabs does not name it.
 Without `MGVF_PROGRESS`, as from a terminal, the installer prints its progress
 in words.
 

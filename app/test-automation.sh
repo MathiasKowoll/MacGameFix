@@ -1044,6 +1044,11 @@ check 'has "$out" "ok : MacGameFix now has a fix for: Fake New, on this Mac."' "
 check '[ "$(cat "$GAME/fixed.marker")" = 2 ] && [ ! -e "$NEWGAME/fixed.marker" ]' "nothing is installed in a game that is not marked Keep"
 check 'has "$(menu)" "news | yes"' "and the menu bar shows its dot"
 check 'has "$("$BIN" --updates-report 2>&1)" "games | A newer fix is ready for: Fake Game."' "the window's second notice names the game"
+# A fix installed from the window only is not in that notice: its row's Install Again… offers it.
+HANDGAME="$SUPPORT/Steam/steamapps/common/Fake Hand"
+mkdir -p "$HANDGAME"; touch "$HANDGAME/FakeHand.exe"; echo 2 > "$HANDGAME/fixed.marker"
+check 'out="$("$BIN" --updates-report 2>&1)"; has "$out" "games | A newer fix is ready for: Fake Game." && ! has "$out" "Fake Hand"' "an older build of a fix installed by hand is not in the notice"
+rm -rf "$HANDGAME"
 due
 check '[ -z "$(thirdagent)" ]' "said once for a catalog"
 # A fix being tested is named only while the testing switch is on: Fake Trial is the same folder's.
@@ -1371,11 +1376,26 @@ check 'has "$(grow "Fake Row Prefix")" "Fake Row Prefix | Not installed | orange
 rowset '[]' '[]' true
 OUT="$(grows)"
 check 'has "$OUT" "bar | orange: Turn on Run from the menu bar, in Settings, and most fixes go in by themselves. [Open Settings]" && has "$(grow "Fake Row")" "| orange: Turn on Run from the menu bar, in Settings, and MacGameFix puts it in by itself. [Open Settings] |"' "with the entry and the agent off, the bar and the row send the person to Settings"
+# Keep is decided before the agent: turning the agent on does nothing for a game whose Keep is off.
+rowset '[]' "[\"$GRKEY\"]" true
+check 'has "$(grow "Fake Row")" "| orange: Turn Keep on to have it installed. |"' "with the agent off and its Keep turned off, the row says to turn Keep on, not the agent"
+rowset '[]' '[]' true
+echo plugin > "$GR/row.marker"; touch "$GR/OLD"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | orange: Turn on Run from the menu bar, in Settings, and MacGameFix puts the newer fix in by itself. [Open Settings] |"' "with the agent off, an older build's line says the newer fix goes in"
+rm -f "$GR/OLD" "$GR/row.marker"
 mkdir -p "$(dirname "$AGENTPLIST")"; touch "$AGENTPLIST"
 OUT="$(grows)"
 check 'has "$OUT" "bar | Most fixes go in by themselves. The few that need you have their own button." && has "$(grow "Fake Row")" "| Goes in by itself once Steam and NotProton are closed. |"' "with the entry and the agent on, a game not kept yet goes in by itself once Steam and NotProton are closed"
 rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
 check 'has "$(grow "Fake Row")" "| MacGameFix puts it in by itself, with the game closed. | no button | Keep on |"' "kept, the agent puts it in with the game closed"
+# Where NotProton's row cannot load the fix, the agent does not take the game up (Agent.adoptFound):
+# an older build says why, and a fix beside the game is not followed after an update.
+rowset '[]' '[]' true
+echo "the game runs a FEX tool" > "$GR/NOROW"; echo plugin > "$GR/row.marker"; touch "$GR/OLD"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | orange: NotProton'"'"'s plugins cannot load this fix here: the game runs a FEX tool. |"' "where the row cannot load it, an older build says why instead of a promise the agent does not keep"
+rm -f "$GR/OLD"; echo folder > "$GR/row.marker"
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |"' "and a fix beside the game there is not followed after an update"
+rm -f "$GR/NOROW" "$GR/row.marker"
 rowset '[]' "[\"$GRKEY\"]" true
 check 'has "$(grow "Fake Row")" "| orange: Turn Keep on to have it installed. |"' "with its Keep turned off, the row says to turn it on"
 echo plugin > "$GR/row.marker"
@@ -1394,7 +1414,8 @@ sask() { "$BIN" --steam-ask "$@" 2>&1; }
 check '[ "$(sask hand absent install steam-open no-game -)" = "quitOrCancel | Quit Steam and Install | Cancel" ]' "a first install by hand with Steam open quits Steam or does nothing"
 check '[ "$(sask hand installed install steam-open no-game -)" = none ] && [ "$(sask hand broken install steam-open no-game -)" = none ] && [ "$(sask hand half install steam-open no-game "the play script is not in place")" = none ]' "installed again, its launch options in place, it goes in with Steam open"
 check '[ "$(sask hand half install steam-open no-game "Steam'"'"'s launch options do not start the play script")" = "quitOrCancel | Quit Steam and Install | Cancel" ] && [ "$(sask hand half install steam-open no-game -)" = "quitOrCancel | Quit Steam and Install | Cancel" ]' "half in place for its launch options, or for no reason known, Steam quits first"
-check '[ "$(sask hand installed install steam-closed game-running -)" = "gameRunning | OK" ] && [ "$(sask hand absent install steam-open game-running -)" = "gameRunning | OK" ]' "with a game running, a fix by hand gets only A game is running"
+check '[ "$(sask hand installed install steam-closed game-running -)" = "gameRunning | OK | Quit it, then Steam, and install again." ] && [ "$(sask hand absent install steam-open game-running -)" = "gameRunning | OK | Quit it, then Steam, and install again." ]' "with a game running, a fix by hand gets only A game is running"
+check '[ "$(sask hand installed remove steam-closed game-running -)" = "gameRunning | OK | Quit it, then Steam, and remove the fix again." ]' "and from Remove Fix… it says to remove it again, not to install"
 check '[ "$(sask hand installed remove steam-open no-game -)" = "quitOrCancel | Quit Steam and Remove | Cancel" ]' "removing it with Steam open quits Steam first"
 check '[ "$(sask auto absent install steam-open no-game -)" = "three | Quit Steam and Install | Install with Steam Open | Cancel" ] && [ "$(sask auto absent install steam-open game-running -)" = "runningInstall | Install | Cancel" ]' "a fix that goes in by itself keeps its three answers"
 rm -rf "$GR" "$GH" "$GN" "$GP" "$AGENTPLIST" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"

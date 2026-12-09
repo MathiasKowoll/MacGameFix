@@ -75,11 +75,20 @@ final class Model: ObservableObject {
             if !busy && scanWaits {
                 scanWaits = false
                 Task { @MainActor in self.scan() }
+            } else if !busy && !rowsToRefresh.isEmpty {
+                // Rows the agent changed while something else ran (refreshEvents): asked now.
+                Task { @MainActor in self.refreshNamedRows() }
             }
         }
     }
     /// A look at the games was asked for while the window was busy: it runs when it is free.
     private var scanWaits = false
+    /// The games an agent event named since the window last asked their rows (refreshEvents), kept
+    /// apart from `events`: a row asked while the window is busy is not asked, and the event that
+    /// named it is not new any more by the next notification.
+    private var rowsToRefresh = Set<String>()
+    /// The events were read once: those read first are not new to the rows a scan just asked.
+    private var eventsRead = false
     @Published var status = ""
     /// How far the installer that is running says it is, from 0 to 1; nil for one that does not say.
     @Published var progress: Double?
@@ -253,7 +262,18 @@ final class Model: ObservableObject {
 
     func refreshEvents() {
         let state = AgentState.load()
+        let before = Set(events.map(\.id))
         events = state.events.reversed()
+        // The games the new events name: their rows are asked again (refreshNamedRows) once nothing
+        // else runs, whoever read the events. Not those read when the window opened: its scan asks
+        // every row.
+        let named = events.filter { !before.contains($0.id) && !$0.game.isEmpty }.map(\.game)
+        let first = !eventsRead
+        eventsRead = true
+        if !first && !named.isEmpty {
+            rowsToRefresh.formUnion(named)
+            refreshNamedRows()
+        }
         keptLines = KeptLine.all(settings: settings, state: state)
         // One line for everything, as the menu bar has it; a line of this window's own
         // check stays until the agent has something else to say.
@@ -270,9 +290,16 @@ final class Model: ObservableObject {
     /// The events read again, and the rows of the games the new ones name asked again: what the agent
     /// did shows in the row at once.
     func refreshEventsAndRows() {
-        let before = Set(events.map(\.id))
         refreshEvents()
-        let named = Set(events.filter { !before.contains($0.id) && !$0.game.isEmpty }.map(\.game))
+        refreshNamedRows()
+    }
+
+    /// The rows of the games new agent events named (rowsToRefresh), asked again once nothing else
+    /// runs: busy, they wait for it to end (busy's didSet).
+    func refreshNamedRows() {
+        guard !busy, !rowsToRefresh.isEmpty else { return }
+        let named = rowsToRefresh
+        rowsToRefresh.removeAll()
         refreshRows(hits.filter { !$0.crossOver && named.contains($0.game.name) }.map(\.id))
     }
 
@@ -289,7 +316,9 @@ final class Model: ObservableObject {
         guard !busy, !ids.isEmpty else { return }
         Task {
             for id in ids {
-                guard !busy, var hit = hits.first(where: { $0.id == id }) else { continue }
+                guard var hit = hits.first(where: { $0.id == id }) else { continue }
+                // Something started meanwhile: the row waits for it to end (rowsToRefresh).
+                if busy { rowsToRefresh.insert(hit.game.name); continue }
                 if hit.game.needsPrefix && hit.prefixes.isEmpty {
                     let folder = hit.folder, game = hit.game, crossOver = hit.crossOver
                     let found = await Task.detached { game.places(among: Libraries.prefixes(for: folder), crossOver: crossOver) }.value
@@ -297,7 +326,8 @@ final class Model: ObservableObject {
                     hit.chosen = Array(found.prefix(1))
                 }
                 let probed = await probe(hit)
-                guard !busy, let j = hits.firstIndex(where: { $0.id == id }) else { continue }
+                if busy { rowsToRefresh.insert(hit.game.name); continue }
+                guard let j = hits.firstIndex(where: { $0.id == id }) else { continue }
                 var h = probed
                 h.selected = hits[j].selected && h.selectable
                 h.outcome = hits[j].outcome
@@ -794,8 +824,10 @@ final class Model: ObservableObject {
     /// use: the second notice above the tabs, with its Install.
     var behind: [Hit] {
         let listed = Set(games.map(\.name))
+        // Not a fix installed from the window only: its row's Install Again… offers it, with what it
+        // asks first (FC 27's Live Editor folder, Steam closed), which this Install would skip.
         return hits.filter { $0.state == .outdated && $0.blocker == nil && listed.contains($0.game.name)
-            && (!$0.crossOver || crossOverOn) }
+            && $0.game.byHand == nil && (!$0.crossOver || crossOverOn) }
     }
 
     /// Whether the CrossOver tab shows: as Settings › CrossOver says, and until that is chosen,
@@ -866,6 +898,8 @@ final class Model: ObservableObject {
         // meanwhile (the testing switch, a folder added) is not left out of the list.
         guard !busy else { scanWaits = true; return }
         busy = true
+        // Every row is asked by this look.
+        rowsToRefresh.removeAll()
         status = "Looking for games…"
         let extra = extraFolders
         let games = self.games
@@ -1024,16 +1058,18 @@ final class Model: ObservableObject {
     }
 
     /// Installs or removes the selected games' fixes, or those of `only`: the games the
-    /// notice above the tabs names.
-    func apply(install: Bool, only: [Hit]? = nil, quitSteamFirst: Bool = false) {
+    /// notice above the tabs names. `again`: a fix installed from the window only is installed
+    /// again although it is in place, from its row's Install Again… alone.
+    func apply(install: Bool, only: [Hit]? = nil, quitSteamFirst: Bool = false, again: Bool = false) {
         guard !busy else { return }
         // A row waiting for a recipe is only removed: what MacGameFix kept for
         // the game's earlier builds goes.
         // An installed fix is one to install again when the person chose its other way, and one
-        // installed from the window only, whose button says Install Again… (a new Live Editor after
-        // a game update, the shaders after a macOS update).
+        // installed from the window only when its button says Install Again… (a new Live Editor
+        // after a game update, the shaders after a macOS update). Install Selected in the CrossOver
+        // tab skips it: Ori's shaders compile for minutes.
         let targets = (only ?? selected).filter {
-            install ? $0.blocker == nil && ($0.state != .installed || movesWay($0) || $0.game.byHand != nil)
+            install ? $0.blocker == nil && ($0.state != .installed || movesWay($0) || (again && $0.game.byHand != nil))
                     : $0.state != .absent
         }
         guard !targets.isEmpty else {
@@ -1054,11 +1090,22 @@ final class Model: ObservableObject {
         busy = true
         Task {
             var done = 0, failed = 0
+            var targets = targets
             if quitSteam {
                 status = "Quitting Steam…"
                 if await Self.quitSteam() { note(install ? "Steam quit, so the rows can be switched on." : "Steam quit, so the launch options can be put back.") }
-                else { note(install ? "Steam did not quit: the files go in and the rows stay off until an install with Steam closed."
-                                    : "Steam did not quit: the launch options stay as they are.") }
+                else if install {
+                    // A fix installed from the window only that needs Steam closed is refused by its
+                    // installer with Steam open (steam-launch-options.pl: "Quit Steam first"): not run.
+                    let refused = targets.filter { $0.game.byHand != nil && GameRowWords.needsSteamClosed($0.state, note: $0.note) }
+                    targets.removeAll { t in refused.contains { $0.id == t.id } }
+                    note(GameRowWords.steamStayedOpen(refused: refused.map(\.game.name), others: !targets.isEmpty))
+                    if targets.isEmpty {
+                        busy = false
+                        status = "Steam did not quit: nothing was installed."
+                        return
+                    }
+                } else { note("Steam did not quit: the launch options stay as they are.") }
             }
             for hit in targets {
                 done += 1
@@ -1146,7 +1193,7 @@ final class Model: ObservableObject {
     /// The Install… or Install Again… of a row installed from the window only: that game alone.
     func installByHand(_ hit: Hit) {
         guard GameRowWords.button(hit) != nil else { return }
-        apply(install: true, only: [hit])
+        apply(install: true, only: [hit], again: true)
     }
 
     /// Remove Fix… in the row's context menu of a fix installed from the window only: what stays
@@ -1155,7 +1202,7 @@ final class Model: ObservableObject {
     func removeByHand(_ hit: Hit) {
         guard !busy, GameRowWords.removable(hit) else { return }
         let ask = usesRows(hit) ? steamAsk([hit], install: false) : .none
-        if ask == .gameRunning { gameRunningAlert(); return }
+        if ask == .gameRunning { gameRunningAlert(install: false); return }
         let alert = NSAlert()
         alert.messageText = "Remove the fix?"
         alert.informativeText = GameRowWords.removeText(hit.game)
@@ -1202,10 +1249,10 @@ final class Model: ObservableObject {
 
     /// A fix installed from the window only cannot go in or out while a game runs: its installer
     /// refuses, and Steam cannot be quit under the game.
-    private func gameRunningAlert() {
+    private func gameRunningAlert(install: Bool) {
         let alert = NSAlert()
         alert.messageText = "A game is running"
-        alert.informativeText = "Quit it, then Steam, and install again."
+        alert.informativeText = GameRowWords.gameRunningText(install: install)
         alert.addButton(withTitle: "OK")
         alert.runModal()
     }
@@ -1219,7 +1266,7 @@ final class Model: ObservableObject {
         let ask = steamAsk(hits, install: true)
         switch ask {
         case .none: return .asItIs
-        case .gameRunning: gameRunningAlert(); return .cancel
+        case .gameRunning: gameRunningAlert(install: true); return .cancel
         default: break
         }
         let alert = NSAlert()
@@ -1928,9 +1975,13 @@ enum GameRowWords {
         guard hit.blocker == nil else { return nil }
         let missing: [FixState] = [.absent, .outdated, .half, .broken]
         guard hit.state == .installed || missing.contains(hit.state) else { return nil }
+        // Whether the agent takes the game up by itself at its next pass (Agent.adoptFound): neither
+        // kept nor turned off, and a fix NotProton's Game fix row loads. A fix in place is kept as it
+        // is, unless it sits beside the game where the row cannot load it; one still to install goes
+        // in by the row alone, so not where the row cannot load it.
+        let adoptable = !declined && Agent.adoptable(hit)
         if hit.state == .installed {
-            // The agent takes up a game found with its fix in place at its next pass (Agent.adoptFound).
-            if kept || (entry && agentOn && !declined && Agent.adoptable(hit)) { return nil }
+            if kept || (entry && agentOn && adoptable && (hit.way != "folder" || hit.rowCan)) { return nil }
             return Line(text: "After a game update it is not put back.")
         }
         // Game fixes installs it at once, whether the agent runs or not (Model.gameFixes).
@@ -1938,8 +1989,18 @@ enum GameRowWords {
             let what = hit.state == .absent ? "to fix it" : hit.state == .outdated ? "to update it" : "to put it right"
             return Line(text: "Install Game fixes, in Improvements, \(what).", orange: true, go: .improvements)
         }
+        // Keep first: turning the agent on does nothing for a game it does not take up.
+        if !kept {
+            // The agent says why and leaves it (adoptFound), as the blocker says it for an absent fix.
+            if adoptable && !hit.rowCan {
+                return Line(text: "NotProton's plugins cannot load this fix here" + (hit.rowWhy.map { ": " + $0 } ?? "") + ".",
+                            orange: true)
+            }
+            if !adoptable { return Line(text: "Turn Keep on to have it installed.", orange: true) }
+        }
         if !agentOn {
-            return Line(text: "Turn on Run from the menu bar, in Settings, and MacGameFix puts it in by itself.",
+            let what = hit.state == .absent ? "puts it in" : hit.state == .outdated ? "puts the newer fix in" : "puts it right"
+            return Line(text: "Turn on Run from the menu bar, in Settings, and MacGameFix \(what) by itself.",
                         orange: true, go: .settings)
         }
         if kept {
@@ -1950,16 +2011,12 @@ enum GameRowWords {
             default: return Line(text: "MacGameFix puts it right by itself, with the game closed.")
             }
         }
-        // Neither kept nor turned off: the agent takes it up (Agent.adoptFound) with Steam and
-        // NotProton closed, a fix NotProton's Game fix row loads only. Any other waits for Keep.
-        if !declined && Agent.adoptable(hit) {
-            switch hit.state {
-            case .absent: return Line(text: "Goes in by itself once Steam and NotProton are closed.")
-            case .outdated: return Line(text: "The newer fix goes in once Steam and NotProton are closed.")
-            default: return Line(text: "Put right by itself once Steam and NotProton are closed.")
-            }
+        // Taken up by the agent (Agent.adoptFound), with Steam and NotProton closed.
+        switch hit.state {
+        case .absent: return Line(text: "Goes in by itself once Steam and NotProton are closed.")
+        case .outdated: return Line(text: "The newer fix goes in once Steam and NotProton are closed.")
+        default: return Line(text: "Put right by itself once Steam and NotProton are closed.")
         }
-        return Line(text: "Turn Keep on to have it installed.", orange: true)
     }
 
     /// The sentence beside Scan and Add Folder… in Games: how the fixes go in, aware of the Game
@@ -2041,6 +2098,20 @@ enum GameRowWords {
         if !install || hand.contains(where: { needsSteamClosed($0.state, note: $0.note) }) { return .quitOrCancel }
         guard others > 0 else { return .none }
         return gameRunning ? .runningInstall : .three
+    }
+
+    /// The log's line when Steam did not quit before an install: the fixes installed from the window
+    /// only that need it closed (`refused`) are not run; the others (`others`) go in with their rows off.
+    static func steamStayedOpen(refused: [String], others: Bool) -> String {
+        if refused.isEmpty { return "Steam did not quit: the files go in and the rows stay off until an install with Steam closed." }
+        guard others else { return "Steam did not quit: nothing was installed." }
+        let which = refused.count == 1 ? "\(refused[0])'s fix was" : "the fixes of " + ListFormatter.localizedString(byJoining: refused) + " were"
+        return "Steam did not quit: \(which) not installed; the others go in with their rows off until an install with Steam closed."
+    }
+
+    /// The text of "A game is running", for an install or for Remove Fix….
+    static func gameRunningText(install: Bool) -> String {
+        install ? "Quit it, then Steam, and install again." : "Quit it, then Steam, and remove the fix again."
     }
 
     /// The alert's buttons for each question, first to last; none for no alert.
@@ -4360,8 +4431,9 @@ enum Entry {
                 // The second notice: the games here whose fix has a newer build in the catalog in use.
                 let dir = Catalog.active().dir
                 var behind: [String] = []
+                // Not a fix installed from the window only, as Model.behind: its row offers it.
                 for hit in Libraries.find(Catalog.games(in: dir), extra: []).hits
-                where !(hit.game.needsPrefix && hit.chosen.isEmpty) {
+                where !(hit.game.needsPrefix && hit.chosen.isEmpty) && hit.game.byHand == nil {
                     let word = await Fixer.status(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path), catalog: dir)
                     if word == .outdated, !behind.contains(hit.game.name) { behind.append(hit.game.name) }
                 }
@@ -4507,7 +4579,8 @@ enum Entry {
             let ask = GameRowWords.steamAsk(hand: hand ? [(state: state, note: note)] : [], others: hand ? 0 : 1,
                                             install: install, steamOpen: args[i + 4] == "steam-open",
                                             gameRunning: args[i + 5] == "game-running")
-            print(([ask.rawValue] + GameRowWords.steamButtons(ask, install: install)).joined(separator: " | "))
+            print(([ask.rawValue] + GameRowWords.steamButtons(ask, install: install)
+                   + (ask == .gameRunning ? [GameRowWords.gameRunningText(install: install)] : [])).joined(separator: " | "))
             exit(0)
         }
         if args.contains("--games-report-json") {
