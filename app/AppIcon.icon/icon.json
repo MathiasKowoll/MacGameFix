@@ -1,27 +1,45 @@
 {
   "fill" : {
-    "linear-gradient" : [
-      "display-p3:0.18756,0.18444,0.18436,1.00000",
-      "display-p3:0.09344,0.09033,0.09025,1.00000"
-    ],
-    "orientation" : {
-      "start" : {
-        "x" : 0.5,
-        "y" : 0
-      },
-      "stop" : {
-        "x" : 0.5,
-        "y" : 0.7
-      }
-    }
+    "automatic-gradient" : "srgb:0.00000,0.00000,0.00000,1.00000"
   },
   "groups" : [
     {
+      "blur-material" : null,
       "layers" : [
         {
-          "glass" : false,
-          "image-name" : "Image.png",
-          "name" : "Image"
+          "image-name" : "gear2.svg",
+          "name" : "gear2",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              0,
+              -18
+            ]
+          }
+        }
+      ],
+      "lighting" : "individual",
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.62
+      }
+    },
+    {
+      "layers" : [
+        {
+          "image-name" : "gear1.svg",
+          "name" : "gear1",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              0,
+              18
+            ]
+          }
         }
       ],
       "shadow" : {
