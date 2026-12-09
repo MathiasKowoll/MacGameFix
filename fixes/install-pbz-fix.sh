@@ -5,18 +5,27 @@
 #   install-pbz-fix.sh <bottle>            install
 #   install-pbz-fix.sh <bottle> --restore  remove
 #   install-pbz-fix.sh <bottle> --status   report what is in place
+#   install-pbz-fix.sh <prefix> install --plugin|--folder
+#                                          in a prefix NotProton keeps, install by the game's own
+#                                          NotProton row, or the registry way (MGVF_FIX_WAY=plugin
+#                                          or folder says the same); naming neither keeps the way
+#                                          in place, and with none in place it is the registry way
 #
 # <bottle> is the CrossOver bottle the game runs in, e.g.
 #   ~/Library/Application Support/CrossOver/Bottles/Steam
 # or the Steam Play prefix a runner such as NotProton keeps for it,
 #   .../steamapps/compatdata/4115450/pfx
+# With MGVF_FIX_AHEAD=1 and MGVF_BOTTLE naming the prefix NotProton will make, only the row's way
+# goes in, into NotProton's plugins folder, before Steam has the game (TWO WAYS IN, below).
 #
 # NOTHING IN THE GAME FOLDER IS TOUCHED. The fix is ten registry values under
 # HKCU\Software\Wine\AppDefaults\PBZ.exe, so they apply to this executable only
 # (its Steam bootstrapper and the game share the name), and one DLL in the
 # prefix's system32, msmpeg2vdec.dll, which only that override loads; CrossOver's
 # own is kept beside it as msmpeg2vdec.dll.mgvf-stock and every other program
-# keeps CrossOver's builtin.
+# keeps CrossOver's builtin. That is the registry way. In a prefix NotProton keeps the
+# fix goes by a NotProton row of the game's own instead, and can be laid down before the game
+# (TWO WAYS IN, below).
 #
 # WHAT THIS FIXES.
 #
@@ -66,7 +75,8 @@
 # MGVF-SCOPE: prefix
 # MGVF-INSTRUCTIONS: pbz-instructions.md
 # MGVF-GAME: Phantom Blade Zero | PBZ.exe | platform/steam
-# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25.
+# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. Under NotProton the runtime and the decoder go in by a row of the game's own, which NotProton applies at each start and which is laid down before Steam has the game; not played that way yet.
+# MGVF-WAYS: folder plugin
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -75,7 +85,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-usage() { sed -n '3,14p' "$0" >&2; exit 1; }
+usage() { sed -n '3,20p' "$0" >&2; exit 1; }
 
 # A bottle or a Steam Play prefix, from $1 or MGVF_BOTTLE, as install-ng3-fix.sh
 # takes them (it says why both): the app passes the game folder as $1 and the
@@ -87,6 +97,7 @@ is_prefix() {
 
 BOTTLE=""
 PFX=""
+AHEAD=0
 if is_bottle "${1:-}"; then
   BOTTLE="${1%/}"
 elif is_prefix "${1:-}"; then
@@ -95,6 +106,12 @@ elif is_bottle "${MGVF_BOTTLE:-}"; then
   BOTTLE="${MGVF_BOTTLE%/}"
 elif is_prefix "${MGVF_BOTTLE:-}"; then
   PFX="${MGVF_BOTTLE%/}"
+elif [ "${MGVF_FIX_AHEAD:-0}" = 1 ] && [ -n "${MGVF_BOTTLE:-}" ] && [ "$(basename "${MGVF_BOTTLE%/}")" = pfx ]; then
+  # Ahead of the game (game-fix-row.sh, "AHEAD OF THE GAME"; 2026-12-08): the prefix NotProton
+  # will make, which has no registry yet, as install-ng3-fix.sh takes it. Only the row's way goes
+  # in ahead, with the pipeline cache's library and descriptor: nothing is written into the
+  # prefix or Steam's launch options, and gfr_main below ends the run before anything here would.
+  PFX="${MGVF_BOTTLE%/}"; AHEAD=1
 else
   echo "error: no bottle or Steam Play prefix to work on." >&2
   echo "       Pass one, e.g. ~/Library/Application Support/CrossOver/Bottles/Steam," >&2
@@ -106,6 +123,8 @@ else
 fi
 ACTION="${2:-install}"
 if [ "${MGVF_STATUS_ONLY:-0}" = 1 ]; then ACTION=--status; fi
+# The ahead runner and game-fix-row.sh say --install; this script's own word is install.
+if [ "$ACTION" = --install ]; then ACTION=install; fi
 
 EXE="PBZ.exe"
 ENV_KEY="Software\\Wine\\AppDefaults\\$EXE\\Environment"
@@ -135,7 +154,7 @@ JOURNAL="$PFX/.mgf-pbz-launch-options.json"
 # copy its install script signed ad hoc. Either is replaced by the signed one.
 CACHE_EARLIER="389defc20850ff9fdc43cfc87b804f15c5243ef738202de559717bdd3229f1d6 0d19abb364a827508b695300bcb85ceafadcf916f210a4a9b9c662366c48b9a2"
 NOTPROTON=0
-if [ -n "$PFX" ] && [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$NP_SUPPORT" ]; then NOTPROTON=1; fi
+if [ -n "$PFX" ] && { [ -f "$(dirname "$PFX")/notproton-build" ] || [ "$AHEAD" = 1 ]; } && [ -d "$NP_SUPPORT" ]; then NOTPROTON=1; fi
 
 # MacGameFix's engine fixes for PBZ, through NotProton's shared "Engine fixes" row: the library
 # it loads, mgf-engine.dylib, arms in this game alone what engine patches 0017, 0019 and 0020 do
@@ -145,20 +164,34 @@ if [ -n "$PFX" ] && [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$NP_SUPP
 # game is added to its apps. On NotProton's runner for CrossOver Preview 41303 on Rosetta, with
 # its plugin host, only. That runner keeps NotProton's own ntdll.so, so there the row is what
 # shows the game the CPU (played on 2026-11-25), and the CPUID value below goes unread.
-ROWS_ON=0; ROWS_NO_HOST=0
-if [ "$NOTPROTON" = 1 ]; then
-  . "$HERE/notproton-plugins.sh"
-  PBZ_STEAM="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"
+ROWS_ON=0; ROWS_NO_HOST=0; pbz_build=""; pbz_side=""
+# The registry way's rows: PBZ's note of the shared Engine fixes row. Set here, and set again once
+# game-fix-row.sh, which sources notproton-plugins.sh afresh for the row's way, hands back.
+pbz_rows_setup() {
   np_plugins_setup "$APPID" "$PFX" "$HERE/np-plugin-pbz.conf"
   NP_SHARED_TEMPLATE="$HERE/np-plugin-shared.conf"; NP_SHARED_LIBRARY="$HERE/mgf-engine.dylib"
-  NP_SHARED_USES="NOTPROTON_MGF_ENGINE"
+  NP_SHARED_USES="NOTPROTON_MGF_ENGINE"; NP_SHARED_GROUP=""
   # The group "MacGameFix" where NotProton knows groups, as F1 25's rows (install-f125-swofty.sh).
+  local run
   for run in "$PBZ_STEAM"/compatibilitytools.d/notproton-*/run; do
     [ -f "$run" ] && LC_ALL=C /usr/bin/grep -qF 'names[i] == "group"' "$run" && NP_SHARED_GROUP="MacGameFix"
   done
   case "${MGVF_NOTPROTON_GROUPS:-}" in 0) NP_SHARED_GROUP="" ;; 1) NP_SHARED_GROUP="MacGameFix" ;; esac
-  # notproton-build: the runner's build, then what it runs on ("... - Rosetta" or "... - FEX").
-  { IFS= read -r pbz_build || true; IFS= read -r pbz_side || true; } < "$(dirname "$PFX")/notproton-build"
+  return 0
+}
+if [ "$NOTPROTON" = 1 ]; then
+  . "$HERE/notproton-plugins.sh"
+  PBZ_STEAM="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"
+  pbz_rows_setup
+  if [ "$AHEAD" = 1 ]; then
+    # Ahead there is no notproton-build to read, and the tool the game will run under is not asked
+    # (game-fix-row.sh): the Engine fixes row goes in with the rest wherever its files and
+    # NotProton's plugin host are, and NotProton offers it only on its Rosetta tools.
+    if [ -f "$NP_SHARED_LIBRARY" ] && [ -f "$NP_SHARED_TEMPLATE" ] && [ -f "$NP_SUPPORT/plugin-host.dylib" ]; then ROWS_ON=1; fi
+  else
+    # notproton-build: the runner's build, then what it runs on ("... - Rosetta" or "... - FEX").
+    { IFS= read -r pbz_build || true; IFS= read -r pbz_side || true; } < "$(dirname "$PFX")/notproton-build"
+  fi
   case "$pbz_build" in 27.0.0.41303|27.0.0.41303-fex)
     case "$pbz_side" in *Rosetta*)
       # Without the plugin host the row's library loads and arms nothing, and nothing else on this runner
@@ -304,7 +337,21 @@ cache_conf_text() {
   printf 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib\n'
 }
 
-cache_install() {
+# A descriptor this installer wrote, in any of the forms it has written: with the game's line or
+# without, with the group or without, and the game's line as it was first worded.
+cache_conf_ours() {
+  local have n g
+  have="$(cat "$CACHE_CONF" 2>/dev/null)" || return 1
+  [ "$have" = "$(cache_conf_text 1 0 old)" ] && return 0
+  [ "$have" = "$(cache_conf_text 1 1 old)" ] && return 0
+  for n in 0 1; do for g in 0 1; do [ "$have" = "$(cache_conf_text "$n" "$g")" ] && return 0; done; done
+  return 1
+}
+
+# The library and its descriptor in NotProton's plugins folder: the part that is no game's and can
+# be laid down before the game (MGVF_FIX_AHEAD). The switch in PBZ's launch options is
+# cache_install's.
+cache_lay() {
   mkdir -p "$PLUGINS"
   # The library is renamed into place, so a game still running keeps the one it loaded.
   if ! cmp -s "$CACHE_LIVE" "$CACHE_LIB"; then
@@ -321,29 +368,63 @@ cache_install() {
   np_knows_field group && grouped=1
   text="$(cache_conf_text "$named" "$grouped")"; have="$(cat "$CACHE_CONF" 2>/dev/null || true)"
   if ! /usr/bin/grep -lqx "\[$CACHE_ID\]" "$PLUGINS"/*.conf 2>/dev/null \
-     || { [ "$have" != "$text" ] && { [ "$have" = "$(cache_conf_text 0 0)" ] || [ "$have" = "$(cache_conf_text 1 0)" ] \
-          || [ "$have" = "$(cache_conf_text 0 1)" ] || [ "$have" = "$(cache_conf_text 1 1)" ] \
-          || [ "$have" = "$(cache_conf_text 1 0 old)" ]; }; }; then
+     || { [ "$have" != "$text" ] && cache_conf_ours; }; then
     printf '%s\n' "$text" > "$CACHE_CONF.mgf-new" && mv -f "$CACHE_CONF.mgf-new" "$CACHE_CONF"
   fi
+}
+
+cache_install() {
+  cache_lay || return 1
   cache_options install >/dev/null
   echo "  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options"
 }
 
 # Our launch option out; the plugin too once no game's launch options name it.
 cache_restore() {
-  [ -f "$JOURNAL" ] && { cache_options restore >/dev/null || return 1; }
+  if [ -f "$JOURNAL" ]; then cache_options restore >/dev/null || return 1; fi
   local f
+  # steam-launch-options.pl edits the accounts under $HOME's Steam, so those are the ones asked.
   for f in "$HOME/Library/Application Support/Steam/userdata"/*/config/localconfig.vdf; do
     [ -f "$f" ] && /usr/bin/grep -q "$CACHE_ID=1" "$f" && return 0
   done
-  if [ -f "$CACHE_CONF" ] && [ "$(/usr/bin/grep -c . "$CACHE_CONF")" -le 8 ] \
-     && /usr/bin/grep -qx "requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib" "$CACHE_CONF"; then
-    rm -f "$CACHE_CONF"
-  fi
+  # Only a descriptor this installer wrote. Until 2026-12-08 that was one of 8 lines or fewer: the
+  # one with the game's line and the group is 9, so it was never taken out, and a descriptor the
+  # user wrote, short and requiring the same file, was.
+  if cache_conf_ours; then rm -f "$CACHE_CONF"; fi
   # The library stays while any descriptor still names the id.
   /usr/bin/grep -lqx "\[$CACHE_ID\]" "$PLUGINS"/*.conf 2>/dev/null || ! cache_lib_ours || rm -f "$CACHE_LIVE"
   return 0
+}
+
+# Whether the fix is in by NotProton's row of the game's own (game-fix-row.sh, gfs_setup, below):
+# its folder in NotProton's plugins folder, or the game's record, mgf-<app id>.conf. Not the
+# registry way's note of the Engine fixes row (mgf-<app id>.uses), nor the record of the switches
+# and their journal beside the prefix, which both ways keep under the same names
+# (notproton-plugins.sh): read as the row's, they made a fix installed and played the registry way
+# on 2026-11-25 read as in place both ways.
+pbz_stage_in() {
+  [ -n "${GFR_DIR:-}" ] && { [ -e "$GFR_DIR" ] || [ -f "$PLUGINS/mgf-${GFR_APPID:-$APPID}.conf" ]; }
+}
+
+# What the registry way alone leaves: an override value for PBZ.exe, CrossOver's decoder kept
+# aside, or its note of the Engine fixes row.
+pbz_registry_own() {
+  local key name data
+  [ -f "$SYS/msmpeg2vdec.dll.mgvf-stock" ] && return 0
+  [ -f "$PLUGINS/mgf-$APPID.uses" ] && return 0
+  while IFS='|' read -r key name data; do
+    [ "$key" = "$DLL_KEY" ] || continue
+    user_reg_has_value "$PFX" "$key" "$name" && return 0
+  done < <(values)
+  return 1
+}
+
+# Where the Rosetta improvement's ntdll.so is the only reader of the CPUID value, whether this
+# runner's reads it.
+pbz_ntdll_note() {
+  local ntdll="$NP_SUPPORT/runners/crossover-$pbz_build/CrossOver/lib/wine/x86_64-unix/ntdll.so"
+  /usr/bin/grep -aqF "$CPUID_NAME" "$ntdll" 2>/dev/null \
+    || echo "note: this runner's ntdll.so does not read $CPUID_NAME; put the Rosetta improvement in it."
 }
 
 # The row's files only: a row the player switched off is not a broken fix.
@@ -351,6 +432,10 @@ rows_ok() { [ "$ROWS_ON" = 0 ] || [ "$(np_plugins_status | tail -1)" = installed
 
 status() {
   local n
+  # The row's way alone leaves what this way's status would count as its own half in place: the
+  # decoder NotProton copied into system32, the CPUID value, the pipeline cache's switch. Only
+  # what this way alone writes says it is here.
+  if [ -n "$PFX" ] && pbz_stage_in && ! pbz_registry_own; then echo absent; return; fi
   n="$(present)"
   if [ "$n" -eq "$COUNT" ] && decoder_placed && { [ "$NOTPROTON" = 0 ] || cache_on; } && rows_ok && [ "$ROWS_NO_HOST" = 0 ]; then echo installed
   elif [ "$n" -gt 0 ] || decoder_placed || { [ "$NOTPROTON" = 1 ] && cache_any; }; then
@@ -363,6 +448,110 @@ status() {
   else echo absent; fi
 }
 
+# What an install would refuse, before anything changes: the decoder beside this script, nothing
+# running in the prefix, and in NotProton the pipeline cache's files, Steam closed, the game in its
+# settings and no program in front of %command% in its launch options.
+pbz_preflight() {
+  [ -f "$DECODER" ] || { echo "error: msmpeg2vdec-sw.dll is not beside this script" >&2; return 1; }
+  if [ -n "$PFX" ]; then prefix_stopped "$PFX" || return 1; fi
+  if [ "$NOTPROTON" = 1 ]; then
+    [ -f "$CACHE_LIB" ] && [ -f "$OPTIONS" ] || { echo "error: the pipeline cache's files are not beside this script" >&2; return 1; }
+    cache_options preflight >/dev/null || return 1
+  fi
+  return 0
+}
+# And a removal: the prefix idle, and Steam closed where the cache's switch is to come out.
+pbz_restore_preflight() {
+  if [ -n "$PFX" ]; then prefix_stopped "$PFX" || return 1; fi
+  if [ "$NOTPROTON" = 1 ] && [ -f "$JOURNAL" ]; then cache_options preflight >/dev/null || return 1; fi
+  return 0
+}
+
+# TWO WAYS IN, in a prefix NotProton keeps. As this script has always done it, the registry way:
+# the decoder into the prefix's system32 and the ten values for PBZ.exe into its registry. Or by a
+# NotProton row of the game's own, as NINJA GAIDEN 3's (--plugin or MGVF_FIX_WAY=plugin; --folder
+# names the other): the decoder stays in NotProton's plugins folder, NotProton copies it into the
+# prefix's system32 at each start and sets the runtime's and the decoder's overrides for the start,
+# and the row is switched in the game's Compatibility page. Under NotProton a game's fix goes by
+# NotProton's plugins alone (the user, 2026-12-08: the app names this way for every NotProton
+# game). The row's way keeps the rest of the fix: the shared Engine fixes row where it shows the
+# game the CPU (NotProton's 41303 tool on Rosetta, with the plugin host), elsewhere the CPUID value
+# for PBZ.exe in the prefix's registry, which only the Rosetta improvement's ntdll.so reads, and
+# the pipeline cache either way. An install that names no way, as one by hand, keeps the way in
+# place. The app names the row's way: the window always under NotProton, and the menu-bar agent
+# where the row can load the fix (Agent.adoptFound, and the kept games' loop when the fix does not
+# read installed). So a fix installed and played the registry way (2026-11-25) stays so while it
+# reads installed, and the first repair the agent makes moves it to the row's way, as the user's
+# decision of 2026-12-08 has it.
+#
+# Not played this way yet: the overrides are for every process NotProton starts for the game, not
+# for PBZ.exe alone as the registry's are, so a native Visual C++ runtime in the prefix's system32
+# would load in those processes too.
+#
+# AHEAD OF THE GAME (MGVF_FIX_AHEAD): the row, the Engine fixes row and the pipeline cache's library
+# and descriptor go into NotProton's plugins folder (gfr_also_ahead below), and nothing into a
+# prefix or Steam's launch options. The cache's switch, a launch option, waits for an install once
+# Steam has the game and NotProton has made its prefix: the menu-bar agent's (Agent.adoptFound).
+# Until then the game starts with the rows the app switches on (RowsByGame), without the cache.
+if [ -n "$PFX" ]; then
+  GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/steam-launch-options.pl" "$DECODER" "$CACHE_LIB")
+  . "$HERE/game-fix-row.sh"
+  gfs_setup "$PFX" NOTPROTON_MGF_PBZ_DLLS "Visual C++ runtime and H.264 decoder" \
+    "The game quits on Wine's Visual C++ runtime, and its menu video stays black." \
+    "msvcp140,msvcp140_1,msvcp140_2,msvcp140_atomic_wait,msvcp140_codecvt_ids,vcruntime140,vcruntime140_1,vcruntime140_threads,msmpeg2vdec=n,b" \
+    "$DECODER|msmpeg2vdec.dll"
+  # Only the row's own files say it is in place (pbz_stage_in), not those it shares with the
+  # registry way.
+  gfs_present() { pbz_stage_in; }
+  # The Engine fixes row in the game's record, as the registry way has it in its note.
+  if [ "$ROWS_ON" = 1 ]; then
+    NP_SHARED_TEMPLATE="$HERE/np-plugin-shared.conf"; NP_SHARED_LIBRARY="$HERE/mgf-engine.dylib"
+    NP_SHARED_USES="NOTPROTON_MGF_ENGINE"
+  fi
+  # What the row's way needs beside the row, once the game has its prefix.
+  gfr_also_install() {
+    cache_install || return 1
+    [ "$ROWS_ON" = 0 ] || return 0
+    if ! user_reg_edit "$PFX" set "$ENV_KEY" "$CPUID_NAME" "$CPUID_DATA" || ! user_reg_has_value "$PFX" "$ENV_KEY" "$CPUID_NAME"; then
+      echo "error: could not write $CPUID_NAME into $PFX/user.reg" >&2; return 1
+    fi
+    echo "  the CPUID value written for $EXE only, into the prefix's user.reg"
+    if [ "$ROWS_NO_HOST" = 1 ]; then echo "note: not complete: $PBZ_NO_HOST_WHY"; else pbz_ntdll_note; fi
+  }
+  gfr_also_status() {
+    if ! cache_on; then echo "Why: the pipeline cache is not on in NotProton" >&2; echo half
+    elif [ "$ROWS_ON" = 0 ] && ! user_reg_has_value "$PFX" "$ENV_KEY" "$CPUID_NAME"; then
+      echo "Why: the CPUID value for $EXE is not in the prefix's registry" >&2; echo half
+    elif [ "$ROWS_NO_HOST" = 1 ]; then echo "Why: everything else is in place, but $PBZ_NO_HOST_WHY" >&2; echo half
+    else echo installed; fi
+  }
+  gfr_also_restore() {
+    cache_restore || return 1
+    if user_reg_has_value "$PFX" "$ENV_KEY" "$CPUID_NAME"; then user_reg_edit "$PFX" delete "$ENV_KEY" "$CPUID_NAME" || return 1; fi
+    return 0
+  }
+  # Ahead, the pipeline cache's library and descriptor alone: the game has no launch options yet.
+  gfr_also_ahead() {
+    case "$1" in
+    install) cache_lay ;;
+    restore) cache_restore ;;
+    status)
+      if cache_plugin_ok; then echo installed
+      else echo "Why: the pipeline cache's library or descriptor is not in NotProton's plugins folder" >&2; echo half; fi ;;
+    esac
+  }
+  if [ "$AHEAD" = 0 ] && [ "${GFR_INNER:-0}" != 1 ]; then
+    case "$ACTION" in
+    install) pbz_preflight || exit 1 ;;
+    --restore) pbz_restore_preflight || exit 1 ;;
+    esac
+  fi
+  case "$ACTION" in install|--status|--restore) gfr_main "$0" "$ACTION" "${3:-}" "${1:-}" ;; esac
+  # Back here for the registry way: its note of the Engine fixes row again, which game-fix-row.sh
+  # (sourcing notproton-plugins.sh afresh) and gfs_setup had set to the row's.
+  if [ "$NOTPROTON" = 1 ]; then pbz_rows_setup; fi
+fi
+
 case "$ACTION" in
   --status) status; exit 0 ;;
   --restore)
@@ -371,7 +560,14 @@ case "$ACTION" in
       if [ "$NOTPROTON" = 1 ] && [ -f "$JOURNAL" ]; then cache_options preflight >/dev/null || exit 1; fi
       [ "$NOTPROTON" = 0 ] || cache_restore || gone=0
       if [ "$NOTPROTON" = 1 ] && { [ -f "$NP_CONF" ] || [ -f "$NP_SWITCHED" ] || [ -f "$NP_JOURNAL" ]; }; then
-        np_plugins_restore || gone=0
+        if [ -n "$PFX" ] && pbz_stage_in; then
+          # The row's way is in place too, and an install is moving the fix there: the record of
+          # the switches and their journal are the row's now, under the same names, and stay.
+          # Only this way's note goes, and the Engine fixes row's games are written again.
+          rm -f "$NP_CONF"; np_shared_write || gone=0
+        else
+          np_plugins_restore || gone=0
+        fi
       fi
       decoder_out
       if [ -n "$PFX" ]; then
@@ -399,14 +595,8 @@ case "$ACTION" in
   *) usage ;;
 esac
 
-[ -f "$DECODER" ] || { echo "error: msmpeg2vdec-sw.dll is not beside this script" >&2; exit 1; }
-if [ -n "$PFX" ]; then prefix_stopped "$PFX" || exit 1; fi
-if [ "$NOTPROTON" = 1 ]; then
-  [ -f "$CACHE_LIB" ] && [ -f "$OPTIONS" ] || { echo "error: the pipeline cache's files are not beside this script" >&2; exit 1; }
-  # Steam closed, the game in its settings and no wrapper in its options, before anything changes.
-  cache_options preflight >/dev/null || exit 1
-  if [ "$ROWS_ON" = 1 ]; then np_plugins_preflight || exit 1; fi
-fi
+pbz_preflight || exit 1
+if [ "$ROWS_ON" = 1 ]; then np_plugins_preflight || exit 1; fi
 [ -d "$SYS" ] || { echo "error: no system32 here yet -- run the game once first" >&2; exit 1; }
 # Only CrossOver's own file is kept aside: ours, from an earlier install, is not
 # an original to put back.
@@ -431,9 +621,7 @@ if [ -n "$PFX" ]; then
   elif [ "$ROWS_NO_HOST" = 1 ]; then echo "note: not complete: $PBZ_NO_HOST_WHY"
   elif [ "$NOTPROTON" = 1 ]; then
     # Without the row, only the Rosetta improvement's ntdll.so reads the value.
-    pbz_ntdll="$NP_SUPPORT/runners/crossover-$pbz_build/CrossOver/lib/wine/x86_64-unix/ntdll.so"
-    /usr/bin/grep -aqF "$CPUID_NAME" "$pbz_ntdll" 2>/dev/null \
-      || echo "note: this runner's ntdll.so does not read $CPUID_NAME; put the Rosetta improvement in it."
+    pbz_ntdll_note
   fi
 else
   cx="$(find_crossover)" || { echo "error: no CrossOver found in /Applications" >&2; exit 1; }

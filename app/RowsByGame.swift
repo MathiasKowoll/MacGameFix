@@ -20,8 +20,9 @@
 //                 own VideoToolbox decoder, vtdec_hw, ranks above the row's vp9dec.
 //   ahead         a game fix laid down before its game (GameFixesAhead, NotProtonPlugins.swift):
 //                 the rows it uses, once Steam has the game: the Game fix row, a row the fix
-//                 brings with it (Engine fixes for Rayman Legends Retold) or a row of the game's
-//                 own (NINJA GAIDEN 3's DLLs; 2026-12-08). A row's "default" in its
+//                 brings with it (Engine fixes for Rayman Legends Retold and Phantom Blade Zero)
+//                 or a row of the game's own (NINJA GAIDEN 3's and Phantom Blade Zero's DLLs;
+//                 2026-12-08), each on the tools its record names. A row's "default" in its
 //                 record is only what the game's page shows; NotProton applies the row only with
 //                 its variable in the launch options (webpatch.c, feat_rows), so the fix laid down
 //                 ahead does nothing until this switches it on.
@@ -141,16 +142,42 @@ enum RowsByGame {
         }
     }
 
-    /// Whether the game runs on a tool the row is for: the tools its row names, or any of
-    /// NotProton's where it names none. A row on a tool it is not for would only be a variable
-    /// in the game's launch options that nothing reads. `map` is PrefixRunner.toolMap(), for a
-    /// caller that asks for many games.
+    /// Whether the game runs on a tool the row is for: the tools its row names (a plugin's, or the
+    /// record a game's fix wrote, recordLines), or any of NotProton's where it names none. A row
+    /// on a tool it is not for would only be a variable in the game's launch options that nothing
+    /// reads. `map` is PrefixRunner.toolMap(), for a caller that asks for many games.
     static func runsOn(_ appid: String, _ id: String, in map: [String: String]? = nil) -> Bool {
         guard let tool = PrefixRunner.mappedTool(appid, in: map)?.lowercased() else { return false }
-        let lines = NotProtonPlugins.all.first { $0.id == id }?.rest ?? []
+        let lines = NotProtonPlugins.all.first { $0.id == id }?.rest ?? recordLines(appid, id)
         let tools = lines.filter { $0.hasPrefix("tools = ") }
             .map { String($0.dropFirst(8)).trimmingCharacters(in: CharacterSet(charactersIn: "*")).lowercased() }
         return tools.isEmpty ? tool.hasPrefix("notproton") : tools.contains { tool.hasPrefix($0) }
+    }
+
+    /// The lines of a row that is no plugin of the list, as a game's fix wrote it into NotProton's
+    /// plugins folder: the game's own record (mgf-<app id>.conf, Phantom Blade Zero's DLLs) or a
+    /// shared row (mgf-shared.conf: Engine fixes, Game fix). NotProton offers a row only on the
+    /// tools its record names, so these say where switching it on does anything. Until 2026-12-08
+    /// such a row was taken to be for every NotProton tool, so Engine fixes, a row for the Rosetta
+    /// tools, would go into the launch options of a game laid down ahead that runs on the FEX tool,
+    /// where nothing reads it, and the record of it kept it from being looked at again. Empty
+    /// where neither file has the row: any NotProton tool, as before.
+    static func recordLines(_ appid: String, _ id: String) -> [String] {
+        for file in ["mgf-\(appid).conf", "mgf-shared.conf"] {
+            guard let text = try? String(contentsOf: NotProtonRow.folder.appendingPathComponent(file), encoding: .utf8) else { continue }
+            var inside = false, found = false, lines: [String] = []
+            for line in text.split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+                if line.hasPrefix("[") {
+                    if found { break }
+                    inside = line == "[\(id)]"
+                    found = inside
+                } else if inside {
+                    lines.append(line)
+                }
+            }
+            if found { return lines }
+        }
+        return []
     }
 
     /// The rows this pass switched on for a game Steam now starts through the recomp tool

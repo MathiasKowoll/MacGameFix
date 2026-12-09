@@ -24,7 +24,16 @@
 #   gfr_also_install, gfr_also_restore, gfr_also_status   functions an installer may define
 #                  before gfr_main for what its fix needs beside the row, whichever way it is in
 #                  (a file of the game's that has to be renamed): run after the row's install and
-#                  restore, and asked for the word once the row itself reads installed
+#                  restore, and asked for the word once the row itself reads installed. A fix
+#                  with gfr_also_install cannot be laid down before the game (gfr_main_ahead)
+#                  unless it defines gfr_also_ahead as well. Since 2026-12-08, when NINJA GAIDEN
+#                  4's DLL began turning DirectStorage off itself, only Phantom Blade Zero's
+#                  installer defines gfr_also_install and gfr_also_status (its pipeline cache, with
+#                  gfr_also_ahead); NINJA GAIDEN 4's gfr_also_restore stays, for the rename an
+#                  older install made
+#   gfr_also_ahead install|restore|status   the part of that which can go into NotProton's
+#                  plugins folder before the game (AHEAD OF THE GAME, below); without it such a
+#                  fix is refused ahead
 #   gfr_main <this script> <mode> <way, or empty> <the installer's own arguments>...
 #                  the whole of it for an installer with nothing of its own to carry between
 #                  the ways: called once the game, its executables and the fix's DLL are known
@@ -415,15 +424,29 @@ gfr_folder_word() {
 # installer's own way is not asked either, since there is no game folder.
 gfr_ahead() { [ "${MGVF_FIX_AHEAD:-0}" = 1 ]; }
 
+# A fix that needs something beside the row (gfr_also_install) is refused ahead, as NINJA GAIDEN
+# 4's renaming of the game's own files was until 2026-12-08, unless its installer also defines
+# gfr_also_ahead: what of that part goes into NotProton's plugins folder alone, called as
+# "gfr_also_ahead install", "restore" or "status" (which prints the word) after the row's own.
+# Phantom Blade Zero's pipeline cache lays its library and descriptor that way; its switch, a
+# launch option, waits for the game (2026-12-08).
 gfr_main_ahead() {
+  local word
   case "$1" in
-  --status|status) gfr_status ;;
-  --restore|restore|--remove|remove) gfr_restore || return 1; echo "restored" ;;
+  --status|status)
+    word="$(gfr_status)"
+    if [ "$word" = installed ] && declare -F gfr_also_ahead >/dev/null; then word="$(gfr_also_ahead status)"; fi
+    echo "$word" ;;
+  --restore|restore|--remove|remove)
+    gfr_restore || return 1
+    if declare -F gfr_also_ahead >/dev/null; then gfr_also_ahead restore || return 1; fi
+    echo "restored" ;;
   --install|install)
-    if declare -F gfr_also_install >/dev/null; then
+    if declare -F gfr_also_install >/dev/null && ! declare -F gfr_also_ahead >/dev/null; then
       echo "error: this fix needs the game's own files as well, so it cannot be laid down before the game" >&2; return 1
     fi
     gfr_install || return 1
+    if declare -F gfr_also_ahead >/dev/null; then gfr_also_ahead install || return 1; fi
     echo "installed" ;;
   *) echo "error: unknown mode $1" >&2; return 1 ;;
   esac
@@ -585,11 +608,21 @@ gfs_status() {
 gfs_install() {
   local pair src name sys="$GFS_PFX/drive_c/windows/system32"
   gfs_can || { echo "error: the fix cannot go in by a NotProton row here: $GFR_WHY." >&2; echo "       Nothing was changed." >&2; return 1; }
+  local made=0
+  [ -d "$GFR_DIR" ] || made=1
   /bin/mkdir -p "$GFR_DIR/system32" "$GFR_DIR/stock" || return 1
   gfs_template > "$GFR_DIR/row.template.mgf-new" && mv -f "$GFR_DIR/row.template.mgf-new" "$GFR_DIR/row.template" || return 1
   # Again, now that the template is there: it is what says the game has a record of its own.
   np_plugins_setup "$GFR_APPID" "$GFS_PFX" "$GFR_DIR/row.template"
-  np_plugins_preflight || return 1
+  # Refused here, a folder this install made goes again, so the fix does not read as half in place
+  # (until 2026-12-08 it stayed, with only the template in it).
+  if ! np_plugins_preflight; then
+    if [ "$made" = 1 ]; then
+      /bin/rm -rf "$GFR_DIR"
+      /bin/rmdir "$NP_PLUGINS/mgf-game-fixes" 2>/dev/null || true
+    fi
+    return 1
+  fi
   for pair in ${GFS_FILES[@]+"${GFS_FILES[@]}"}; do
     src="${pair%%|*}"; name="${pair##*|}"
     [ -f "$src" ] || { echo "error: $(basename "$src") is not beside the installer" >&2; return 1; }
