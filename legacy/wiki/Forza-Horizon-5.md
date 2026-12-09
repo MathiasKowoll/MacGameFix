@@ -69,9 +69,16 @@ the prefix:
   `"ForzaHorizon5.exe"` there, so the launch option is no longer needed.
 
 A value found there before is kept in the prefix's `.mgf-fh5-signin` and put
-back by `--restore`. Whether either is still needed once the account is signed
-in is not measured. The reference setup used both only for a one-time sign-in
-through DevTools and then removed them.
+back by `--restore`. By NotProton's plugins the fix's DLL also writes both
+values at the game's start where they are absent, so a fix laid down before
+Steam has the game needs nothing of its prefix (2026-12-08). So in a NotProton
+prefix with no `.mgf-fh5-signin`, a value equal to the fix's is taken for the
+DLL's: an install records it as absent and `--restore` removes it, while any
+other value is left alone. In a CrossOver bottle the DLL is never loaded, and a
+value equal to the fix's there is kept and put back as before. Whether either
+is still needed once the account is signed in is not measured. The reference
+setup used both only for a one-time sign-in through DevTools and then removed
+them.
 
 The GPU identity (`D3DM_VENDOR_ID`, `D3DM_DEVICE_ID`,
 `D3DM_DEVICE_DESCRIPTION`) is a different case. D3DMetal reads it inside
@@ -110,7 +117,8 @@ fix is tested on NotProton only.
 The installer writes one value for those arguments,
 `--disable-features=CalculateNativeWinOcclusion`, and writes it again at every
 install: an argument added to it by hand lasts until the fix is installed
-again. `--restore` leaves a value it did not write as it is.
+again. `--restore` leaves a value it did not write as it is (in a NotProton
+prefix, a value equal to the fix's with no record is taken for the DLL's, above).
 
 ## Online socket
 

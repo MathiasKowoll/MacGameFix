@@ -1246,6 +1246,16 @@ fhdo --restore > "$fh/restore.log" 2>&1 \
   && [ "$(fhreg 'CalculateNativeWinOcclusion')" = 0 ] && [ ! -e "$fhpfx/.mgf-fh5-signin" ] \
   && say ok "fh5 on a fake prefix: originals, runner and the earlier WebView2 Version restored" \
   || say FAIL "fh5: restore ($(fhst), $(tail -2 "$fh/restore.log" | tr '\n' ' '))"
+# Outside a NotProton prefix the fix's DLL is never loaded, so a value equal to the fix's with no
+# record was set by hand (as the wiki's sign-in section describes): a restore with no fix leaves
+# it, and the folder way's install records it and its restore puts it back (2026-12-08).
+/usr/bin/sed -i '' 's/"Version"="winxp"/"Version"="win7"/' "$fhpfx/user.reg"
+fhdo --restore > /dev/null 2>&1 && [ "$(fhreg '"Version"="win7"')" = 1 ] \
+  && fhdo --install > "$fh/install-hand.log" 2>&1 && /usr/bin/grep -qx 'version-before=value:win7' "$fhpfx/.mgf-fh5-signin" \
+  && fhdo --restore > "$fh/restore-hand.log" 2>&1 && [ "$(fhst)" = absent ] \
+  && [ "$(fhreg '"Version"="win7"')" = 1 ] && [ "$(fhreg 'CalculateNativeWinOcclusion')" = 0 ] && [ ! -e "$fhpfx/.mgf-fh5-signin" ] \
+  && say ok "fh5 on a fake prefix: a WebView2 Version set to the fix's value by hand outlives a restore with no fix and an install and restore" \
+  || say FAIL "fh5: hand-set win7 ($(fhst), $(fhreg '"Version"="win7"'), $(tail -2 "$fh/restore-hand.log" 2>/dev/null | tr '\n' ' '))"
 
 # On NotProton's runner for CrossOver Preview 41303 (Rosetta) the fix also gives the game a row of
 # its own, a patch of win32u.so in memory for the Xbox sign-in, and switches it on the first time.
@@ -1365,6 +1375,62 @@ fnp --restore > "$fn/plugin7.log" 2>&1 && [ "$(fnst)" = absent ] && [ ! -e "$fnn
   && [ ! -e "$fnnp/plugins/mgf-shared.conf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] && fnclean && ! fnwv \
   && say ok "fh5 by the row: restore takes the DLL, both rows, their switches and the WebView2 values out, the launch options as they were" \
   || say FAIL "fh5 by the row: restore ($(fnst), $(cat "$fnvdf" | tr '\n' ' '), $(tail -3 "$fn/plugin7.log" | tr '\n' ' '))"
+# Laid down ahead (notproton-game-fixes-ahead.sh, 2026-12-08): nothing goes into a prefix or the
+# launch options. Once Steam has the game, its own status reads the same files as in place by the
+# row, half until the WebView2 values are in the prefix: the fix's DLL writes them at the game's
+# start where they are absent (fh5_signin_values), as plain strings, appended here as wineserver
+# saves them into a fresh prefix. With them it reads installed, and a restore with no record of
+# earlier values takes them out.
+fnfresh() { printf 'WINE REGISTRY Version 2\n' > "$fnpfx/user.reg"; }
+fndllvalues() { printf '\n[Software\\\\Wine\\\\AppDefaults\\\\msedgewebview2.exe] 1\n"Version"="win7"\n\n[Software\\\\Policies\\\\Microsoft\\\\Edge\\\\WebView2\\\\AdditionalBrowserArguments] 1\n"ForzaHorizon5.exe"="--disable-features=CalculateNativeWinOcclusion"\n' >> "$fnpfx/user.reg"; }
+fnahead() { HOME="$fnhome" MGVF_NOTPROTON_VERSION=1.3.0 MGVF_STEAM_RUNNING=0 MGVF_FIX_AHEAD=1 MGVF_GAME_APPID=1551360 MGVF_BOTTLE="$fn/aheadpfx/pfx" \
+  /bin/bash "$fnfix/install-fh5-fix.sh" "$fngame" "$@"; }
+# The prefix as notproton-game-fixes-ahead.sh makes it: empty but for drive_c.
+fnfresh; mkdir -p "$fn/aheadpfx/pfx/drive_c"
+fnahead --install --plugin > "$fn/ahead.log" 2>&1
+fnwhy="$(fnp --status 2>&1 >/dev/null)"
+[ "$(tail -1 "$fn/ahead.log")" = installed ] && [ "$(fnahead --status 2>/dev/null | tail -1)" = installed ] && [ "$(fnway)" = plugin ] && [ "$(fnst)" = half ] \
+  && case "$fnwhy" in *"WebView2 values"*"writes them at the game's next start"*) true ;; *) false ;; esac \
+  && cmp -s "$fnpdir/mgf-fh5-plugin.dll" "$FIX/fh5-plugin.dll" && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" \
+  && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_GAME_FIX' "$fnconf" && [ "$(cat "$fnvdf")" = "$fnvdf0" ] && [ "$(cd "$fn/aheadpfx" && find . | sort | tr '\n' ' ')" = ". ./pfx ./pfx/drive_c " ] && fnclean && ! fnwv \
+  && say ok "fh5 ahead: laid down with nothing in a prefix or the launch options; once Steam has it, it reads by the row, half for the WebView2 values alone" \
+  || say FAIL "fh5 ahead: ($(fnst) $(fnway), $fnwhy, $(tail -2 "$fn/ahead.log" | tr '\n' ' '))"
+fndllvalues
+[ "$(fnst)" = installed ] && fnp --restore > "$fn/ahead-restore.log" 2>&1 && [ "$(fnst)" = absent ] && ! fnwv \
+  && ! /usr/bin/grep -q -e '"Version"=' -e '"ForzaHorizon5.exe"=' "$fnpfx/user.reg" && [ ! -e "$fnpfx/.mgf-fh5-signin" ] \
+  && [ ! -e "$fnnp/plugins/mgf-game-fixes" ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
+  && say ok "fh5 ahead: with the values the DLL writes at the start it reads installed, and a restore takes them out with no record of earlier ones" \
+  || say FAIL "fh5 ahead: values from the DLL ($(fnst), $(tail -2 "$fn/ahead-restore.log" | tr '\n' ' '))"
+# The game's own install by the row (the window, or the agent for a kept game after a new catalog)
+# after the DLL wrote the values at a start: it records them as absent, not as the player's own, so
+# its restore takes them out instead of putting them back.
+fnfresh; fndllvalues
+fnp --install --plugin > "$fn/ahead-install.log" 2>&1 && [ "$(fnst)" = installed ] && [ "$(fnway)" = plugin ] \
+  && /usr/bin/grep -qx 'version-before=absent' "$fnpfx/.mgf-fh5-signin" && /usr/bin/grep -qx 'arguments-before=absent' "$fnpfx/.mgf-fh5-signin" \
+  && fnp --restore > "$fn/ahead-restore2.log" 2>&1 && [ "$(fnst)" = absent ] && ! fnwv && [ ! -e "$fnpfx/.mgf-fh5-signin" ] \
+  && [ "$(cat "$fnvdf")" = "$fnvdf0" ] && fnclean \
+  && say ok "fh5 by the row: installed after the DLL wrote the WebView2 values, a restore leaves none of them" \
+  || say FAIL "fh5 by the row: install after the DLL's values ($(fnst), $(cat "$fnpfx/.mgf-fh5-signin" 2>/dev/null | tr '\n' ' '), $(tail -2 "$fn/ahead-restore2.log" 2>/dev/null | tr '\n' ' '))"
+# A value someone else set, with no record of an install: a restore leaves it.
+fnfresh; printf '\n[Software\\\\Wine\\\\AppDefaults\\\\msedgewebview2.exe] 1\n"Version"="win10"\n' >> "$fnpfx/user.reg"
+fnp --restore > /dev/null 2>&1 && /usr/bin/grep -q '"Version"="win10"' "$fnpfx/user.reg" \
+  && say ok "fh5: a restore with no record leaves a WebView2 value that is not the fix's" || say FAIL "fh5: restore with someone else's value"
+# One value the player's, the other the DLL's: each is recorded for what it is, so the restore puts
+# the player's back and takes the DLL's out.
+fnfresh; printf '\n[Software\\\\Wine\\\\AppDefaults\\\\msedgewebview2.exe] 1\n"Version"="win10"\n\n[Software\\\\Policies\\\\Microsoft\\\\Edge\\\\WebView2\\\\AdditionalBrowserArguments] 1\n"ForzaHorizon5.exe"="--disable-features=CalculateNativeWinOcclusion"\n' >> "$fnpfx/user.reg"
+fnp --install --plugin > "$fn/mixed-install.log" 2>&1 && /usr/bin/grep -qx 'version-before=value:win10' "$fnpfx/.mgf-fh5-signin" \
+  && /usr/bin/grep -qx 'arguments-before=absent' "$fnpfx/.mgf-fh5-signin" \
+  && fnp --restore > "$fn/mixed-restore.log" 2>&1 && /usr/bin/grep -q '"Version"="win10"' "$fnpfx/user.reg" \
+  && ! /usr/bin/grep -q 'CalculateNativeWinOcclusion' "$fnpfx/user.reg" && [ ! -e "$fnpfx/.mgf-fh5-signin" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] && fnclean \
+  && say ok "fh5 by the row: with the player's Version and the DLL's arguments, a restore puts back the one and takes out the other" \
+  || say FAIL "fh5 by the row: mixed WebView2 values ($(cat "$fnpfx/.mgf-fh5-signin" 2>/dev/null | tr '\n' ' '), $(tail -2 "$fn/mixed-restore.log" 2>/dev/null | tr '\n' ' '))"
+fnfresh
+# The DLL the row loads carries the two values (wide strings, as the DLL hands them to ntdll); the
+# proxy beside the game does not, its installer writes them.
+fhwide() { /usr/bin/perl -e 'local $/; open my $f, "<:raw", $ARGV[0] or exit 1; my $d = <$f>; exit(index($d, join("", map { "$_\0" } split //, $ARGV[1])) >= 0 ? 0 : 1)' "$@"; }
+fhwide "$FIX/fh5-plugin.dll" 'Software\Wine\AppDefaults\msedgewebview2.exe' && fhwide "$FIX/fh5-plugin.dll" 'Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' \
+  && fhwide "$FIX/fh5-plugin.dll" '--disable-features=CalculateNativeWinOcclusion' && ! fhwide "$FIX/d3d12-fh5.dll" AdditionalBrowserArguments \
+  && say ok "fh5: the row's DLL carries the WebView2 sign-in values, the proxy beside the game does not" || say FAIL "fh5: WebView2 values in the DLLs"
 fnrun_with " patch"
 ! fnp --install --plugin > "$fn/plugin8.log" 2>&1 && /usr/bin/grep -q 'does not load a Windows DLL' "$fn/plugin8.log" && [ ! -e "$fnnp/plugins/mgf-game-fixes" ] \
   && [ "$(cat "$fnvdf")" = "$fnvdf0" ] && fnclean \
@@ -2511,8 +2577,17 @@ ahout="$(ahsteam=1 ahead 2>&1)" && ahrc=0 || ahrc=$?
 mkdir -p "$W/ahead/tmp"
 TMPDIR="$W/ahead/tmp" ahead > "$W/ahead.1.log" 2>&1; ahrc=$?
 ahlaid="$(ls "$ahp/mgf-game-fixes" 2>/dev/null | /usr/bin/grep -c '^[0-9]*$')"
+# NotProton takes 16 apps a row: up to 16 games the Game fix row names each, past 16 it names
+# none and shows on every game's page (notproton-plugins.sh), where the loader finds no folder for
+# a game without a fix and loads nothing (mgf-game-fixes.c).
+ahapps_ok() {
+  local n a
+  n="$(ahead --list | /usr/bin/grep -c ' NOTPROTON_MGF_GAME_FIX$')"
+  a="$(/usr/bin/awk '/^\[/ { on = ($0 == "[NOTPROTON_MGF_GAME_FIX]") } on && /^apps = / { c++ } END { print c + 0 }' "$ahp/mgf-shared.conf")"
+  if [ "$n" -le 16 ]; then [ "$a" = "$n" ] && /usr/bin/grep -qx 'apps = 1382330' "$ahp/mgf-shared.conf"; else [ "$a" = 0 ]; fi
+}
 [ "$ahrc" = 0 ] && [ "$(ahst)" = installed ] && [ "$ahlaid" = "$ahn" ] && [ "$(ahead --list | cut -d' ' -f1 | sort -u | /usr/bin/grep -c .)" = "$ahn" ] \
-  && /usr/bin/grep -qx '\[NOTPROTON_MGF_GAME_FIX\]' "$ahp/mgf-shared.conf" && /usr/bin/grep -qx 'apps = 1382330' "$ahp/mgf-shared.conf" \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_GAME_FIX\]' "$ahp/mgf-shared.conf" && ahapps_ok \
   && /usr/bin/grep -qx '1382330 NOTPROTON_MGF_GAME_FIX' <(ahead --list) && /usr/bin/grep -qx '485510 NOTPROTON_MGF_GAME_FIX_LAUNCHED_2' <(ahead --list) \
   && [ ! -e "$ahs/steamapps/compatdata" ] && [ ! -e "$ahs/userdata" ] \
   && say ok "fixes ahead: every game of the table ($ahn) laid down with both closed, each with the row it uses, nothing in Steam's folders" \
@@ -2561,6 +2636,15 @@ ahn3="$ahp/mgf-game-fixes/1369760"
   && [ "$(ahead --list | /usr/bin/grep '^1369760 ')" = '1369760 NOTPROTON_MGF_NG3_DLLS_1369760' ] \
   && say ok "fixes ahead: NINJA GAIDEN 3's four DLLs are laid down by a row of its own, which --list names" \
   || say FAIL "fixes ahead: NINJA GAIDEN 3 ($(ls "$ahn3" 2>/dev/null | tr '\n' ' '))"
+# Forza Horizon 5: its DLL (which writes the WebView2 values at the game's start), the Game fix row
+# and the game's own Xbox Live sign in row, both listed; no prefix (2026-12-08).
+ahf5="$ahp/mgf-game-fixes/1551360"
+cmp -s "$ahf5/mgf-fh5-plugin.dll" "$FIX/fh5-plugin.dll" && /usr/bin/grep -qx 'ForzaHorizon5.exe|mgf-fh5-plugin.dll' "$ahf5/fix.txt" \
+  && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$ahp/mgf-1551360.conf" && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_GAME_FIX' "$ahp/mgf-1551360.conf" \
+  && /usr/bin/grep -qx 'apps = 1551360' "$ahp/mgf-1551360.conf" \
+  && [ "$(ahead --list | /usr/bin/grep '^1551360 ' | tr '\n' ' ')" = "1551360 NOTPROTON_MGF_FH5_SIGNIN_1551360 1551360 NOTPROTON_MGF_GAME_FIX " ] \
+  && say ok "fixes ahead: Forza Horizon 5 is laid down with its Game fix row and its own sign-in row, which --list names both" \
+  || say FAIL "fixes ahead: Forza Horizon 5 ($(ls "$ahf5" 2>/dev/null | tr '\n' ' '), $(ahead --list | /usr/bin/grep '^1551360 ' | tr '\n' ' '))"
 # What was laid down is what the game's own installer writes: once Steam has the game, its install
 # by the row reads it as in place.
 ahg="$ahs/steamapps/common/P5S"; ahpfx="$ahs/steamapps/compatdata/1382330/pfx"
@@ -2649,6 +2733,7 @@ done <<'AHEOF'
 292030|install-w3-fix.sh|bin/x64_dx12/witcher3.exe
 1369760|install-ng3-fix.sh|NINJA GAIDEN 3 Razor's Edge.exe
 2627260|install-ng4-fix.sh|NINJAGAIDEN4-Steam.exe
+1551360|install-fh5-fix.sh|ForzaHorizon5.exe
 AHEOF
 # A fix that needs the game's own files as well (gfr_also_install) cannot be laid down ahead. No
 # installer has one since NINJA GAIDEN 4's DLL turns DirectStorage off itself (2026-12-08), so a
