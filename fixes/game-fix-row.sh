@@ -13,6 +13,11 @@
 #                  to stand in a library's place beside the game (a d3d11.dll that passes all
 #                  on but one function): the loader points the game's imports of those
 #                  functions at the fix, which is used as it was built (mgf-game-fixes.c)
+#   GFR_MORE=("<DLL>|<exe>[,<exe>...]|<library>:<function>[,<function>...]" ...)   set before
+#                  gfr_setup for a second fix of the same game, loaded beside the first: its own
+#                  line in fix.txt, under its own executables and with the imports it stands in
+#                  for (the redirect may be left empty). A game has one folder there and one
+#                  installer, so a game with two fixes names both in that installer.
 #   GFR_DIR        where the fix goes: the installer of a fix that makes files for the DLL
 #                  (shaders, a settings file) writes them there
 #   gfr_also_install, gfr_also_restore, gfr_also_status   functions an installer may define
@@ -55,6 +60,9 @@ GFR_APPID=""; GFR_PFX=""; GFR_EXES=""; GFR_DLL=""; GFR_FILES=(); GFR_DIR=""; GFR
 # without mgvf-own-decoder-first.txt in this folder the bridge never asked the fix's reader
 # first, and the engine's decoder drew the picture (seen 2026-12-05).
 [ -n "${GFR_NOTES+x}" ] || GFR_NOTES=()
+# A.O.T. 3 DEMO needs a video bridge and, for another fault, a SetCursorPos of its own, and the
+# folder, fix.txt and the stale-DLL sweep below are one per game: so the second DLL is named here.
+[ -n "${GFR_MORE+x}" ] || GFR_MORE=()
 GFR_ROW=NOTPROTON_MGF_GAME_FIX
 
 # The row a game uses. NotProton loads a row's DLL into the executable Steam starts, unless the
@@ -292,6 +300,12 @@ gfr_can() {
 gfr_manifest() {
   printf '# MacGameFix writes this file for app %s and removes it with the fix; edits do not last.\n' "$GFR_APPID"
   printf '%s|%s%s\n' "$GFR_EXES" "$(gfr_name)" "${GFR_REDIRECT:+|$GFR_REDIRECT}"
+  local more dll rest exes redir
+  for more in ${GFR_MORE[@]+"${GFR_MORE[@]}"}; do
+    dll="${more%%|*}"; rest="${more#*|}"; exes="${rest%%|*}"; redir=""
+    [ "$rest" = "$exes" ] || redir="${rest#*|}"
+    printf '%s|mgf-%s%s\n' "$exes" "$(basename "$dll")" "${redir:+|$redir}"
+  done
 }
 
 # The fix's name in the plugins folder: never the name of a DLL the game has. Several fixes are
@@ -304,6 +318,7 @@ gfr_name() { printf 'mgf-%s' "$(basename "$GFR_DLL")"; }
 gfr_payload() {
   local f
   printf '%s|%s\n' "$GFR_DLL" "$(gfr_name)"
+  for f in ${GFR_MORE[@]+"${GFR_MORE[@]}"}; do f="${f%%|*}"; printf '%s|mgf-%s\n' "$f" "$(basename "$f")"; done
   for f in ${GFR_FILES[@]+"${GFR_FILES[@]}"}; do printf '%s|%s\n' "$f" "$(basename "$f")"; done
 }
 
