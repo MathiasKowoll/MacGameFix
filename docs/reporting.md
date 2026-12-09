@@ -47,7 +47,8 @@
   home folder as `~`, leaves your Mac's name out, and names no CrossOver bottle but one that holds the
   game or that the fix went into. A game is verified from what was played, not from what should work.
 - **A game works without its fix**, on a newer Game Porting Toolkit or CrossOver. Remove the fix first
-  (**Remove Selected** in **Games**), play the moment it was for, close the game, then select it (now
+  (**Remove Selected** in the **CrossOver** tab, or **Remove Fix…** in the row's context menu in
+  **Games** for a fix installed from the window only), play the moment it was for, close the game, then select it (now
   *Not installed*) and click **Works Without the Fix…**. It saves the same report and opens the form with
   the game and the versions filled in, and the Game Porting Toolkit when the places it runs from carry one
   D3DMetal only. Reports like this are what mark a fix as no longer needed from a toolkit on.

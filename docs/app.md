@@ -71,7 +71,7 @@ every game in such a library counted as CrossOver's.
   prefix NotProton does not keep), it stays beside the game and the agent
   does not take the game up, saying why once; a game kept already stays kept,
   and once an update takes its fix away it is not put back beside the game. Two exceptions: a fix installed from the
-  window only, which Install in Games puts in, and a fix that has no plugin
+  window only, which its own Install… in its row in Games puts in, and a fix that has no plugin
   form yet (no `MGVF-WAYS` line with `plugin`, such as Need for Speed
   Unbound's), which Game fixes puts beside the game, its only way.
 - **A game macOS's Steam cannot see**, in a bottle or in a library only a
@@ -103,6 +103,41 @@ The choice of way an earlier MacGameFix offered ("NotProton's plugins" or
 (`fixWay.<game>`) is not read: "folder" chosen for a game in a library both
 Steams list counts for nothing, since that game is NotProton's and gets
 NotProton's plugin alone (decision 4); "plugin" is what it gets anyway.
+
+## What each row of Games says
+
+Nobody should click and think something is broken (the user, 2026-12-09), so
+each NotProton row says what happens next, and the colour says whose turn it
+is: green is done, grey is MacGameFix doing it or waiting, orange is yours, red
+cannot be done here.
+
+- **Any row can be selected**, so *It Works…*, *Works Without the Fix…*,
+  *Prefix* and FH6's *Diagnostics* work for every game. Games has no *Select
+  All*, *Install Selected* or *Remove Selected*; the CrossOver tab keeps them.
+- **The sentence beside Scan** says how the fixes go in: without the Game fixes
+  entry, "Install Game fixes, in Improvements, and most fixes go in by
+  themselves." with *Open Improvements*; with the agent off, "Turn on Run from
+  the menu bar, in Settings, and most fixes go in by themselves." with *Open
+  Settings*; otherwise "Most fixes go in by themselves. The few that need you
+  have their own button."
+- **A fix that goes in by itself** has no button. Under its state a line says
+  what comes next, from the Game fixes entry, the agent and the game's Keep, and
+  it changes as soon as Keep is checked or unchecked: install Game fixes; turn
+  the agent on; "MacGameFix puts it in by itself, with the game closed." for a
+  kept game; "Goes in by itself once Steam and NotProton are closed." for one
+  the agent takes up by itself; "Turn Keep on to have it installed." for one
+  whose Keep you turned off; "After a game update it is not put back." for one
+  installed and not kept. An older build reads *Newer fix ready*.
+- **A fix installed from the window only** has its own button (see below).
+- **A game waiting for its first start** says "Start the game once from Steam
+  for macOS with NotProton, then Scan again." in orange; the window looks again
+  each time it comes back to the front.
+- **A game that plays without its fix** ("Not needed here") is listed under *All
+  fixes* alone, greyed, with "Plays without a fix here.".
+- When the agent does something to a game, the window asks that game's
+  installer again, so the row changes without a Scan.
+
+`MacGameFix --games-rows` prints what each NotProton row says, for the tests.
 
 ## What each fix requires
 
@@ -187,9 +222,11 @@ The measured result and remaining validation are in
 From version 1.4.0 the app can look after the fixes by itself. All of it is off
 until you turn it on, and the fixes stay in the games' own folders as before.
 
-- **Keep it applied.** Ori and the Will of the Wisps' fix cannot be kept: it
-  compiles for minutes with the Mac working hard, so it runs only when you
-  press Install. Every other game can be.
+- **Keep it applied.** Two fixes cannot be kept: Ori and the Will of the
+  Wisps' compiles for minutes with the Mac working hard, and EA SPORTS FC 27's
+  asks for your Live Editor folder, so each runs only when you press its own
+  *Install…* in its row (*Install Again…* once it is in). Their Keep column
+  shows a hand. Every other game can be kept.
 
   Mark a game with *Keep it applied*, and turn on *Run in
   the background, from the menu bar*. That starts a small agent (a LaunchAgent,
@@ -325,8 +362,18 @@ quits once the install is done. Ori and the Will of the Wisps' is the first.
 Such a fix is installed from the window only. Its installer says so with
 `# MGVF-BY-HAND: <why>`; `build-app.sh` puts it into `games.json`'s `byHand`
 table, which apps before this field never read, so no app that could keep it
-lists it. Its Keep box is off and cannot be checked, its tooltip gives the
-reason, and the agent skips it even if an older setting kept it.
+lists it. In Games its row has its own button in the Status cell, *Install…*,
+or *Install Again…* once anything of it is in place, which installs that game
+alone, an installed one too (a new Live Editor after a game update, the shaders
+after a macOS update). Its Keep column shows a hand whose tooltip gives the
+reason, and the agent skips it even if an older setting kept it. *Remove Fix…*,
+in the row's context menu, takes it out after saying what stays behind, which
+the installer's `# MGVF-BY-HAND-REMOVE: <sentence>` line gives (`byHandRemove`).
+Such a fix is never offered *Install with Steam Open*: FC 27's installer
+refuses with Steam open when it has to change the launch options. A first
+install quits Steam or does nothing; an install again, with the launch options
+already in place, goes in with Steam open; and with a game running the window
+says "A game is running" and runs nothing.
 Without `MGVF_PROGRESS`, as from a terminal, the installer prints its progress
 in words.
 

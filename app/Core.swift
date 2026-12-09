@@ -208,6 +208,10 @@ struct Game: Decodable, Identifiable, Hashable {
     /// MGVF-BY-HAND line): one that works for minutes. Only in games.json's "byHand" table,
     /// which apps older than the field never read.
     var byHand: String? = nil
+    /// What taking such a fix out does, said before Remove Fix… does it (the installer's
+    /// MGVF-BY-HAND-REMOVE line): each one leaves something behind. Absent from catalogs older
+    /// than the field.
+    var byHandRemove: String? = nil
 
     var id: String { name }
 
@@ -456,7 +460,7 @@ struct Hit: Identifiable {
         if game.needsPrefix && prefixes.isEmpty {
             // Only a NotProton game gets here (a CrossOver game whose fix needs this is onlyNotProton),
             // and NotProton makes the place its fix goes into at the game's first start.
-            return "Start the game once from Steam for macOS with NotProton, then Scan again."
+            return Hit.firstStart
         }
         if game.needsPrefix && chosen.isEmpty {
             return game.prefixDLLs ? "Choose at least one place for its DLLs." : "Choose at least one place for its registry keys."
@@ -467,6 +471,27 @@ struct Hit: Identifiable {
             return "NotProton's plugins cannot load this fix here" + (rowWhy.map { ": " + $0 } ?? "") + "."
         }
         return nil
+    }
+
+    /// The blocker of a NotProton game whose fix needs the prefix NotProton makes at the game's
+    /// first start. Orange, not red: the person ends it by playing the game once (the user,
+    /// 2026-12-09), and the window looks again when it comes back to the front.
+    static let firstStart = "Start the game once from Steam for macOS with NotProton, then Scan again."
+    var needsFirstStart: Bool { blocker == Hit.firstStart }
+
+    /// A NotProton game that needs nothing of its own where it runs, with nothing of its fix in
+    /// place: it plays as it is. Two kinds:
+    /// - its installer says "notneeded": a fix that was only a decoder for the game's videos,
+    ///   where the Video codecs plugin plays them (RESIDENT EVIL 2 and 3, Devil May Cry 5);
+    /// - its fix is one the D3DMetal of its NotProton tool makes unneeded (Game.notNeededFrom:
+    ///   only the CrossOver 26 tool still needs it).
+    /// A fix still in place reads outdated, and is not this. Games lists such a game under All fixes
+    /// alone, greyed (the user, 2026-12-09: someone looking for RESIDENT EVIL 2 finds it there).
+    var notNeededHere: Bool {
+        guard !crossOver else { return false }
+        if state == .notNeeded { return true }
+        guard !game.notNeededFrom.isEmpty, let tool, !tool.hasPrefix("notproton-26") else { return false }
+        return state == .absent
     }
 
     /// Whether Keep can be turned on: not for a row that is blocked, but for

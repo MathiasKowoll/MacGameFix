@@ -1321,6 +1321,85 @@ check 'L="$(games | grep -F "Fake Row Prefix |")"; has "$L" "| library shared wi
 rm -rf "$FR4" "$SRP" "$SB" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
 printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 
+echo "== what each row of Games says"
+# Games for someone without technical knowledge (the user, 2026-12-09): a NotProton game whose fix
+# goes in by itself says what happens next, aware of the Game fixes entry, the agent and Keep; one
+# installed from the window only has its own button, Install Again… once it is in, a hand in Keep
+# and Remove Fix…; a game that plays without its fix is under All fixes alone. --games-rows prints
+# what the window shows (GameRowWords). A catalog with a fix the installer says is not needed, and
+# what removing the fix installed from the window only leaves behind (MGVF-BY-HAND-REMOVE).
+mkdir -p "$T/res5"; cp "$T/res4"/* "$T/res5/"
+cat > "$T/res5/install-fakenn.sh" <<'NN'
+#!/bin/bash
+case "${2:-}" in --status) echo "Why: NotProton's Video codecs plugin plays its videos"; echo notneeded; exit 0 ;; esac
+exit 0
+NN
+/usr/bin/python3 - "$T/res5" <<'PY'
+import hashlib, json, pathlib, sys
+res = pathlib.Path(sys.argv[1])
+table = json.load(open(res / "games.json"))
+row = dict(table["games"][0]); row.update(name="Fake Needless", exe="FakeNeedless.exe", script="install-fakenn.sh")
+table["games"].append(row)
+table["byHand"][0]["byHandRemove"] = "The test's own folder stays."
+json.dump(table, open(res / "games.json", "w"))
+d = json.load(open(res / "catalog.json")); d["version"] = 4000000009; d.pop("notes", None)
+d["files"]["install-fakenn.sh"] = ""
+d["files"] = {n: hashlib.sha256((res / n).read_bytes()).hexdigest() for n in d["files"]}
+json.dump(d, open(res / "catalog.json", "w"))
+PY
+"$BIN" --make-catalog "$T/release5" --key "$T/test.key" --from "$T/res5" >/dev/null
+check 'has "$(update "$T/release5" --pubkey "$PUB")" "catalog 4000000009"' "a catalog with a fix that is not needed, and with what removing a fix installed by hand leaves, is taken"
+LIB="$SUPPORT/Steam/steamapps/common"
+GR="$LIB/Fake Row"; GH="$LIB/Fake Hand"; GN="$LIB/Fake Needless"; GP="$LIB/Fake Row Prefix"
+mkdir -p "$GR" "$GH" "$GN" "$GP"; touch "$GR/FakeRow.exe" "$GH/FakeHand.exe" "$GN/FakeNeedless.exe" "$GP/FakeRowPrefix.exe"
+rowsteam 20 4
+AGENTPLIST="$MACGAMEFIX_HOME/Library/LaunchAgents/io.github.macgamefix.agent.plist"
+rm -f "$AGENTPLIST"
+grows() { "$BIN" --games-rows 2>&1; }
+grow() { grows | grep -F "$1 |" | head -1; }
+rowset() { # kept games (JSON), declined keys (JSON), gameFixes
+  printf '{"kept":%s,"keepDeclined":%s,"updates":false,"modulesUpdates":false,"gameFixes":%s}' "$1" "$2" "$3" > "$SUPPORT/MacGameFix/automatic.json"
+}
+GRKEY="$(fkey "$GR" "Fake Row")"
+rowset '[]' '[]' false
+OUT="$(grows)"
+check 'has "$OUT" "bar | orange: Install Game fixes, in Improvements, and most fixes go in by themselves. [Open Improvements]"' "without the Game fixes entry, the bar sends the person to Improvements"
+check '[ "$(grow "Fake Row")" = "Fake Row | Not installed | orange: Install Game fixes, in Improvements, to fix it. [Open Improvements] | no button | Keep off | in All, Not fixed, All fixes" ]' "and a game whose fix goes in by itself says to install Game fixes, with no button of its own"
+check '[ "$(grow "Fake Hand")" = "Fake Hand | Not installed | no line | button Install… | hand: You install this one yourself: It works for minutes. | in All, Not fixed, All fixes" ]' "a fix installed from the window only has its own Install… and a hand in Keep, with its reason"
+check '[ "$(grow "Fake Needless")" = "Fake Needless | Not needed here | Plays without a fix here. | no button | Keep off | in All fixes" ]' "a game that plays without its fix is listed under All fixes alone, greyed, and says so"
+check 'has "$(grow "Fake Row Prefix")" "Fake Row Prefix | Not installed | orange: Start the game once from Steam for macOS with NotProton, then Scan again. | no line | no button"' "a game waiting for its first start says so in orange, with nothing more"
+rowset '[]' '[]' true
+OUT="$(grows)"
+check 'has "$OUT" "bar | orange: Turn on Run from the menu bar, in Settings, and most fixes go in by themselves. [Open Settings]" && has "$(grow "Fake Row")" "| orange: Turn on Run from the menu bar, in Settings, and MacGameFix puts it in by itself. [Open Settings] |"' "with the entry and the agent off, the bar and the row send the person to Settings"
+mkdir -p "$(dirname "$AGENTPLIST")"; touch "$AGENTPLIST"
+OUT="$(grows)"
+check 'has "$OUT" "bar | Most fixes go in by themselves. The few that need you have their own button." && has "$(grow "Fake Row")" "| Goes in by itself once Steam and NotProton are closed. |"' "with the entry and the agent on, a game not kept yet goes in by itself once Steam and NotProton are closed"
+rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
+check 'has "$(grow "Fake Row")" "| MacGameFix puts it in by itself, with the game closed. | no button | Keep on |"' "kept, the agent puts it in with the game closed"
+rowset '[]' "[\"$GRKEY\"]" true
+check 'has "$(grow "Fake Row")" "| orange: Turn Keep on to have it installed. |"' "with its Keep turned off, the row says to turn it on"
+echo plugin > "$GR/row.marker"
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |"' "installed with its Keep turned off, the row says an update is not followed"
+rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | no line | no button | Keep on | in All, Fixed, All fixes"' "installed and kept, nothing more is said"
+touch "$GR/OLD"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | MacGameFix puts the newer fix in by itself, with the game closed. |"' "an older build of a fix that goes in by itself reads Newer fix ready, not install to update"
+rm -f "$GR/OLD" "$GR/row.marker"
+/bin/bash "$SUPPORT/MacGameFix/catalog/current/install-fake.sh" "$GH" >/dev/null 2>&1
+check '[ "$(grow "Fake Hand")" = "Fake Hand | Installed | no line | button Install Again… | hand: You install this one yourself: It works for minutes. | Remove Fix…: The test'"'"'s own folder stays. | in All, Fixed, All fixes" ]' "installed by hand, it can be installed again and removed, and the removal says what stays"
+rm -f "$GH/fixed.marker"
+# What an install or a removal asks about Steam (GameRowWords.steamAsk): a fix installed from the
+# window only is never offered "Install with Steam Open", which its installer refuses.
+sask() { "$BIN" --steam-ask "$@" 2>&1; }
+check '[ "$(sask hand absent install steam-open no-game -)" = "quitOrCancel | Quit Steam and Install | Cancel" ]' "a first install by hand with Steam open quits Steam or does nothing"
+check '[ "$(sask hand installed install steam-open no-game -)" = none ] && [ "$(sask hand broken install steam-open no-game -)" = none ] && [ "$(sask hand half install steam-open no-game "the play script is not in place")" = none ]' "installed again, its launch options in place, it goes in with Steam open"
+check '[ "$(sask hand half install steam-open no-game "Steam'"'"'s launch options do not start the play script")" = "quitOrCancel | Quit Steam and Install | Cancel" ] && [ "$(sask hand half install steam-open no-game -)" = "quitOrCancel | Quit Steam and Install | Cancel" ]' "half in place for its launch options, or for no reason known, Steam quits first"
+check '[ "$(sask hand installed install steam-closed game-running -)" = "gameRunning | OK" ] && [ "$(sask hand absent install steam-open game-running -)" = "gameRunning | OK" ]' "with a game running, a fix by hand gets only A game is running"
+check '[ "$(sask hand installed remove steam-open no-game -)" = "quitOrCancel | Quit Steam and Remove | Cancel" ]' "removing it with Steam open quits Steam first"
+check '[ "$(sask auto absent install steam-open no-game -)" = "three | Quit Steam and Install | Install with Steam Open | Cancel" ] && [ "$(sask auto absent install steam-open game-running -)" = "runningInstall | Install | Cancel" ]' "a fix that goes in by itself keeps its three answers"
+rm -rf "$GR" "$GH" "$GN" "$GP" "$AGENTPLIST" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
+printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+
 echo "== each game's compiled shaders, kept whole"
 # Metal's cache of one NotProton game: four files a process takes one of, with a list beside each.
 # Here one is full, two hold less and one is missing; and CrossOver's own folder, which every bottle

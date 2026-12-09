@@ -41,6 +41,7 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
 - Install/Remove with nothing to do: "Nothing selected needs installing." / "Nothing selected is installed." (377)
 - Installing or removing fixes:
   - "Installing <game> (<i> of <n>)…" / "Removing <game> (<i> of <n>)…" (386)
+  - first, when the person chose to quit Steam, "Quitting Steam…"; the log then says "Steam quit, so the rows can be switched on." or "Steam did not quit: the files go in and the rows stay off until an install with Steam closed.", and for Remove Fix… "Steam quit, so the launch options can be put back." or "Steam did not quit: the launch options stay as they are."
   - while an installer says how far it is (lines of `MGVF-PROGRESS <done> <total>`, which never reach the log): a 160 pt bar in place of the spinner, and "Installing <game> (<i> of <n>): <p> %". Only Ori and the Will of the Wisps' installer says it today.
   - an install that took 30 seconds or more ends with a notification from the window, titled with the game: "The fix is installed: the game is ready to play." or "The install did not finish. MacGameFix's log says why." The window asks for the alert permission then, if the agent never did. A window closed meanwhile still finishes the install before it quits.
   - then "Done: <n> game(s)." or "Done, <f> of <n> need attention." (408)
@@ -66,7 +67,12 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
 **Header** (`GamesView`, scope `.notProton`)
 - Title "NotProton".
 - Subtitle: "NotProton loads each game's fix from its plugins: nothing goes into the game's folder, so a file check or an update in Steam leaves it alone. A few fixes also go into the game's prefix, one into a macOS game's app, and a fix that has no plugin yet goes beside the game. Quit a game before changing its fix." No tooltip.
-- At the right of the button row, in small grey text: "Game fixes, in Improvements › NotProton plugins, installs each game's fix." Select All, Install Selected and Remove Selected show there only for a game installed from the window only.
+- At the right of the button row, a sentence in small text that says how the fixes go in (`GameRowWords.bar`; the user, 2026-12-09):
+  - The Game fixes entry not installed: "Install Game fixes, in Improvements, and most fixes go in by themselves." in orange, with the link **"Open Improvements"**, which brings the Improvements tab forward (help "Game fixes is in Improvements › NotProton plugins.").
+  - The entry installed and the agent off (Settings › Run from the menu bar): "Turn on Run from the menu bar, in Settings, and most fixes go in by themselves." in orange, with the link **"Open Settings"**, which brings the Settings tab forward (help "Run from the menu bar is in Settings.").
+  - Both in place: "Most fixes go in by themselves." in grey, followed by " The few that need you have their own button." when the list has a fix installed from the window only.
+  - The entry counts as installed when `automatic.json` records it (`gameFixes`) or Improvements shows it in place (`Model.gameFixesInstalled`).
+- Games has no Select All, Install Selected or Remove Selected since 2026-12-09: a fix that goes in by itself has no button, and one installed from the window only has its own in its row. The CrossOver tab keeps the three.
 
 **Where a game is listed: Games (NotProton) or the CrossOver tab** (`Libraries.Placement`, Core.swift; the user, 2026-12-08). A game's folder no longer decides it: one Steam library is often listed by both the Steam of macOS and the Steam inside a CrossOver bottle.
 - A game the Steam of macOS can see is NotProton's and listed in Games: its library is one macOS's Steam lists, or, for a folder added by hand outside every library, macOS's Steam has an appmanifest for its app id. Its fix goes in from NotProton's plugins alone, with Game fixes (Improvements › NotProton plugins).
@@ -89,8 +95,9 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
 **Button row** (962-971). All buttons are disabled while busy.
 - **"Scan"**: looks through the libraries again and asks each game's installer for its state.
 - **"Add Folder…"**: opens a folder picker (multiple folders allowed). Its message is "Choose a Steam library, its steamapps/common folder, or a game folder." (309-320). The chosen folders are saved and a scan runs.
-- **"Select All"**: selects every row the current filter shows.
-- **"Install Selected"**: installs on the selected rows that are not already "Installed", and on an Installed one whose fix sits the other way (`Model.movesWay`: a fix with two ways that sits the other way from where the game is played, such as one in NotProton's plugins for a game played in CrossOver), which the install moves; it skips a selected row waiting for a recipe and any other blocked row (375). Its keyboard shortcut is Return (968).
+- The three below are the CrossOver tab's alone; they act on the rows selected in that tab only (`GamesView.scoped`).
+- **"Select All"**: selects every row the current filter shows that can be selected.
+- **"Install Selected"**: installs on the selected rows that are not already "Installed", on an Installed one installed from the window only (installed again), and on an Installed one whose fix sits the other way (`Model.movesWay`: a fix with two ways that sits the other way from where the game is played, such as one in NotProton's plugins for a game played in CrossOver), which the install moves; it skips a selected row waiting for a recipe and any other blocked row (375). Its keyboard shortcut is Return (968).
   - When a selected row's fix changes a macOS game's app (Cyberpunk 2077), the "Change <game>'s app?" alert asks first (section 3, L; 380, 415-433). Cancel installs nothing, on any row.
 - **"Remove Selected"**: runs the installer with `--restore` on the selected rows that are not "Not installed" (375, 390).
   - A row waiting for a recipe can be selected for this alone (Core.swift:336): Cyberpunk 2077's installer then deletes the copies it kept for the game's earlier builds, and the row stays "No recipe for this build yet", which counts as done (397-398).
@@ -98,9 +105,9 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
 
 **Filter row**
 - A segmented picker with hidden label "Show", options **"All" / "Fixed" / "Not fixed" / "All fixes"** (907-909, 975-980). It resets to "All" every time the window opens (904).
-  - "Fixed" shows Installed, Older build, Half installed and Needs repair.
+  - "Fixed" shows Installed, Older build (Newer fix ready), Half installed and Needs repair.
   - "Not fixed" shows Not installed, Cannot be fixed here, No recipe for this build yet and Cannot be installed here (925).
-  - "All fixes" adds the catalog's games that are not on this Mac (933-937).
+  - "All fixes" adds the catalog's games that are not on this Mac (933-937), and the NotProton games here that play without their fix ("Not needed here"), which no other filter lists (`GameRowWords.shows`; the user, 2026-12-09: someone looking for RESIDENT EVIL 2 finds it there; from 2026-12-08 they were listed nowhere).
 - A toggle **"Only the marked games to review (<n>)"** (981-984).
   - It only appears when some kept game needs the user: the agent reported "Failed", "Folder not found" or "Cannot be installed here" (MenuBar.swift:31).
   - When on, only those games are listed.
@@ -116,14 +123,14 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
   - "No game here." otherwise
 - Below it: "Supported: <every game name>".
 
-**Table columns** (1008-1043). The table allows several rows to be selected. A row that is blocked can never be selected, except one waiting for a recipe (946; Core.swift:336).
+**Table columns** (1008-1043). The table allows several rows to be selected. Any row that is not blocked can be selected (2026-12-09), so It Works…, Works Without the Fix…, Prefix and Diagnostics work for every game; from 2026-12-08 to 2026-12-09 only a fix installed from the window only could be, and clicking any other NotProton row did nothing. A row that is blocked can never be selected, except one waiting for a recipe (Core.swift `Hit.selectable`). Opening a tab lets go of the rows selected in the other tab.
 
 | Column | Content | Tooltip |
 |---|---|---|
 | "Game" | Name in bold, symptom below | The folder path, a blank line, then the game's "why" text (1015) |
 | "Requires" | The requirement note, or "—" | The same note |
 | "Status" | The status cell below, or "Not on this Mac" for catalog-only rows | — |
-| "Keep" | A checkbox | "Keep it applied: put it back after a game update." (1034) |
+| "Keep" | A checkbox; a hand (SF Symbol `hand.raised`, grey) for a fix installed from the window only | "Keep it applied: put it back after a game update." (1034); the hand's: "You install this one yourself: " followed by the installer's reason |
 | "Goes into" | The place cell below, or "—" | See below |
 
 - **Requires** notes are built from these parts (Core.swift:209-232): "runs on DXMT/D3DMetal/DXVK", "needs D3DMetal <v>" or "needs D3DMetal <v> or <v2>", "its videos need <CrossOver>, which ships their codec", "not needed on D3DMetal <v> or later; kept for earlier ones", "needs <CrossOver>; stable CrossOver 26.3 needed MacGameVideoFix's engine, now archived", and for a fix that changes a macOS game's app, first, "macOS app; changes its executable" (Core.swift:211).
@@ -131,11 +138,11 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
   - Checking it saves the game, its folder and its chosen prefixes for the agent (147-158).
   - It is disabled when the row is blocked or the app is busy, except for a row waiting for a recipe: that one can be kept, and the agent installs its fix when a recipe arrives (1033; Core.swift:331). A row already kept can always be unchecked, blocked or not.
   - Checking it on a fix that changes a macOS game's app (Cyberpunk 2077) asks first, with the Keep form of alert L; Cancel leaves it unchecked (147-150).
-  - A fix installed from the window only (games.json's `byHand` table, the installer's `MGVF-BY-HAND` line; today Ori and the Will of the Wisps) cannot be checked. Its tooltip is "Installed from here only. " followed by the installer's reason. The agent skips such a game even if it is in the kept list.
-  - Nothing in the window warns that it does nothing while the agent is off.
+  - A fix installed from the window only (games.json's `byHand` table, the installer's `MGVF-BY-HAND` line; today EA SPORTS FC 27, with the testing switch on, and Ori and the Will of the Wisps) has no checkbox: a grey hand (`hand.raised`), its accessibility label "By hand", its tooltip "You install this one yourself: " followed by the installer's reason. Until 2026-12-09 it was a greyed checkbox with the tooltip "Installed from here only. " and the reason. The agent skips such a game even if it is in the kept list.
+  - With the agent off, the line under a NotProton game's status says so (see the status cell).
 
 **Status cell** (`GameStatusCell`, 1071-1095), top to bottom:
-1. The state, in colour (Core.swift:254-276):
+1. The state, in colour (Core.swift:254-276). In Games (NotProton) three read differently (`GameRowWords.label`): an older build of a fix that goes in by itself reads **"Newer fix ready"** in blue, not "Older build: install to update", which the CrossOver tab and a fix installed from the window only keep; a game that plays without its fix reads "Not needed here" in grey; and a game waiting for its first start reads "Not installed" (its installer cannot be asked yet; it read "…").
 
    | State | Colour |
    |---|---|
@@ -149,14 +156,26 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
    | "No recipe for this build yet" | grey (Cyberpunk 2077 on a game build its catalog has no recipe for) |
    | "Cannot be installed here" | red (Cyberpunk 2077: an executable changed outside MacGameFix that no recipe row was made from, or an M1 or M2 Mac) |
 
+   - For a fix installed from the window only, in Games, its own small button under the state (`GameRowWords.button`): **"Install…"** when it is not installed, **"Install Again…"** once anything of it is in place (installed, an older build, half or needing repair). It installs that game alone (`Model.installByHand`, then `apply`), Installed included. Its tooltip is the installer's reason (`MGVF-BY-HAND`). There is none while a blocker says what is missing first, nor in the CrossOver tab. Disabled while busy.
 2. In orange, the last run's outcome: "Failed — see the log" or "Did not take — see the log" (399-400).
-3. In red, why the row is blocked (Core.swift:302-326):
+3. In red, why the row is blocked (Core.swift:302-326). In Games, not for a game that plays without its fix: that one has its line instead.
    - "The installer found nothing in this folder for the fix to ride on."
-   - "Start the game once from Steam for macOS with NotProton, then Scan again." (a NotProton game whose fix needs the prefix NotProton makes at its first start; until 2026-12-08 "No prefix for this game was found. Run it once with NotProton or CrossOver, then Scan again.", and a bottle whose Steam listed the library was offered instead)
+   - "Start the game once from Steam for macOS with NotProton, then Scan again." in **orange** since 2026-12-09, not red: the person ends it by playing (a NotProton game whose fix needs the prefix NotProton makes at its first start; until 2026-12-08 "No prefix for this game was found. Run it once with NotProton or CrossOver, then Scan again.", and a bottle whose Steam listed the library was offered instead). The window looks for that prefix again, and asks the installer, each time it comes back to the front.
    - "Choose at least one place for its DLLs." (NINJA GAIDEN 3) or "Choose at least one place for its registry keys."
    - "MacGameFix waits for a recipe for the game's build <version> (<build>); a catalog update brings it.", or "… for the game's new build; …" when the installer named no build (Core.swift:306-309). This one is grey, not red (1083), leaves Keep available, and the row can still be selected for Remove. The installer answers this only when its catalog has no row for the game's build.
    - For "Cannot be installed here", and for "Half installed" on a fix that changes a macOS game's app, the installer's own reason, from the "Why:" line of its `--status` (Core.swift:313-318). Cyberpunk 2077's are, with `<build>`, `<chip>` and the Steam sentence filled in: "This executable is not one the recipes for build <build> were made from. In Steam, Properties > Installed Files > Verify integrity of game files should put CD PROJEKT's back, then install here.", "The executable is patched, but not by MacGameFix: no copy of its original is kept. In Steam, … then install here.", "The executable is patched, and the copy MacGameFix kept for this build is not its original. In Steam, … then install here.", and "This Mac has an <chip>. Apple lists MetalFX denoised upscaling for M3 and later, and the game does not ask, so it would offer an option this Mac cannot run." Without a "Why:" line the app says "The installer cannot install the fix here." or "The executable was patched outside MacGameFix; nothing can be installed or removed here."
 4. If the agent failed on a kept game: "In the background: <detail, or 'the fix did not take.'>" in orange. When there is a report link, a **"Report on GitHub…"** button follows, which opens the pre-filled issue (1085-1091).
+5. For a NotProton game whose fix goes in by itself, what happens next (`Model.nextLine`, `GameRowWords.next`; the user, 2026-12-09). Grey when MacGameFix does it or it waits, orange when it is the person's turn. Checking or unchecking Keep changes it at once. The first that applies:
+   - Plays without its fix (state "notneeded", or a fix the D3DMetal of its tool makes unneeded): "Plays without a fix here." in grey; its tooltip is the installer's reason when it gives one.
+   - A blocker (above) says why: nothing more.
+   - Installed and kept: nothing. Installed, not kept, with the entry installed, the agent on, its Keep not turned off and a fix NotProton's Game fix row loads (the agent takes it up at its next pass): nothing. Any other installed one: "After a game update it is not put back."
+   - Not installed, an older build, half or needing repair, with the Game fixes entry not installed: "Install Game fixes, in Improvements, to fix it." ("… to update it." for an older build, "… to put it right." for half or needing repair), in orange, with **"Open Improvements"**.
+   - The entry installed and the agent off: "Turn on Run from the menu bar, in Settings, and MacGameFix puts it in by itself." in orange, with **"Open Settings"**.
+   - Kept: "MacGameFix puts it in by itself, with the game closed." (not installed), "MacGameFix puts the newer fix in by itself, with the game closed." (an older build), "MacGameFix puts it right by itself, with the game closed." (half or needing repair). The agent's kept loop waits for the game to close, not for Steam.
+   - Neither kept nor turned off, a fix NotProton's Game fix row loads (`Agent.adoptable`): "Goes in by itself once Steam and NotProton are closed.", "The newer fix goes in once Steam and NotProton are closed.", "Put right by itself once Steam and NotProton are closed." (`Agent.adoptFound` waits for both to close).
+   - Any other (its Keep turned off, or a fix the agent does not take up by itself): "Turn Keep on to have it installed." in orange.
+- When the agent says what it did with a game (it posts the settings notification after a pass with something to say), the window asks that game's installer again, so the row changes without a Scan. Each time the window comes back to the front, and nothing runs, it asks again the rows installed from the window only and those waiting for the game's first start.
+- `--games-rows` prints the bar's sentence and, for each NotProton game, its state, blocker (with "grey", "orange" or "red"), line, button, Keep cell, Remove Fix… text and the filters that list it, as the window shows them; the tests read it.
 
 **"Goes into" cell** (`GamePrefixCell`, 1100-1133)
 - Fix that changes a macOS game's app (Cyberpunk 2077): "Its app", with the tooltip "Changes the game's executable and signs it again ad hoc; the original is kept in MacGameFix's app-backup folder." (1111-1113).
@@ -187,13 +206,14 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
 **A program in a game's prefix: the "Prefix" menu and the row's context menu** (PrefixRunner.swift; `Model.runInPrefix`, `PrefixRunItems`, `PrefixRunMenu`)
 - Under the table, before "It Works…": a **"Prefix"** menu when exactly one row is selected and that game has a Steam Play prefix (`steamapps/compatdata/<appid>/pfx`). Tooltip: "Run a Windows program, such as a mod installer or a mod manager, in <game>'s NotProton prefix."
 - The same items in the row's context menu (right click on a row whose game has a Steam Play prefix, even one that cannot be selected).
+- In Games, a fix installed from the window only with something of it in place also has **"Remove Fix…"** in its context menu, first, whatever its prefix (until 2026-12-09 Remove Selected took it out, and the menu showed only with a prefix). It opens the alert "Remove the fix?" (section 3, M). Disabled while busy.
 - **"Run a Program in This Game's Prefix…"**: an Open panel limited to exe, msi, bat and cmd, opening in the folder of the program last run for the game, else in the game's folder; prompt "Run", message "Choose a Windows program (exe, msi, bat or cmd) to run in <game>'s prefix, with the runner the game uses." Tooltip: "Runs a Windows program, such as a mod installer or a mod manager, inside this game's NotProton prefix with the runner the game uses. Quit the game first."
 - **"Run <file name> Again"**: when a program was started for the game before and is still there; its tooltip is the program's path.
 - Both are disabled while the app is busy. CrossOver bottles get neither: running a program in one goes through CrossOver's own launcher.
 - The status line: "Started <file> in the game's prefix, with CrossOver <build> (FEX|Rosetta)." Or, nothing started: "<game>: <why>", one of: "The game has no prefix yet. Start it once from Steam first."; "MacGameFix cannot tell which NotProton runner this game uses. Start it once from Steam with NotProton first."; "The game's runner (CrossOver build <build>) is not in NotProton's runners. Start the game once from Steam, or set its tool up again in NotProton."; "NotProton is setting the game's prefix up. Wait for it, or quit the game first."; "The game, or another program, is running in this prefix. Quit it first."; "<file> is not a Windows program. Pick an exe, msi, bat or cmd file."; "<file> is no longer at <folder>." The same line goes to Settings › Log.
 - The runner: the game's tool in Steam's `config/config.vdf` (CompatToolMapping, the game's own, else "0", Steam's default), whose `compatibilitytools.d/<tool>/build` and `flavor` name NotProton's `runners/crossover-<build>/CrossOver` and FEX's or Rosetta's loader and wineserver; a tool that says neither falls back to the prefix's `notproton-build` and the machine of its `ntdll.dll`. The environment is NotProton's Run Program…'s: CX_ROOT, CX_HOME, WINELOADER, WINESERVER, WINEDLLPATH, WINEPREFIX, WINEMSYNC (the prefix's `notproton-msync`), PATH; the program starts in its own folder; an msi goes through `msiexec /i`.
 - What a run printed goes to `~/Library/Application Support/MacGameFix/prefix-runs/<appid>.log`; the program last started per game is in `prefix-programs.json` beside it.
-- The table has no context menu, so neither button is offered on a right click.
+- It Works… and Works Without the Fix… are not in the context menu.
 
 **The fix report** (`FixReport`, Probe.swift:569-1049)
 - It is the Report tab's report for the game (section 3, D) titled "MacGameFix fix report: <game>", with no "What goes wrong" line, and after its first lines "- Report: its fix works, played with the fix installed" or "- Report: it works without its fix, played with the fix removed" (Probe.swift:976-1048). It writes the home folder as ~ and leaves the Mac's name out, as that report does.
@@ -342,7 +362,7 @@ Below the rows:
 - A copy that cannot replace itself says why in small print ("… Take the new MacGameFix from its page: What's New."), and a failure shows in orange.
 
 **The second notice above the tabs** (`FixesBanner`), in every tab, while a game on this Mac has a fix installed that the catalog in use carries a newer build of (its row in Games says "Older build: install to update"):
-- "A newer fix is ready for: <games>." with **"Install"**: installs the newer build in each of them, as "Install Selected" does.
+- "A newer fix is ready for: <games>." with **"Install"**: installs the newer build in each of them. Tooltip: "Installs the newer build of the fix in each of these games." (until 2026-12-09 it ended ", as Install Selected does in Games.", a button Games no longer has).
 - A catalog that was taken changes nothing in a game's folder by itself, so the notice stays until the newer build is installed. A game marked Keep is named only until the agent's next look, which installs it.
 - `--updates-report` prints it for the tests, as `games | <the line>` or `games | none`.
 
@@ -505,6 +525,19 @@ Below the rows:
 - A failure has the action **"Report on GitHub…"**. It opens `issues/new` with the title "<game>: <problem>" and a body containing Game, What happened, the MacGameFix version and catalog, the macOS version, and the installer's last 60 lines with home, user name and serial number removed.
 - That link uses no template, so it opens GitHub's blank issue form (Automation.swift:613-641).
 
+**M. Alert "Remove the fix?"** (`Model.removeByHand`), from Remove Fix… on a fix installed from the window only (the user, 2026-12-09).
+- Text: what removing it leaves behind, from the installer's `# MGVF-BY-HAND-REMOVE:` line (games.json's `byHandRemove`):
+  - EA SPORTS FC 27: "Steam's Play starts the game's own launcher again, which does not start the game on a Mac. Your Live Editor folder stays."
+  - Ori and the Will of the Wisps: "MacGameFix forgets that the shaders were compiled; those already compiled stay until macOS clears its cache."
+  - A catalog without the line: "MacGameFix takes its fix out of the game."
+- Buttons **"Remove"** and **"Cancel"**. For a fix that changed the game's launch options (FC 27) with Steam open, the text ends " Steam quits first: it rewrites the game's launch options." and the buttons are **"Quit Steam and Remove"** and **"Cancel"**: Steam is quit, then the installer runs with `--restore`. With a game running, alert O instead, and nothing runs.
+
+**N. Alert "Steam is open"** (`Model.confirmSteamClosed`), before installing a fix that switches rows on in a game's launch options, with Steam open (`GameRowWords.steamAsk`; `--steam-ask` prints the question and its buttons for the tests).
+- A fix that goes in by itself: "<game>'s fix is switched on in the game's launch options, which Steam writes over while it is open. Quit Steam and the fix is switched on now. With Steam left open the files go in and the fix stays off until you switch its row on in the game's Compatibility page." with **"Quit Steam and Install"**, **"Install with Steam Open"** and **"Cancel"**. With a game running: "… A game is running, so Steam is left open: the files go in now and the fix stays off until you install again with Steam closed, or switch its row on in the game's Compatibility page." with **"Install"** and **"Cancel"**. Several fixes start "These fixes are switched on…".
+- A fix installed from the window only (FC 27) is never offered "Install with Steam Open", which its installer refuses (steam-launch-options.pl: "Quit Steam first"). Not installed yet, or half in place for its launch options (or for a reason the window does not know): "<game>'s fix changes the game's launch options. Steam quits first: it rewrites them while it is open." with **"Quit Steam and Install"** and **"Cancel"**. Installed again (installed, an older build, needing repair, or half for another reason), its launch options already in place: no alert, and it goes in with Steam open.
+
+**O. Alert "A game is running"**, for a fix installed from the window only that changes the game's launch options, while any game runs (a wineserver is running): "Quit it, then Steam, and install again." with **"OK"** alone. Nothing runs. Until 2026-12-09 the Steam alert offered "Install", which failed.
+
 **L. Alert "Change <game>'s app?"** (MacGameFix.swift:415-433)
 - Opened by "Install Selected" when a selected row's fix changes a macOS game's app; today only Cyberpunk 2077's. With several such rows the title is "Change <n> games' apps?". Also opened, for that one row, by checking its Keep box.
 - Text, one row: "MacGameFix writes the recipe's bytes into its executable and signs it again ad hoc, so the developer's signature no longer covers the executable. macOS may ask you to allow MacGameFix under App Management. Remove puts the original back from the copy MacGameFix keeps."
@@ -556,14 +589,14 @@ It only exists while the agent runs: "Run from the menu bar" is on.
 - Unclear from the code: File › New Window (⌘N) probably opens a second, independent window with its own scan and its own log, since each window creates its own model (866).
 
 **Keyboard shortcuts.** Only Return, as the default button:
-- "Install Selected" (Games, 968)
+- "Install Selected" (the CrossOver tab's Games, 968)
 - "Open App Management…" (1157)
 - "Done" in the Report sheet, the Every Game's Settings sheet and the per-game sheet (1396, 1925, 2051)
 
 **Command-line flags**, all in one binary (2264-2514):
 - `--agent`: the menu bar agent
 - `--review`: opens the window with only the games to review
-- One-off commands that print or write and then exit: `--agent-once`, `--menu-report`, `--pad-write`, `--pad-export <file>`, `--pad-report`, `--games-report` (named in the README), `--plugin-packages`, `--plugin-package <id> <folder>`, `--engine-report`, `--pad-game-report <appid> <path>`, `--probe-report <appid> <path> [symptom]`, `--probe-games`, `--pad-share-url <appid>`, `--pad-vibrates-url <appid>`, `--fix-report <game name> <path> [works|without]`, `--fix-works-url <game name>`, `--works-without-url <game name>`, `--engine-install|--engine-remove <root>`, `--update-from <dir> [--pubkey --kind modules]`, `--updates-report [--downloaded]`, `--new-signing-key <file>`, `--make-catalog <out> --key <file> [--from]`
+- One-off commands that print or write and then exit: `--agent-once`, `--menu-report`, `--pad-write`, `--pad-export <file>`, `--pad-report`, `--games-report` (named in the README), `--plugin-packages`, `--plugin-package <id> <folder>`, `--engine-report`, `--pad-game-report <appid> <path>`, `--probe-report <appid> <path> [symptom]`, `--probe-games`, `--pad-share-url <appid>`, `--pad-vibrates-url <appid>`, `--fix-report <game name> <path> [works|without]`, `--fix-works-url <game name>`, `--works-without-url <game name>`, `--engine-install|--engine-remove <root>`, `--update-from <dir> [--pubkey --kind modules]`, `--updates-report [--downloaded]`, `--games-rows` (what each NotProton row of Games says), `--steam-ask <hand|auto> <state> <install|remove> <steam-open|steam-closed> <game-running|no-game> <reason|->` (the Steam question, for the tests), `--new-signing-key <file>`, `--make-catalog <out> --key <file> [--from]`
   - `--fix-report`, `--fix-works-url` and `--works-without-url` (2404-2433) find the game in Games by its catalog name and ask its installer, as the window does. Each refuses as its button would, printing "<game>: <state>; <It Works…|Works Without the Fix…> needs <Installed|Not installed>" and exiting 1, and writes the report or prints the form's link otherwise. The rule is the buttons' own (`FixReport.target`). They have no window: `MACGAMEFIX_SESSION_LOG`, a file standing for Settings › Log, gives the game's blocks to the report and the log field as the window's log would (2400-2403); without it, the report's Settings › Log section says none. The tests use it.
 
 **Background agent** (`--agent`)
@@ -692,8 +725,8 @@ It only exists while the agent runs: "Run from the menu bar" is on.
 1. Games tab, normal: launch, wait until the status line says "<n> game(s) found."
 2. All fixes: click the "All fixes" segment. The "Not on this Mac" rows and the "<n> fix(es), …" count show.
 3. Fixed, nothing fixed: click "Fixed" on a Mac with no fix installed. Shows "No game is fixed yet. …" and the "Supported: …" list.
-4. Installing: select a row, click "Install Selected" (or press Return). The spinner and "Installing <game> (1 of 1)…" show.
-5. Goes into: on KINGDOM HEARTS, NieR or NINJA GAIDEN 3, a NotProton game started once from Steam for macOS shows its prefix; one never started shows the red blocker "Start the game once from Steam for macOS with NotProton, then Scan again." The menu itself shows only with two places, which a NotProton game rarely has (see the Goes into cell).
+4. Installing: on Ori and the Will of the Wisps, click the row's own "Install…" in its Status cell. The spinner and "Installing <game> (1 of 1)…" show. In the CrossOver tab: select a row, click "Install Selected" (or press Return).
+5. Goes into: on KINGDOM HEARTS, NieR or NINJA GAIDEN 3, a NotProton game started once from Steam for macOS shows its prefix; one never started shows the orange blocker "Start the game once from Steam for macOS with NotProton, then Scan again." The menu itself shows only with two places, which a NotProton game rarely has (see the Goes into cell).
 6. Tooltips: hover the Game column (folder and why), the Requires note, and the Keep checkbox.
 7. Add Folder: click "Add Folder…" to show the folder picker and its message.
 8. Review mode: this needs a kept game that failed in the background. Menu bar icon › "<n> to review…" opens the Games tab with "Only the marked games to review (<n>)" on, and the orange "In the background: …" line with "Report on GitHub…".

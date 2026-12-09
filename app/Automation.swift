@@ -976,6 +976,9 @@ enum Agent {
         }
         for e in events { state.record(e) }
         state.save()
+        // An open window reads the events and asks again the rows of the games they name
+        // (Model.refreshEventsAndRows): a fix the agent put in shows there without a Scan.
+        if !events.isEmpty { settingsSaved() }
         if notify { for e in events { Notifier.post(e) } }
         return events
     }
