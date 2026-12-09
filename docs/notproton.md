@@ -95,6 +95,20 @@ for one:
   row patches that version to 999.99 in memory. EA SPORTS FC 27 1.0.143, which
   wants 610.62, started with no dialog (2026-11-26).
 
+Two rows for the recomps, the native ports in the Recomp tab that Steam starts
+through the NightSight Recomp tool (`nsr_proton`), where NotProton's own Metal
+HUD row is not shown:
+
+- **Metal HUD** (`mgf-recomp-hud.conf`, in MacGameFix / Recomp): On or Off.
+- **Metal HUD contents** (`mgf-recomp-hud-elements.conf`): everything, frame
+  rate and GPU time, frame rate only, or Metal's own set.
+
+A port shows the HUD with everything unless a game's row says otherwise. The
+row writes `NOTPROTON_ENV_MTL_HUD_ENABLED` or `NOTPROTON_ENV_MTL_HUD_ELEMENTS`
+into the game's launch options; the port's runtime reads them there also when
+the app is opened outside Steam. `RT_METAL_HUD=0` and `RT_METAL_HUD_ELEMENTS`
+in the environment still win over both.
+
 MacGameFix also carries four of its fixes as NotProton plugins, which
 NotProton's creator ported and NotProton has not released yet
 (`app/notproton-plugins/ORIGIN.md`). They go into NotProton's plugins folder

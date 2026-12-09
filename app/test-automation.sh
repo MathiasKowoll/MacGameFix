@@ -1287,6 +1287,11 @@ NPF="$NPP/mgf-fps.conf"; NPD="$NPP/mgf-dxr.conf"; NPV="$NPP/mgf-nvidia-driver.co
 rm -f "$NPF" "$NPD" "$NPV"
 OUT=$(MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240 "$BIN" --rows-keep)
 check 'has "$OUT" "frame rate cap row: written for a 120 Hz display" && has "$OUT" "ray tracing row: written"' "the agent's rows for every game are written beside the processors row"
+NPH1="$NPP/mgf-recomp-hud.conf"; NPH2="$NPP/mgf-recomp-hud-elements.conf"
+HFULL="device,rosetta,layersize,layerscale,refreshrate,memory,thermal,gamemode,fps,frameinterval,gputime,presentdelay,metalcpu,shaders,disk,frameintervalgraph,gputimeline"
+check 'has "$OUT" "recomp Metal HUD row: written" && has "$OUT" "recomp Metal HUD contents row: written" && has "$(cat "$NPH1")" "[NOTPROTON_ENV_MTL_HUD_ENABLED]" && has "$(cat "$NPH1")" "default = 1" && has "$(cat "$NPH1")" "choice = 0 = Off" && has "$(cat "$NPH1")" "group = MacGameFix / Recomp"' "the recomps' Metal HUD row is written for every game, on by default"
+check 'has "$(cat "$NPH2")" "default = $HFULL" && has "$(cat "$NPH2")" "choice = $HFULL = Everything" && has "$(cat "$NPH2")" "choice = default = Metal'"'"'s own set" && [ "$(/usr/bin/grep -c "^tools = " "$NPH1" "$NPH2" | /usr/bin/grep -c ":1$")" = 2 ] && /usr/bin/grep -qx "tools = nsr_proton" "$NPH1" && /usr/bin/grep -qx "tools = nsr_proton" "$NPH2"' "its contents default to every element the runtime shows, and both rows are for the NSR tool alone"
+check '! /usr/bin/grep -Eq "^(improves|needed_for|section)" "$NPH1" "$NPH2"' "the HUD rows name no game and stay out of the developer section"
 F=$(cat "$NPF")
 check 'has "$F" "[NOTPROTON_ENV_D3DM_MAX_FPS]" && has "$F" "default = 0" && has "$F" "choice = 0 = No limit (120 Hz)" && has "$F" "group = MacGameFix / Performance"' "every game is unlimited by default, and picking No limit clears a game's cap"
 check 'has "$F" "choice = 70 = 60 fps" && has "$F" "choice = 100 = 80 fps" && has "$F" "choice = 54 = 48 fps" && has "$F" "choice = 44 = 40 fps" && has "$F" "choice = 32 = 30 fps"' "each rate writes the cap halfway to the next faster step: 60 fps writes 70, as measured"
@@ -1330,7 +1335,7 @@ printf '      split("label description section on off type choice default apps g
 check 'has "$(MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240 "$BIN" --rows-keep)" "NVIDIA driver row: taken out, the NotProton in Steam does not read patch" && [ ! -e "$NPV" ]' "a NotProton that does not read patch loses the NVIDIA driver row"
 check '[ "$(MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240 "$BIN" --rows-keep)" = "rows: nothing to do" ]' "and is not given it again"
 cp "$T/run-with-patch" "$CT/notproton-a/run"
-rm -f "$NPF" "$NPD" "$NPV" "$NPR"
+rm -f "$NPF" "$NPD" "$NPV" "$NPR" "$NPH1" "$NPH2"
 rm -rf "$CT"
 echo "== The NotProton plugins MacGameFix carries"
 NPU="$NPP/40-unreal-video.conf"; NPZ="$NPP/50-d3dmetal-freeze.conf"; NPN="$NPP/55-d3dmetal-notifier.conf"; NPT="$NPP/60-red-dead-online.conf"; NPC="$NPP/mgf-controls.conf"; NPH="$NPP/mgf-shaders.conf"
