@@ -150,6 +150,9 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
     # What taking such a fix out leaves behind (MGVF-BY-HAND-REMOVE: <sentence>): Games says it
     # before Remove Fix… runs the installer with --restore.
     by_hand_remove = re.search(r"^# MGVF-BY-HAND-REMOVE: (.*)$", text, re.M)
+    # The word its row shows when it must be done again by hand (MGVF-BY-HAND-BROKEN: <words>),
+    # where --status answers "broken": "Compile again", not the global "Needs repair".
+    by_hand_broken = re.search(r"^# MGVF-BY-HAND-BROKEN: (.*)$", text, re.M)
     for m in re.finditer(r"^# MGVF-GAME: (.*?) \| (.*?) \|(.*)$", text, re.M):
         # An optional fourth field names the other executables the title runs as
         # (MK11.exe beside MK11_DX12.exe), so the app knows it is running either way.
@@ -208,6 +211,7 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
             **({"testing": in_testing.group(1).strip()} if in_testing else {}),
             **({"byHand": by_hand.group(1).strip()} if by_hand else {}),
             **({"byHandRemove": by_hand_remove.group(1).strip()} if by_hand and by_hand_remove else {}),
+            **({"byHandBroken": by_hand_broken.group(1).strip()} if by_hand and by_hand_broken else {}),
         })
 games.sort(key=lambda g: g["name"].lower())
 testing.sort(key=lambda g: g["name"].lower())

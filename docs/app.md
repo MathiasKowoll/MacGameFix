@@ -132,8 +132,7 @@ cannot be done here.
   kept. Keep is looked at before the agent, so "Turn on Run from the menu
   bar…" shows only where turning the agent on would install something. An
   older build reads *Newer fix ready*, and the notice above the tabs never
-  names a fix installed from the window only: its row's *Install Again…*
-  offers it.
+  names a fix installed from the window only: its row's *Update* offers it.
 - **A fix installed from the window only** has its own button (see below).
 - **A game waiting for its first start** says "Start the game once from Steam
   for macOS with NotProton, then Scan again." in orange; the window looks again
@@ -303,8 +302,9 @@ until you turn it on, and the fixes stay in the games' own folders as before.
     installed for it until you mark it.
   - A newer build of a fix already in a marked game replaces the older one.
     The installers compare the files they put in place with the catalog's, and
-    the window shows *Newer fix ready* (in the CrossOver tab, and for a fix
-    installed from the window only, *Older build: install to update*); the agent installs it
+    the window shows *Newer fix ready* (in the CrossOver tab *Older build:
+    install to update*, and for a fix installed from the window only *Update
+    ready*, with its own *Update*); the agent installs it
     again once the game is closed. Spider-Man 2's says *Needs repair* instead,
     since its shaders are rebuilt for each game build as well.
   - A newer build of a fix in a game that is not marked is not installed by
@@ -364,16 +364,27 @@ installer with `MGVF_PROGRESS=1`, and one that prints lines of
 `MGVF-PROGRESS <done> <total>` then gets a bar in the window's status line,
 with the percentage, instead of those lines in the log. An install that took
 30 seconds or more ends with a notification: the fix is installed and the game
-is ready, or it did not finish. Closing the window does not stop it: the app
+is ready, or what went wrong, in the row's words (below). Closing the window does not stop it: the app
 quits once the install is done. Ori and the Will of the Wisps' is the first.
 
 Such a fix is installed from the window only. Its installer says so with
 `# MGVF-BY-HAND: <why>`; `build-app.sh` puts it into `games.json`'s `byHand`
 table, which apps before this field never read, so no app that could keep it
 lists it. In Games its row has its own button in the Status cell, *Install…*,
-or *Install Again…* once anything of it is in place, which installs that game
-alone, an installed one too (a new Live Editor after a game update, the shaders
-after a macOS update). Its Keep column shows a hand whose tooltip gives the
+*Update* for an older build of it (*Update ready*: FC 27's older play script),
+or *Install Again…* once anything else of it is in place, which installs that
+game alone, an installed one too (a new Live Editor after a game update, the
+shaders after a macOS update). *Update* runs the installer with
+`MGVF_UPDATE=1`: MacGameFix's newer parts go in and nothing is asked again (FC
+27 keeps the Live Editor in use). What its row says is what the person does:
+"broken" reads the word of the installer's `# MGVF-BY-HAND-BROKEN: <words>`
+line (`byHandBroken`): *Compile again* for Ori, *Needs a new Live Editor* for
+FC 27; and "blocked" is orange, with the installer's reason. Ori's `--status`
+answers "blocked" where NotProton never started the game or its runner has no
+D3DMetal, and names what changed since the shaders were compiled; FC 27's
+answers "blocked", not "norecipe", for a runner it is not for, a CrossOver
+bottle or no prefix. Ori's shaders are for NotProton alone (`# MGVF-ONLY:
+notproton`): the CrossOver tab lists the game as *Works only with NotProton*. Its Keep column shows a hand whose tooltip gives the
 reason, and the agent skips it even if an older setting kept it. *Remove Fix…*,
 in the row's context menu, takes it out after saying what stays behind, which
 the installer's `# MGVF-BY-HAND-REMOVE: <sentence>` line gives (`byHandRemove`).
@@ -388,6 +399,20 @@ one again: the CrossOver tab's *Install Selected* skips it, and the notice
 above the tabs does not name it.
 Without `MGVF_PROGRESS`, as from a terminal, the installer prints its progress
 in words.
+
+What went wrong in an install or a removal from the window shows in its row, in
+orange, in the installer's words (`GameRowWords.failure`): its first `error:`
+line and the indented lines that go on from it, three at most; with no `error:`
+line, its last line that is not indented; "It ran, but the fix is not in place."
+when it exited well and the fix is not as asked. *Show Details…* under it opens
+*What happened*, with every line that run wrote, *Copy*, *Report on GitHub…*
+(a filled-in issue, sent only when you submit it) and *Done*. Until 2026-12-09
+the row said "Failed — see the log", and the log was in Settings.
+
+Every row in Games shows the installer's reason, from the "Why:" line of its
+`--status`, under *Half installed*, a fix to do again and an older build, and
+in place of "a catalog update brings it" when a row with no recipe says why. A
+fix in a prefix keeps it too.
 
 ## Opening it the first time
 

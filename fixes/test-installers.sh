@@ -853,6 +853,20 @@ eout="$(MGVF_LIVE_EDITOR="$ec/notit" e1 2>&1)" && say FAIL "fc 27: took a folder
   && say ok "fc 27 in NotProton: a folder that is no Live Editor is refused, and the one in use stays" || say FAIL "fc 27: notit: $eout"; }
 echo '# older' >> "$estore/fc27-le-play.sh"
 [ "$(e1st)" = outdated ] && e1 > /dev/null 2>&1 && [ "$(e1st)" = installed ] && say ok "fc 27 in NotProton: an older play script reads outdated, and installing again brings this one" || say FAIL "fc 27: outdated ($(e1st))"
+# The window's Update for that (MGVF_UPDATE=1): from the window, the chooser is not opened and the
+# Live Editor in use stays; the older play script says why on its "Why:" line.
+echo '# older' >> "$estore/fc27-le-play.sh"; printf '%s\n' "$ec/newer/FC 27 LE v2" > "$ec/answer"; : > "$ec/asked"
+printf '#!/bin/sh\necho asked >> "%s/asked"\ncat "%s/answer"\n' "$ec" "$ec" > "$ec/chooser"
+eout="$(e1 --status 2>&1)"
+case "$eout" in *"Why: MacGameFix has a newer play script for the game."*) true ;; *) false ;; esac \
+  && MGVF_UPDATE=1 ewin > /dev/null 2>&1 && [ "$(e1st)" = installed ] && [ ! -s "$ec/asked" ] && [ "$(cat "$estore/LiveEditor/FCLiveEditor.DLL")" = two ] \
+  && say ok "fc 27 in NotProton: an older play script says why, and the window's Update brings the new one without asking for a folder" || say FAIL "fc 27: update ($(e1st), asked: $(cat "$ec/asked"))"
+printf '#!/bin/sh\ncat "%s/answer" 2>/dev/null\n' "$ec" > "$ec/chooser"
+mv "$estore/LiveEditor" "$estore/LiveEditor.away"
+eout="$(e1 --status 2>&1)"
+[ "$(e1st)" = half ] && case "$eout" in *"Why: MacGameFix has no copy of your Live Editor"*) true ;; *) false ;; esac \
+  && say ok "fc 27 in NotProton: without the copy of the Live Editor it is half, and says so in words" || say FAIL "fc 27: no copy ($(e1st)): $eout"
+mv "$estore/LiveEditor.away" "$estore/LiveEditor"
 # The play script, with a tool that only says what it was given.
 printf '#!/bin/sh\nprintf "%%s|" "$@"; printf "\\nopens=%%s trace=%%s log=%%s\\n" "${NOTPROTON_ENV_FC27_OPENS:-}" "${WINEDEBUG:-}" "${NOTPROTON_ENV_MGF_D3DM_HOOKABLE_LOG:-}"\n' > "$ec/tool"; chmod +x "$ec/tool"
 ecfg="$epfx/drive_c/FC 27 Live Editor/le_config.json"; mkdir -p "$(dirname "$ecfg")"
@@ -926,10 +940,18 @@ MGVF_NOTPROTON_GROUPS=1 e1 --restore > "$W/fc27.restore.log" 2>&1
   && [ ! -e "$estore/fc27-le-play.sh" ] && [ "$(cat "$estore/LiveEditor/FCLiveEditor.DLL")" = two ] \
   && [ "$(cat "$ec/game/EAAntiCheat.GameServiceLauncher.exe")" = theirs ] && [ ! -e "$ec/game/EAAntiCheat.GameServiceLauncher.exe.backup" ] \
   && say ok "fc 27 in NotProton: removed, the launch options and NotProton are as before, the player's Live Editor stays, and the game's own EA AntiCheat launcher is back" || say FAIL "fc 27: restore ($(e1st)): $(tail -3 "$W/fc27.restore.log")"
+# What stops it is blocked, with what to do on its "Why:" line: no catalog brings any of it.
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - FEX\n' > "$ec/compatdata/4080220/notproton-build"
-[ "$(e1st)" = norecipe ] && say ok "fc 27: the FEX side has no recipe" || say FAIL "fc 27: FEX ($(e1st))"
+eout="$(e1 --status 2>&1)"
+[ "$(e1st)" = blocked ] && case "$eout" in *"Why: Needs NotProton's runner for CrossOver Preview 41303, on Rosetta; the game runs on the one for CrossOver 27.0.0.41303-fex (FEX). Choose that runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
+  && say ok "fc 27: the FEX side is blocked, and says which runner it needs and what to do" || say FAIL "fc 27: FEX ($(e1st)): $eout"
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$ec/compatdata/4080220/notproton-build"
-touch "$epfx/cxbottle.conf"; [ "$(e1st)" = norecipe ] && say ok "fc 27: a CrossOver bottle has no recipe" || say FAIL "fc 27: bottle ($(e1st))"; rm -f "$epfx/cxbottle.conf"
+touch "$epfx/cxbottle.conf"; eout="$(e1 --status 2>&1)"
+[ "$(e1st)" = blocked ] && case "$eout" in *"Why: The game runs in a CrossOver bottle, and this works only with NotProton."*) true ;; *) false ;; esac \
+  && say ok "fc 27: a CrossOver bottle is blocked, and says why" || say FAIL "fc 27: bottle ($(e1st))"; rm -f "$epfx/cxbottle.conf"
+eout="$(HOME="$ehome" MGVF_BOTTLE= MGVF_FC27_STORE="$estore" /bin/bash "$ec/fixes/install-fc27-live-editor.sh" "$ec/game" --status 2>&1)"
+case "$eout" in *"Why: Start the game once from Steam with NotProton, then Scan again."*blocked) true ;; *) false ;; esac \
+  && say ok "fc 27: with no prefix yet it is blocked, and says to start the game once" || say FAIL "fc 27: no prefix: $eout"
 
 # Need for Speed Unbound's fix changes the game's renderer DLL by recipe, keyed
 # by its sha256. The game's DLL is not here, so the test makes one: the recipe's
@@ -1889,9 +1911,18 @@ for n in "" 1 2 3; do echo "the game's own $n" > "$om/functions$n.data"; echo "l
 echo "the game's own pipelines" > "$oc/d3dm/oriwotw.exe/shaders.cache/MTLGPUFamilyTest/pipeline_cache.bin"
 ori() { MGVF_ORI_RUNNER="$orun" MGVF_ORI_CACHES="$oc" MGVF_ORI_STORE="$o/store" MGVF_ORI_URL="file://$o/tools.zip" \
   MGVF_ORI_SHA256="${OSHA:-$osha}" MGVF_ORI_POLL=1 /bin/bash "$FIX/install-ori-shaders.sh" "$g" "$@"; }
-orist() { ori --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|broken)$' | head -1; }
+orist() { ori --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|broken|blocked)$' | head -1; }
+oriwhy() { ori --status 2>/dev/null | /usr/bin/sed -n 's/^Why: //p'; }
 oriown() { [ "$(cat "$om/functions2.data")" = "the game's own 2" ] && [ "$(cat "$oc/d3dm/oriwotw.exe/shaders.cache/MTLGPUFamilyTest/pipeline_cache.bin")" = "the game's own pipelines" ] && [ ! -e "$g/mgf-shaders-compiled.txt" ]; }
 [ "$(orist)" = absent ] && say ok "ori shaders: absent before" || say FAIL "ori shaders: absent before ($(orist))"
+# What stops a compile is said before a click: blocked, with what to do.
+ostat="$(MGVF_ORI_RUNNER="$o/none" MGVF_ORI_CACHES="$oc" MGVF_ORI_STORE="$o/store" /bin/bash "$FIX/install-ori-shaders.sh" "$g" --status 2>/dev/null)"
+[ "$(printf '%s\n' "$ostat" | tail -1)" = blocked ] && [ "$(printf '%s\n' "$ostat" | /usr/bin/sed -n 's/^Why: //p')" = "Start the game once with NotProton, close it, then Scan again." ] \
+  && say ok "ori shaders: where NotProton never started the game, --status is blocked and says to start it once" || say FAIL "ori shaders: no runner status ($ostat)"
+mv "$orun/lib/apple_gptk/external/D3DMetal.framework/D3DMetal" "$o/D3DMetal.away"
+[ "$(orist)" = blocked ] && [ "$(oriwhy)" = "NotProton's runner for this game has no D3DMetal: choose a D3DMetal runner for it in NotProton, start the game once, then Scan again." ] \
+  && say ok "ori shaders: a runner with no D3DMetal is blocked, and says what to do" || say FAIL "ori shaders: no D3DMetal ($(orist): $(oriwhy))"
+mv "$o/D3DMetal.away" "$orun/lib/apple_gptk/external/D3DMetal.framework/D3DMetal"
 ! MGVF_ORI_RUNNER="$o/none" MGVF_ORI_CACHES="$oc" MGVF_ORI_STORE="$o/store" /bin/bash "$FIX/install-ori-shaders.sh" "$g" > "$o/norunner.log" 2>&1 \
   && /usr/bin/grep -q 'Start the game once with NotProton' "$o/norunner.log" && oriown \
   && say ok "ori shaders: refused where NotProton never started the game, nothing changed" || say FAIL "ori shaders: no runner ($(tail -1 "$o/norunner.log"))"
@@ -1919,10 +1950,18 @@ osame=yes; for n in "" 1 2 3; do cmp -s "$om/functions$n.data" "$om/functions.da
 ori > "$o/again.log" 2>&1 && [ "$(tr '\n' ' ' < "$orun/skips.txt")" = "0 5 " ] && [ "$(wc -l < "$om/functions3.data" | tr -d ' ')" = 10 ] && [ "$(orist)" = installed ] \
   && say ok "ori shaders: a loader that stops half way is started again after its last draw" || say FAIL "ori shaders: restart ($(tr '\n' ' ' < "$orun/skips.txt"), $(tail -1 "$o/again.log"))"
 sed -i '' 's/"100"/"101"/' "$o/steamapps/appmanifest_1057090.acf"
-[ "$(orist)" = broken ] && ori > /dev/null 2>&1 && [ "$(orist)" = installed ] \
-  && say ok "ori shaders: a game update shows broken, installing again compiles for it" || say FAIL "ori shaders: game update ($(orist))"
+[ "$(orist)" = broken ] && [ "$(oriwhy)" = "the game changed since the shaders were compiled." ] && ori > /dev/null 2>&1 && [ "$(orist)" = installed ] \
+  && say ok "ori shaders: a game update shows broken and says the game changed, installing again compiles for it" || say FAIL "ori shaders: game update ($(orist): $(oriwhy))"
 echo "another" >> "$orun/lib/apple_gptk/external/D3DMetal.framework/D3DMetal"
-[ "$(orist)" = broken ] && say ok "ori shaders: another D3DMetal shows broken" || say FAIL "ori shaders: other D3DMetal ($(orist))"
+[ "$(orist)" = broken ] && [ "$(oriwhy)" = "D3DMetal changed since the shaders were compiled." ] && say ok "ori shaders: another D3DMetal shows broken, and says so" || say FAIL "ori shaders: other D3DMetal ($(orist): $(oriwhy))"
+sed -i '' 's/"101"/"102"/' "$o/steamapps/appmanifest_1057090.acf"
+[ "$(oriwhy)" = "the game and D3DMetal changed since the shaders were compiled." ] && say ok "ori shaders: two changes are named together" || say FAIL "ori shaders: two changes ($(oriwhy))"
+/usr/bin/sed -i '' 's/^compiled_with = .*/compiled_with = old/' "$g/mgf-shaders-compiled.txt"
+[ "$(orist)" = broken ] && [ "$(oriwhy)" = "Something changed since the shaders were compiled." ] && say ok "ori shaders: a marker of another form still reads broken, with a reason" || say FAIL "ori shaders: old marker ($(orist): $(oriwhy))"
+ori > /dev/null 2>&1
+mkdir -p "$o/metal.away"; mv "$om"/functions*.data "$o/metal.away/"
+[ "$(orist)" = broken ] && [ "$(oriwhy)" = "The compiled shaders are gone from macOS's cache." ] && say ok "ori shaders: compiled shaders gone read broken, and say so" || say FAIL "ori shaders: gone ($(orist): $(oriwhy))"
+mv "$o/metal.away"/* "$om/"
 ori > /dev/null 2>&1
 last="$(ori --restore 2>/dev/null | head -1)"
 [ "${last%% *}" = restored ] && [ "$(orist)" = absent ] && [ ! -e "$o/store" ] && [ "$(wc -l < "$om/functions.data" | tr -d ' ')" = 10 ] \

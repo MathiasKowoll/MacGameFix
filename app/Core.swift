@@ -212,6 +212,10 @@ struct Game: Decodable, Identifiable, Hashable {
     /// MGVF-BY-HAND-REMOVE line): each one leaves something behind. Absent from catalogs older
     /// than the field.
     var byHandRemove: String? = nil
+    /// The word its row shows for "broken", where the fix must be done again by hand (the
+    /// installer's MGVF-BY-HAND-BROKEN line): "Compile again", "Needs a new Live Editor". The
+    /// global "Needs repair" says nothing of what to do. Absent from catalogs older than the field.
+    var byHandBroken: String? = nil
 
     var id: String { name }
 
@@ -421,8 +425,11 @@ struct Hit: Identifiable {
     /// window only.
     var movable: Bool { shared && game.besideTheGame && game.byHand == nil }
     var selected = false
-    /// What went wrong the last time this game's fix was installed or removed.
+    /// What went wrong the last time this game's fix was installed or removed, in the
+    /// installer's words (GameRowWords.failure).
     var outcome: String?
+    /// Every line that run wrote, for What happened (Show Details…); nil when it went well.
+    var outcomeLines: [String]?
     var key: String { gameKey(folder, game.name) }
 
     var id: String { folder.path + "|" + game.name }
@@ -444,7 +451,10 @@ struct Hit: Identifiable {
         if state == .notNeeded {
             return note ?? "The installer says the fix is not needed where the game runs now."
         }
+        // The installer's reason first: one that has no recipe for a reason a catalog does not end
+        // says so on its "Why:" line.
         if state == .noRecipe {
+            if let note, !note.isEmpty { return note }
             return "MacGameFix waits for a recipe for " + (build.map { "the game's build \($0)" } ?? "the game's new build")
                 + "; a catalog update brings it."
         }
@@ -953,12 +963,22 @@ enum Fixer {
     /// it will not install here and says why; noCarrier when it found nothing
     /// there for the fix to ride on.
     static func status(_ game: Game, folder: URL, prefixes: [String], catalog: URL) async -> FixState {
+        await look(game, folder: folder, prefixes: prefixes, catalog: catalog).state
+    }
+
+    /// What the installer says for each prefix, as one: the combined word, and the game's build and
+    /// reason from a prefix that gave that word. A fix in a prefix keeps its "Why:" so: FC 27's
+    /// half install says what is missing, and a runner it is not for says which one it needs.
+    static func look(_ game: Game, folder: URL, prefixes: [String], catalog: URL) async -> Look {
         guard game.needsPrefix, !prefixes.isEmpty else {
-            return await status(game, folder: folder, prefix: nil, catalog: catalog)
+            return await look(game, folder: folder, prefix: nil, catalog: catalog)
         }
-        var states: [FixState] = []
-        for p in prefixes { states.append(await status(game, folder: folder, prefix: p, catalog: catalog)) }
-        return combined(states)
+        var looks: [Look] = []
+        for p in prefixes { looks.append(await look(game, folder: folder, prefix: p, catalog: catalog)) }
+        let state = combined(looks.map(\.state))
+        let same = looks.filter { $0.state == state }
+        return Look(state: state, build: (same.first ?? looks.first)?.build,
+                    note: same.lazy.compactMap(\.note).first)
     }
 
     /// One word for several prefixes: theirs when they agree; else a fix the
@@ -1048,17 +1068,22 @@ enum Fixer {
     /// `way` names how a fix with two ways goes in ("plugin" or "folder", MGVF_FIX_WAY); with
     /// none, the installer keeps the way that is in place, and with none in place goes beside the
     /// game: the agent names the row's way for a NotProton game whose fix the row can load.
+    /// `env`: more for the installer's environment (MGVF_UPDATE=1 for a fix installed from the
+    /// window only whose row says Update: MacGameFix's newer parts go in, what the person chose stays).
     static func run(_ game: Game, folder: URL, prefixes: [String], catalog: URL, _ extra: [String], way: String? = nil,
+                    env more: [String: String] = [:],
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
         guard game.needsPrefix, !prefixes.isEmpty else {
-            return await run(game, folder: folder, prefix: nil, catalog: catalog, extra, way: way, onProgress: onProgress, onLine: onLine)
+            return await run(game, folder: folder, prefix: nil, catalog: catalog, extra, way: way, env: more,
+                             onProgress: onProgress, onLine: onLine)
         }
         for p in prefixes {
             // The way goes with each prefix too. Without it the installer keeps the way in place,
             // and with nothing in place that is the game's folder: NieR, chosen for NotProton's
             // plugins in the window, went in beside the game (2026-12-05).
-            let code = await run(game, folder: folder, prefix: p, catalog: catalog, extra, way: way, onProgress: onProgress, onLine: onLine)
+            let code = await run(game, folder: folder, prefix: p, catalog: catalog, extra, way: way, env: more,
+                                 onProgress: onProgress, onLine: onLine)
             if code != 0 { return code }
         }
         return 0
@@ -1073,12 +1098,14 @@ enum Fixer {
     }
 
     static func run(_ game: Game, folder: URL, prefix: String?, catalog: URL, _ extra: [String], way: String? = nil,
+                    env more: [String: String] = [:],
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
         let lock = InstallLock()
         defer { lock.release() }
         let script = catalog.appendingPathComponent(game.script).path
         var env: [String: String] = ["MGVF_MODULES": Catalog.active(.modules).dir.path, "MGVF_PROGRESS": "1"]
+        env.merge(more) { _, new in new }
         if game.needsPrefix, let prefix { env["MGVF_BOTTLE"] = prefix }
         // Where a fix that changes a game's app keeps its original.
         if game.inApp { env["MGVF_APP_BACKUP"] = Paths.appBackup.path }
