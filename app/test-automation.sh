@@ -1952,13 +1952,16 @@ check 'has "$("$BIN" --rows-by-game-report)" "1057090 NOTPROTON_MGF_SHADERS (cat
 # Game fix row waits for Steam to have the game, and goes into its launch options once it does.
 # The app's own catalog: the one these tests downloaded is from before the script.
 mv "$SUPPORT/MacGameFix/catalog" "$T/catalog-ahead"
-mkdir -p "$NPP/mgf-game-fixes/1382330" "$NPP/mgf-game-fixes/4084710" "$NPP/mgf-game-fixes/1369760"
+mkdir -p "$NPP/mgf-game-fixes/1382330" "$NPP/mgf-game-fixes/4084710" "$NPP/mgf-game-fixes/1369760" "$NPP/mgf-game-fixes/4115450"
 printf '# MacGameFix writes this file for app 1382330 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_GAME_FIX\n' > "$NPP/mgf-1382330.uses"
 # The rows a note names are read from the shared rows' file, as an install leaves it (2026-12-08):
 # Rayman Legends Retold's fix brings Engine fixes with it, and NINJA GAIDEN 3's is a row of its own.
 printf '# MacGameFix writes this file for app 4084710 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX\n' > "$NPP/mgf-4084710.uses"
-printf '[NOTPROTON_MGF_ENGINE]\nlabel = Engine fixes\non = 1\n[NOTPROTON_MGF_GAME_FIX]\nlabel = Game fix\napps = 1382330\napps = 4084710\n' > "$NPP/mgf-shared.conf"
+# Engine fixes is for NotProton's Rosetta tools, as its record says; Phantom Blade Zero's own row names
+# no tool, so it is for every NotProton tool.
+printf '[NOTPROTON_MGF_ENGINE]\nlabel = Engine fixes\non = 1\ntools = notproton-fex-rosetta*\n[NOTPROTON_MGF_GAME_FIX]\nlabel = Game fix\napps = 1382330\napps = 4084710\n' > "$NPP/mgf-shared.conf"
 printf '[NOTPROTON_MGF_NG3_DLLS_1369760]\nlabel = Direct3D 9 and video DLLs\napps = 1369760\n' > "$NPP/mgf-1369760.conf"
+printf '# MacGameFix writes this file for app 4115450 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE\n[NOTPROTON_MGF_PBZ_DLLS_4115450]\nlabel = Visual C++ runtime and H.264 decoder\napps = 4115450\n' > "$NPP/mgf-4115450.conf"
 REPORT="$("$BIN" --rows-by-game-report)"
 check 'has "$REPORT" "1382330 NOTPROTON_MGF_GAME_FIX (ahead): the game is not installed" && ! has "$(cat "$RGVDF")" "1382330"' "a game fix laid down ahead waits for Steam to have its game"
 check 'has "$REPORT" "4084710 NOTPROTON_MGF_ENGINE (ahead): the game is not installed" && has "$REPORT" "4084710 NOTPROTON_MGF_GAME_FIX (ahead): the game is not installed" && has "$REPORT" "1369760 NOTPROTON_MGF_NG3_DLLS_1369760 (ahead): the game is not installed"' "a row a fix laid down ahead brings with it, and a row of the game's own, wait as well"
@@ -1966,17 +1969,25 @@ for a in 1382330 4084710 1369760; do
   printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"
   /usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"'"$a"'" { "LaunchOptions" "" }\n$1/' "$RGVDF"
 done
-mkmap "$(for a in 387290 4115450 1174180 1057090 3333 1382330 4084710 1369760; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
+# Phantom Blade Zero mapped to the FEX tool here, which Engine fixes is not for.
+mkmap "$(for a in 387290 1174180 1057090 3333 1382330 4084710 1369760; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4115450 notproton-fex-41303)"
 OUT=$("$BIN" --rows-by-game)
 check 'has "$OUT" "1382330 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$(opts 1382330)" "NOTPROTON_MGF_GAME_FIX=1"' "once Steam has the game, the pass switches its Game fix row on, with Steam closed"
 check 'has "$OUT" "4084710 NOTPROTON_MGF_ENGINE: switched on (ahead)" && has "$OUT" "4084710 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$(opts 4084710)" "NOTPROTON_MGF_ENGINE=1" && has "$(opts 4084710)" "NOTPROTON_MGF_GAME_FIX=1"' "and Rayman Legends Retold's Engine fixes row with its Game fix row, which it does not start without"
 check 'has "$OUT" "1369760 NOTPROTON_MGF_NG3_DLLS_1369760: switched on (ahead)" && has "$(opts 1369760)" "NOTPROTON_MGF_NG3_DLLS_1369760=1"' "and NINJA GAIDEN 3's row of its own"
+# A row the list of plugins does not have goes by the tools its record in NotProton's plugins folder
+# names (RowsByGame.runsOn, 2026-12-08): Engine fixes is not switched on for a game on the FEX tool,
+# a row whose record names no tool is tried there (and refused here, its options start with a program).
+REPORT="$("$BIN" --rows-by-game-report)"
+check '! has "$OUT" "4115450 NOTPROTON_MGF_ENGINE:" && has "$REPORT" "4115450 NOTPROTON_MGF_ENGINE (ahead): the game does not run on a NotProton tool the row is for" && ! has "$(opts 4115450)" "NOTPROTON_MGF_ENGINE"' "a row a fix laid down ahead brings is not switched on for a game on a tool its record does not name"
+check 'has "$OUT" "4115450 NOTPROTON_MGF_PBZ_DLLS_4115450: not switched on, the game'"'"'s launch options start with a program" && has "$REPORT" "4115450 NOTPROTON_MGF_PBZ_DLLS_4115450 (ahead): not switched on, the launch options start with a program"' "and Phantom Blade Zero's row of its own, which names no tool, is tried on any NotProton tool"
 for a in 1382330 4084710 1369760; do
   /usr/bin/perl -pi -e 's/\t\t"'"$a"'" \{ "LaunchOptions" "[^"]*" \}\n//' "$RGVDF"
   rm -f "$RG/steamapps/appmanifest_$a.acf" "$SUPPORT/MacGameFix/notproton-rows/$a-"*
   /usr/bin/sed -i '' "/^$a /d" "$SUPPORT/MacGameFix/notproton-rows.applied"
 done
-rm -rf "$NPP/mgf-game-fixes" "$NPP/mgf-1382330.uses" "$NPP/mgf-4084710.uses" "$NPP/mgf-1369760.conf" "$NPP/mgf-shared.conf"
+/usr/bin/sed -i '' -e '/^4115450 NOTPROTON_MGF_ENGINE /d' -e '/^4115450 NOTPROTON_MGF_PBZ_DLLS_4115450 /d' "$SUPPORT/MacGameFix/notproton-rows.applied"
+rm -rf "$NPP/mgf-game-fixes" "$NPP/mgf-1382330.uses" "$NPP/mgf-4084710.uses" "$NPP/mgf-1369760.conf" "$NPP/mgf-4115450.conf" "$NPP/mgf-shared.conf"
 mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
 mv "$T/catalog-ahead" "$SUPPORT/MacGameFix/catalog"
 # Installed later, while Steam is open: it waits for Steam to close.
