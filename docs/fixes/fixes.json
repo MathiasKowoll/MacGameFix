@@ -62,6 +62,55 @@
       "notNeededFromGptk": null
     },
     {
+      "title": "A.O.T. 3",
+      "installer": "install-aot3-fix.sh",
+      "scope": "folder",
+      "executable": "AOT3.exe",
+      "carrierDirectory": null,
+      "alsoRuns": [],
+      "summary": "Menu video runs with sound, picture black, and in play the picture stops while the sound goes on. Nioh 3's video bridge shows the video; a SetCursorPos that is not made when the cursor is already there ends the freeze, by NotProton's Game fix row only.",
+      "page": "legacy/wiki/A-O-T-3.md",
+      "installs": [
+        "amd_ags_x64-nioh3.dll",
+        "mgvf-asf-reader-LICENCES.md",
+        "mgvf-asf-reader.dll",
+        "pe.pl",
+        "setcursorpos.dll"
+      ],
+      "builtFrom": [
+        "dwo-video-bridge.c",
+        "setcursorpos.c",
+        "asf-reader.c",
+        "wmv-dmo.c",
+        "wm-reader.c",
+        "dshow-graph.c"
+      ],
+      "license": "GPL-3.0-or-later",
+      "credits": [],
+      "excerpts": [
+        {
+          "file": "fixes/setcursorpos.c",
+          "symbol": "SetCursorPos",
+          "note": "The demo's fix, unchanged: the game's import of SetCursorPos reaches this. A call that would not move the cursor returns TRUE and is not made, so Wine's server queues no WM_MOUSEMOVE for it; any other goes to user32's own.",
+          "language": "c",
+          "startLine": 77,
+          "endLine": 87,
+          "commit": "804018d12a8dc18062d385b55c76b18b8d86ad0d",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/804018d12a8dc18062d385b55c76b18b8d86ad0d/fixes/setcursorpos.c#L77-L87",
+          "code": "__declspec(dllexport) BOOL WINAPI SetCursorPos(int x, int y)\n{\n    POINT p;\n    if (GetCursorPos(&p) && p.x == x && p.y == y)\n    {\n        InterlockedIncrement(&skipped);\n        return TRUE;\n    }\n    InterlockedIncrement(&passed);\n    return real_set_cursor_pos ? real_set_cursor_pos(x, y) : FALSE;\n}"
+        }
+      ],
+      "symptom": "Not seen yet. Its demo's: the menu's background video runs with sound and a black picture, and in play the picture stops while the sound goes on",
+      "cause": "Its demo's, on the same engine: frames decoded on a D3D11 device never reach the D3D12 renderer, and Wine 11.21's server queues a `WM_MOUSEMOVE` for each `SetCursorPos` the game makes, so its message loop never ends ([the demo's page](A-O-T-3-Demo.md))",
+      "fix": "The demo's: Nioh 3's video bridge on `amd_ags_x64.dll`, with its VP9 decoded by the fix's own reader; and `setcursorpos.dll`, loaded only by NotProton's Game fix row",
+      "backend": "**D3DMetal**, D3D12 (the demo's)",
+      "crossover": "Not tried; the demo played on Preview 27.0.0.41303 through NotProton (Rosetta), Game Porting Toolkit 4.0b3 (2026-12-08)",
+      "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/A-O-T-3.md",
+      "graphicsBackend": "d3dmetal",
+      "gptk": null,
+      "notNeededFromGptk": null
+    },
+    {
       "title": "Beast of Reincarnation",
       "installer": "install-runtime-fix.sh",
       "scope": "folder",
