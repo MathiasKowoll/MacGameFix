@@ -3302,8 +3302,9 @@ struct GameStatusCell: View {
             // What it does and what it takes, under a fix installed from the window only that is not
             // in yet (MGVF-BY-HAND-LINE): Ori's "Stops the hitching… Takes 5 to 30 minutes…".
             if let line = GameRowWords.byHandLine(hit) {
+                // A Table row is only as tall as a limit asks: with none it is one line.
                 Text(line).font(.appNote).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true).help(line)
+                    .lineLimit(5).fixedSize(horizontal: false, vertical: true).help(line)
             }
             // What went wrong in the last install or removal, in the installer's words
             // (GameRowWords.failure), and every line of that run behind Show Details…. A Stop the
