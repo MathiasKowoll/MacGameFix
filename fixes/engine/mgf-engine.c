@@ -32,7 +32,17 @@
 //
 // The game is the Steam app NotProton starts: STEAM_COMPAT_APP_ID, else SteamAppId, else
 // SteamGameId. MGF_ENGINE_FIXES, a comma-separated list of the names above, arms those instead,
-// whatever the game: build-engine.sh's checks use it.
+// whatever the game and whatever the program: build-engine.sh's checks use it.
+//
+// Every process of a launch has the game's app id, so a fix for a game is armed in all of them:
+// NotProton's steam.exe, Wine's services and a launcher the game starts. A fix marked game_only
+// is armed only in the game's own program, one in a Steam library's game folder
+// (steamapps\common\). Wine starts each process with its Windows program as its second argument
+// ("C:\windows\system32\rpcss.exe", "S:\steamapps\common\<game>\<game>.exe"), which is what is
+// looked at. direct-syscall is one: in Rayman Origins Enhanced Edition it is for the game's copy
+// protection, and armed in Ubisoft Connect too, its UplayService.exe spun at 100% CPU and
+// upc.exe never got past starting the game's session, so neither its login window nor the
+// game came (2026-12-09, CrossOver Preview 41303, Rosetta).
 //
 // The Wine fixes work through NotProton's plugin host (plugin-host.dylib); without it they are
 // not armed and the library says so. d3dmetal-hookable needs no host: it starts a thread of its
@@ -43,6 +53,7 @@
 
 #include "mgf_hooks.h"
 
+#include <crt_externs.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -67,18 +78,20 @@ static const struct fix {
     arm_fn arm;
     start_fn start;
     unsigned apps[4];  // the games it is for; none listed: every game
+    int game_only;     // armed in the game's own program only, not a launcher or Wine's services
 } FIXES[] = {
-    {"low-allocations", mgf_low_allocations_arm, NULL, {3059520}},
-    {"package-family", mgf_package_family_arm, NULL, {4080220}},
-    {"timer-overflow", mgf_timer_overflow_arm, NULL, {2483190}},
-    {"dualstack-ipv4", mgf_dualstack_ipv4_arm, NULL, {2483190}},
-    {"rosetta-cpu", mgf_rosetta_cpu_arm, NULL, {0}},  // every game: what engine patch 0020 did
+    {"low-allocations", mgf_low_allocations_arm, NULL, {3059520}, 0},
+    {"package-family", mgf_package_family_arm, NULL, {4080220}, 0},
+    {"timer-overflow", mgf_timer_overflow_arm, NULL, {2483190}, 0},
+    {"dualstack-ipv4", mgf_dualstack_ipv4_arm, NULL, {2483190}, 0},
+    {"rosetta-cpu", mgf_rosetta_cpu_arm, NULL, {0}, 0},  // every game: what engine patch 0020 did
     // Rayman Origins Enhanced Edition: its copy protection steps and faults on purpose while other threads suspend
     // the one doing it, and the main thread ended at start with "nested exception on signal stack".
-    {"direct-syscall", mgf_direct_syscall_arm, NULL, {2483190, 4315530}},
-    {"once-reentry", mgf_once_reentry_arm, NULL, {0}},  // every game
-    {"enumerator-name", mgf_enumerator_name_arm, NULL, {4080220}},
-    {"d3dmetal-hookable", NULL, mgf_d3dmetal_hookable_start, {4080220}},
+    // The game's program alone: in Ubisoft Connect, which starts Rayman, it hangs UplayService.exe.
+    {"direct-syscall", mgf_direct_syscall_arm, NULL, {2483190, 4315530}, 1},
+    {"once-reentry", mgf_once_reentry_arm, NULL, {0}, 0},  // every game
+    {"enumerator-name", mgf_enumerator_name_arm, NULL, {4080220}, 0},
+    {"d3dmetal-hookable", NULL, mgf_d3dmetal_hookable_start, {4080220}, 0},
 };
 #define COUNT (sizeof(FIXES) / sizeof(FIXES[0]))
 
@@ -100,6 +113,39 @@ static unsigned this_app(void) {
         if (v && *v) return (unsigned)strtoul(v, NULL, 10);
     }
     return 0;
+}
+
+// The Windows program this process runs: Wine's second argument (see the top of this file).
+static const char *program(void) {
+    int argc = *_NSGetArgc();
+    char **argv = *_NSGetArgv();
+    return argc > 1 && argv[1] ? argv[1] : "";
+}
+
+// Whether `path` is in a Steam library's game folder: a steamapps\common\ in it, either slash
+// (the first process of a launch may be given a Unix path), any case.
+static int in_game_folder(const char *path) {
+    static const char want[] = "/steamapps/common/";
+    size_t n = sizeof(want) - 1;
+    for (const char *p = path; *p; p++) {
+        size_t i = 0;
+        while (i < n && p[i]) {
+            char c = p[i] == '\\' ? '/' : p[i];
+            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+            if (c != want[i]) break;
+            i++;
+        }
+        if (i == n) return 1;
+    }
+    return 0;
+}
+
+// The last component of `path`, either slash.
+static const char *base_name(const char *path) {
+    const char *b = path;
+    for (const char *p = path; *p; p++)
+        if (*p == '/' || *p == '\\') b = p + 1;
+    return b;
 }
 
 // Whether `name` is one of the comma-separated words in `list`.
@@ -124,9 +170,17 @@ static void arm(const struct mach_header_64 *mh, intptr_t slide, const char *ima
 __attribute__((constructor)) static void mgf_engine_init(void) {
     const char *only = getenv("MGF_ENGINE_FIXES");
     unsigned app = this_app(), arms = 0, starts = 0;
+    const char *prog = program();
+    int game = in_game_folder(prog);
     for (unsigned i = 0; i < COUNT; i++) {
         wanted[i] = (only && *only) ? listed(only, FIXES[i].name) : for_app(&FIXES[i], app);
         if (!wanted[i]) continue;
+        if (!(only && *only) && FIXES[i].game_only && !game) {
+            fprintf(stderr, TAG ": app %u: %s is for the game's own program, not %s\n", app, FIXES[i].name,
+                    *prog ? base_name(prog) : "this one");
+            wanted[i] = 0;
+            continue;
+        }
         if (FIXES[i].start) {
             FIXES[i].start();
             starts++;

@@ -593,6 +593,16 @@ shows the same fault without the game: a thread single-stepping in a loop while 
 suspends it, or suspends it and reads its context, stays in `usr1_handler` for ever or
 hangs the process, and goes on with the fix.
 
+Armed by the game's app id alone, the fix was in every process of Rayman's launch,
+Ubisoft Connect's included, and there it kept the game from starting at all
+(2026-12-09, CrossOver Preview 41303, Rosetta): two `UplayService.exe` spun at 100% CPU,
+`upc.exe` stopped after `UplayServicePipeHandler … Accepted connection` and neither its
+login window nor the game came, in each of three starts. With `MGF_ENGINE_FIXES` naming
+every fix for the game but this one, Ubisoft Connect started the game, which reached its
+menu and ran. `mgf-engine.dylib` now arms `direct-syscall` in the game's own program alone,
+one in a Steam library's `steamapps\common\` (Wine's second argument in each process it
+starts), and says which program it left it out of.
+
 | Patch | Module | Change |
 |---|---|---|
 | `0028-ntdll-direct-syscall-under-suspend.patch` | `ntdll.so` (Intel side) | `sigsys_handler` only notes a `SIGSYS` whose context is on the signal stack, and `usr1_handler`, when it is done, enters the system call from the context it was given if one was noted. With none noted it enters it only if the two bytes before the thread are `0f 05`, `rax` could be a system call number, the thread has not been through the dispatcher (which leaves the return address in `rcx`, as the instruction does) and `r10` equals `rcx`, as after the `mov r10,rcx` a system call stub starts with: those two bytes can end any instruction, so a program that loads `r10` another way keeps the second outcome. A `SIGSYS` whose thread is not just after a `syscall` instruction, or has been through the dispatcher already, is ignored (never seen). Under Rosetta only. `WINE_DIRECT_SYSCALL_DEFERRAL=0` turns it off; through NotProton that is `NOTPROTON_ENV_WINE_DIRECT_SYSCALL_DEFERRAL=0` in the game's launch options |
