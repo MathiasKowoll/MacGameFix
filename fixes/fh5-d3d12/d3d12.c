@@ -117,6 +117,73 @@ static HMODULE load_real(void)
 }
 
 #if MGF_FH5_INJECT
+// THE XBOX SIGN-IN'S WEBVIEW2 VALUES. The sign-in page is the game's own WebView2 (Edge 91), which
+// on this stack needs to run as Windows 7 and without Chromium's native window-occlusion tracking,
+// or the session ends right after login (install-fh5-fix.sh, WV_VER_KEY and WV_ARG_KEY). Both are
+// HKCU values: msedgewebview2.exe reads its AppDefaults Version when it starts, and the game's
+// EmbeddedBrowserWebView.dll reads the extra arguments by host executable when it starts WebView2,
+// both at sign-in, long after this DLL is loaded (mgf-game-fixes.dll loads it in its own
+// DllMain). The installer writes them into the prefix; a fix laid down before its game
+// (notproton-game-fixes-ahead.sh) has no prefix to write them into, so the DLL writes them at the
+// game's start, each only where it is absent: a value someone set otherwise is left as it is.
+// ntdll only, under the loader lock, and before D3DMetal is asked for, so a game without D3DMetal
+// still gets them. REG_SZ with its terminating NUL counted, so wineserver saves a plain "..."
+// string, which is what the installer's status and restore read (reg_get). (2026-12-08)
+NTSTATUS NTAPI RtlOpenCurrentUser(ACCESS_MASK, PHANDLE);
+NTSTATUS NTAPI NtCreateKey(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, ULONG, PUNICODE_STRING, ULONG, PULONG);
+NTSTATUS NTAPI NtQueryValueKey(HANDLE, PUNICODE_STRING, int, PVOID, ULONG, PULONG);
+NTSTATUS NTAPI NtSetValueKey(HANDLE, PUNICODE_STRING, ULONG, ULONG, PVOID, ULONG);
+#define FH5_KEY_VALUE_PARTIAL_INFORMATION 2
+#define FH5_STATUS_OBJECT_NAME_NOT_FOUND ((NTSTATUS)0xC0000034)
+
+// A key under the user's hive, made where it is missing: one part of the path at a time, as
+// Windows' NtCreateKey makes no missing parent.
+static HANDLE fh5_key(HANDLE user, const WCHAR *path)
+{
+    HANDLE at = user, next;
+    WCHAR part[128];
+    while (*path) {
+        UNICODE_STRING name; OBJECT_ATTRIBUTES attr; NTSTATUS st; size_t n = 0;
+        while (path[n] && path[n] != L'\\') n++;
+        if (n == 0 || n >= sizeof part / sizeof *part) { if (at != user) NtClose(at); return NULL; }
+        memcpy(part, path, n * sizeof(WCHAR)); part[n] = 0;
+        RtlInitUnicodeString(&name, part);
+        InitializeObjectAttributes(&attr, &name, OBJ_CASE_INSENSITIVE, at, NULL);
+        st = NtCreateKey(&next, KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_CREATE_SUB_KEY, &attr, 0, NULL, 0, NULL);
+        if (at != user) NtClose(at);
+        if (st < 0) return NULL;
+        at = next;
+        path += n; if (*path == L'\\') path++;
+    }
+    return at == user ? NULL : at;
+}
+
+static void fh5_signin_value(HANDLE user, const WCHAR *path, const WCHAR *value, const WCHAR *data)
+{
+    HANDLE key = fh5_key(user, path);
+    UNICODE_STRING name; BYTE info[64]; ULONG got = 0; NTSTATUS st;
+    if (!key) { fprintf(stderr, "mgf-fh5: the Xbox sign-in key HKCU\\%ls could not be opened\n", path); return; }
+    RtlInitUnicodeString(&name, value);
+    st = NtQueryValueKey(key, &name, FH5_KEY_VALUE_PARTIAL_INFORMATION, info, sizeof info, &got);
+    if (st == FH5_STATUS_OBJECT_NAME_NOT_FOUND) {
+        st = NtSetValueKey(key, &name, 0, REG_SZ, (void *)data, (ULONG)((wcslen(data) + 1) * sizeof(WCHAR)));
+        if (st >= 0) fprintf(stderr, "mgf-fh5: wrote the Xbox sign-in value HKCU\\%ls \"%ls\"\n", path, value);
+        else fprintf(stderr, "mgf-fh5: the Xbox sign-in value HKCU\\%ls \"%ls\" could not be written (0x%08lx)\n", path, value, (unsigned long)st);
+    }
+    NtClose(key);
+}
+
+static void fh5_signin_values(void)
+{
+    HANDLE user = NULL;
+    NTSTATUS st = RtlOpenCurrentUser(MAXIMUM_ALLOWED, &user);
+    if (st < 0 || !user) { fprintf(stderr, "mgf-fh5: the user's registry could not be opened for the Xbox sign-in (0x%08lx)\n", (unsigned long)st); return; }
+    fh5_signin_value(user, L"Software\\Wine\\AppDefaults\\msedgewebview2.exe", L"Version", L"win7");
+    fh5_signin_value(user, L"Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments",
+                     L"ForzaHorizon5.exe", L"--disable-features=CalculateNativeWinOcclusion");
+    NtClose(user);
+}
+
 // These call D3DMetal's real functions past the hooks. The proxy asks D3DMetal for them at each
 // call, as the build that was played does: its code stays what it was.
 static HRESULT (WINAPI *real_CreateDevice)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **);
@@ -1256,6 +1323,10 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
         if (dump_shaders) { CreateDirectoryA("C:\\highball", NULL); CreateDirectoryA("C:\\highball\\shaders", NULL); }
         { char v[64]; DWORD n = GetEnvironmentVariableA("HB_TSSHIM_REPLACE", v, sizeof v); if (n && n < sizeof v) load_replacements(v); }
         if (!idle && hb_debug) inspect_init();
+#if MGF_FH5_INJECT
+        // Before D3DMetal is asked for: the sign-in needs these whatever renders the game.
+        fh5_signin_values();
+#endif
         if (!load_real()) return FALSE;
 #if MGF_FH5_INJECT
         {

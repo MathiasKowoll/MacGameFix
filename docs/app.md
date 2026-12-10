@@ -209,6 +209,13 @@ Steam launch options:
 NOTPROTON_ENV_D3DM_VENDOR_ID=4318 NOTPROTON_ENV_D3DM_DEVICE_ID=10118 NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION="NVIDIA GeForce RTX 4070"
 ```
 
+By NotProton's plugins (the one way under NotProton) neither proxy nor the
+alias goes into the game folder, the runner or the prefix: one DLL, loaded by
+the Game fix row, carries the D3D12 and Xbox UDP fixes. The installer still
+writes the two sign-in values into the prefix, and the DLL also writes them
+itself at the game's start where they are absent, so the fix can be laid down
+before Steam has the game (2026-12-08).
+
 The first successful run may spend several minutes at **Optimizing for your
 PC**. The exact diagnosis, the files and the reversible layout are in
 [Forza Horizon 5](../legacy/wiki/Forza-Horizon-5.md).

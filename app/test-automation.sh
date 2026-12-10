@@ -1487,6 +1487,10 @@ check '[ -x "$FH" ] && [ "$("$BIN" --fans-state)" = absent ]' "the app carries t
 "$BIN" --fans-install >/dev/null 2>&1
 check 'cmp -s "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans" "$FH" && plutil -lint "$FR/Library/LaunchDaemons/io.github.macgamefix.fans.plist" >/dev/null && [ "$("$BIN" --fans-state)" = installed ]' "installing puts the helper and its LaunchDaemon in place"
 check 'has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "[NOTPROTON_MGF_FANS]" && has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "on = 1" && ! has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "[MGF_FANS]"' "and the row for NotProton's panel, with an id NotProton takes (NOTPROTON_)"
+# The row is for recomps too: NotProton's two tools and nsr_proton by name (a row naming none is
+# NotProton's alone), and an env line, which is what the panel writes for a tool not its own.
+FROW="$SUPPORT/notproton/plugins/mgf-fans.conf"
+check '/usr/bin/grep -qx "tools = rosetta" "$FROW" && /usr/bin/grep -qx "tools = fex" "$FROW" && /usr/bin/grep -qx "tools = nsr_proton" "$FROW" && /usr/bin/grep -qx "env = MGF_FANS=max" "$FROW"' "the fans row names NotProton's tools and the recomp tool, and sets MGF_FANS=max"
 printf '#!/bin/sh\necho 0\n' > "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans"
 check '[ "$("$BIN" --fans-state)" = outdated ]' "a helper of an older version reads as outdated"
 printf '#!/bin/sh\necho this needs root >&2; exit 1\n' > "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans"
@@ -1516,7 +1520,18 @@ printf '2026-11-23 21:10:00 [notproton] info [launch] handed to /bin/sh -c: MGF_
 printf '2026-11-23 21:20:00 [notproton] info [launch] handed to /bin/sh -c: "/w/play.sh" %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/i.exe'" >> "$NL"
 check '[ "$("$FH" --asked "$NL" cmd.exe)" = yes ] && [ "$("$FH" --asked "$NL" cmd.exe "2026-11-23 21:20:01")" = no ]' "the line of its own time decides over an earlier one that happens to name the program"
 check '[ "$("$FH" --asked "$NL" "$FG/d.exe" "2026-11-23 23:00:00")" = yes ] && [ "$("$FH" --asked "$NL" "$FG/e.exe" "2026-11-23 23:00:00")" = no ]' "with no line near the start, the last line naming the program decides, as before"
-check '! "$FH" --asked "$NL" cmd.exe "yesterday" >/dev/null 2>&1 && [ "$("$FH" --version)" -ge 3 ]' "a start that is no time is refused, and this helper says version 3"
+check '! "$FH" --asked "$NL" cmd.exe "yesterday" >/dev/null 2>&1 && [ "$("$FH" --version)" -ge 4 ]' "a start that is no time is refused, and this helper says version 4"
+# A recomp: nsr_proton's run becomes the port's app, so the helper knows its process by
+# games.conf, and its line by the tool it hands the launch to and the time.
+GC="$T/nsr-games.conf"
+printf '# appid\tapp executable\texe glob\n1222140\t/Apps/Detroit Become Human.app/Contents/MacOS/DetroitBecomeHuman\tDetroitBecomeHuman.exe\t\tyes\tDetroit\n387290\t/Apps/OriDE.app/Contents/MacOS/oride\toriDE*.exe\n' > "$GC"
+check '[ "$("$FH" --recomp "$GC" "/Apps/Detroit Become Human.app/Contents/MacOS/DetroitBecomeHuman")" = DetroitBecomeHuman.exe ] && [ "$("$FH" --recomp "$GC" "/Apps/OriDE.app/Contents/MacOS/oride")" = "oriDE*.exe" ] && [ "$("$FH" --recomp "$GC" "/Apps/OriDE.app/Contents/MacOS/orid")" = no ] && [ "$("$FH" --recomp "$GC" "# appid")" = no ] && [ "$("$FH" --recomp "$T/none.conf" "/Apps/OriDE.app/Contents/MacOS/oride")" = no ]' "a recomp's process is one whose program games.conf lists, the last column or not"
+printf '2026-12-09 12:00:00 [notproton] info [launch] handed to /bin/sh -c: MGF_FANS=max %s/run waitforexitandrun  %s\n' "'/Users/u/Library/Application Support/Steam/compatibilitytools.d/nsr_proton/.'" "'/lib/Detroit/DetroitBecomeHuman.exe'" >> "$NL"
+printf '2026-12-09 12:30:00 [notproton] info [launch] handed to /bin/sh -c: NOTPROTON_OPUS_VP9=1 %s/run waitforexitandrun  %s\n' "'/Users/u/Library/Application Support/Steam/compatibilitytools.d/nsr_proton/.'" "'/lib/OriDE/oriDE.exe'" >> "$NL"
+check '[ "$("$FH" --asked-recomp "$NL" DetroitBecomeHuman.exe "2026-12-09 12:00:01")" = yes ] && [ "$("$FH" --asked-recomp "$NL" "detroit*.EXE" "2026-12-09 12:00:01")" = yes ] && [ "$("$FH" --asked-recomp "$NL" "oriDE*.exe" "2026-12-09 12:30:01")" = no ]' "a recomp asks with the panel's MGF_FANS=max on its launch line, its program matched as nsr_proton matches it, and one launched without it does not"
+check '[ "$("$FH" --asked-recomp "$NL" "oriDE*.exe" "2026-12-09 12:00:01")" = no ] && [ "$("$FH" --asked-recomp "$NL" DetroitBecomeHuman.exe "2026-12-09 18:00:00")" = no ]' "another game's line does not speak for a recomp, nor does an old one: a port opened from the Finder asks nothing"
+mkdir -p "$T/odd"; ln -sf /dev/zero "$T/odd/zero.conf"; mkfifo "$T/odd/fifo.conf"
+check '[ "$(/usr/bin/perl -e "alarm 5; exec @ARGV" "$FH" --recomp "$T/odd/zero.conf" /x)" = no ] && [ "$(/usr/bin/perl -e "alarm 5; exec @ARGV" "$FH" --recomp "$T/odd/fifo.conf" /x)" = no ] && [ "$(/usr/bin/perl -e "alarm 5; exec @ARGV" "$FH" --asked-recomp "$T/odd/fifo.conf" x.exe "2026-12-09 12:00:01")" = no ]' "a games.conf or log that is no plain file is not read, and does not stop the helper"
 printf '[MGF_FANS]\nlabel = Fans at full speed\non = max\n' > "$SUPPORT/notproton/plugins/mgf-fans.conf"
 check '[ "$("$BIN" --fans-row-keep)" = "fans row: written" ] && has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "[NOTPROTON_MGF_FANS]" && [ "$("$BIN" --fans-row-keep)" = "fans row: nothing to do" ]' "the row an earlier MacGameFix wrote is rewritten once while the helper is in place"
 "$BIN" --fans-remove >/dev/null 2>&1
@@ -1641,6 +1656,16 @@ NPF="$NPP/mgf-fps.conf"; NPD="$NPP/mgf-dxr.conf"; NPV="$NPP/mgf-nvidia-driver.co
 rm -f "$NPF" "$NPD" "$NPV"
 OUT=$(MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240 "$BIN" --rows-keep)
 check 'has "$OUT" "frame rate cap row: written for a 120 Hz display" && has "$OUT" "ray tracing row: written"' "the agent's rows for every game are written beside the processors row"
+NPH1="$NPP/mgf-recomp-hud.conf"; NPH2="$NPP/mgf-recomp-hud-elements.conf"
+HFULL="device,rosetta,layersize,layerscale,refreshrate,memory,thermal,gamemode,fps,frameinterval,gputime,presentdelay,metalcpu,shaders,disk,frameintervalgraph,gputimeline"
+check 'has "$OUT" "recomp Metal HUD row: written" && has "$OUT" "recomp Metal HUD contents row: written" && has "$(cat "$NPH1")" "[NOTPROTON_ENV_MTL_HUD_ENABLED]" && has "$(cat "$NPH1")" "default = 1" && has "$(cat "$NPH1")" "choice = 0 = Off" && has "$(cat "$NPH1")" "group = MacGameFix / Recomp"' "the recomps' Metal HUD row is written for every game, on by default"
+check 'has "$(cat "$NPH2")" "default = $HFULL" && has "$(cat "$NPH2")" "choice = $HFULL = Everything" && has "$(cat "$NPH2")" "choice = default = Metal'"'"'s own set" && [ "$(/usr/bin/grep -c "^tools = " "$NPH1" "$NPH2" | /usr/bin/grep -c ":1$")" = 2 ] && /usr/bin/grep -qx "tools = nsr_proton" "$NPH1" && /usr/bin/grep -qx "tools = nsr_proton" "$NPH2"' "its contents default to every element the runtime shows, and both rows are for the NSR tool alone"
+check '! /usr/bin/grep -Eq "^(improves|needed_for|section)" "$NPH1" "$NPH2"' "the HUD rows name no game and stay out of the developer section"
+# A recomp's shader cache (the user, 2026-12-09: the Metal HUD, the fans and the shaders): on by
+# default, Off writes RT_METAL_CACHE=0 for the port's runtime, and only for the NSR tool.
+NPSC="$NPP/mgf-recomp-shaders.conf"
+check 'has "$OUT" "recomp shader cache row: written" && has "$(cat "$NPSC")" "[NOTPROTON_ENV_RT_METAL_CACHE]" && has "$(cat "$NPSC")" "default = 1" && has "$(cat "$NPSC")" "choice = 0 = Off" && has "$(cat "$NPSC")" "group = MacGameFix / Recomp" && [ "$(/usr/bin/grep -c "^tools = " "$NPSC")" = 1 ] && /usr/bin/grep -qx "tools = nsr_proton" "$NPSC" && ! /usr/bin/grep -Eq "^(improves|needed_for|section)" "$NPSC"' "the recomps' shader cache row is written for every game, on by default, for the NSR tool alone"
+check '[ -z "$(MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240 "$BIN" --rows-keep | /usr/bin/grep "recomp shader cache")" ]' "and is left alone once it is right"
 F=$(cat "$NPF")
 check 'has "$F" "[NOTPROTON_ENV_D3DM_MAX_FPS]" && has "$F" "default = 0" && has "$F" "choice = 0 = No limit (120 Hz)" && has "$F" "group = MacGameFix / Performance"' "every game is unlimited by default, and picking No limit clears a game's cap"
 check 'has "$F" "choice = 70 = 60 fps" && has "$F" "choice = 100 = 80 fps" && has "$F" "choice = 54 = 48 fps" && has "$F" "choice = 44 = 40 fps" && has "$F" "choice = 32 = 30 fps"' "each rate writes the cap halfway to the next faster step: 60 fps writes 70, as measured"
@@ -1684,7 +1709,7 @@ printf '      split("label description section on off type choice default apps g
 check 'has "$(MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240 "$BIN" --rows-keep)" "NVIDIA driver row: taken out, the NotProton in Steam does not read patch" && [ ! -e "$NPV" ]' "a NotProton that does not read patch loses the NVIDIA driver row"
 check '[ "$(MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240 "$BIN" --rows-keep)" = "rows: nothing to do" ]' "and is not given it again"
 cp "$T/run-with-patch" "$CT/notproton-a/run"
-rm -f "$NPF" "$NPD" "$NPV" "$NPR"
+rm -f "$NPF" "$NPD" "$NPV" "$NPR" "$NPH1" "$NPH2"
 rm -rf "$CT"
 echo "== The NotProton plugins MacGameFix carries"
 NPU="$NPP/40-unreal-video.conf"; NPZ="$NPP/50-d3dmetal-freeze.conf"; NPN="$NPP/55-d3dmetal-notifier.conf"; NPT="$NPP/60-red-dead-online.conf"; NPC="$NPP/mgf-controls.conf"; NPH="$NPP/mgf-shaders.conf"
@@ -2162,13 +2187,16 @@ check 'has "$("$BIN" --rows-by-game-report)" "1057090 NOTPROTON_MGF_SHADERS (cat
 # Game fix row waits for Steam to have the game, and goes into its launch options once it does.
 # The app's own catalog: the one these tests downloaded is from before the script.
 mv "$SUPPORT/MacGameFix/catalog" "$T/catalog-ahead"
-mkdir -p "$NPP/mgf-game-fixes/1382330" "$NPP/mgf-game-fixes/4084710" "$NPP/mgf-game-fixes/1369760"
+mkdir -p "$NPP/mgf-game-fixes/1382330" "$NPP/mgf-game-fixes/4084710" "$NPP/mgf-game-fixes/1369760" "$NPP/mgf-game-fixes/4115450"
 printf '# MacGameFix writes this file for app 1382330 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_GAME_FIX\n' > "$NPP/mgf-1382330.uses"
 # The rows a note names are read from the shared rows' file, as an install leaves it (2026-12-08):
 # Rayman Legends Retold's fix brings Engine fixes with it, and NINJA GAIDEN 3's is a row of its own.
 printf '# MacGameFix writes this file for app 4084710 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX\n' > "$NPP/mgf-4084710.uses"
-printf '[NOTPROTON_MGF_ENGINE]\nlabel = Engine fixes\non = 1\n[NOTPROTON_MGF_GAME_FIX]\nlabel = Game fix\napps = 1382330\napps = 4084710\n' > "$NPP/mgf-shared.conf"
+# Engine fixes is for NotProton's Rosetta tools, as its record says; Phantom Blade Zero's own row names
+# no tool, so it is for every NotProton tool.
+printf '[NOTPROTON_MGF_ENGINE]\nlabel = Engine fixes\non = 1\ntools = notproton-fex-rosetta*\n[NOTPROTON_MGF_GAME_FIX]\nlabel = Game fix\napps = 1382330\napps = 4084710\n' > "$NPP/mgf-shared.conf"
 printf '[NOTPROTON_MGF_NG3_DLLS_1369760]\nlabel = Direct3D 9 and video DLLs\napps = 1369760\n' > "$NPP/mgf-1369760.conf"
+printf '# MacGameFix writes this file for app 4115450 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE\n[NOTPROTON_MGF_PBZ_DLLS_4115450]\nlabel = Visual C++ runtime and H.264 decoder\napps = 4115450\n' > "$NPP/mgf-4115450.conf"
 REPORT="$("$BIN" --rows-by-game-report)"
 check 'has "$REPORT" "1382330 NOTPROTON_MGF_GAME_FIX (ahead): the game is not installed" && ! has "$(cat "$RGVDF")" "1382330"' "a game fix laid down ahead waits for Steam to have its game"
 check 'has "$REPORT" "4084710 NOTPROTON_MGF_ENGINE (ahead): the game is not installed" && has "$REPORT" "4084710 NOTPROTON_MGF_GAME_FIX (ahead): the game is not installed" && has "$REPORT" "1369760 NOTPROTON_MGF_NG3_DLLS_1369760 (ahead): the game is not installed"' "a row a fix laid down ahead brings with it, and a row of the game's own, wait as well"
@@ -2176,17 +2204,25 @@ for a in 1382330 4084710 1369760; do
   printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"
   /usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"'"$a"'" { "LaunchOptions" "" }\n$1/' "$RGVDF"
 done
-mkmap "$(for a in 387290 4115450 1174180 1057090 3333 1382330 4084710 1369760; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
+# Phantom Blade Zero mapped to the FEX tool here, which Engine fixes is not for.
+mkmap "$(for a in 387290 1174180 1057090 3333 1382330 4084710 1369760; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4115450 notproton-fex-41303)"
 OUT=$("$BIN" --rows-by-game)
 check 'has "$OUT" "1382330 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$(opts 1382330)" "NOTPROTON_MGF_GAME_FIX=1"' "once Steam has the game, the pass switches its Game fix row on, with Steam closed"
 check 'has "$OUT" "4084710 NOTPROTON_MGF_ENGINE: switched on (ahead)" && has "$OUT" "4084710 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$(opts 4084710)" "NOTPROTON_MGF_ENGINE=1" && has "$(opts 4084710)" "NOTPROTON_MGF_GAME_FIX=1"' "and Rayman Legends Retold's Engine fixes row with its Game fix row, which it does not start without"
 check 'has "$OUT" "1369760 NOTPROTON_MGF_NG3_DLLS_1369760: switched on (ahead)" && has "$(opts 1369760)" "NOTPROTON_MGF_NG3_DLLS_1369760=1"' "and NINJA GAIDEN 3's row of its own"
+# A row the list of plugins does not have goes by the tools its record in NotProton's plugins folder
+# names (RowsByGame.runsOn, 2026-12-08): Engine fixes is not switched on for a game on the FEX tool,
+# a row whose record names no tool is tried there (and refused here, its options start with a program).
+REPORT="$("$BIN" --rows-by-game-report)"
+check '! has "$OUT" "4115450 NOTPROTON_MGF_ENGINE:" && has "$REPORT" "4115450 NOTPROTON_MGF_ENGINE (ahead): the game does not run on a NotProton tool the row is for" && ! has "$(opts 4115450)" "NOTPROTON_MGF_ENGINE"' "a row a fix laid down ahead brings is not switched on for a game on a tool its record does not name"
+check 'has "$OUT" "4115450 NOTPROTON_MGF_PBZ_DLLS_4115450: not switched on, the game'"'"'s launch options start with a program" && has "$REPORT" "4115450 NOTPROTON_MGF_PBZ_DLLS_4115450 (ahead): not switched on, the launch options start with a program"' "and Phantom Blade Zero's row of its own, which names no tool, is tried on any NotProton tool"
 for a in 1382330 4084710 1369760; do
   /usr/bin/perl -pi -e 's/\t\t"'"$a"'" \{ "LaunchOptions" "[^"]*" \}\n//' "$RGVDF"
   rm -f "$RG/steamapps/appmanifest_$a.acf" "$SUPPORT/MacGameFix/notproton-rows/$a-"*
   /usr/bin/sed -i '' "/^$a /d" "$SUPPORT/MacGameFix/notproton-rows.applied"
 done
-rm -rf "$NPP/mgf-game-fixes" "$NPP/mgf-1382330.uses" "$NPP/mgf-4084710.uses" "$NPP/mgf-1369760.conf" "$NPP/mgf-shared.conf"
+/usr/bin/sed -i '' -e '/^4115450 NOTPROTON_MGF_ENGINE /d' -e '/^4115450 NOTPROTON_MGF_PBZ_DLLS_4115450 /d' "$SUPPORT/MacGameFix/notproton-rows.applied"
+rm -rf "$NPP/mgf-game-fixes" "$NPP/mgf-1382330.uses" "$NPP/mgf-4084710.uses" "$NPP/mgf-1369760.conf" "$NPP/mgf-4115450.conf" "$NPP/mgf-shared.conf"
 mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
 mv "$T/catalog-ahead" "$SUPPORT/MacGameFix/catalog"
 # Installed later, while Steam is open: it waits for Steam to close.
@@ -2201,6 +2237,20 @@ check 'has "$OUT" "1057090 NOTPROTON_MGF_SHADERS: switched on (catalog)" && [ "$
 OUT=$("$BIN" --rows-by-game)
 check '[ "$(opts 387290)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 MINE=1 %command%" ] && has "$OUT" "387290 NOTPROTON_MGF_SHADERS (catalog): switched on" && ! has "$OUT" ": switched on (catalog)"' "a row the player switched off in Steam is not switched on again"
 check 'has "$(cat "$SUPPORT/MacGameFix/notproton-rows.applied")" "4115450 NOTPROTON_MGF_SHADERS refused" && [ -z "$("$BIN" --rows-by-game | /usr/bin/grep -v "^[0-9]* NOTPROTON_[A-Z0-9_]* (")" ]' "nor is one refused tried again"
+# A game Steam now starts through the recomp tool (a native port took its place): what the pass
+# switched on is given back, its own options kept, and nothing goes in again while it stays there.
+mkmap "$(for a in 387290 4115450 1174180 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 1057090 nsr_proton; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
+RGVDF1="$(cat "$RGVDF")"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-by-game)
+check '[ "$(cat "$RGVDF")" = "$RGVDF1" ] && has "$(opts 1057090)" "NOTPROTON_MGF_CONTROLS=1"' "a game moved to the recomp tool keeps its switches while Steam is open"
+OUT=$("$BIN" --rows-by-game)
+check 'has "$OUT" "1057090 NOTPROTON_MGF_CONTROLS: launch options given back, the game is a recomp now" && ! has "$(opts 1057090)" "NOTPROTON_" && [ "$(opts 387290)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 MINE=1 %command%" ]' "with Steam closed, the rows the pass switched on are taken out of its launch options, and no other game's"
+# Its Shaders row the player had taken out in Steam (above): nothing to give back, and noted so.
+check '! has "$OUT" "1057090 NOTPROTON_MGF_SHADERS: launch options given back" && has "$(cat "$SUPPORT/MacGameFix/notproton-rows.applied")" "1057090 NOTPROTON_MGF_SHADERS refused the player took it out of the launch options"' "a row the player had taken out is not given back, and is noted as theirs"
+check '[ -z "$("$BIN" --rows-by-game | /usr/bin/grep 1057090)" ] && ! has "$(opts 1057090)" "NOTPROTON_" && ! /usr/bin/grep -q "^1057090 [A-Z0-9_]* on$" "$SUPPORT/MacGameFix/notproton-rows.applied"' "and none goes in again while the game is a recomp, nor is it named in the report"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
+OUT=$("$BIN" --rows-by-game)
+check 'has "$OUT" "1057090 NOTPROTON_MGF_CONTROLS: switched on" && ! has "$(opts 1057090)" "NOTPROTON_MGF_SHADERS"' "back on a NotProton tool, the rows go in again, and the one the player took out stays out"
 # A game on CrossOver 26.3's tool that nobody set up: not a game the row is for, so nothing names it.
 printf '"AppState"\n{\n\t"appid"\t\t"4444"\n\t"name"\t\t"Game 4444"\n}\n' > "$RG/steamapps/appmanifest_4444.acf"
 mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3)"

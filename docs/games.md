@@ -140,6 +140,30 @@ is not changed, and the one file serves CrossOver 26.3 and Preview 27, whose
 decoder code is the same there. CrossOver's file stays beside it as
 `msmpeg2vdec.dll.mgvf-stock`.
 
+Under NotProton, from 2026-12-08, the runtime and the decoder go in by a
+NotProton row of the game's own instead (`NOTPROTON_MGF_PBZ_DLLS_4115450`, as
+NINJA GAIDEN 3's; the app names this way for every NotProton game): the
+decoder waits in NotProton's plugins folder
+(`mgf-game-fixes/4115450/system32`), NotProton copies it into the prefix's
+`system32` at each start and loads it and the Visual C++ runtime before
+Wine's, and on NotProton's 41303 tool on Rosetta, with the plugin host, the
+Engine fixes row shows the game the CPU, so nothing of the fix is in the
+prefix's registry. Wherever the Engine fixes row does not show the game the
+CPU (any other runner, the FEX side, or 41303 without the plugin host), the
+row's way still writes the CPUID value for `PBZ.exe` into the prefix's
+registry, and reads half until it is there. MacGameFix lays this row, Engine
+fixes and the pipeline cache down before Steam has the game
+(`fixes/game-fixes-ahead.txt`), and switches the rows on once the game is
+installed; the cache's switch follows with the agent's install after the
+first start. An install made the registry way, as the one played on
+2026-11-25, reads installed and is left as it is while it does. Once it reads
+half (a prefix update puts CrossOver's decoder back, or a catalog brings
+another build of the Engine fixes library), the agent's repair, or an install
+from the window, moves it to the row's way: the registry values go,
+CrossOver's decoder is put back in `system32` and kept in the row's `stock`
+folder for a removal. The row's way has not been played yet; until it has,
+`install-pbz-fix.sh <prefix> install --folder` puts the registry way back.
+
 TSR is the recommended upscaler: played on an M4 Max, it ran better than DLSS
 (as felt in play, not measured). Either way one D3DMetal variable is needed.
 With DLSS available (D3DMetal's default) PBZ turns on NVIDIA's opacity
@@ -229,11 +253,30 @@ the game reaches its menu with every video missing; MacGameVideoFix staged the
 codec for it, which this app does not do. CrossOver Preview 27 ships what it
 needs: its own GStreamer opens the WebM and VideoToolbox decodes the VP9.
 
-The fix itself does three things, all in the game folder. It answers the game's
-question about a VP9 decoder, which a Windows install answers with a codec pack.
-It renames `dstoragecore.dll`, so DirectStorage is off, and removing the fix
-renames it back. And it repairs two faults in how D3DMetal 4 handles D3D12
+The fix itself does three things. It answers the game's question about a VP9
+decoder, which a Windows install answers with a codec pack. It turns
+DirectStorage off. And it repairs two faults in how D3DMetal 4 handles D3D12
 fences, without which the game runs with sound and never draws a frame.
+
+From 2026-12-08 the fix's DLL turns DirectStorage off itself, whichever way it
+is in: it answers the game's DirectStorage calls with `E_NOTIMPL` and no factory,
+which is what DirectStorage answered in every run logged so far, all of them
+made with its core, `DirectStorage/dstoragecore.dll`, disabled. On NotProton the
+fix goes in by the Game fix row and nothing is put in or renamed in the game
+folder, so a file verification in Steam cannot undo it and the fix can be laid
+down before Steam has the game. The game has not yet been played with the core
+in place.
+
+Beside the game, on CrossOver, the fix is a `dstorage.dll` in the game folder,
+and the installer also renames `DirectStorage/dstoragecore.dll`; removing the
+fix renames it back. Until 2026-12-08 it looked for `dstoragecore.dll` in the
+game folder itself, where Steam's copy of the game has none, so it never renamed
+anything there.
+
+A file named `ng4-keep-dstorage.txt` beside the fix's DLL passes the game's
+calls on to DirectStorage. That turns DirectStorage on only where its core is in
+place: not beside the game once the installer has renamed it. By the row the
+DLL is in `~/Library/Application Support/notproton/plugins/mgf-game-fixes/2627260/`.
 
 Measured on 2026-10-14: on CrossOver Preview 27 through NotProton, with D3DMetal
 4.0b3 and Metal 4 on, the intro video played and the menu came up. The same
