@@ -51,16 +51,21 @@
 # LIVE EDITOR IS THE PLAYER'S TO PROVIDE. It is not part of MacGameFix and nothing here
 # downloads it or looks for it: its author distributes it, and each version is made for one
 # version of the game. The player unpacks the download, and the install ASKS for the folder
-# (the one that holds Launcher.exe and FCLiveEditor.DLL, or the one around it) with macOS's
-# folder chooser, every time it is run from MacGameFix's window. That is also how a new
-# version goes in, by hand: install again and choose the new folder. Cancel keeps the copy in
-# use. The copy that was in use is kept once, as LiveEditor.previous, for the Lua scripts and
-# anything else the player kept in it. Because it asks, the fix is installed from the window
-# only (MGVF-BY-HAND): the agent never runs it in the background.
-# From a terminal nothing is asked: MGVF_LIVE_EDITOR names the folder, and without it the copy
-# in use stays. Nor with MGVF_UPDATE=1, which the window passes for its Update, offered when an
-# older play script is in place (--status "outdated"): MacGameFix's newer parts go in and the
-# Live Editor in use stays.
+# (the one that holds Launcher.exe and FCLiveEditor.DLL, or the one around it), every time it
+# is run from MacGameFix's window, with that window's own folder panel. That is also how a new
+# version goes in, by hand: install again and choose the new folder. The copy that was in use
+# is kept once, as LiveEditor.previous, for the Lua scripts and anything else the player kept in
+# it. Because it asks, the fix is installed from the window only (MGVF-BY-HAND): the agent never
+# runs it in the background.
+# The window checks the folder as editor_in does (MGVF-BY-HAND-FOLDER) and always passes
+# MGVF_LIVE_EDITOR: the folder chosen, or "keep" for the copy in use, which its Update passes
+# with MGVF_UPDATE=1 when an older play script is in place (--status "outdated"): MacGameFix's
+# newer parts go in and the Live Editor in use stays. Install Again… on one in place or half in
+# place offers Keep the One in Use, which passes "keep" too, unless --status says "MacGameFix has no
+# copy of" it: the window reads those words. A panel the player cancels runs nothing.
+# From a terminal nothing is asked either: without MGVF_LIVE_EDITOR the copy in use stays. Only
+# an older window, which passes neither, opens macOS's folder chooser below, where Cancel keeps
+# the copy in use.
 #
 # What stops it is said by --status as "blocked" with a "Why:" line, which the window shows
 # before anybody clicks: no prefix yet, a CrossOver bottle, or a runner it is not for. None of
@@ -109,6 +114,11 @@
 # MGVF-BY-HAND: It asks you for your Live Editor folder, so it is never run in the background: install it again from here when a game update needs a new Live Editor.
 # MGVF-BY-HAND-REMOVE: Steam's Play starts the game's own launcher again, which does not start the game on a Mac. Your Live Editor folder stays.
 # MGVF-BY-HAND-BROKEN: Needs a new Live Editor
+# MGVF-BY-HAND-ASK: Install your Live Editor? | Next you choose the Live Editor folder you downloaded and unpacked, the version for this game update. Live Editor is not part of MacGameFix: you use it at your own risk, offline only. Do it again after each game update. | Choose Folder…
+# MGVF-BY-HAND-BUTTONS: Choose Live Editor… | Install Again… | Choose New Live Editor…
+# MGVF-BY-HAND-LINE: Needs your own Live Editor folder.
+# MGVF-BY-HAND-FOLDER: MGVF_LIVE_EDITOR | Choose the Live Editor folder you unpacked: the one with Launcher.exe and FCLiveEditor.DLL. | Launcher.exe, FCLiveEditor.DLL, FakeEAACLauncher/EAAntiCheat.GameServiceLauncher.exe | That folder has no Live Editor in it. Choose the unpacked folder with Launcher.exe.
+# MGVF-BY-HAND-AFTER: Before you play
 # MGVF-WHY: The Steam copy only starts on a Mac with FC 27 Live Editor in it, a mod tool you download and provide: EA AntiCheat's launcher starts nothing here, and the game closed the moment the editor's window went in. This asks you for your Live Editor folder and copies it, gives the game, alone, the Windows function its activation asks for, loads a library that lets its Direct3D hooks work on D3DMetal and makes Steam's Play start the game with it. Offline, without EA AntiCheat or online modes. NotProton with CrossOver Preview 41303 (Rosetta) only. AT YOUR OWN RISK: MacGameFix does not answer for failures in the game, its saves, its mods or your account.
 # MGVF-CREDIT: xAranaktu, FC 27 Live Editor, the mod tool this starts and does not include | https://github.com/xAranaktu/FC-27-Live-Editor
 # MGVF-CREDIT: xAranaktu, FIFASquadFileDownloader, whose squad unpacker fc27-squads.pl ports (MIT) | https://github.com/xAranaktu/FIFASquadFileDownloader
@@ -224,7 +234,8 @@ ask_folder() {
 # The folder this install takes, or nothing when the copy in use stays.
 chosen() {
   local d=""
-  if [ -n "${MGVF_LIVE_EDITOR:-}" ]; then d="${MGVF_LIVE_EDITOR%/}"
+  if [ "${MGVF_LIVE_EDITOR:-}" = keep ]; then d=""
+  elif [ -n "${MGVF_LIVE_EDITOR:-}" ]; then d="${MGVF_LIVE_EDITOR%/}"
   elif [ "${MGVF_UPDATE:-0}" = 1 ] && editor_ok; then d=""
   elif [ "${MGVF_FRONTEND:-}" = app ]; then d="$(ask_folder)"; d="${d%/}"
   fi
@@ -328,9 +339,9 @@ elif ! editor_ok; then
   exit 1
 fi
 
-echo "[1/3] your Live Editor"
-if [ -n "$FROM" ]; then take_editor "$FROM" || exit 1
-else echo "  kept in $EDITOR"; fi
+# The steps in plain words: the window shows the words after "] " up to the first ":".
+if [ -n "$FROM" ]; then echo "[1/3] copying your Live Editor"; take_editor "$FROM" || exit 1
+else echo "[1/3] keeping your Live Editor"; echo "  kept in $EDITOR"; fi
 editor_ok || refuse "the Live Editor folder is not usable in $EDITOR."
 
 echo "[2/3] the play script"
@@ -338,25 +349,36 @@ cp "$PLAY" "$STORE/fc27-le-play.sh.new" && chmod 755 "$STORE/fc27-le-play.sh.new
 cp "$RUN" "$STORE/fc27-le-run.cmd.new" && mv -f "$STORE/fc27-le-run.cmd.new" "$STORE/fc27-le-run.cmd"
 cp "$SQUADS" "$STORE/fc27-squads.pl.new" && mv -f "$STORE/fc27-squads.pl.new" "$STORE/fc27-squads.pl"
 
-echo "[3/3] NotProton's rows and library, and Steam's launch options"
+echo "[3/3] setting up Steam's Play: NotProton's rows and library, and Steam's launch options"
 np_plugins_install || exit 1
 options install >/dev/null || exit 1
 
 echo "installed"
-echo
-echo "  ****************************************************************************"
-echo "  *  WARNING: AT YOUR OWN RISK                                               *"
-echo "  *  MacGameFix takes no responsibility for failures in the game.            *"
-echo "  *  EA SPORTS FC 27 now starts without EA AntiCheat, with FC 27 Live        *"
-echo "  *  Editor inside it: a third-party mod tool that you downloaded, that      *"
-echo "  *  MacGameFix neither made nor distributes. Offline only. A game that      *"
-echo "  *  stops working, a save or career that is lost, or what happens to an     *"
-echo "  *  account is not MacGameFix's to answer for. Removing the fix gives       *"
-echo "  *  Steam's Play back.                                                      *"
-echo "  ****************************************************************************"
-echo
+# What the player needs before the first Play. The window shows these lines in "Before you play"
+# (MGVF-BY-HAND-AFTER), each line a paragraph and a "WARNING: " one in orange; a terminal gets
+# the warning in a box.
+if [ "${MGVF_FRONTEND:-}" = app ]; then
+  echo "  WARNING: AT YOUR OWN RISK. MacGameFix takes no responsibility for failures in the game. EA SPORTS FC 27 now starts without EA AntiCheat, with FC 27 Live Editor inside it: a third-party mod tool that you downloaded, that MacGameFix neither made nor distributes. Offline only. A game that stops working, a save or career that is lost, or what happens to an account is not MacGameFix's to answer for. Removing the fix gives Steam's Play back."
+else
+  echo
+  echo "  ****************************************************************************"
+  echo "  *  WARNING: AT YOUR OWN RISK                                               *"
+  echo "  *  MacGameFix takes no responsibility for failures in the game.            *"
+  echo "  *  EA SPORTS FC 27 now starts without EA AntiCheat, with FC 27 Live        *"
+  echo "  *  Editor inside it: a third-party mod tool that you downloaded, that      *"
+  echo "  *  MacGameFix neither made nor distributes. Offline only. A game that      *"
+  echo "  *  stops working, a save or career that is lost, or what happens to an     *"
+  echo "  *  account is not MacGameFix's to answer for. Removing the fix gives       *"
+  echo "  *  Steam's Play back.                                                      *"
+  echo "  ****************************************************************************"
+  echo
+fi
 echo "  Steam's Play now starts EA SPORTS FC 27 with Live Editor; F9 shows its window in the game."
 echo "  The first Play only has Live Editor's launcher write its settings, and asks you to press Play again."
 echo "  Each Play also adds EA's newest squads, when there are new ones: Customise > Squads > Load Squads."
 echo "  On the game's Compatibility page in NotProton, \"Play opens\" chooses Live Editor's launcher window, or exception notes for a report."
-echo "  A new version of Live Editor: download and unpack it, install this again and choose the new folder."
+if [ "${MGVF_FRONTEND:-}" = app ]; then
+  echo "  A new version of Live Editor: download and unpack it, then choose it with Install Again… or Choose New Live Editor… in Games."
+else
+  echo "  A new version of Live Editor: download and unpack it, install this again and choose the new folder."
+fi

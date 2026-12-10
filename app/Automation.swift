@@ -131,6 +131,10 @@ struct AutoSettings: Codable {
     /// macOS's Steam can see is NotProton's (the user, 2026-12-08; Libraries.Placement). Written by
     /// the window alone; the agent reads it to tell a kept game's way, and keeps it when it saves.
     var crossOverGames: [String] = []
+    /// The last folder the person chose for a fix installed from the window only that asks for one
+    /// (Game.byHandFolder), by game: its folder panel opens there next time, so choosing it again,
+    /// after an install that stopped, is one click. Written by the window alone.
+    var chosenFolders: [String: String] = [:]
 
     init() {}
 
@@ -159,6 +163,7 @@ struct AutoSettings: Codable {
         gameFixes = try c.decodeIfPresent(Bool.self, forKey: .gameFixes)
         keepDeclined = try c.decodeIfPresent([String].self, forKey: .keepDeclined) ?? []
         crossOverGames = try c.decodeIfPresent([String].self, forKey: .crossOverGames) ?? []
+        chosenFolders = try c.decodeIfPresent([String: String].self, forKey: .chosenFolders) ?? [:]
     }
 
     /// The Game fixes entry installed or removed outside the window (--plugins-install,
