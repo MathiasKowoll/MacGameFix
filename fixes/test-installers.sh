@@ -23,6 +23,9 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -uo pipefail
+# With pipefail, never pipe an installer into grep -q: grep leaves at its first match, the
+# installer's next line gets SIGPIPE, and the check fails by timing (seen 2026-12-10, twice in a
+# row, on "no plugin host"). Read its output first: grep -q ... <<< "$(installer --status 2>&1)".
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 FIX="$(cd "$(dirname "$0")" && pwd)"
 W="$(mktemp -d)"
@@ -564,7 +567,7 @@ MGVF_FIX_WAY=plugin npw > "$W/pbzway.4.log" 2>&1; case "$(npwst)" in *"way: plug
 # Both ways in place (the registry way's own install, run beside the row as gfr_main runs it):
 # that is half, and the row's way named takes the registry way out and keeps the row's switches.
 GFR_INNER=1 npw > /dev/null 2>&1
-case "$(npwst)" in *"|half|") true ;; *) false ;; esac && npw --status 2>&1 | /usr/bin/grep -q 'in place both ways' \
+case "$(npwst)" in *"|half|") true ;; *) false ;; esac && /usr/bin/grep -q 'in place both ways' <<< "$(npw --status 2>&1)" \
   && MGVF_FIX_WAY=plugin npw > "$W/pbzway.5.log" 2>&1 && case "$(npwst)" in *"way: plugin|installed|") true ;; *) false ;; esac \
   && ! /usr/bin/grep -q 'AppDefaults' "$npfx/user.reg" && [ ! -e "$npsys/msmpeg2vdec.dll.mgvf-stock" ] && npown && [ ! -e "$nplug/mgf-4115450.uses" ] \
   && /usr/bin/grep -q 'NOTPROTON_MGF_PBZ_DLLS_4115450=1 ' "$nvdf" && /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 ' "$nvdf" && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
@@ -724,7 +727,7 @@ egst() { eg --status 2>/dev/null | tail -1; }
 [ "$(egst)" = unavailable ] && ! eg > /dev/null 2>&1 && [ ! -d "$egp" ] \
   && say ok "every game's rows: with no NotProton there is nothing to install into, and nothing is made" || say FAIL "every game's rows: no NotProton ($(egst))"
 mkdir -p "$egnp"
-[ "$(egst)" = unavailable ] && eg --status 2>&1 | /usr/bin/grep -q "plugin host is not installed" \
+[ "$(egst)" = unavailable ] && /usr/bin/grep -q "plugin host is not installed" <<< "$(eg --status 2>&1)" \
   && say ok "every game's rows: a NotProton with no plugin host could not load the library, so they are not offered" || say FAIL "every game's rows: no plugin host ($(egst))"
 echo host > "$egnp/plugin-host.dylib"
 [ "$(egst)" = absent ] && say ok "every game's rows: absent before an install" || say FAIL "every game's rows: before an install ($(egst))"
@@ -980,6 +983,44 @@ printf '%s\n' "$ec/newer/FC 27 LE v2" > "$ec/answer"; ewin > /dev/null 2>&1
 mkdir -p "$ec/notit"; echo x > "$ec/notit/Launcher.exe"
 eout="$(MGVF_LIVE_EDITOR="$ec/notit" e1 2>&1)" && say FAIL "fc 27: took a folder that is no Live Editor" || { case "$eout" in *'is not a Live Editor folder'*) true ;; *) false ;; esac && [ "$(cat "$estore/LiveEditor/FCLiveEditor.DLL")" = two ] \
   && say ok "fc 27 in NotProton: a folder that is no Live Editor is refused, and the one in use stays" || say FAIL "fc 27: notit: $eout"; }
+# A game update after the Live Editor was chosen (step 4 of the Games redesign, 2026-12-09): the
+# folder chosen writes installed-for.txt (Steam's build, FC27.exe's size and time); --status reads
+# broken with its reason only once FC27.exe changed, not for a new build alone, and only a folder
+# chosen again ends it. The play script hands the batch file FC27_UPDATED for its window.
+emark="$estore/installed-for.txt"
+[ -f "$emark" ] && [ "$(/usr/bin/sed -n 's/^exe = //p' "$emark")" = "$(stat -L -f '%z %m' "$ec/game/FC27.exe")" ] \
+  && /usr/bin/grep -qx "folder = $ec/game" "$emark" && /usr/bin/grep -qx 'buildid = ' "$emark" \
+  && say ok "fc 27 in NotProton: a Live Editor folder chosen notes FC27.exe as it is, beside the copy" || say FAIL "fc 27: installed-for: $(cat "$emark" 2>/dev/null | tr '\n' ' ')"
+printf '"AppState"\n{\n\t"appid"\t\t"4080220"\n\t"buildid"\t\t"700"\n}\n' > "$W/appmanifest_4080220.acf"
+[ "$(e1st)" = installed ] && say ok "fc 27 in NotProton: a new build from Steam that leaves FC27.exe as it was is no game update" || say FAIL "fc 27: build alone ($(e1st))"
+printf 'a new version' >> "$ec/game/FC27.exe"; touch -t 202612050000 "$ec/game/FC27.exe"
+eout="$(e1 --status 2>&1)"
+[ "$(e1st)" = broken ] && case "$eout" in *"Why: the game updated since your Live Editor was installed"*) true ;; *) false ;; esac \
+  && say ok "fc 27 in NotProton: FC27.exe changed after the Live Editor was chosen reads broken, and says the game updated" || say FAIL "fc 27: game updated ($(e1st)): $eout"
+printf '#!/bin/sh\nprintf "updated=%%s\\n" "${NOTPROTON_ENV_FC27_UPDATED:-}"\n' > "$ec/tool-upd"; chmod +x "$ec/tool-upd"
+eupd() { env -i HOME="$ehome" PATH=/usr/bin:/bin STEAM_COMPAT_APP_ID=4080220 NOTPROTON_MGF_MODTOOL=1 "$@" "$estore/fc27-le-play.sh" "$ec/tool-upd" waitforexitandrun 'steam2ea://launchgame/4080220?platform=steam'; }
+[ "$(eupd)" = "updated=1" ] && [ "$(eupd STEAM_COMPAT_INSTALL_PATH="$ec/game")" = "updated=1" ] \
+  && /usr/bin/grep -q '^if not "%FC27_UPDATED%"=="1" goto updatedsaid' "$FIX/fc27-le-run.cmd" \
+  && /usr/bin/grep -qF 'echo EA SPORTS FC 27 updated after Live Editor was installed: Live Editor needs its version for this update (MacGameFix ^> Games).' "$FIX/fc27-le-run.cmd" \
+  && [ "$(/usr/bin/sed -n '/^:close$/,/^exit \/b 0$/p' "$FIX/fc27-le-run.cmd" | /usr/bin/grep -c -e '^if not "%FC27_UPDATED%"=="1" goto closed$' -e '^echo EA SPORTS FC 27 updated after Live Editor was installed: ' -e '^pause$')" = 3 ] \
+  && say ok "fc 27's play script: after a game update it tells the batch file, which says it in its window at Play, and again when the game ends, with a pause" || say FAIL "fc 27 play: updated ($(eupd))"
+MGVF_LIVE_EDITOR=keep ewin > /dev/null 2>&1; ek="$(e1st)"; : > "$ec/answer"; ewin > /dev/null 2>&1; ec2="$(e1st)"
+MGVF_UPDATE=1 ewin > /dev/null 2>&1
+[ "$ek" = broken ] && [ "$ec2" = broken ] && [ "$(e1st)" = broken ] \
+  && say ok "fc 27 in NotProton: keeping the Live Editor in use, a cancelled chooser or an Update leave the game update said" || say FAIL "fc 27: kept after an update ($ek, $ec2, $(e1st))"
+# The chooser opens where the last folder was chosen: that folder again, the Live Editor in use,
+# is no new one, and the update stays said, in the install's words too.
+eout="$(MGVF_LIVE_EDITOR="$ec/newer/FC 27 LE v2" e1 2>&1)"
+[ "$(e1st)" = broken ] && ! /usr/bin/grep -qx 'buildid = 700' "$emark" && [ "$(eupd)" = "updated=1" ] \
+  && case "$eout" in *"the game update is still said: this is the Live Editor chosen before it"*) true ;; *) false ;; esac \
+  && say ok "fc 27 in NotProton: the Live Editor in use chosen again after the update leaves the update said" || say FAIL "fc 27: same folder after the update ($(e1st), $(eupd)): $eout"
+editor "$ec/newer/FC 27 LE v3" three 202612060000
+MGVF_LIVE_EDITOR="$ec/newer/FC 27 LE v3" e1 > /dev/null 2>&1
+[ "$(e1st)" = installed ] && /usr/bin/grep -qx 'buildid = 700' "$emark" && [ "$(eupd)" = "updated=" ] && [ "$(cat "$estore/LiveEditor/FCLiveEditor.DLL")" = three ] \
+  && say ok "fc 27 in NotProton: a new Live Editor folder chosen after the update ends it, at Play too" || say FAIL "fc 27: chosen after the update ($(e1st), $(eupd))"
+mv "$emark" "$emark.away"; printf 'older' >> "$ec/game/FC27.exe"
+[ "$(e1st)" = installed ] && [ "$(eupd)" = "updated=" ] && say ok "fc 27 in NotProton: an install from before the note reads as it did" || say FAIL "fc 27: no note ($(e1st))"
+mv "$emark.away" "$emark"; MGVF_LIVE_EDITOR="$ec/newer/FC 27 LE v2" e1 > /dev/null 2>&1; rm -f "$W/appmanifest_4080220.acf"
 echo '# older' >> "$estore/fc27-le-play.sh"
 [ "$(e1st)" = outdated ] && e1 > /dev/null 2>&1 && [ "$(e1st)" = installed ] && say ok "fc 27 in NotProton: an older play script reads outdated, and installing again brings this one" || say FAIL "fc 27: outdated ($(e1st))"
 # The window's Update for that (MGVF_UPDATE=1): from the window, the chooser is not opened and the
@@ -1459,7 +1500,7 @@ fnrun_with " patch"
 # Nothing else carries the sign-in fix on that runner, so the fix reads half and says why.
 fnp --install > "$fn/install0.log" 2>&1 && [ "$(fnst)" = half ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
   && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed, so NotProton's Xbox Live sign in row cannot be offered" "$fn/install0.log" \
-  && fnp --status 2>&1 | /usr/bin/grep -q "^Why: everything else is in place, but NotProton's plugin host is not installed.*NotProton 1.3.0 and later have the plugin host" \
+  && /usr/bin/grep -q "^Why: everything else is in place, but NotProton's plugin host is not installed.*NotProton 1.3.0 and later have the plugin host" <<< "$(fnp --status 2>&1)" \
   && say ok "fh5 in NotProton: without NotProton's plugin host the fix installs, writes no row, reads half and says why" || say FAIL "fh5 NotProton: no host ($(fnst), $(tail -2 "$fn/install0.log" | tr '\n' ' '))"
 : > "$fnnp/plugin-host.dylib"; fnrun_with ""
 [ "$(fnst)" = installed ] && fnp --install > /dev/null 2>&1 && [ ! -e "$fnconf" ] \
@@ -2187,12 +2228,14 @@ osame=yes; for n in "" 1 2 3; do cmp -s "$om/functions$n.data" "$om/functions.da
 ori > "$o/again.log" 2>&1 && [ "$(tr '\n' ' ' < "$orun/skips.txt")" = "0 5 " ] && [ "$(wc -l < "$om/functions3.data" | tr -d ' ')" = 10 ] && [ "$(orist)" = installed ] \
   && say ok "ori shaders: a loader that stops half way is started again after its last draw" || say FAIL "ori shaders: restart ($(tr '\n' ' ' < "$orun/skips.txt"), $(tail -1 "$o/again.log"))"
 sed -i '' 's/"100"/"101"/' "$o/steamapps/appmanifest_1057090.acf"
-[ "$(orist)" = broken ] && [ "$(oriwhy)" = "the game changed since the shaders were compiled." ] && ori > /dev/null 2>&1 && [ "$(orist)" = installed ] \
-  && say ok "ori shaders: a game update shows broken and says the game changed, installing again compiles for it" || say FAIL "ori shaders: game update ($(orist): $(oriwhy))"
+[ "$(orist)" = broken ] && [ "$(oriwhy)" = "the game changed since the shaders were compiled. Compiling again may not work until macprotips publish a shader list for the new version of the game." ] && ori > /dev/null 2>&1 && [ "$(orist)" = installed ] \
+  && say ok "ori shaders: a game update shows broken, says the game changed and that compiling may wait for a list for its new version, and installing again compiles for it" || say FAIL "ori shaders: game update ($(orist): $(oriwhy))"
 echo "another" >> "$orun/lib/apple_gptk/external/D3DMetal.framework/D3DMetal"
-[ "$(orist)" = broken ] && [ "$(oriwhy)" = "D3DMetal changed since the shaders were compiled." ] && say ok "ori shaders: another D3DMetal shows broken, and says so" || say FAIL "ori shaders: other D3DMetal ($(orist): $(oriwhy))"
+[ "$(orist)" = broken ] && [ "$(oriwhy)" = "D3DMetal changed since the shaders were compiled." ] && say ok "ori shaders: another D3DMetal shows broken, and says so with no word of the list" || say FAIL "ori shaders: other D3DMetal ($(orist): $(oriwhy))"
+[ "$(OSHA=0123456789abcdef orist)" = broken ] && [ "$(OSHA=0123456789abcdef oriwhy)" = "D3DMetal and MacGameFix's shader list changed since the shaders were compiled." ] \
+  && say ok "ori shaders: a newer shader list from MacGameFix shows broken, and is named" || say FAIL "ori shaders: other list ($(OSHA=0123456789abcdef oriwhy))"
 sed -i '' 's/"101"/"102"/' "$o/steamapps/appmanifest_1057090.acf"
-[ "$(oriwhy)" = "the game and D3DMetal changed since the shaders were compiled." ] && say ok "ori shaders: two changes are named together" || say FAIL "ori shaders: two changes ($(oriwhy))"
+[ "$(oriwhy)" = "the game and D3DMetal changed since the shaders were compiled. Compiling again may not work until macprotips publish a shader list for the new version of the game." ] && say ok "ori shaders: two changes are named together" || say FAIL "ori shaders: two changes ($(oriwhy))"
 /usr/bin/sed -i '' 's/^compiled_with = .*/compiled_with = old/' "$g/mgf-shaders-compiled.txt"
 [ "$(orist)" = broken ] && [ "$(oriwhy)" = "Something changed since the shaders were compiled." ] && say ok "ori shaders: a marker of another form still reads broken, with a reason" || say FAIL "ori shaders: old marker ($(orist): $(oriwhy))"
 ori > /dev/null 2>&1
@@ -2565,7 +2608,7 @@ dmon() { /usr/bin/perl -0pi -e 's/("990009"\s*\{\s*"LaunchOptions"\s*")/${1}NOTP
 dmok() { [ ! -e "$dmd" ] && [ "$(cat "$dmg/amd_ags_x64.dll")" = "$dmown" ] && [ ! -e "$dmg/amd_ags_x64_real.dll" ] && [ ! -e "$dmg/mgvf-asf-reader.dll" ]; }
 g="$dmg"; gmap ""
 dm --install --plugin > /dev/null 2>&1 && [ "$(dmw)" = installed ] && dmon && [ "$(dmw)" = outdated ] \
-  && dm --status 2>&1 | /usr/bin/grep -q "^Why: MacGameFix's Video codecs row plays this game's videos, so the fix is no longer needed$" \
+  && /usr/bin/grep -q "^Why: MacGameFix's Video codecs row plays this game's videos, so the fix is no longer needed$" <<< "$(dm --status 2>&1)" \
   && dm --install > "$W/dmc5-codecs1.log" 2>&1 && /usr/bin/grep -q '^notneeded -- ' "$W/dmc5-codecs1.log" && [ "$(dmw)" = notneeded ] && dmok \
   && [ "$(ncoff; cat "$gvdf")" = "$dmbefore" ] \
   && say ok "dmc5 by the row, then the Video codecs row on for the game: outdated, and the next install takes the fix and its switch out (notneeded)" \
@@ -2769,7 +2812,7 @@ n4 --install --folder > "$W/n4.4.log" 2>&1 && [ "$(n4st)" = installed ] && [ ! -
   && [ "$(cat "$n4o")" = "a file of the game's" ] && [ ! -e "$gplug/mgf-game-fixes/2627260" ] \
   && say ok "ng4 beside the game: DirectStorage/dstoragecore.dll renamed as well" || say FAIL "ng4 beside the game: install ($(n4st), $(tail -2 "$W/n4.4.log"))"
 echo "the game's DirectStorage core" > "$n4c"
-[ "$(n4st)" = broken ] && n4 --status 2>&1 | /usr/bin/grep -q 'install again to rename it' && n4 > /dev/null 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4c" ] \
+[ "$(n4st)" = broken ] && /usr/bin/grep -q 'install again to rename it' <<< "$(n4 --status 2>&1)" && n4 > /dev/null 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4c" ] \
   && say ok "ng4 beside the game: the core back after a verification is broken, said, and installing again renames it" \
   || say FAIL "ng4 beside the game: verification ($(n4st))"
 n4 --restore > "$W/n4.5.log" 2>&1; [ "$(n4st)" = absent ] && n4same && cmp -s "$n4g/dstorage.dll" "$W/gfr/own-2627260.dll" \

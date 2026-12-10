@@ -65,7 +65,9 @@ Updating it is by hand, as installing it was. When the game updates, Live Editor
 
 The copy that was in use is kept once, as `LiveEditor.previous` beside the new one, in `~/Library/Application Support/MacGameFix/fc27-live-editor`: Lua scripts or anything else you kept inside the old folder are there.
 
-Because it asks you for a folder, MacGameFix never installs this fix again by itself after a game update, as it does with other fixes: it is yours to do.
+Because it asks you for a folder, MacGameFix never installs this fix again by itself after a game update, as it does with other fixes: it is yours to do. It tells you when: after a game update the row reads **Needs a new Live Editor**, with **Live Editor's Page** beside **Choose New Live Editor…**; with the menu bar on, MacGameFix posts a notification once and its menu says **Needs you: EA SPORTS FC 27…**; and at Play the window that opens with the game says that the game updated after Live Editor was installed, and says it again when the game ends. Choosing the folder already in use again does not end it: only a new Live Editor does.
+
+This starts with the first Live Editor folder you choose from MacGameFix's window from this version on: an install from before has no note of the game's version.
 
 Until Live Editor has a version for a new game update, the game does not start with it. Steam's game properties let you choose when the game updates.
 

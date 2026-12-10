@@ -48,8 +48,11 @@
 # so. This installer refuses anything but a game NotProton has started.
 #
 # Run it again after an update to macOS, to the runner or to the game: --status
-# says "broken" once any of them is not what the shaders were compiled with, and
-# its "Why:" line says which changed. Where nothing is compiled and nothing can be yet, it says
+# says "broken" once any of them, D3DMetal or MacGameFix's shader list is not what
+# the shaders were compiled with, and its "Why:" line says which changed; after a
+# game update, also that compiling again may wait for macprotips' list for the new
+# version. MacGameFix's agent reads that line (MGVF_STATUS_ONLY=1) and says it once
+# in a notification. Where nothing is compiled and nothing can be yet, it says
 # "blocked" with a "Why:" line, so the window shows the reason before a click:
 # NotProton has not started the game (there is no runner of the game's), or that
 # runner has no D3DMetal. Disk space and a running game are not looked at there:
@@ -179,12 +182,13 @@ game_running() {
 }
 
 # What changed since the shaders were compiled, field by field of the marker
-# (game|D3DMetal|runner|macOS|list), as one sentence: "macOS and the game changed".
+# (game|D3DMetal|runner|macOS|list), as one sentence: "macOS and the game changed", and after a
+# game update, that compiling again may have to wait for macprotips' list for the new version.
 changed() {
   local was now names=() i n
   IFS='|' read -r -a was <<< "$(marked)"
   IFS='|' read -r -a now <<< "$(made_with)"
-  local what=("the game" "D3DMetal" "NotProton's runner" "macOS" "MacGameFix's list of the game's shaders")
+  local what=("the game" "D3DMetal" "NotProton's runner" "macOS" "MacGameFix's shader list")
   if [ "${#was[@]}" != 5 ]; then printf 'Something changed since the shaders were compiled.\n'; return 0; fi
   for i in 3 0 2 1 4; do [ "${was[$i]}" = "${now[$i]}" ] || names+=("${what[$i]}"); done
   n=${#names[@]}
@@ -194,7 +198,12 @@ changed() {
   2) printf '%s and %s' "${names[0]}" "${names[1]}" ;;
   *) for ((i = 0; i < n - 1; i++)); do printf '%s, ' "${names[$i]}"; done; printf 'and %s' "${names[$((n - 1))]}" ;;
   esac
-  printf ' changed since the shaders were compiled.\n'
+  printf ' changed since the shaders were compiled.'
+  # macprotips' list was recorded from one version of the game: after a game update it may match
+  # too few of its shaders, and compiling stops at step 2 until they publish one for the new version
+  # (the error "this version of the game is not the one the list was recorded from").
+  [ "${was[0]}" = "${now[0]}" ] || printf ' Compiling again may not work until macprotips publish a shader list for the new version of the game.'
+  printf '\n'
 }
 
 case "$MODE" in

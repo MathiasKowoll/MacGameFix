@@ -22,6 +22,9 @@ struct KeptLine: Equatable {
     /// The verdict, the failure, or the folder that is gone.
     var detail: String?
     var report: String?
+    /// A fix installed from the window only (AutoSettings.byHandInstalled), not one marked Keep: the
+    /// menu names it on a line of its own, "Needs you: <game>…", and does not count it as kept.
+    var byHand = false
 
     enum Condition: CaseIterable { case inPlace, review, recipe, waiting }
 
@@ -29,7 +32,7 @@ struct KeptLine: Equatable {
         switch word {
         // A game that needs no fix where it runs now is as well off as one with it in place.
         case "In place", "Not needed here": return .inPlace
-        case "Failed", "Folder not found", "Cannot be installed here": return .review
+        case "Failed", "Folder not found", "Cannot be installed here", "Needs you": return .review
         case "Waiting for a recipe": return .recipe
         default: return .waiting
         }
@@ -67,6 +70,28 @@ struct KeptLine: Equatable {
             }
         }
     }
+
+    /// The fixes installed from the window only that need installing again, as the agent last saw
+    /// them (Agent.byHandPass): Ori's shaders after macOS changed, FC 27 after a game update. Each is
+    /// to review, with what the agent said of it. One whose folder is not there is left out: the
+    /// game was uninstalled or moved, or its disk is away, and no row of the window could show it.
+    static func byHand(settings: AutoSettings, state: AgentState) -> [KeptLine] {
+        settings.byHandInstalled.compactMap { kept in
+            guard let memory = state.games["hand:" + kept.key], Agent.byHandNeedsYou(memory.state),
+                  FileManager.default.fileExists(atPath: kept.folder) else { return nil }
+            let said = state.events.last { $0.game == kept.name && $0.message.hasPrefix(GameRowWords.needsAgain(nil).dropLast()) }
+            return KeptLine(key: kept.key, name: kept.name, word: "Needs you", detail: said?.message, byHand: true)
+        }
+    }
+
+    /// Whether the menu's Look at the Games Now has anything to look at: a game kept, or a fix
+    /// installed from the window only, which the agent watches without keeping it.
+    static func lookable(settings: AutoSettings, kept lines: [KeptLine]) -> Bool {
+        !lines.isEmpty || !settings.byHandInstalled.isEmpty
+    }
+
+    /// The menu's line for one of them: it opens the window on the games to review.
+    var needsYouItem: String { "Needs you: \(name)…" }
 
     /// One line of the menu's summary: how many games are in one condition.
     struct Group: Equatable {
@@ -195,13 +220,21 @@ final class MenuBarAgent: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// look. The games themselves are in the window.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let state = AgentState.load()
-        let lines = KeptLine.all(settings: .load(), state: state)
+        let state = AgentState.load(), settings = AutoSettings.load()
+        let lines = KeptLine.all(settings: settings, state: state)
 
         menu.addItem(note("MacGameFix", bold: true))
         // A newer MacGameFix the agent found: the window is where it is installed.
         if let version = state.waitingApp {
             menu.addItem(action("Update to MacGameFix \(version)…", #selector(openWindowItem)))
+        }
+        // A fix installed from the window only that needs installing again (Agent.byHandPass): the
+        // window opens on the games to review, as "to review" does.
+        for line in KeptLine.byHand(settings: settings, state: state) {
+            let row = action(line.needsYouItem, #selector(openReview))
+            row.image = NSImage(systemSymbolName: "hand.raised", accessibilityDescription: nil)
+            if let detail = line.detail { row.toolTip = detail }
+            menu.addItem(row)
         }
         if lines.isEmpty {
             menu.addItem(note("No game is marked “Keep it applied”."))
@@ -241,7 +274,7 @@ final class MenuBarAgent: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let lookNow = action("Look at the Games Now", #selector(lookNow))
         let check = action(state.catalogsWait ? "Install the Update" : "Check for Updates",
                            #selector(checkNow))
-        lookNow.isEnabled = !looking && !lines.isEmpty
+        lookNow.isEnabled = !looking && KeptLine.lookable(settings: settings, kept: lines)
         check.isEnabled = !looking
         menu.addItem(lookNow)
         menu.addItem(check)

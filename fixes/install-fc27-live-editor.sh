@@ -67,6 +67,17 @@
 # an older window, which passes neither, opens macOS's folder chooser below, where Cancel keeps
 # the copy in use.
 #
+# A GAME UPDATE. Each Live Editor is made for one version of the game. When a folder is chosen,
+# the install writes installed-for.txt beside the copy: Steam's build of the game and FC27.exe's
+# size and time. --status answers "broken" with "Why: the game updated since your Live Editor was
+# installed" once FC27.exe is not that file any more; a new build from Steam that leaves FC27.exe
+# as it was (languages, content) is not one. Only a folder chosen writes it again: Keep the One in
+# Use, Update and a cancelled chooser leave the warning. The window shows it as "Needs a new Live
+# Editor" with the author's page (MGVF-BY-HAND-BROKEN-LINE, MGVF-BY-HAND-PAGE), and MacGameFix's
+# agent, which runs --status alone (MGVF_STATUS_ONLY=1), says it once in a notification. At Play,
+# fc27-le-play.sh compares the same file and fc27-le-run.cmd says it in its window. An install from
+# before the file has none, and reads as it did.
+#
 # What stops it is said by --status as "blocked" with a "Why:" line, which the window shows
 # before anybody clicks: no prefix yet, a CrossOver bottle, or a runner it is not for. None of
 # them is a recipe a catalog brings, so none is "norecipe".
@@ -74,6 +85,7 @@
 # WHAT IT PUTS WHERE.
 #   - The Live Editor folder the player chose, copied to
 #     ~/Library/Application Support/MacGameFix/fc27-live-editor/LiveEditor.
+#   - installed-for.txt beside it: what the game was when that Live Editor was chosen.
 #   - fc27-le-play.sh and fc27-le-run.cmd beside it, and fc27-squads.pl, which the play script
 #     runs at each start to add EA's newest squads to the game's saved squads.
 #   - In Steam's launch options for the game: the play script before %command%
@@ -114,6 +126,8 @@
 # MGVF-BY-HAND: It asks you for your Live Editor folder, so it is never run in the background: install it again from here when a game update needs a new Live Editor.
 # MGVF-BY-HAND-REMOVE: Steam's Play starts the game's own launcher again, which does not start the game on a Mac. Your Live Editor folder stays.
 # MGVF-BY-HAND-BROKEN: Needs a new Live Editor
+# MGVF-BY-HAND-BROKEN-LINE: The game updated. Live Editor works only with the version it was made for: when its author has one for this update, download it and choose it here. Until then the game does not start with it.
+# MGVF-BY-HAND-PAGE: Live Editor's Page | https://github.com/xAranaktu/FC-27-Live-Editor
 # MGVF-BY-HAND-ASK: Install your Live Editor? | Next you choose the Live Editor folder you downloaded and unpacked, the version for this game update. Live Editor is not part of MacGameFix: you use it at your own risk, offline only. Do it again after each game update. | Choose Folder…
 # MGVF-BY-HAND-BUTTONS: Choose Live Editor… | Install Again… | Choose New Live Editor…
 # MGVF-BY-HAND-LINE: Needs your own Live Editor folder.
@@ -242,10 +256,16 @@ chosen() {
   [ -n "$d" ] && printf '%s\n' "$d"
   return 0
 }
+# TOOK=1 once a folder was copied; the Live Editor already in use chosen again copies nothing.
+TOOK=0
 take_editor() {  # <folder>
   local from="$1"
   if editor_ok && cmp -s "$from/FCLiveEditor.DLL" "$EDITOR/FCLiveEditor.DLL" && cmp -s "$from/Launcher.exe" "$EDITOR/Launcher.exe"; then
-    echo "  $from is the Live Editor already in use: kept in $EDITOR"; return 0
+    echo "  $from is the Live Editor already in use: kept in $EDITOR"
+    # The chooser opens where the last folder was chosen: that folder again is no Live Editor for
+    # a game update, and the update stays said.
+    game_updated && echo "  the game update is still said: this is the Live Editor chosen before it"
+    return 0
   fi
   mkdir -p "$STORE"
   rm -rf "$EDITOR.new"
@@ -254,7 +274,28 @@ take_editor() {  # <folder>
   rm -rf "$EDITOR.new/Logs"
   if [ -d "$EDITOR" ]; then rm -rf "$EDITOR.previous"; mv "$EDITOR" "$EDITOR.previous"; echo "  the copy that was in use is kept as $EDITOR.previous"; fi
   mv "$EDITOR.new" "$EDITOR"
+  TOOK=1
   echo "  copied from $from"
+}
+
+# What the game was when the Live Editor in use was chosen (installed-for.txt): Steam's build, and
+# FC27.exe's size and time, which a game update changes and fc27-le-play.sh compares too.
+FOR="$STORE/installed-for.txt"
+exe_now() { stat -L -f '%z %m' "$GAME/FC27.exe" 2>/dev/null; }
+build_now() {
+  local acf="$GAME/../../appmanifest_$APPID.acf"
+  [ -r "$acf" ] && sed -n 's/^[[:space:]]*"buildid"[[:space:]]*"\([0-9]*\)".*/\1/p' "$acf" | head -1
+  return 0
+}
+write_installed_for() {
+  printf '# EA SPORTS FC 27 when this Live Editor was chosen. --status and fc27-le-play.sh compare\n# FC27.exe with the exe line: a game update changes it, and Live Editor is made for one version.\nbuildid = %s\nexe = %s\nfolder = %s\n' \
+    "$(build_now)" "$(exe_now)" "$GAME" > "$FOR.new" && mv -f "$FOR.new" "$FOR"
+}
+# The game updated since: FC27.exe is not the file it was. No file, no answer (an older install).
+game_updated() {
+  local was=""
+  [ -r "$FOR" ] && was="$(sed -n 's/^exe = //p' "$FOR" | head -1)"
+  [ -n "$was" ] && [ "$was" != "$(exe_now)" ]
 }
 
 scripts_ok() { cmp -s "$PLAY" "$STORE/fc27-le-play.sh" && cmp -s "$RUN" "$STORE/fc27-le-run.cmd" && cmp -s "$SQUADS" "$STORE/fc27-squads.pl"; }
@@ -287,6 +328,10 @@ case "$MODE" in
   # Absent is judged by what is only ever this script's: the play script, the launch option and
   # the rows. The Live Editor folder is the player's and stays after a restore.
   if [ "$wrapped" = 0 ] && ! scripts_any && [ "$rows" = absent ]; then echo absent
+  elif game_updated; then
+    # Before anything else: whatever else is missing, a new Live Editor chosen puts it back too.
+    echo "Why: the game updated since your Live Editor was installed${why:+; $why}" >&2
+    echo broken
   elif [ "$have" -eq "$of" ] && host_ok; then echo installed
   elif [ "$have" -eq "$of" ]; then
     echo "Why: everything is in place, but NotProton's plugin host is not, so the rows that load the libraries are not offered, and the game says \"There is a problem with your game's setup\": $NP_HOST_NEEDED" >&2
@@ -340,7 +385,11 @@ elif ! editor_ok; then
 fi
 
 # The steps in plain words: the window shows the words after "] " up to the first ":".
-if [ -n "$FROM" ]; then echo "[1/3] copying your Live Editor"; take_editor "$FROM" || exit 1
+if [ -n "$FROM" ]; then
+  echo "[1/3] copying your Live Editor"; take_editor "$FROM" || exit 1
+  # A folder chosen and copied is the Live Editor for the game as it is now; keeping the one in
+  # use is not, nor choosing it again.
+  if [ "$TOOK" = 1 ]; then write_installed_for; fi
 else echo "[1/3] keeping your Live Editor"; echo "  kept in $EDITOR"; fi
 editor_ok || refuse "the Live Editor folder is not usable in $EDITOR."
 

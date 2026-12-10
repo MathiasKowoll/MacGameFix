@@ -135,6 +135,12 @@ struct AutoSettings: Codable {
     /// (Game.byHandFolder), by game: its folder panel opens there next time, so choosing it again,
     /// after an install that stopped, is one click. Written by the window alone.
     var chosenFolders: [String: String] = [:]
+    /// The fixes installed from the window only (Game.byHand) that went in, with their folder and
+    /// prefix: recorded by the window after an install that worked and taken out after a removal
+    /// that worked. The agent never installs them; it asks their installers --status alone
+    /// (MGVF_STATUS_ONLY=1) when Steam's build, macOS or the catalog changes, and at each `recheck`,
+    /// and says once when one needs installing again (Agent.byHandPass). Written by the window alone.
+    var byHandInstalled: [KeptGame] = []
 
     init() {}
 
@@ -164,6 +170,7 @@ struct AutoSettings: Codable {
         keepDeclined = try c.decodeIfPresent([String].self, forKey: .keepDeclined) ?? []
         crossOverGames = try c.decodeIfPresent([String].self, forKey: .crossOverGames) ?? []
         chosenFolders = try c.decodeIfPresent([String: String].self, forKey: .chosenFolders) ?? [:]
+        byHandInstalled = try c.decodeIfPresent([KeptGame].self, forKey: .byHandInstalled) ?? []
     }
 
     /// The Game fixes entry installed or removed outside the window (--plugins-install,
@@ -530,6 +537,7 @@ enum Agent {
         state.fixesKnown = games.map(\.name)
         guard let known else { return [] }
         let kept = Set(settings.kept.map(\.key)), declined = Set(settings.keepDeclined)
+        let watched = Set(settings.byHandInstalled.map(\.key))
         // Each game is named with where its fix is installed from (Hint), one notice for each.
         var behind: [(name: String, hint: Hint)] = [], added: [(name: String, hint: Hint)] = []
         for hit in Libraries.find(games, extra: Libraries.extraFolders, crossOver: Set(settings.crossOverGames)).hits
@@ -539,6 +547,8 @@ enum Agent {
             if settings.gameFixes == true && adoptable(hit) && !declined.contains(hit.key) { continue }
             // Its fix needs what MacGameFix does for NotProton alone: nothing to install there.
             if hit.onlyNotProton { continue }
+            // Installed from the window and watched by byHandPass, which says it once, as the game's.
+            if hit.game.byHand != nil && watched.contains(hit.key) { continue }
             if let steam = SteamApp.of(folder: hit.folder), !steam.settled { continue }
             if hit.game.needsPrefix && hit.chosen.isEmpty { continue }
             let word = await Fixer.status(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path), catalog: dir)
@@ -979,12 +989,86 @@ enum Agent {
             state.games[kept.key] = memory
             if let event { events.append(event) }
         }
+        events += await byHandPass(games, catalog: catalogDir, version: manifest?.version ?? 0, everything: everything,
+                                   state: &state, now: now)
         for e in events { state.record(e) }
         state.save()
         // An open window reads the events and asks again the rows of the games they name
         // (Model.refreshEventsAndRows): a fix the agent put in shows there without a Scan.
         if !events.isEmpty { settingsSaved() }
         if notify { for e in events { Notifier.post(e) } }
+        return events
+    }
+
+    /// Whether a fix installed from the window only, in the state the agent last saw it in, needs the
+    /// person: one to do again (Ori's shaders after macOS changed, FC 27 after a game update) or an
+    /// older build of it. The menu says "Needs you: <game>…" for it (KeptLine.byHand).
+    static func byHandNeedsYou(_ state: String) -> Bool { state == "broken" || state == "outdated" }
+
+    /// The fixes installed from the window only that went in (AutoSettings.byHandInstalled), which
+    /// the agent never installs: each one's installer is asked --status alone, with
+    /// MGVF_STATUS_ONLY=1, when Steam's build of the game, macOS or the catalog changed, at each
+    /// `recheck` (NotProton's runner or D3DMetal may have changed), and at every pass while it needs
+    /// the person, so that the menu's "Needs you" goes once it is done again. When one goes from in
+    /// place to needing installing again, that is said once, with the installer's reason (the user,
+    /// 2026-12-09): the notification's title is the game. Its memory is "hand:" + the game's key; a
+    /// fix no longer recorded (removed from the window) is forgotten. While an installer holds the
+    /// lock (the window compiling Ori's shaders), nothing is asked: the next pass does it.
+    private static func byHandPass(_ games: [Game], catalog dir: URL, version: Int, everything: Bool,
+                                   state: inout AgentState, now: Date) async -> [AgentEvent] {
+        let recorded = AutoSettings.load().byHandInstalled
+        let keys = Set(recorded.map { "hand:" + $0.key })
+        for key in state.games.keys where key.hasPrefix("hand:") && !keys.contains(key) { state.games[key] = nil }
+        guard !recorded.isEmpty, !InstallLock.held() else { return [] }
+        let macOS = ProcessInfo.processInfo.operatingSystemVersionString
+        var events: [AgentEvent] = []
+        for kept in recorded {
+            let key = "hand:" + kept.key
+            // A fix the catalog no longer has, or a folder that is there without the game (Steam
+            // uninstalled it): nothing is left to say of it, and its memory goes. A folder that is
+            // not there at all may be on a disk that is away: kept, and the menu leaves it out
+            // meanwhile (KeptLine.byHand).
+            guard let game = games.first(where: { $0.name == kept.name && $0.byHand != nil }) else {
+                if !games.isEmpty { state.games[key] = nil }
+                continue
+            }
+            let folder = URL(fileURLWithPath: kept.folder)
+            guard game.isRooted(at: folder) else {
+                if FileManager.default.fileExists(atPath: kept.folder) { state.games[key] = nil }
+                continue
+            }
+            let steam = SteamApp.of(folder: folder)
+            if let steam, !steam.settled { continue } // Steam is still writing the game.
+            var memory = state.games[key] ?? GameMemory()
+            // Recorded after an install that worked: in place until an installer says otherwise.
+            let was = memory.state.isEmpty ? "installed" : memory.state
+            let build = (steam?.buildid ?? "") + " | " + macOS
+            let changed = memory.build != build || memory.catalog != version
+            guard changed || everything || byHandNeedsYou(was) || now.timeIntervalSince(memory.checked) > recheck else { continue }
+            let look = await Fixer.statusRun(game, folder: folder, prefix: game.needsPrefix ? kept.prefixes.first : nil,
+                                             catalog: dir, env: ["MGVF_STATUS_ONLY": "1"]).look
+            let word: String
+            switch look.state {
+            case .installed: word = "installed"
+            case .broken: word = "broken"
+            case .outdated: word = "outdated"
+            case .half: word = "half"
+            case .absent: word = "absent"
+            case .blocked: word = "blocked"
+            case .noRecipe: word = "norecipe"
+            case .notNeeded: word = "notneeded"
+            // No answer (the installer failed to run): nothing new is known.
+            case .noCarrier, .unknown: word = was
+            }
+            if byHandNeedsYou(word) && !byHandNeedsYou(was) {
+                events.append(AgentEvent(date: now, game: game.name, message: GameRowWords.needsAgain(look.note), failed: false))
+            }
+            memory.state = word
+            memory.build = build
+            memory.catalog = version
+            memory.checked = now
+            state.games[key] = memory
+        }
         return events
     }
 

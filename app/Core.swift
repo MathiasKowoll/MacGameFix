@@ -286,6 +286,12 @@ struct Game: Decodable, Identifiable, Hashable {
     /// installer's MGVF-BY-HAND-BROKEN line): "Compile again", "Needs a new Live Editor". The
     /// global "Needs repair" says nothing of what to do. Absent from catalogs older than the field.
     var byHandBroken: String? = nil
+    /// What its row says under that word, in place of the installer's reason (MGVF-BY-HAND-BROKEN-LINE):
+    /// FC 27's "The game updated. Live Editor works only with the version it was made for…".
+    var byHandBrokenLine: String? = nil
+    /// A page the person needs to do it again, as a button beside the row's own (MGVF-BY-HAND-PAGE):
+    /// its title and its address, FC 27's Live Editor's Page. Absent from catalogs older than the field.
+    var byHandPage: [String]? = nil
     /// What the window asks before installing such a fix (the installer's MGVF-BY-HAND-ASK line):
     /// the alert's title, its text and its first button. Absent from catalogs older than the field.
     var byHandAsk: [String]? = nil
@@ -1115,10 +1121,13 @@ enum Fixer {
     }
 
     /// --status as it ran, every line it wrote, and what look makes of them: for
-    /// a fix's report, which carries the installer's whole answer.
-    static func statusRun(_ game: Game, folder: URL, prefix: String?, catalog: URL) async -> (lines: [String], look: Look) {
+    /// a fix's report, which carries the installer's whole answer. `env`: more for the installer's
+    /// environment (MGVF_STATUS_ONLY=1 from the agent for a fix installed from the window only: an
+    /// installer that knows it answers --status whatever else it is given).
+    static func statusRun(_ game: Game, folder: URL, prefix: String?, catalog: URL,
+                          env more: [String: String] = [:]) async -> (lines: [String], look: Look) {
         let out = Collected()
-        let code = await run(game, folder: folder, prefix: prefix, catalog: catalog, ["--status"]) { out.add($0) }
+        let code = await run(game, folder: folder, prefix: prefix, catalog: catalog, ["--status"], env: more) { out.add($0) }
         return (out.all, look(of: out.all, code: code))
     }
 
@@ -1232,6 +1241,17 @@ final class InstallLock: @unchecked Sendable {
         if fd >= 0 { flock(fd, LOCK_UN); close(fd); fd = -1 }
     }
     deinit { release() }
+
+    /// Whether an installer holds the lock now (the window compiling Ori's shaders for half an hour):
+    /// asked without waiting, and let go at once.
+    static func held() -> Bool {
+        let fd = open(Paths.installLock.path, O_RDWR | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        if flock(fd, LOCK_EX | LOCK_NB) != 0 { return true }
+        flock(fd, LOCK_UN)
+        return false
+    }
 }
 
 // MARK: - What Steam says about a game folder

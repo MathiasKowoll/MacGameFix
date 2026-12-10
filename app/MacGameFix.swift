@@ -66,7 +66,7 @@ final class WindowLog: ObservableObject {
 
 @MainActor
 final class Model: ObservableObject {
-    @Published var hits: [Hit] = []
+    @Published var hits: [Hit] = [] { didSet { endReviewIfDone() } }
     @Published var libraries: [URL] = []
     @Published var busy = false {
         didSet {
@@ -137,7 +137,7 @@ final class Model: ObservableObject {
     let appCannot = AppUpdate.whyNot()
     private var updateTimer: Timer?
     /// What the agent knows of each marked game.
-    @Published var keptLines: [KeptLine] = []
+    @Published var keptLines: [KeptLine] = [] { didSet { endReviewIfDone() } }
     /// Only the games that need the user; the menu bar opens the window so.
     @Published var onlyReview = CommandLine.arguments.contains("--review")
     /// The tab in front: a row's Open Improvements or Open Settings brings another one forward.
@@ -287,7 +287,7 @@ final class Model: ObservableObject {
             rowsToRefresh.formUnion(named)
             refreshNamedRows()
         }
-        keptLines = KeptLine.all(settings: settings, state: state)
+        keptLines = KeptLine.all(settings: settings, state: state) + KeptLine.byHand(settings: settings, state: state)
         // One line for everything, as the menu bar has it; a line of this window's own
         // check stays until the agent has something else to say.
         if updateLine.isEmpty { updateLine = state.updateSummary }
@@ -352,7 +352,28 @@ final class Model: ObservableObject {
     }
 
     func keptLine(_ hit: Hit) -> KeptLine? { keptLines.first { $0.key == hit.key } }
-    var toReview: [KeptLine] { keptLines.filter(\.needsUser) }
+    /// The games the agent needs the person for: a kept game it could not keep, and a fix installed
+    /// from the window only that needs installing again (the menu's "Needs you: <game>…"), until its
+    /// row says it is in place again, which the agent sees at its next pass.
+    var toReview: [KeptLine] { Self.toReview(keptLines, hits: hits) }
+    func needsReview(_ hit: Hit) -> Bool { Self.needsReview(hit, keptLines) }
+    nonisolated static func toReview(_ lines: [KeptLine], hits: [Hit]) -> [KeptLine] {
+        lines.filter { line in
+            line.needsUser && !(line.byHand && hits.contains { $0.key == line.key && !$0.crossOver && $0.state == .installed })
+        }
+    }
+    nonisolated static func needsReview(_ hit: Hit, _ lines: [KeptLine]) -> Bool {
+        guard let line = lines.first(where: { $0.key == hit.key }), line.needsUser else { return false }
+        return !(line.byHand && hit.state == .installed)
+    }
+    /// Only the games that need you stays on while one is left, and goes off by itself after the last
+    /// (a fix installed by hand that is in place again, a kept game the agent put back): the list is
+    /// never left empty with no toggle to turn it off. Until 2026-12-09 nothing turned it off but the
+    /// toggle, which goes with the last game.
+    nonisolated static func reviewStays(_ on: Bool, toReview: [KeptLine]) -> Bool { on && !toReview.isEmpty }
+    private func endReviewIfDone() {
+        if onlyReview && !Self.reviewStays(onlyReview, toReview: toReview) { onlyReview = false }
+    }
 
     /// Stops keeping a game whose folder is gone. It is the user taking the game's Keep off, so
     /// the agent does not take it up again by itself should Steam put it back (Agent.adoptFound).
@@ -945,6 +966,12 @@ final class Model: ObservableObject {
                 let probed = await probe(hits[i])
                 if let j = hits.firstIndex(where: { $0.id == id }) { hits[j] = probed }
             }
+            let watch = Self.byHandToWatch(settings.byHandInstalled, hits: hits)
+            if !watch.isEmpty {
+                settings.byHandInstalled += watch
+                saveSettings()
+                refreshEvents()
+            }
             let folders = hits.filter { !$0.crossOver }.map { ($0.id, $0.folder) }
             hitAppids = await Task.detached { () -> [String: String] in
                 var map: [String: String] = [:]
@@ -1212,6 +1239,12 @@ final class Model: ObservableObject {
                     if h.outcome != nil && !h.outcomeStopped { failed += 1 }
                     h.selected = false
                     hits[j] = h
+                    // A fix installed from the window only that went in is watched by the agent from
+                    // now on, read-only (Agent.byHandPass), and one taken out no longer.
+                    if !hit.crossOver && hit.game.byHand != nil {
+                        if install && h.state == .installed { recordByHand(h, installed: true) }
+                        else if !install && took { recordByHand(h, installed: false) }
+                    }
                     // What to do before playing, after an install that worked (MGVF-BY-HAND-AFTER): FC 27's
                     // first Play, F9 and squads, and the warning, which only the log had. It takes
                     // seconds, so no notification ever said it.
@@ -1250,6 +1283,28 @@ final class Model: ObservableObject {
         if update { env["MGVF_UPDATE"] = "1" }
         if install, let folder = game.byHandFolder, env[folder.variable] == nil { env[folder.variable] = "keep" }
         return env
+    }
+
+    /// A fix installed from the window only, recorded for the agent after an install that worked
+    /// (AutoSettings.byHandInstalled) with its folder and prefix, or taken out after a removal.
+    func recordByHand(_ hit: Hit, installed: Bool) {
+        settings.byHandInstalled.removeAll { $0.key == hit.key }
+        if installed { settings.byHandInstalled.append(Self.byHandRecord(hit)) }
+        saveSettings()
+        refreshEvents()
+    }
+    nonisolated static func byHandRecord(_ hit: Hit) -> KeptGame {
+        KeptGame(name: hit.game.name, folder: hit.folder.path,
+                 prefixes: hit.game.needsPrefix ? hit.chosen.map(\.path.path) : [])
+    }
+
+    /// The fixes installed from the window only that a look finds in place and that are not recorded
+    /// for the agent: those installed before the agent watched such fixes (before 2026-12-09), so that
+    /// Ori's shaders compiled then are watched too. Recorded at each Scan (Model.scan).
+    nonisolated static func byHandToWatch(_ recorded: [KeptGame], hits: [Hit]) -> [KeptGame] {
+        let known = Set(recorded.map(\.key))
+        return hits.filter { !$0.crossOver && $0.game.byHand != nil && $0.state == .installed && !known.contains($0.key) }
+            .map(byHandRecord)
     }
 
     /// Stop under a row whose fix is being installed: the installer gets a TERM and the row says
@@ -2174,10 +2229,39 @@ enum GameRowWords {
     /// to do again and an older build: what is missing, what changed. Not where a blocker shows, which
     /// says the reason itself (a row waiting for a recipe, one that cannot be installed), so it is
     /// never said twice. Orange where the person has something to do.
+    /// A fix installed from the window only whose catalog says what to do when it must be done
+    /// again (MGVF-BY-HAND-BROKEN-LINE) says that instead: FC 27's "The game updated. Live Editor
+    /// works only with the version it was made for…", where its installer says only that the game
+    /// updated. The installer's reason stays in the line's help.
     static func why(_ hit: Hit) -> Line? {
-        guard hit.blocker == nil, [.half, .broken, .outdated].contains(hit.state),
-              let n = hit.note?.trimmingCharacters(in: .whitespaces), !n.isEmpty else { return nil }
+        guard hit.blocker == nil, [.half, .broken, .outdated].contains(hit.state) else { return nil }
+        if !hit.crossOver, hit.game.byHand != nil, hit.state == .broken, let line = hit.game.byHandBrokenLine {
+            return Line(text: line, orange: true)
+        }
+        guard let n = hit.note?.trimmingCharacters(in: .whitespaces), !n.isEmpty else { return nil }
         return Line(text: sentence(n), orange: hit.state != .outdated)
+    }
+
+    /// The page beside the button of a fix installed from the window only that must be done again
+    /// (MGVF-BY-HAND-PAGE): FC 27's Live Editor's Page, where its author puts the version for a game
+    /// update. Nil for any other state, and where a blocker says what is missing first.
+    static func page(_ hit: Hit) -> (title: String, url: URL)? {
+        guard !hit.crossOver, hit.game.byHand != nil, hit.blocker == nil, hit.state == .broken,
+              let p = hit.game.byHandPage, p.count == 2, let url = URL(string: p[1]), url.scheme == "https" else { return nil }
+        return (p[0], url)
+    }
+
+    /// What the agent says, once, when a fix installed from the window only needs installing again
+    /// (Agent.byHandPass): its installer's reason, as the end of the sentence. The notification's
+    /// title is the game.
+    static func needsAgain(_ why: String?) -> String {
+        guard var w = why?.trimmingCharacters(in: .whitespaces), !w.isEmpty else { return "Its fix needs installing again." }
+        while w.hasSuffix(".") { w.removeLast() }
+        // A capital that only starts the sentence goes ("The compiled shaders are gone…"), not one
+        // of a name ("MacGameFix has…", "macOS changed…").
+        let first = w.prefix { $0 != " " }
+        if !first.dropFirst().contains(where: \.isUppercase) { w = w.prefix(1).lowercased() + w.dropFirst() }
+        return "Its fix needs installing again: " + w + "."
     }
 
     /// An installer's words as a row shows them: a capital first, but not in a name that has its own
@@ -2661,10 +2745,10 @@ struct GamesView: View {
         var id: String { hit?.id ?? "fix|" + game.name }
     }
 
-    /// The rows the filter shows (GameRowWords.shows), and with Only the marked games to review,
+    /// The rows the filter shows (GameRowWords.shows), and with Only the games that need you,
     /// those the agent needs the user for.
     private func shows(_ hit: Hit) -> Bool {
-        if model.onlyReview && model.keptLine(hit)?.needsUser != true { return false }
+        if model.onlyReview && !model.needsReview(hit) { return false }
         return GameRowWords.shows(hit, crossOver: scope == .crossOver, filter: filter)
     }
 
@@ -2757,8 +2841,8 @@ struct GamesView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                if !model.toReview.isEmpty {
-                    Toggle("Only the marked games to review (\(model.toReview.count))", isOn: $model.onlyReview)
+                if !model.toReview.isEmpty || model.onlyReview {
+                    Toggle("Only the games that need you (\(model.toReview.count))", isOn: $model.onlyReview)
                         .font(.appCallout)
                 }
                 Spacer()
@@ -3209,15 +3293,18 @@ struct GameStatusCell: View {
             // A fix installed from the window only has its button here, as Requires has Install…
             // for an improvement (the user, 2026-12-09): no selecting and no Install Selected.
             if let title = GameRowWords.button(hit) {
+                // Bordered: in a Table row a plain button draws as grey text, which read as a label
+                // and not as something to click (seen in a dev build, 2026-12-09).
                 Button(title) { model.installByHand(hit) }
-                    .controlSize(.mini).disabled(model.busy)
+                    .buttonStyle(.bordered).controlSize(.small).disabled(model.busy)
                     .help(hit.game.byHand ?? "")
             }
             // What it does and what it takes, under a fix installed from the window only that is not
             // in yet (MGVF-BY-HAND-LINE): Ori's "Stops the hitching… Takes 5 to 30 minutes…".
             if let line = GameRowWords.byHandLine(hit) {
+                // A Table row is only as tall as a limit asks: with none it is one line.
                 Text(line).font(.appNote).foregroundStyle(.secondary)
-                    .lineLimit(3).fixedSize(horizontal: false, vertical: true).help(line)
+                    .lineLimit(5).fixedSize(horizontal: false, vertical: true).help(line)
             }
             // What went wrong in the last install or removal, in the installer's words
             // (GameRowWords.failure), and every line of that run behind Show Details…. A Stop the
@@ -3242,8 +3329,19 @@ struct GameStatusCell: View {
             // What the installer says of a fix half in place, one to do again or an older build (its
             // "Why:" line), where no blocker says it already: what is missing, what changed.
             if let why = GameRowWords.why(hit) {
+                // A catalog's own line (MGVF-BY-HAND-BROKEN-LINE) keeps the installer's reason in its help.
+                // A fix installed by hand is never cut short: what it says is what the person does next
+                // (FC 27's line, Ori's caveat after a game update).
+                let help = why.text + (hit.game.byHandBrokenLine == why.text ? (hit.note.map { "\n\n" + GameRowWords.sentence($0) } ?? "") : "")
                 Text(why.text).font(.appNote).foregroundStyle(why.orange ? Color.orange : Color.secondary)
-                    .lineLimit(3).fixedSize(horizontal: false, vertical: true).help(why.text)
+                    .lineLimit(hit.game.byHand != nil && !hit.crossOver ? nil : 3)
+                    .fixedSize(horizontal: false, vertical: true).help(help)
+            }
+            // Where the person gets what the row's button asks for (MGVF-BY-HAND-PAGE): FC 27's Live
+            // Editor's Page, for the version made for the game's update.
+            if let page = GameRowWords.page(hit) {
+                Button(page.title) { NSWorkspace.shared.open(page.url) }
+                    .controlSize(.mini).help(page.url.absoluteString)
             }
             // What happens next to a fix that goes in by itself (GameRowWords.next), with the tab it
             // asks for: Keep checked or unchecked changes it at once.
@@ -5041,7 +5139,11 @@ enum Entry {
             for line in lines {
                 print("\(line.name) | \(line.word)\(line.detail.map { " | " + $0 } ?? "")\(line.report == nil ? "" : " | report")")
             }
+            for line in KeptLine.byHand(settings: settings, state: state) {
+                print("needs you | \(line.needsYouItem)\(line.detail.map { " | " + $0 } ?? "")")
+            }
             if let version = state.waitingApp { print("app | Update to MacGameFix \(version)…") }
+            print("look now | " + (KeptLine.lookable(settings: settings, kept: lines) ? "on" : "off"))
             exit(0)
         }
         if args.contains("--updates-report") {
@@ -5155,6 +5257,33 @@ enum Entry {
             }
             exit(0)
         }
+        // The NotProton games found, each asked --status as the window asks it, with the prefixes a
+        // kept game was marked with.
+        @Sendable func probedRows(_ settings: AutoSettings, catalog dir: URL) async -> [Hit] {
+            var found = Libraries.find(Catalog.games(in: dir), extra: [], crossOver: Set(settings.crossOverGames))
+                .hits.filter { !$0.crossOver }
+            for i in found.indices where found[i].game.needsPrefix {
+                if let kept = settings.kept.first(where: { $0.key == found[i].key }) {
+                    let chosen = found[i].prefixes.filter { kept.prefixes.contains($0.path.path) }
+                    if !chosen.isEmpty { found[i].chosen = chosen }
+                }
+            }
+            var hits: [Hit] = []
+            for hit in found { hits.append(await Model.probed(hit, catalog: dir)) }
+            return hits
+        }
+        if args.contains("--by-hand-watch") {
+            // What a Scan records for the agent (Model.byHandToWatch): the fixes installed from the
+            // window only that are in place and not recorded yet. Prints each game recorded.
+            wait {
+                var settings = AutoSettings.load()
+                let watch = Model.byHandToWatch(settings.byHandInstalled,
+                                                hits: await probedRows(settings, catalog: Catalog.active().dir))
+                if !watch.isEmpty { settings.byHandInstalled += watch; settings.save() }
+                for kept in watch { print("watched | " + kept.name) }
+                return 0
+            }
+        }
         if args.contains("--games-rows") {
             // What Games shows for each NotProton game, as GameRowWords says it: the bar's sentence,
             // then for each game its state, why nothing can be done yet, the line under it, its own
@@ -5166,16 +5295,7 @@ enum Entry {
                 let ahead = settings.gameFixes == true ? nil : GameFixesAhead.state()
                 let entry = settings.gameFixes == true || ahead == .inPlace || ahead == .behind
                 let agentOn = LaunchAgent.enabled
-                var found = Libraries.find(Catalog.games(in: dir), extra: [], crossOver: Set(settings.crossOverGames))
-                    .hits.filter { !$0.crossOver }
-                for i in found.indices where found[i].game.needsPrefix {
-                    if let kept = settings.kept.first(where: { $0.key == found[i].key }) {
-                        let chosen = found[i].prefixes.filter { kept.prefixes.contains($0.path.path) }
-                        if !chosen.isEmpty { found[i].chosen = chosen }
-                    }
-                }
-                var hits: [Hit] = []
-                for hit in found { hits.append(await Model.probed(hit, catalog: dir)) }
+                let hits = await probedRows(settings, catalog: dir)
                 func said(_ line: GameRowWords.Line) -> String {
                     (line.orange ? "orange: " : "") + line.text + (line.go.map { " [\($0.rawValue)]" } ?? "")
                 }
@@ -5189,11 +5309,22 @@ enum Entry {
                                                    declined: settings.keepDeclined.contains(hit.key)).map(said)
                                  ?? GameRowWords.byHandLine(hit) ?? "no line")
                     parts.append(GameRowWords.button(hit).map { "button " + $0 } ?? "no button")
+                    if let page = GameRowWords.page(hit) { parts.append("page " + page.title + " " + page.url.absoluteString) }
                     parts.append(GameRowWords.byHandHelp(hit.game).map { "hand: " + $0 } ?? (kept ? "Keep on" : "Keep off"))
                     if GameRowWords.removable(hit) { parts.append("Remove Fix…: " + GameRowWords.removeText(hit.game)) }
                     let filters = GamesView.GamesFilter.allCases.filter { GameRowWords.shows(hit, crossOver: false, filter: $0) }
                     parts.append("in " + filters.map(\.rawValue).joined(separator: ", "))
                     print(parts.joined(separator: " | "))
+                }
+                // With --review, the window as the menu bar opens it (--review): the toggle, whether it
+                // stays on with the rows as they are now, and the games it lists.
+                if args.contains("--review") {
+                    let state = AgentState.load()
+                    let lines = KeptLine.all(settings: settings, state: state) + KeptLine.byHand(settings: settings, state: state)
+                    let left = Model.toReview(lines, hits: hits)
+                    let on = Model.reviewStays(true, toReview: left)
+                    print("review | " + (left.isEmpty ? "no toggle" : "Only the games that need you (\(left.count))")
+                          + " | " + (on ? "on | " + hits.filter { Model.needsReview($0, lines) }.map(\.game.name).joined(separator: ", ") : "off"))
                 }
                 return 0
             }
