@@ -1118,7 +1118,7 @@ final class Model: ObservableObject {
         // after a game update, the shaders after a macOS update). Install Selected in the CrossOver
         // tab skips it: Ori's shaders compile for minutes.
         let targets = (only ?? selected).filter {
-            install ? $0.blocker == nil && ($0.state != .installed || movesWay($0) || (again && $0.game.byHand != nil))
+            install ? $0.blocker == nil && ($0.state != .installed || movesWay($0) || again)
                     : $0.state != .absent
         }
         guard !targets.isEmpty else {
@@ -1350,8 +1350,11 @@ final class Model: ObservableObject {
     /// alert (MGVF-BY-HAND-ASK), which says what it takes and, where Steam quits first, says that
     /// too; then the person's folder, with the window's own panel (MGVF-BY-HAND-FOLDER). Update asks
     /// nothing: MacGameFix's newer parts go in and the folder in use stays.
-    func installByHand(_ hit: Hit) {
-        guard !busy, GameRowWords.button(hit) != nil else { return }
+    /// A fix that goes in by itself takes the same way from its own button (GameRowWords.button)
+    /// and, installed, from Install Again in the context menu (`again`): its catalog has no alert or
+    /// folder, so only the running game, the free space and Steam are looked at, as apply does.
+    func installByHand(_ hit: Hit, again: Bool = false) {
+        guard !busy, GameRowWords.button(hit) != nil || (again && GameRowWords.installAgain(hit)) else { return }
         let game = hit.game
         if isRunning(game) {
             plainAlert(GameRowWords.closeFirst(game), GameRowWords.closeFirstText)
@@ -2338,7 +2341,11 @@ enum GameRowWords {
                 return Line(text: "NotProton's plugins cannot load this fix here" + (hit.rowWhy.map { ": " + $0 } ?? "") + ".",
                             orange: true)
             }
-            if !adoptable { return Line(text: "Turn Keep on to have it installed.", orange: true) }
+            if !adoptable {
+                // Its own button puts it right now (button): Keep is what follows it after that.
+                if hit.state != .absent { return Line(text: "Or turn Keep on to have it put right by itself.") }
+                return Line(text: "Turn Keep on to have it installed.", orange: true)
+            }
         }
         if !agentOn {
             let what = hit.state == .absent ? "puts it in" : hit.state == .outdated ? "puts the newer fix in" : "puts it right"
@@ -2382,8 +2389,19 @@ enum GameRowWords {
     /// Its verbs are its catalog's (MGVF-BY-HAND-BUTTONS): Ori's "Compile Shaders…" and "Compile
     /// Again…", FC 27's "Choose Live Editor…", "Install Again…" and, to do again, "Choose New Live
     /// Editor…"; without the line, Install… and Install Again….
+    /// A fix that goes in by itself has one too once it is in place but not right: Install Again for
+    /// a half or broken one, Update for an older build. Its Keep or the agent would put it right
+    /// later, or never with Keep off; here it goes in now (the user, 2026-12-09: Red Dead Redemption
+    /// 2 read "Half installed" with nothing to click). One not installed still goes in by itself.
     static func button(_ hit: Hit) -> String? {
-        guard !hit.crossOver, hit.game.byHand != nil, hit.blocker == nil, hit.state != .unknown else { return nil }
+        guard !hit.crossOver, hit.blocker == nil, hit.state != .unknown, !hit.notNeededHere else { return nil }
+        guard hit.game.byHand != nil else {
+            switch hit.state {
+            case .outdated: return "Update"
+            case .half, .broken: return "Install Again"
+            default: return nil
+            }
+        }
         let verbs = hit.game.byHandButtons ?? []
         switch hit.state {
         case .absent: return verbs.first ?? "Install…"
@@ -2391,6 +2409,13 @@ enum GameRowWords {
         case .broken where verbs.count > 2: return verbs[2]
         default: return verbs.count > 1 ? verbs[1] : "Install Again…"
         }
+    }
+
+    /// Install Again in the row's context menu: a fix that goes in by itself and is in place, put in
+    /// again now (a NotProton row's file put back, the launch options written again). A fix installed
+    /// from the window only has its own button for that; one not right has Install Again or Update.
+    static func installAgain(_ hit: Hit) -> Bool {
+        !hit.crossOver && hit.game.byHand == nil && hit.blocker == nil && !hit.notNeededHere && hit.state == .installed
     }
 
     /// The grey line under a fix installed from the window only that is not installed yet, and that
@@ -2997,6 +3022,11 @@ struct GamesView: View {
                         // keeps Remove Selected. Whatever the game's prefix.
                         if scope == .notProton && GameRowWords.removable(hit) {
                             Button("Remove Fix…") { model.removeByHand(hit) }
+                                .disabled(model.busy)
+                        }
+                        // A fix that goes in by itself, in place: put in again now, whatever its Keep.
+                        if scope == .notProton && GameRowWords.installAgain(hit) {
+                            Button("Install Again") { model.installByHand(hit, again: true) }
                                 .disabled(model.busy)
                         }
                         if model.steamPlayPrefix(hit) != nil { PrefixRunItems(hit: hit, model: model) }
@@ -5312,6 +5342,7 @@ enum Entry {
                     if let page = GameRowWords.page(hit) { parts.append("page " + page.title + " " + page.url.absoluteString) }
                     parts.append(GameRowWords.byHandHelp(hit.game).map { "hand: " + $0 } ?? (kept ? "Keep on" : "Keep off"))
                     if GameRowWords.removable(hit) { parts.append("Remove Fix…: " + GameRowWords.removeText(hit.game)) }
+                    if GameRowWords.installAgain(hit) { parts.append("menu Install Again") }
                     let filters = GamesView.GamesFilter.allCases.filter { GameRowWords.shows(hit, crossOver: false, filter: $0) }
                     parts.append("in " + filters.map(\.rawValue).joined(separator: ", "))
                     print(parts.joined(separator: " | "))
