@@ -256,6 +256,9 @@ struct AgentEvent: Codable, Identifiable {
 struct GameMemory: Codable {
     var build = ""
     var catalog = 0
+    /// The NotProton the game was last looked at with (NotProtonVersion.build): another one may
+    /// read rows with other limits, and the rows MacGameFix wrote for it are written again.
+    var notproton = ""
     var checked = Date.distantPast
     var state = ""
 
@@ -265,6 +268,7 @@ struct GameMemory: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         build = try c.decodeIfPresent(String.self, forKey: .build) ?? ""
         catalog = try c.decodeIfPresent(Int.self, forKey: .catalog) ?? 0
+        notproton = try c.decodeIfPresent(String.self, forKey: .notproton) ?? ""
         checked = try c.decodeIfPresent(Date.self, forKey: .checked) ?? .distantPast
         state = try c.decodeIfPresent(String.self, forKey: .state) ?? ""
     }
@@ -774,6 +778,7 @@ enum Agent {
                     var keptMemory = GameMemory()
                     keptMemory.build = one.build
                     keptMemory.catalog = version
+                    keptMemory.notproton = NotProtonVersion.build() // as the loop after this one reads it
                     keptMemory.checked = now
                     keptMemory.state = one.after == .installed ? "installed" : "notneeded"
                     state.games[one.key] = keptMemory
@@ -868,6 +873,8 @@ enum Agent {
         // not asked again here. Where each game is played, as the window lists it (Libraries.Placement).
         let keptNow = adopted.settings ?? seeded
         let placement = Libraries.Placement(chosen: Set(keptNow.crossOverGames))
+        // Read once a pass: a game is looked at again when another NotProton came in.
+        let notproton = NotProtonVersion.build()
         for kept in keptNow.kept {
             guard let game = games.first(where: { $0.name == kept.name }) else { continue }
             // Installed from the window only: it works for minutes (Game.byHand).
@@ -879,7 +886,7 @@ enum Agent {
             if let steam, !steam.settled { continue } // Steam is still writing the game.
             let build = steam?.buildid ?? ""
             let catalog = manifest?.version ?? 0
-            let changed = memory.build != build || memory.catalog != catalog
+            let changed = memory.build != build || memory.catalog != catalog || memory.notproton != notproton
             guard changed || everything || now.timeIntervalSince(memory.checked) > recheck else { continue }
             if isRunning(game) { continue } // Looked at again once it is closed.
 
@@ -985,6 +992,7 @@ enum Agent {
             if refused { memory.state = "blocked" }
             memory.build = build
             memory.catalog = catalog
+            memory.notproton = notproton
             memory.checked = now
             state.games[kept.key] = memory
             if let event { events.append(event) }

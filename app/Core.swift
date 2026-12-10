@@ -950,13 +950,27 @@ enum Notes {
             var lead = item.trimmingCharacters(in: .whitespaces)
             if lead.hasPrefix("**"), let end = lead.dropFirst(2).range(of: "**") {
                 lead = String(lead.dropFirst(2)[..<end.lowerBound])
-            } else if let stop = lead.range(of: ". ") {
-                lead = String(lead[..<stop.upperBound])
+            } else if let stop = firstSentenceEnd(lead) {
+                lead = String(lead[..<stop])
             }
             lead = lead.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
                 .trimmingCharacters(in: .whitespaces)
             return lead.isEmpty ? nil : lead
         }.prefix(limit).map { $0 }
+    }
+
+    /// Where the first sentence ends: after the first ". " that does not close an
+    /// abbreviation of single letters, as "A.O.T. 3" does. Until 2026-12-09 the first ". "
+    /// ended it, and the fixes catalog's note for A.O.T. 3 DEMO read "A.O.T." alone.
+    static func firstSentenceEnd(_ text: String) -> String.Index? {
+        var from = text.startIndex
+        while let stop = text.range(of: ". ", range: from..<text.endIndex) {
+            let word = text[..<stop.lowerBound].split(separator: " ").last ?? ""
+            let parts = word.split(separator: ".", omittingEmptySubsequences: false)
+            if !parts.allSatisfy({ $0.count == 1 && $0.first!.isLetter }) { return stop.upperBound }
+            from = stop.upperBound
+        }
+        return nil
     }
 
     /// The same in one line, for a notification.

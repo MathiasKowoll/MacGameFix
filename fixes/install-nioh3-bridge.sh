@@ -18,6 +18,14 @@
 # takes the plain name once it is in the game's folder. The two games' AGS
 # builds do not even export the same symbols.
 #
+# THE CURSOR. In play, Nioh 3 re-centres the cursor the way A.O.T. 3 DEMO does (same Koei Tecmo
+# engine): SetCursorPos to where the cursor already is, again and again, and Wine 11.21's server
+# queues a WM_MOUSEMOVE for each (setcursorpos.c says the whole of it, and where Proton fixed it).
+# Loaded by NotProton's Game fix row, setcursorpos.dll skips the calls that would not move the
+# cursor (GFR_MORE). By hand on 2026-12-08: 34,603 calls skipped and 667 passed on in 16 minutes
+# of play, which felt smoother; some crackle in the sound stayed. Nioh 3 never froze as the demo
+# does. Beside the game, and on CrossOver, there is the bridge alone.
+#
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # WHAT THIS SCRIPT IS FOR, in a form something other than a human can read.
@@ -34,7 +42,8 @@
 #
 # MGVF-SCOPE: folder
 # MGVF-GAME: Nioh 3 | Nioh3.exe | 
-# MGVF-WHY: Cutscene runs with sound, picture black. Same bridge as DYNASTY WARRIORS on a different carrier; its VP9 is decoded by the fix's own reader, since Preview's decoder draws magenta blocks into it.
+# MGVF-WHY: Cutscene runs with sound, picture black. Same bridge as DYNASTY WARRIORS on a different carrier; its VP9 is decoded by the fix's own reader, since Preview's decoder draws magenta blocks into it. By NotProton's Game fix row, a SetCursorPos that is not made when the cursor is already there spares the game a message for each re-centring in play.
+# MGVF-LOG: setcursorpos.log
 # MGVF-WAYS: folder plugin
 
 set -euo pipefail
@@ -83,10 +92,12 @@ is_ours() { [ -f "$1" ] && LC_ALL=C grep -qa "$MARKER" "$1"; }
 # it can be done; an install that names no way keeps the one in place. The files it uses are
 # named here: the app carries what its installers name.
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
-           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl" "$HERE/setcursorpos.dll")
 # The marker goes with the fix in NotProton's plugins too: the bridge looks for it beside itself.
 GFR_NOTES=("$(basename "$FIRST")|$FIRST_TEXT")
 . "$HERE/game-fix-row.sh"
+# The cursor's fix, loaded beside the bridge with the game's import of SetCursorPos pointed at it.
+GFR_MORE=("$HERE/setcursorpos.dll|Nioh3.exe|user32.dll:SetCursorPos")
 gfr_setup "$GAME" "Nioh3.exe" "$PROXY" "$READER"
 gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
@@ -130,6 +141,7 @@ if is_ours "$LIVE" && [ -f "$REAL" ]; then
     && printf '%s\n' "$FIRST_TEXT" > "$FIRST" || {
     echo "error: could not copy the reader beside the game" >&2; exit 1; }
   echo "installed — the bridge and its reader are up to date"
+  echo "  the SetCursorPos fix goes in only by NotProton's Game fix row: install with --plugin"
   exit 0
 fi
 
@@ -194,3 +206,5 @@ echo "  the video bridge is in place, and its VP9 is decoded by the fix's own re
 # Its videos are WebM. A stock 26.3 opens none, and the game gives up before the
 # bridge or the reader is reached: black panels, no crash (measured 2026-12-01).
 echo "  its videos are WebM: they need a CrossOver that opens it, Preview 27 as it ships, or 26.3 with the codec staged"
+# Beside the game nothing takes the game's import of SetCursorPos (setcursorpos.c).
+echo "  the SetCursorPos fix goes in only by NotProton's Game fix row: install with --plugin"

@@ -217,6 +217,38 @@ np_knows_field() {
 # "1" or "0" for awk.
 np_knows_flag() { if np_knows_field "$1"; then printf 1; else printf 0; fi; }
 
+# The most "apps" lines NotProton takes in one row; a 17th made 1.3.0 refuse the whole row. Each
+# tool's run script has the reader's field table, the names on one line and their limits on the
+# next, so this follows the NotProton installed, a build of one's own too. The fewest of the
+# tools, as one file serves them all, and 16 where none says, as for a package, which is for a
+# NotProton that can load its library (MGVF_NOTPROTON_FIELDS above). The NotProton app's own copy
+# of the script counts too: Steam's tools are written again from it only at Steam's next start,
+# and a row with more games than an older NotProton just put back takes would be refused whole
+# for every game. MGVF_NOTPROTON_APP names the app for a test, MGVF_NOTPROTON_APPS_MAX the answer.
+np_apps_max() {
+  if [ -n "${MGVF_NOTPROTON_APPS_MAX:-}" ]; then printf '%s' "$MGVF_NOTPROTON_APPS_MAX"; return; fi
+  local run n most="" tools=0 a
+  set -- "${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"/compatibilitytools.d/[Nn]ot[Pp]roton*/run
+  for run in "$@"; do [ -f "$run" ] && tools=1; done
+  if [ "$tools" = 1 ]; then
+    if [ -n "${MGVF_NOTPROTON_APP+x}" ]; then a="$MGVF_NOTPROTON_APP"; else
+      a="/Applications/NotProton.app"; [ -d "$a" ] || a="$HOME/Applications/NotProton.app"; fi
+    set -- "$@" "$a"/Contents/Resources/*.bundle/Contents/Resources/payload/run
+  fi
+  for run in "$@"; do
+    [ -f "$run" ] || continue
+    n="$(LC_ALL=C /usr/bin/awk '
+      names == "" && /split\("label description/ { s = $0; sub(/^[^"]*"/, "", s); sub(/".*/, "", s); names = s; next }
+      names != "" { if ($0 ~ /split\("[0-9 ]+"/) { s = $0; sub(/^[^"]*"/, "", s); sub(/".*/, "", s)
+                      k = split(names, f, " "); split(s, m, " "); for (i = 1; i <= k; i++) if (f[i] == "apps") print m[i] + 0 }
+                    exit }' "$run")"
+    case "$n" in ''|*[!0-9]*) n=16 ;; esac
+    [ "$n" -ge 16 ] || n=16
+    if [ -z "$most" ] || [ "$n" -lt "$most" ]; then most="$n"; fi
+  done
+  printf '%s' "${most:-16}"
+}
+
 # Fields a row does not work without: a record that carries one is written only where every
 # NotProton in Steam reads it.
 NP_ROW_FIELDS="steam_client"
@@ -367,7 +399,7 @@ np_shared_expected() {
   printf '# MacGameFix writes this file for the games whose fixes use its rows, and removes it with the last of them; edits do not last.\n'
   NP_TABLE="$table" NP_CHOICES="$(np_shared_choices)" np_shared_records | NP_TABLE="$table" NP_CHOICES="$(np_shared_choices)" \
     NP_EVERY="$(/usr/bin/sed -n 's/^# every game = //p' "$(np_shared_template)" 2>/dev/null)" \
-    /usr/bin/awk -v group="$NP_SHARED_GROUP" -v apps="$apps" -v max="$NP_CHOICES_MAX" \
+    /usr/bin/awk -v group="$NP_SHARED_GROUP" -v apps="$apps" -v max="$NP_CHOICES_MAX" -v amax="$(np_apps_max)" \
       -v nf="$(np_knows_flag needed_for)" -v im="$(np_knows_flag improves)" '
     BEGIN { n = split(ENVIRON["NP_TABLE"], rows, "\n"); for (i = 1; i <= n; i++) { split(rows[i], f, " "); use[f[2]] = use[f[2]] " " f[1] }
             n = split(ENVIRON["NP_EVERY"], f, " "); for (i = 1; i <= n; i++) every[f[i]] = 1
@@ -400,8 +432,8 @@ np_shared_expected() {
           }
         }
         delete taken
-        # NotProton takes 16 apps a row: a row that more games use is shown on the page of every game.
-        if (apps && !(id in every)) { m = split(use[id], a, " "); if (m <= 16) for (k = 1; k <= m; k++) if (a[k] != 0) print "apps = " a[k] }
+        # NotProton takes amax apps a row (np_apps_max): a row that more games use is shown on the page of every game.
+        if (apps && !(id in every)) { m = split(use[id], a, " "); if (m <= amax) for (k = 1; k <= m; k++) if (a[k] != 0) print "apps = " a[k] }
       }
       id = ""; nb = 0
     }
