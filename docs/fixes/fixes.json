@@ -2,6 +2,115 @@
   "repository": "https://github.com/MathiasKowoll/MacGameFix",
   "games": [
     {
+      "title": "A.O.T. 3 DEMO",
+      "installer": "install-aot3-fix.sh",
+      "scope": "folder",
+      "executable": "AOT3_Demo.exe",
+      "carrierDirectory": null,
+      "alsoRuns": [],
+      "summary": "Menu video runs with sound, picture black, and in play the picture stops while the sound goes on. Nioh 3's video bridge shows the video; a SetCursorPos that is not made when the cursor is already there ends the freeze, by NotProton's Game fix row only.",
+      "page": "legacy/wiki/A-O-T-3-Demo.md",
+      "installs": [
+        "amd_ags_x64-nioh3.dll",
+        "mgvf-asf-reader-LICENCES.md",
+        "mgvf-asf-reader.dll",
+        "pe.pl",
+        "setcursorpos.dll"
+      ],
+      "builtFrom": [
+        "dwo-video-bridge.c",
+        "setcursorpos.c",
+        "asf-reader.c",
+        "wmv-dmo.c",
+        "wm-reader.c",
+        "dshow-graph.c"
+      ],
+      "license": "GPL-3.0-or-later",
+      "credits": [],
+      "excerpts": [
+        {
+          "file": "fixes/setcursorpos.c",
+          "symbol": "SetCursorPos",
+          "note": "The game's import of SetCursorPos reaches this. A call that would not move the cursor returns TRUE and is not made, so Wine's server queues no WM_MOUSEMOVE for it; any other goes to user32's own.",
+          "language": "c",
+          "startLine": 77,
+          "endLine": 87,
+          "commit": "804018d12a8dc18062d385b55c76b18b8d86ad0d",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/804018d12a8dc18062d385b55c76b18b8d86ad0d/fixes/setcursorpos.c#L77-L87",
+          "code": "__declspec(dllexport) BOOL WINAPI SetCursorPos(int x, int y)\n{\n    POINT p;\n    if (GetCursorPos(&p) && p.x == x && p.y == y)\n    {\n        InterlockedIncrement(&skipped);\n        return TRUE;\n    }\n    InterlockedIncrement(&passed);\n    return real_set_cursor_pos ? real_set_cursor_pos(x, y) : FALSE;\n}"
+        },
+        {
+          "file": "fixes/dwo-video-bridge.c",
+          "symbol": "d3d12_open_shared_handle",
+          "note": "Nioh 3's bridge, unchanged: the D3D12 renderer opens the handle of a frame decoded on the D3D11 device, and the bridge answers with a texture on the game's own device that carries the frame across.",
+          "language": "c",
+          "startLine": 2164,
+          "endLine": 2216,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2164-L2216",
+          "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : \"\");\n    }\n    if (handle == BRIDGE_HANDLE)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource)) return E_NOINTERFACE;\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return real_open_shared_handle(self, handle, iid, out);\n}"
+        }
+      ],
+      "symptom": "The menu's background video runs with sound and a black picture. In play the picture stops while the sound goes on; Cmd-Tab makes it move a few frames",
+      "cause": "The video: frames decoded on a D3D11 device never reach the D3D12 renderer, as in Nioh 3. The freeze: the game re-centres the cursor on almost every message and Wine 11.21's server queues a `WM_MOUSEMOVE` for each `SetCursorPos`, so the game's message loop never ends and its frame never runs",
+      "fix": "Nioh 3's video bridge on `amd_ags_x64.dll`, with its VP9 decoded by the fix's own reader; and `setcursorpos.dll`, which does not make a `SetCursorPos` call that would not move the cursor. The second is loaded only by NotProton's Game fix row",
+      "backend": "**D3DMetal**, D3D12",
+      "crossover": "Preview 27.0.0.41303 through NotProton (Rosetta), Game Porting Toolkit 4.0b3, M4 Max (2026-12-08)",
+      "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/A-O-T-3-Demo.md",
+      "graphicsBackend": "d3dmetal",
+      "gptk": null,
+      "notNeededFromGptk": null
+    },
+    {
+      "title": "A.O.T. 3",
+      "installer": "install-aot3-fix.sh",
+      "scope": "folder",
+      "executable": "AOT3.exe",
+      "carrierDirectory": null,
+      "alsoRuns": [],
+      "summary": "Menu video runs with sound, picture black, and in play the picture stops while the sound goes on. Nioh 3's video bridge shows the video; a SetCursorPos that is not made when the cursor is already there ends the freeze, by NotProton's Game fix row only.",
+      "page": "legacy/wiki/A-O-T-3.md",
+      "installs": [
+        "amd_ags_x64-nioh3.dll",
+        "mgvf-asf-reader-LICENCES.md",
+        "mgvf-asf-reader.dll",
+        "pe.pl",
+        "setcursorpos.dll"
+      ],
+      "builtFrom": [
+        "dwo-video-bridge.c",
+        "setcursorpos.c",
+        "asf-reader.c",
+        "wmv-dmo.c",
+        "wm-reader.c",
+        "dshow-graph.c"
+      ],
+      "license": "GPL-3.0-or-later",
+      "credits": [],
+      "excerpts": [
+        {
+          "file": "fixes/setcursorpos.c",
+          "symbol": "SetCursorPos",
+          "note": "The demo's fix, unchanged: the game's import of SetCursorPos reaches this. A call that would not move the cursor returns TRUE and is not made, so Wine's server queues no WM_MOUSEMOVE for it; any other goes to user32's own.",
+          "language": "c",
+          "startLine": 77,
+          "endLine": 87,
+          "commit": "804018d12a8dc18062d385b55c76b18b8d86ad0d",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/804018d12a8dc18062d385b55c76b18b8d86ad0d/fixes/setcursorpos.c#L77-L87",
+          "code": "__declspec(dllexport) BOOL WINAPI SetCursorPos(int x, int y)\n{\n    POINT p;\n    if (GetCursorPos(&p) && p.x == x && p.y == y)\n    {\n        InterlockedIncrement(&skipped);\n        return TRUE;\n    }\n    InterlockedIncrement(&passed);\n    return real_set_cursor_pos ? real_set_cursor_pos(x, y) : FALSE;\n}"
+        }
+      ],
+      "symptom": "Not seen yet. Its demo's: the menu's background video runs with sound and a black picture, and in play the picture stops while the sound goes on",
+      "cause": "Its demo's, on the same engine: frames decoded on a D3D11 device never reach the D3D12 renderer, and Wine 11.21's server queues a `WM_MOUSEMOVE` for each `SetCursorPos` the game makes, so its message loop never ends ([the demo's page](A-O-T-3-Demo.md))",
+      "fix": "The demo's: Nioh 3's video bridge on `amd_ags_x64.dll`, with its VP9 decoded by the fix's own reader; and `setcursorpos.dll`, loaded only by NotProton's Game fix row",
+      "backend": "**D3DMetal**, D3D12 (the demo's)",
+      "crossover": "Not tried; the demo played on Preview 27.0.0.41303 through NotProton (Rosetta), Game Porting Toolkit 4.0b3 (2026-12-08)",
+      "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/A-O-T-3.md",
+      "graphicsBackend": "d3dmetal",
+      "gptk": null,
+      "notNeededFromGptk": null
+    },
+    {
       "title": "Beast of Reincarnation",
       "installer": "install-runtime-fix.sh",
       "scope": "folder",
@@ -1458,10 +1567,10 @@
           "symbol": null,
           "note": "The four DLLs go into the prefix's system32, its own copies kept aside, and Wine is told to load them for this game's executable only; each override is read back rather than assumed.",
           "language": "bash",
-          "startLine": 502,
-          "endLine": 522,
-          "commit": "ae73c54299dfbc27ed467359e5d8a2b3e0eda29c",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/ae73c54299dfbc27ed467359e5d8a2b3e0eda29c/fixes/install-ng3-fix.sh#L502-L522",
+          "startLine": 515,
+          "endLine": 535,
+          "commit": "7ce8ddb9ab5f693d831fa18b133ab69fd8a76a9f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/7ce8ddb9ab5f693d831fa18b133ab69fd8a76a9f/fixes/install-ng3-fix.sh#L515-L535",
           "code": "for d in $DLLS; do\n  s=\"$(src_for \"$d\")\" || { echo \"error: $d is not beside this script\" >&2; exit 1; }\n  # Only the prefix's own file is kept aside: ours, from an earlier install,\n  # is not an original to put back.\n  if [ -f \"$SYS/$d\" ] && [ ! -f \"$SYS/$d.mgvf-stock\" ] && ! cmp -s \"$SYS/$d\" \"$s\"; then\n    mv \"$SYS/$d\" \"$SYS/$d.mgvf-stock\"\n  fi\n  cp \"$s\" \"$SYS/$d\"\n  echo \"  $d  <- ${s#$HOME/}\"\ndone\n\nif [ -n \"$PFX\" ]; then\n  for n in d3d9 qasf quartz winegstreamer; do\n    # Written and then read back, as below for a bottle.\n    if ! user_reg_edit \"$PFX\" set \"$REG_KEY\" \"*$n\" \"native,builtin\" \\\n       || ! user_reg_has_value \"$PFX\" \"$REG_KEY\" \"*$n\"; then\n      echo \"error: could not write the override for $n into $PFX/user.reg\" >&2\n      exit 1\n    fi\n  done\n  echo \"  overrides written for this executable only, into the prefix's user.reg\""
         }
       ],
@@ -1498,10 +1607,10 @@
           "symbol": "my_MFTEnumEx",
           "note": "When the engine finds no VP9 decoder, the gate the game asks Media Foundation is answered with the H.264 decoder's entry, so the game goes on and decodes in software.",
           "language": "c",
-          "startLine": 1196,
-          "endLine": 1292,
-          "commit": "b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251/tools/ng4-observe.c#L1196-L1292",
+          "startLine": 1223,
+          "endLine": 1319,
+          "commit": "17d9ec80378eeb1673e22c01ca062afa7e90118c",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/17d9ec80378eeb1673e22c01ca062afa7e90118c/tools/ng4-observe.c#L1223-L1319",
           "code": "static HRESULT WINAPI my_MFTEnumEx(GUID category, UINT32 flags,\n                                   const REG_TYPE_INFO *in,\n                                   const REG_TYPE_INFO *out,\n                                   void ***mfts, UINT32 *count)\n{\n    HRESULT hr = real_MFTEnumEx(category, flags, in, out, mfts, count);\n\n    /* The engine's own answer, captured before the substitution below can\n     * overwrite it. */\n    BOOL engine_answered_vp9 = SUCCEEDED(hr) && in && count && *count > 0\n                               && IsEqualGUID(&in->guidSubtype, &guid_VP90);\n\n    if (answer_mft_gate && in && count && *count == 0\n        && IsEqualGUID(&in->guidSubtype, &guid_VP90))\n    {\n        REG_TYPE_INFO substitute = *in;\n        static LONG said;\n        const char *how = \"H264\";\n\n        substitute.guidSubtype = guid_H264;\n        hr = real_MFTEnumEx(category, flags, &substitute, out, mfts, count);\n\n        /* H.264 is the first choice and not the only one.\n         *\n         * Borrowing one named format's list assumed that format is registered,\n         * and on a CrossOver that offers no H.264 decoder at all the fallback\n         * had nothing to hand back: the gate still saw zero and the game still\n         * quit, on an engine where everything else about the fix was working.\n         * Measured on a patched Preview 27, where MFTEnumEx offers zero H.264\n         * MFTs while 26.3 offers some -- so the answer was engine-dependent\n         * through no property of this title.\n         *\n         * Asking with no input type at all means \"every video decoder you\n         * have\", whatever this engine happens to register. It keeps the reason\n         * the substitution is done this way -- these are real MFTs with real\n         * lifetimes, not an array we fabricated for the game to free -- while\n         * depending on nothing being present by name. */\n        if (SUCCEEDED(hr) && *count == 0)\n        {\n            hr = real_MFTEnumEx(category, flags, NULL, out, mfts, count);\n            how = \"any video decoder\";\n        }\n        if (InterlockedIncrement(&said) == 1)\n            logf_(\"VP90 had no decoder; asked again for %s and got %u. On 26.3 \"\n                  \"the game only counts these and never activates them -- if \"\n                  \"an IMFActivate::ActivateObject line follows on this engine, \"\n                  \"that assumption does not hold here and this answer is \"\n                  \"hiding a legible error behind a later one\",\n                  how, count ? *count : 0);\n        if (count && *count == 0)\n            logf_(\"  and this engine registers NO video decoder of any kind, so \"\n                  \"the gate cannot be answered from what is here\");\n    }\n    logf_(\"MFTEnumEx flags=0x%lx -> 0x%08lx, %u decoder(s) offered\",\n          flags, hr, count ? *count : 0);\n    /* Whether this engine registers a VP9 decoder -- measured, not obeyed.\n     *\n     * This fix pushes decoding to software by refusing the game a D3D device\n     * manager. 5f781eb stood that down when the engine offers a decoder of its\n     * own, reasoning that an engine which can decode VP9 needs no push. Both\n     * halves of that were wrong, and each was wrong in its own way:\n     *\n     *   - It read *count after the substitution block below had run. That\n     *     block is the workaround -- when the VP9 ask comes back empty we hand\n     *     the game an H264 list so its gate passes -- so the count was ours.\n     *     Fixed by capturing the game's typed ask first.\n     *   - The idea itself does not hold. Measured 27 Aug on an engine that\n     *     does register VP9 (winevideo's vpx plugin under our winegstreamer):\n     *     the enumeration answers 1 on the first ask, the stand-down fires\n     *     exactly as designed, and the title dies on its first video anyway --\n     *     six access violations, the same ones it dies with everywhere else.\n     *     On stock 26.3, where the ask returns 0 and the refusal stands, the\n     *     videos play through to the menu.\n     *\n     * So a decoder existing does not make the hardware path work here. What\n     * the title needs is the software path, on every engine, which is what\n     * shipped on 25 Aug. The flag stays because the log is more legible for\n     * having it -- it says which kind of engine this is -- and nothing reads\n     * it.\n     */\n    if (engine_answered_vp9)\n        engine_offers_decoder = TRUE;\n    (void)engine_offers_decoder;\n    if (in)  describe_subtype(\"wants to decode\", &in->guidSubtype);\n    /* Watch the promised decoder actually be created. */\n    if (SUCCEEDED(hr) && mfts && *mfts && count && *count > 0)\n    {\n        static void *ao;\n        if (patch_slot(\"ActivateObject\", (*mfts)[0], SLOT_ACTIVATE_OBJECT, (void *)my_ActivateObject, &ao))\n            real_ActivateObject = (HRESULT (WINAPI *)(void *, REFIID, void **))ao;\n    }\n    if (out) describe_subtype(\"wants out as  \", &out->guidSubtype);\n    if (count && *count == 0)\n        logf_(\"  NOTHING can decode that here -- this is the failure, if the \"\n              \"picture is missing and the sound is not\");\n    return hr;\n}"
         },
         {
@@ -1509,10 +1618,10 @@
           "symbol": "my_QWaitF",
           "note": "On D3DMetal 4: a fence wait for a value no one has signalled yet is bridged through the CPU instead of being handed to the GPU.",
           "language": "c",
-          "startLine": 4054,
-          "endLine": 4088,
-          "commit": "b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251/tools/ng4-observe.c#L4054-L4088",
+          "startLine": 4097,
+          "endLine": 4131,
+          "commit": "17d9ec80378eeb1673e22c01ca062afa7e90118c",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/17d9ec80378eeb1673e22c01ca062afa7e90118c/tools/ng4-observe.c#L4097-L4131",
           "code": "static HRESULT WINAPI my_QWaitF(void *q, void *f, UINT64 v)\n{\n    int i, j;\n    HRESULT hr;\n    UINT64 done = real_FGetCompletedF ? real_FGetCompletedF(f) : 0, a = v;\n    LONG k = InterlockedIncrement(&fence_ops);\n    AcquireSRWLockExclusive(&fence_lock);\n    i = q_index(q); j = f_index(f, FALSE);\n    if (i >= 0) { fq[i].wf = f; fq[i].wv = v; fq[i].wt = GetTickCount(); }\n    if (j >= 0) ff[j].waits++;\n    if (mono_fences && j >= 0 && ff[j].nbase) { a = mono_wait_(j, v); done = mono_back_(j, done); }\n    if (i >= 0) fq[i].wv = a;\n    {\n        /* Early: no signal of at least this value issued yet, by anyone. */\n        BOOL early = bridge_waits && mono_fences && i >= 0 && j >= 0 && ff[j].nbase && a > ff[j].top;\n        ReleaseSRWLockExclusive(&fence_lock);\n        if (!early && bridge_all && mono_fences && i >= 0 && j >= 0 && real_FGetCompletedF(f) < a)\n            early = TRUE;\n        if (early && bridge_wait_(i, q, f, a, &hr))\n        {\n            if (k <= 200000) flog_(\"Q%d(%s) Wait F%d >= %llu [actual %llu] BRIDGED -> 0x%08lx\", i,\n                                   qtype(fq[i].type), j, (unsigned long long)v, (unsigned long long)a, hr);\n            return hr;\n        }\n    }\n    hr = real_QWaitF(q, f, a);\n    if (k <= 200000 || done < v)\n        flog_(\"Q%d(%s) Wait F%d >= %llu [actual %llu] (completed %llu, asked %llu by %s%d)%s -> 0x%08lx\",\n              i, i >= 0 ? qtype(fq[i].type) : \"?\", j, (unsigned long long)v, (unsigned long long)a,\n              (unsigned long long)done,\n              j >= 0 ? (unsigned long long)ff[j].asked : 0ULL,\n              j >= 0 && ff[j].who == -1 ? \"CPU\" : \"Q\", j >= 0 ? ff[j].who : -9,\n              done < v ? \" NOT YET MET\" : \"\", hr);\n    return hr;\n}"
         }
       ],
@@ -1835,10 +1944,10 @@
           "symbol": null,
           "note": "Ten values, for PBZ.exe only: the CPUID bits the Rosetta improvement's ntdll adds when asked, Microsoft's Visual C++ runtime loaded before Wine's, and the H.264 decoder below loaded native.",
           "language": "bash",
-          "startLine": 235,
-          "endLine": 241,
-          "commit": "6403516d8c8911b9694b9472d395f3d2bc77fee7",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/6403516d8c8911b9694b9472d395f3d2bc77fee7/fixes/install-pbz-fix.sh#L235-L241",
+          "startLine": 268,
+          "endLine": 274,
+          "commit": "187fca874c44b0626d5aeb8a491c2be1879d5001",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/187fca874c44b0626d5aeb8a491c2be1879d5001/fixes/install-pbz-fix.sh#L268-L274",
           "code": "values() {\n  printf '%s|%s|%s\\n' \"$ENV_KEY\" \"$CPUID_NAME\" \"$CPUID_DATA\"\n  local d\n  for d in $DLLS; do printf '%s|*%s|native,builtin\\n' \"$DLL_KEY\" \"$d\"; done\n  # native,builtin: should the prefix lose our file, CrossOver's decoder loads.\n  printf '%s|*msmpeg2vdec|native,builtin\\n' \"$DLL_KEY\"\n}"
         },
         {
@@ -1868,11 +1977,11 @@
           "symbol": null,
           "note": "In a NotProton prefix: the signed plugin renamed into NotProton's plugins folder, a descriptor only when none names its id, and the switch in front of PBZ's own launch options.",
           "language": "bash",
-          "startLine": 307,
-          "endLine": 331,
-          "commit": "6403516d8c8911b9694b9472d395f3d2bc77fee7",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/6403516d8c8911b9694b9472d395f3d2bc77fee7/fixes/install-pbz-fix.sh#L307-L331",
-          "code": "cache_install() {\n  mkdir -p \"$PLUGINS\"\n  # The library is renamed into place, so a game still running keeps the one it loaded.\n  if ! cmp -s \"$CACHE_LIVE\" \"$CACHE_LIB\"; then\n    if [ -f \"$CACHE_LIVE\" ] && ! cache_lib_ours; then\n      echo \"error: $CACHE_LIVE is a different library; it was not touched.\" >&2\n      return 1\n    fi\n    cp -p \"$CACHE_LIB\" \"$CACHE_LIVE.mgf-new\" && mv -f \"$CACHE_LIVE.mgf-new\" \"$CACHE_LIVE\"\n  fi\n  # One the user wrote stays: NotProton refuses a second descriptor for the same id. Ours, as\n  # this installer writes it with the game's line or without, is brought to what NotProton reads.\n  local named=0 grouped=0 text have\n  np_knows_field improves && named=1\n  np_knows_field group && grouped=1\n  text=\"$(cache_conf_text \"$named\" \"$grouped\")\"; have=\"$(cat \"$CACHE_CONF\" 2>/dev/null || true)\"\n  if ! /usr/bin/grep -lqx \"\\[$CACHE_ID\\]\" \"$PLUGINS\"/*.conf 2>/dev/null \\\n     || { [ \"$have\" != \"$text\" ] && { [ \"$have\" = \"$(cache_conf_text 0 0)\" ] || [ \"$have\" = \"$(cache_conf_text 1 0)\" ] \\\n          || [ \"$have\" = \"$(cache_conf_text 0 1)\" ] || [ \"$have\" = \"$(cache_conf_text 1 1)\" ] \\\n          || [ \"$have\" = \"$(cache_conf_text 1 0 old)\" ]; }; }; then\n    printf '%s\\n' \"$text\" > \"$CACHE_CONF.mgf-new\" && mv -f \"$CACHE_CONF.mgf-new\" \"$CACHE_CONF\"\n  fi\n  cache_options install >/dev/null\n  echo \"  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options\"\n}"
+          "startLine": 376,
+          "endLine": 380,
+          "commit": "187fca874c44b0626d5aeb8a491c2be1879d5001",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/187fca874c44b0626d5aeb8a491c2be1879d5001/fixes/install-pbz-fix.sh#L376-L380",
+          "code": "cache_install() {\n  cache_lay || return 1\n  cache_options install >/dev/null\n  echo \"  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options\"\n}"
         }
       ],
       "symptom": "Under Rosetta one core runs at 100% and no window ever opens. Once it starts, the menu video is black. Every start compiles shaders again for minutes.",

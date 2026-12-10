@@ -35,9 +35,17 @@
 # GStreamer carries `matroska`, and VideoToolbox decodes the VP9 (measured
 # 2026-10-14, through NotProton: intro video and menu).
 #
-# DirectStorage must also be off: rename dstoragecore.dll beside the game. The
-# title takes another I/O path and plays; with it in place it dies earlier, for
-# reasons that are its own and not this project's.
+# DirectStorage must also be off. The title then takes another I/O path and
+# plays; with DirectStorage on it dies earlier, for reasons that are its own and
+# not this project's. From 2026-12-08 the fix's DLL turns it off itself, either
+# way it is in: it answers the game's four DirectStorage calls with E_NOTIMPL,
+# which is what DirectStorage answered in every logged run, all made with its
+# core (DirectStorage/dstoragecore.dll) disabled. So by NotProton's row nothing
+# of the game's is renamed (with the core in place, not yet played). Beside the
+# game this installer also renames DirectStorage/dstoragecore.dll; until
+# 2026-12-08 it looked for dstoragecore.dll in the game folder itself, where
+# Steam's copy of the game has none, so it never renamed anything.
+# ng4-keep-dstorage.txt beside the fix's DLL passes the calls to DirectStorage.
 #
 # TOOLKIT. Apple's Game Porting Toolkit 3.0 runs this title as it is. On 4.x the
 # GPU waited forever and nothing was ever presented, and that turned out to be
@@ -94,6 +102,10 @@ if [ "${MGVF_STATUS_ONLY:-0}" = 1 ]; then ACTION=--status; fi
 
 CARRIER="$GAME/dstorage.dll"
 REAL="$GAME/dstorage_real.dll"
+# DirectStorage's core, where the game keeps it (seen in Steam's copy, 2026-12-08). OLDCORE is
+# where this installer looked before that, and renamed if it was there: undone on a restore.
+CORE="$GAME/DirectStorage/dstoragecore.dll"
+OLDCORE="$GAME/dstoragecore.dll"
 
 # Our proxy names the file it forwards to in its import table, so a genuine
 # DirectStorage and ours are told apart by what they reference rather than by
@@ -116,16 +128,19 @@ status() {
   # is what `broken` means.
   if is_ours "$CARRIER" && [ -f "$REAL" ]; then
     # An older build of ours is "outdated"; installing again replaces it.
-    if [ -f "$GAME/dstoragecore.dll" ]; then echo broken
+    if [ -f "$CORE" ]; then echo broken
     elif ! cmp -s "$CARRIER" "$PROXY"; then echo "an older build of the fix is in place; installing again brings this one" >&2; echo outdated
     else echo installed; fi
   elif is_ours "$CARRIER"; then echo broken
   elif [ ! -f "$CARRIER" ] && [ -f "$REAL" ]; then echo half
   else echo absent; fi
 
-  # Said either way, because both are needed.
-  if [ -f "$GAME/dstoragecore.dll" ]; then
-    echo "warning: dstoragecore.dll is still in place; the game needs it renamed" >&2
+  # Said only when this way is in place, which renames the file. By NotProton's row the fix
+  # turns DirectStorage off in the game, and when the row is not in, game-fix-row.sh hands the
+  # app this status whole: the warning told a person on NotProton to rename a file that way
+  # leaves alone.
+  if is_ours "$CARRIER" && [ -f "$CORE" ]; then
+    echo "warning: DirectStorage/dstoragecore.dll is back in place (a file verification?): install again to rename it" >&2
   fi
 }
 
@@ -133,32 +148,25 @@ status() {
 # CrossOver. Or loaded by NotProton's "Game fix" row, with none of the fix's code in the game's
 # folder (--plugin or MGVF_FIX_WAY=plugin; --folder names the other; game-fix-row.sh says where
 # it can be done): the fix then reaches the game's own dstorage.dll under its own name
-# (ng4-observe.c). Either way DirectStorage has to be off, which is a file of the game's
-# renamed: that part stays in the game's folder, and a file verification in Steam undoes it
-# (--status then says broken, and an install renames it again). An install that names no way
-# keeps the one in place. The files the row's way uses are named here: the app carries what its
-# installers name.
+# (ng4-observe.c). Either way DirectStorage has to be off, and either way the fix's DLL does it
+# in the game (2026-12-08). By the row nothing of the game's is touched (until then the row
+# meant to rename dstoragecore.dll too, and looked for it where the game has none): nothing in
+# the game's folder for Steam to undo, and nothing that needs the game, so the fix can be laid
+# down before Steam has it (game-fixes-ahead.txt). Beside the game DirectStorage/dstoragecore.dll
+# is renamed as well, which a file verification in Steam undoes (--status then says broken, and
+# an install renames it again). An install that names no way keeps the one in place. The files
+# the row's way uses are named here: the app carries what its installers name.
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
 gfr_setup "$GAME" "NINJAGAIDEN4-Steam.exe" "$PROXY"
-gfr_also_install() {
-  if [ -f "$GAME/dstoragecore.dll" ]; then
-    mv -f "$GAME/dstoragecore.dll" "$GAME/dstoragecore.dll.mgvf-off" || return 1
-    echo "  DirectStorage turned off: dstoragecore.dll -> dstoragecore.dll.mgvf-off"
-  fi
-}
+# A row install made before 2026-12-08 renamed dstoragecore.dll in the game folder, if it was
+# there: a restore by the row gives it back. Only that rename, and never over a file that is
+# already there.
 gfr_also_restore() {
-  # Only the rename this script made, and never over a file that is already there.
-  if [ -f "$GAME/dstoragecore.dll.mgvf-off" ] && [ ! -f "$GAME/dstoragecore.dll" ]; then
-    mv "$GAME/dstoragecore.dll.mgvf-off" "$GAME/dstoragecore.dll" || return 1
+  if [ -f "$OLDCORE.mgvf-off" ] && [ ! -f "$OLDCORE" ]; then
+    mv "$OLDCORE.mgvf-off" "$OLDCORE" || return 1
   fi
-}
-gfr_also_status() {
-  if [ -f "$GAME/dstoragecore.dll" ]; then
-    echo "Why: the game's own dstoragecore.dll is back in its folder, so DirectStorage is on again" >&2
-    echo broken
-  else echo installed; fi
 }
 gfr_main "$0" "$ACTION" "${3:-}" "$GAME"
 if [ "$ACTION" = --install ]; then ACTION=install; fi
@@ -183,17 +191,20 @@ case "$ACTION" in
       mv "$REAL" "$CARRIER"
       # Only undo the rename this script made, and never over a file that is
       # already there: a user who had renamed DirectStorage by hand keeps their
-      # own arrangement.
-      if [ -f "$GAME/dstoragecore.dll.mgvf-off" ]; then
-        if [ -f "$GAME/dstoragecore.dll" ]; then
-          # Both present: the game brought its own back, so the live one wins
-          # and the copy is left alone rather than deleted. Install overwrites
-          # it next time round, so this does not wedge anything.
-          echo "note: $GAME/dstoragecore.dll.mgvf-off is a leftover copy; the game's own is back" >&2
-        else
-          mv "$GAME/dstoragecore.dll.mgvf-off" "$GAME/dstoragecore.dll"
+      # own arrangement. Both places: the core's, and the one an install before
+      # 2026-12-08 used.
+      for core in "$CORE" "$OLDCORE"; do
+        if [ -f "$core.mgvf-off" ]; then
+          if [ -f "$core" ]; then
+            # Both present: the game brought its own back, so the live one wins
+            # and the copy is left alone rather than deleted. Install overwrites
+            # it next time round, so this does not wedge anything.
+            echo "note: $core.mgvf-off is a leftover copy; the game's own is back" >&2
+          else
+            mv "$core.mgvf-off" "$core"
+          fi
         fi
-      fi
+      done
       echo "restored — the game is back to its own dstorage.dll"
       exit 0 ;;
   install) ;;
@@ -232,16 +243,19 @@ cp "$PROXY" "$CARRIER" || {
   echo "error: could not install the proxy" >&2; exit 1
 }
 
-# DirectStorage off, which the header has always declared mandatory and which
-# nothing here ever did. Reversible, and a no-op once it is already off.
+# DirectStorage off, which the header has always declared mandatory. The DLL
+# does it in the game as well (2026-12-08); this keeps the core out of reach of
+# a way into DirectStorage the DLL's hooks miss. Reversible, and a no-op once it
+# is already off. Until 2026-12-08 it looked in the game folder itself, where
+# Steam's copy of the game has no dstoragecore.dll, so it never renamed anything.
 #
 # The move overwrites any leftover .mgvf-off on purpose. Refusing when one
 # existed made the repair impossible exactly where it was needed: a Steam
 # verification brings dstoragecore.dll back beside the old copy, --status calls
 # that `broken`, and an install that declined to touch it left the state
 # unreachable by any button while still printing "installed".
-if [ -f "$GAME/dstoragecore.dll" ]; then
-  mv -f "$GAME/dstoragecore.dll" "$GAME/dstoragecore.dll.mgvf-off"
-  echo "  DirectStorage turned off: dstoragecore.dll -> dstoragecore.dll.mgvf-off"
+if [ -f "$CORE" ]; then
+  mv -f "$CORE" "$CORE.mgvf-off"
+  echo "  DirectStorage turned off: DirectStorage/dstoragecore.dll -> dstoragecore.dll.mgvf-off"
 fi
 echo "installed — answer the codec gate, decode in software, and repair D3DMetal 4's fences"

@@ -6,34 +6,45 @@
 #
 # Only fixes that go in by a NotProton row and need nothing of the game's own: the "Game fix"
 # row, or a row of the game's own whose DLLs NotProton copies into the prefix at each start
-# (NINJA GAIDEN 3; from 2026-12-08, nothing is written into a prefix ahead). Not NINJA GAIDEN 4
-# (renames files of the game's), RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5 (the Video
-# codecs row plays their videos where the row is offered, so the fix is not needed there),
-# Marvel's Spider-Man 2 (rebuilds its shaders from the game's own executable), Forza Horizon 5
-# (needs its prefix, made at the game's first start) or Forza Horizon 6 (needs its prefix, the
-# runner's record beside it, a validated executable and its launch options, which exist only
-# after a first start). With the Game fixes entry installed, the menu-bar agent installs the fix
-# of any game left out of this table once Steam has the game, Forza Horizon 5 and 6 after their
-# first start (Agent.adoptFound). A fix may bring another row with it (Rayman Legends Retold
-# brings Engine fixes, without which it does not start): the app switches on every row the
-# game's note names once Steam has the game. The Witcher 3's bin/x64 link is the game folder's:
-# once Steam has the game, its installer's status reads half until an install makes it. App ids:
-# from Steam (store.steampowered.com/app/<id>).
+# (NINJA GAIDEN 3 and Phantom Blade Zero; from 2026-12-08, nothing is written into a prefix
+# ahead). Phantom Blade Zero's pipeline cache goes in with it, its library and descriptor alone:
+# its switch, a launch option, waits for the agent's install once NotProton has made the game's
+# prefix. NINJA GAIDEN 4 is here since its DLL turns DirectStorage off in the game, so its row
+# renames no file of the game's (2026-12-08). Forza Horizon 5's fix needs two WebView2 values in
+# its prefix for the Xbox sign-in: its DLL writes them at the game's start (2026-12-08), so it is
+# laid down ahead with its own sign-in row beside the Game fix row. Not RESIDENT EVIL 2, RESIDENT
+# EVIL 3 and Devil May Cry 5 (the Video codecs row plays their videos where the row is offered,
+# so the fix is not needed there), Marvel's Spider-Man 2 (rebuilds its shaders from the game's
+# own executable) or Forza Horizon 6 (needs its prefix, the runner's record beside it, a
+# validated executable and its launch options, which exist only after a first start). With the
+# Game fixes entry installed, the menu-bar agent installs the fix of any game left out of this
+# table once Steam has the game, Forza Horizon 6 after its first start (Agent.adoptFound). A fix
+# may bring another row with it (Rayman Legends Retold and Phantom Blade Zero bring Engine fixes,
+# without which they do not start): the app switches on every row the game's note or record
+# names once Steam has the game, each only on the tools its record names (RowsByGame.runsOn).
+# The Witcher 3's bin/x64 link is the game folder's: once Steam has the game, its installer's
+# status reads half until an install makes it. App ids: from Steam
+# (store.steampowered.com/app/<id>).
+2916700|install-aot3-fix.sh|A.O.T. 3
+4517540|install-aot3-fix.sh|A.O.T. 3 DEMO
 2835570|install-buckshot-fix.sh|Buckshot Roulette
 3669870|install-ctl-fix.sh|CONTROL Resonant
 2384580|install-dwo-bridge.sh|DYNASTY WARRIORS: ORIGINS|libxess.dll
 1448440|install-dwo-bridge.sh|Wo Long: Fallen Dynasty|libxess.dll
+1551360|install-fh5-fix.sh|Forza Horizon 5
 1593500|install-gow-fix.sh|God of War
 2322010|install-gowr-triggers.sh|God of War Ragnarök
 2552440|install-kh-bridge.sh|KINGDOM HEARTS Dream Drop Distance
 2552430|install-kh-bridge.sh|KINGDOM HEARTS HD 1.5+2.5 ReMIX
 976310|install-mk11-fix.sh|Mortal Kombat 11|Binaries/Retail/MK11_DX12.exe
 1369760|install-ng3-fix.sh|NINJA GAIDEN 3: Razor's Edge
+2627260|install-ng4-fix.sh|NINJA GAIDEN 4
 1113560|install-nier-bridge.sh|NieR Replicant ver.1.22474487139
 485510|install-nioh-bridge.sh|Nioh
 1325200|install-nioh-bridge.sh|Nioh 2
 3681010|install-nioh3-bridge.sh|Nioh 3
 1382330|install-p5s-bridge.sh|Persona 5 Strikers
+4115450|install-pbz-fix.sh|Phantom Blade Zero
 4084710|install-rayman-retold-fix.sh|Rayman Legends Retold
 2713000|install-resonance-fix.sh|RESONANCE: A PLAGUE TALE LEGACY
 2584270|install-runtime-fix.sh|Mortal Shell 2|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll

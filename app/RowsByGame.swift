@@ -20,8 +20,9 @@
 //                 own VideoToolbox decoder, vtdec_hw, ranks above the row's vp9dec.
 //   ahead         a game fix laid down before its game (GameFixesAhead, NotProtonPlugins.swift):
 //                 the rows it uses, once Steam has the game: the Game fix row, a row the fix
-//                 brings with it (Engine fixes for Rayman Legends Retold) or a row of the game's
-//                 own (NINJA GAIDEN 3's DLLs; 2026-12-08). A row's "default" in its
+//                 brings with it (Engine fixes for Rayman Legends Retold and Phantom Blade Zero)
+//                 or a row of the game's own (NINJA GAIDEN 3's and Phantom Blade Zero's DLLs;
+//                 2026-12-08), each on the tools its record names. A row's "default" in its
 //                 record is only what the game's page shows; NotProton applies the row only with
 //                 its variable in the launch options (webpatch.c, feat_rows), so the fix laid down
 //                 ahead does nothing until this switches it on.
@@ -141,16 +142,56 @@ enum RowsByGame {
         }
     }
 
-    /// Whether the game runs on a tool the row is for: the tools its row names, or any of
-    /// NotProton's where it names none. A row on a tool it is not for would only be a variable
-    /// in the game's launch options that nothing reads. `map` is PrefixRunner.toolMap(), for a
-    /// caller that asks for many games.
+    /// Whether the game runs on a tool the row is for: the tools its row names (a plugin's, or the
+    /// record a game's fix wrote, recordLines), or any of NotProton's where it names none. A row
+    /// on a tool it is not for would only be a variable in the game's launch options that nothing
+    /// reads. `map` is PrefixRunner.toolMap(), for a caller that asks for many games.
     static func runsOn(_ appid: String, _ id: String, in map: [String: String]? = nil) -> Bool {
         guard let tool = PrefixRunner.mappedTool(appid, in: map)?.lowercased() else { return false }
-        let lines = NotProtonPlugins.all.first { $0.id == id }?.rest ?? []
+        let lines = NotProtonPlugins.all.first { $0.id == id }?.rest ?? recordLines(appid, id)
         let tools = lines.filter { $0.hasPrefix("tools = ") }
             .map { String($0.dropFirst(8)).trimmingCharacters(in: CharacterSet(charactersIn: "*")).lowercased() }
         return tools.isEmpty ? tool.hasPrefix("notproton") : tools.contains { tool.hasPrefix($0) }
+    }
+
+    /// The lines of a row that is no plugin of the list, as a game's fix wrote it into NotProton's
+    /// plugins folder: the game's own record (mgf-<app id>.conf, Phantom Blade Zero's DLLs) or a
+    /// shared row (mgf-shared.conf: Engine fixes, Game fix). NotProton offers a row only on the
+    /// tools its record names, so these say where switching it on does anything. Until 2026-12-08
+    /// such a row was taken to be for every NotProton tool, so Engine fixes, a row for the Rosetta
+    /// tools, would go into the launch options of a game laid down ahead that runs on the FEX tool,
+    /// where nothing reads it, and the record of it kept it from being looked at again. Empty
+    /// where neither file has the row: any NotProton tool, as before.
+    static func recordLines(_ appid: String, _ id: String) -> [String] {
+        for file in ["mgf-\(appid).conf", "mgf-shared.conf"] {
+            guard let text = try? String(contentsOf: NotProtonRow.folder.appendingPathComponent(file), encoding: .utf8) else { continue }
+            var inside = false, found = false, lines: [String] = []
+            for line in text.split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+                if line.hasPrefix("[") {
+                    if found { break }
+                    inside = line == "[\(id)]"
+                    found = inside
+                } else if inside {
+                    lines.append(line)
+                }
+            }
+            if found { return lines }
+        }
+        return []
+    }
+
+    /// The rows this pass switched on for a game Steam now starts through the recomp tool
+    /// (nsr_proton): a port of the game took its place. Their switches do nothing there (NSR's
+    /// launcher takes only the rows that name its tool, since 2026-12-09; before, a row that named
+    /// none went to every tool). A recomp's rows are its own three, the Metal HUD, the fans and the
+    /// shader cache (the user, 2026-12-09), so each is given back, and none is switched on again
+    /// while the game stays there (runsOn).
+    static func onRecomps(_ done: [String: String]) -> [String] {
+        let map = PrefixRunner.toolMap()
+        return done.filter { $0.value == "on" }.keys.sorted().filter { key in
+            let appid = String(key.split(separator: " ")[0])
+            return PrefixRunner.mappedTool(appid, in: map)?.lowercased() == RecompHUDRows.tool
+        }
     }
 
     /// What Game Feel did for a game and a row, "on" or "off", noted where the pass reads it.
@@ -187,9 +228,28 @@ enum RowsByGame {
         let todo = wanted().filter {
             (ready.contains($0.id) || $0.why == "ahead") && done["\($0.appid) \($0.id)"] == nil && installed($0.appid) && runsOn($0.appid, $0.id)
         }
-        guard !todo.isEmpty || !stale.isEmpty, !NotProtonHost.open().contains("Steam") else { return [] }
+        let recomps = onRecomps(done)
+        guard !todo.isEmpty || !stale.isEmpty || !recomps.isEmpty, !NotProtonHost.open().contains("Steam") else { return [] }
         var said = stale.flatMap(undo)
         done = Self.done()
+        for key in recomps where done[key] == "on" {
+            let parts = key.split(separator: " ").map(String.init)
+            if options("status", parts[0], parts[1]).0 != 0 {
+                // The player took it out in Steam already: nothing to give back, and it stays out
+                // if the game goes back to a NotProton tool.
+                try? FileManager.default.removeItem(at: journal(parts[0], parts[1]))
+                done[key] = "refused the player took it out of the launch options"
+                continue
+            }
+            let (status, output) = options("restore", parts[0], parts[1])
+            guard status == 0 else {
+                said.append("\(key): launch options not given back, \(output.split(separator: "\n").last.map(String.init) ?? "it failed")")
+                continue
+            }
+            done[key] = nil
+            said.append("\(key): launch options given back, the game is a recomp now")
+        }
+        save(done)
         try? FileManager.default.createDirectory(at: journals, withIntermediateDirectories: true)
         for want in todo {
             let (status, output) = options("install", want.appid, want.id)
@@ -232,8 +292,12 @@ enum RowsByGame {
 
     /// One line for each wanted row, for --rows-by-game-report and the tests.
     static func report() -> String {
-        let ready = ready(), done = done()
-        let lines = wanted().map { want -> String in
+        let ready = ready(), done = done(), map = PrefixRunner.toolMap()
+        // A recomp's rows are its own three: the others are not named for it, unless one is still
+        // switched on there, to be given back.
+        let lines = wanted().filter {
+            done["\($0.appid) \($0.id)"] == "on" || PrefixRunner.mappedTool($0.appid, in: map)?.lowercased() != RecompHUDRows.tool
+        }.map { want -> String in
             let key = "\(want.appid) \(want.id)"
             let state: String
             if let d = done[key] {
