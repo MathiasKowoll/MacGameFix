@@ -221,12 +221,21 @@ np_knows_flag() { if np_knows_field "$1"; then printf 1; else printf 0; fi; }
 # tool's run script has the reader's field table, the names on one line and their limits on the
 # next, so this follows the NotProton installed, a build of one's own too. The fewest of the
 # tools, as one file serves them all, and 16 where none says, as for a package, which is for a
-# NotProton that can load its library (MGVF_NOTPROTON_FIELDS above). MGVF_NOTPROTON_APPS_MAX
-# for a test.
+# NotProton that can load its library (MGVF_NOTPROTON_FIELDS above). The NotProton app's own copy
+# of the script counts too: Steam's tools are written again from it only at Steam's next start,
+# and a row with more games than an older NotProton just put back takes would be refused whole
+# for every game. MGVF_NOTPROTON_APP names the app for a test, MGVF_NOTPROTON_APPS_MAX the answer.
 np_apps_max() {
   if [ -n "${MGVF_NOTPROTON_APPS_MAX:-}" ]; then printf '%s' "$MGVF_NOTPROTON_APPS_MAX"; return; fi
-  local run n most=""
-  for run in "${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"/compatibilitytools.d/[Nn]ot[Pp]roton*/run; do
+  local run n most="" tools=0 a
+  set -- "${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"/compatibilitytools.d/[Nn]ot[Pp]roton*/run
+  for run in "$@"; do [ -f "$run" ] && tools=1; done
+  if [ "$tools" = 1 ]; then
+    if [ -n "${MGVF_NOTPROTON_APP+x}" ]; then a="$MGVF_NOTPROTON_APP"; else
+      a="/Applications/NotProton.app"; [ -d "$a" ] || a="$HOME/Applications/NotProton.app"; fi
+    set -- "$@" "$a"/Contents/Resources/*.bundle/Contents/Resources/payload/run
+  fi
+  for run in "$@"; do
     [ -f "$run" ] || continue
     n="$(LC_ALL=C /usr/bin/awk '
       names == "" && /split\("label description/ { s = $0; sub(/^[^"]*"/, "", s); sub(/".*/, "", s); names = s; next }

@@ -435,21 +435,25 @@ nrun notproton-b " group improves needed_for"
 # How many games a shared row names follows what NotProton's run scripts say it takes: 16 in
 # 1.3.0, more in one that raised it. Past that the row names none and is on every game's page.
 # The fewest of the tools decides; a run script with no limits to read, or none at all, is 16.
+# The NotProton app's own run script counts too, as Steam's tools follow it at Steam's next start.
 nmax="$npc/apps-max"; rm -rf "$nmax"; mkdir -p "$nmax/a/compatibilitytools.d/notproton-x" "$nmax/a/compatibilitytools.d/notproton-y" "$nmax/none"
-nlim() { printf '      split("label description section on off apps improves needed_for", f, " ")\n      split("1 1 1 1 1 %s 16 16", m, " ")\n' "$2" > "$nmax/a/compatibilitytools.d/$1/run"; }
-amx() { ( MGVF_STEAM_ROOT="$nmax/$1"; . "$npc/fixes/notproton-plugins.sh"; np_apps_max ); }
-napps() { ( HOME="$nhome"; MGVF_STEAM_ROOT="$nmax/a"; . "$npc/fixes/notproton-plugins.sh"
+napp="$nmax/NotProton.app/Contents/Resources/NotProtonApp_NotProtonApp.bundle/Contents/Resources/payload"; mkdir -p "$napp"
+nlimf() { printf '      split("label description section on off apps improves needed_for", f, " ")\n      split("1 1 1 1 1 %s 16 16", m, " ")\n' "$2" > "$1"; }
+nlim() { nlimf "$nmax/a/compatibilitytools.d/$1/run" "$2"; }
+amx() { ( MGVF_STEAM_ROOT="$nmax/$1"; MGVF_NOTPROTON_APP="${nappdir-$nmax/NotProton.app}"; . "$npc/fixes/notproton-plugins.sh"; np_apps_max ); }
+napps() { ( HOME="$nhome"; MGVF_STEAM_ROOT="$nmax/a"; MGVF_NOTPROTON_APP="$nmax/NotProton.app"; . "$npc/fixes/notproton-plugins.sh"
   printf '%s\n' '[NOTPROTON_MGF_SOME]' 'label = Some' > "$npc/shared-many.conf"
   NP_SHARED_TEMPLATE="$npc/shared-many.conf"; NP_PLUGINS="$npc/no-plugins"
   i=100; while [ $i -lt $((100 + $1)) ]; do printf '%s NOTPROTON_MGF_SOME\n' $i; i=$((i + 1)); done \
     | MGVF_NOTPROTON_VERSION=1.3.0 np_shared_expected | /usr/bin/grep -c '^apps = ' ); }
-nlim notproton-x 16; nlim notproton-y 16
+nlim notproton-x 16; nlim notproton-y 16; nlimf "$napp/run" 128
 [ "$(amx a)" = 16 ] && [ "$(napps 16)" = 16 ] && [ "$(napps 17)" = 0 ] \
   && nlim notproton-x 128 && [ "$(amx a)" = 16 ] && [ "$(napps 17)" = 0 ] \
   && nlim notproton-y 128 && [ "$(amx a)" = 128 ] && [ "$(napps 17)" = 17 ] && [ "$(napps 128)" = 128 ] && [ "$(napps 129)" = 0 ] \
+  && nlimf "$napp/run" 16 && [ "$(amx a)" = 16 ] && [ "$(napps 17)" = 0 ] && [ "$(nappdir="$nmax/no-app" amx a)" = 128 ] && nlimf "$napp/run" 128 \
   && printf '      split("label description apps", f, " ")\n' > "$nmax/a/compatibilitytools.d/notproton-y/run" && [ "$(amx a)" = 16 ] \
   && [ "$(amx none)" = 16 ] && [ "$(MGVF_NOTPROTON_APPS_MAX=7 amx none)" = 7 ] \
-  && say ok "shared rows: as many games as every NotProton's run script takes (16, or 128 once all say so), none past it, 16 where none says" \
+  && say ok "shared rows: as many games as every NotProton's run script takes (16, or 128 once all say so, the app's own too), none past it, 16 where none says" \
   || say FAIL "shared rows: the apps limit from the run scripts ($(amx a), $(napps 17), $(napps 128))"
 # A row that does not work without a field (steam_client = wine, which starts the game through a
 # Windows Steam): written whole where every NotProton in Steam reads the field, left out whole
