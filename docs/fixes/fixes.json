@@ -367,14 +367,16 @@
       "executable": "DWORIGINS.exe",
       "carrierDirectory": null,
       "alsoRuns": [],
-      "summary": "The player needs D3D11 video interfaces D3DMetal lacks, and the decoded frame carried across to its D3D12 renderer.",
+      "summary": "The player needs D3D11 video interfaces D3DMetal lacks, and the decoded frame carried across to its D3D12 renderer. By NotProton's Game fix row, a SetCursorPos that is not made when the cursor is already there spares the game a message for each call in play with the mouse.",
       "page": "legacy/wiki/Dynasty-Warriors-Origins.md",
       "installs": [
         "libxess.dll",
-        "pe.pl"
+        "pe.pl",
+        "setcursorpos.dll"
       ],
       "builtFrom": [
-        "dwo-video-bridge.c"
+        "dwo-video-bridge.c",
+        "setcursorpos.c"
       ],
       "license": "GPL-3.0-or-later",
       "credits": [],
@@ -404,7 +406,7 @@
       ],
       "symptom": "Cutscenes play with sound and subtitles, and a black picture.",
       "cause": "The cutscenes are WebM (VP9) decoded by IMFSourceReader on a separate D3D11 device and presented by a D3D12 renderer: the frame never reaches the renderer, and a stock CrossOver 26.3 ships no demuxer that opens a WebM.",
-      "fix": "A bridge in libxess.dll answers the shared handle of each decoded frame and carries it across to the D3D12 renderer. On CrossOver Preview 27 that is all it needs.",
+      "fix": "A bridge in libxess.dll answers the shared handle of each decoded frame and carries it across to the D3D12 renderer. On CrossOver Preview 27 that is all it needs. By NotProton's Game fix row, a SetCursorPos that would not move the cursor is not made: the game made those calls only once it had taken the mouse for play (95 in 100 of them asked for the place the cursor had, 2026-12-10), and none with a controller alone.",
       "backend": "D3DMetal",
       "crossover": "Preview 27 (2026-10-14)",
       "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Dynasty-Warriors-Origins.md",

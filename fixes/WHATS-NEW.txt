@@ -4,3 +4,4 @@
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
 Wo Long: Fallen Dynasty: play felt very steady and smooth, without stutter, with a new part of its fix, which only NotProton's plugins load. Install the fix from Games again.
+DYNASTY WARRIORS: ORIGINS: played with the mouse, the game's repeated cursor calls no longer cost it a message each, with a new part of its fix, which only NotProton's plugins load. Install the fix from Games again.
