@@ -142,6 +142,8 @@ final class Model: ObservableObject {
     @Published var onlyReview = CommandLine.arguments.contains("--review")
     /// The tab in front: a row's Open Improvements or Open Settings brings another one forward.
     @Published var tab = AppTab.games
+    /// The failed install or removal whose lines Show Details… shows, in What happened.
+    @Published var whatHappened: WhatHappened?
     /// The CrossOver apps and NotProton runners the Wine modules can go into.
     @Published var engineRows: [EngineRow] = []
     /// The CrossOver apps macOS refused to let this app change, by name, from the
@@ -331,6 +333,7 @@ final class Model: ObservableObject {
                 var h = probed
                 h.selected = hits[j].selected && h.selectable
                 h.outcome = hits[j].outcome
+                h.outcomeLines = hits[j].outcomeLines
                 hits[j] = h
             }
         }
@@ -824,8 +827,8 @@ final class Model: ObservableObject {
     /// use: the second notice above the tabs, with its Install.
     var behind: [Hit] {
         let listed = Set(games.map(\.name))
-        // Not a fix installed from the window only: its row's Install Again… offers it, with what it
-        // asks first (FC 27's Live Editor folder, Steam closed), which this Install would skip.
+        // Not a fix installed from the window only: its row's Update offers it, with what it asks
+        // first (Steam closed), which this Install would skip.
         return hits.filter { $0.state == .outdated && $0.blocker == nil && listed.contains($0.game.name)
             && $0.game.byHand == nil && (!$0.crossOver || crossOverOn) }
     }
@@ -953,8 +956,8 @@ final class Model: ObservableObject {
         }
     }
 
-    /// Asks the installer what it sees. Only the state word is kept: --status
-    /// also prints paths, and the installer's own judgement is the only one.
+    /// Asks the installer what it sees: its word, the game's build and its reason ("Why:"). The
+    /// rest of what --status prints (paths) is not kept, and the installer's own judgement is the only one.
     func probe(_ hit: Hit) async -> Hit { await Self.probed(hit, catalog: resources) }
 
     /// The same, for the window and for --games-rows.
@@ -971,8 +974,11 @@ final class Model: ObservableObject {
             (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
             (hit.way, hit.rowCan, hit.rowWhy, hit.tool) = (look.way, look.rowCan, look.rowWhy, look.tool)
         } else if hit.game.needsPrefix {
-            hit.state = await Fixer.status(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
-                                           catalog: resources)
+            // Its reason too (the installer's "Why:"), which the row shows: FC 27's half install says
+            // what is missing, and a runner it is not for says which one it needs.
+            let look = await Fixer.look(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
+                                        catalog: resources)
+            (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
         } else {
             let look = await Fixer.look(hit.game, folder: hit.folder, prefix: nil, catalog: resources)
             (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
@@ -1117,15 +1123,23 @@ final class Model: ObservableObject {
                 if install, hit.game.hasRowWay {
                     note(way(hit) == "plugin" ? "  loaded by NotProton's Game fix row: nothing goes into the game's folder" : "  beside the game, in its folder")
                 }
+                // Every line of this run, for the row's failure line and What happened.
+                let said = Collected()
+                // An older build of a fix installed from the window only, whose row says Update: the
+                // installer brings MacGameFix's newer parts and keeps what the person chose (FC 27's
+                // Live Editor folder is not asked for again).
+                let update = install && hit.game.byHand != nil && hit.state == .outdated
                 let code = await Fixer.run(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
                                            catalog: resources, install ? [] : ["--restore"],
                                            way: install && hit.game.hasRowWay ? way(hit) : nil,
+                                           env: update ? ["MGVF_UPDATE": "1"] : [:],
                                            onProgress: { fraction in
                     Task { @MainActor in
                         self.progress = fraction
                         self.status = doing + ": \(Int(fraction * 100)) %"
                     }
                 }) { line in
+                    said.add(line)
                     Task { @MainActor in self.note("  " + line) }
                 }
                 await Task.yield()
@@ -1138,20 +1152,20 @@ final class Model: ObservableObject {
                     // The re-probe is the authority, not the exit code.
                     let took = h.state == .notNeeded || (install ? h.state == .installed
                         : h.state == .absent || (hit.state == .noRecipe && h.state == .noRecipe))
-                    if code != 0 { failed += 1; h.outcome = "Failed — see the log" }
-                    else if !took { failed += 1; h.outcome = "Did not take — see the log" }
-                    // A success is already in the state beside it, and in the status line.
-                    else { h.outcome = nil }
+                    // What went wrong, in the installer's words, with its lines behind Show Details…; a
+                    // success is already in the state beside it, and in the status line.
+                    h.outcome = GameRowWords.failure(said.all, code: code, took: took, install: install)
+                    h.outcomeLines = h.outcome == nil ? nil : said.all
+                    if h.outcome != nil { failed += 1 }
                     h.selected = false
                     hits[j] = h
                     // Minutes went by: said where the user is now, the window may be closed or behind.
                     // It is given a second: the window may be closed and waiting on this to quit, and
                     // a question about notifications nobody answers must not hold it.
                     if long {
-                        let name = hit.game.name, good = code == 0 && took
+                        let name = hit.game.name, failure = h.outcome
                         Task.detached {
-                            await Notifier.say(name, good ? "The fix is installed: the game is ready to play."
-                                                          : "The install did not finish. MacGameFix's log says why.")
+                            await Notifier.say(name, failure ?? "The fix is installed: the game is ready to play.")
                         }
                         try? await Task.sleep(nanoseconds: 1_000_000_000)
                     }
@@ -1883,6 +1897,7 @@ struct ContentView: View {
         .environment(\.windowSize, windowSize)
         // The plugins too, for the notice above the tabs: they were looked at only when Improvements opened.
         .onAppear { model.scan(); model.refreshPlugins() }
+        .sheet(item: $model.whatHappened) { WhatHappenedSheet(what: $0, catalog: model.catalogVersion) }
     }
 }
 
@@ -1955,12 +1970,72 @@ enum GameRowWords {
     /// for its first start is not installed (its installer cannot be asked yet), and an older
     /// build of a fix that goes in by itself is not one to install ("Older build: install to update"
     /// is the CrossOver tab's, which has Install).
+    /// A fix installed from the window only reads what the person has to do (the user, 2026-12-09):
+    /// for "broken", its catalog's word (MGVF-BY-HAND-BROKEN: Ori's "Compile again", FC 27's "Needs a
+    /// new Live Editor"); an older build of it is "Update ready", which its Update button brings; and
+    /// what stops it is orange, since the person ends each such case. FixState.label stays the same
+    /// everywhere else.
     static func label(_ hit: Hit) -> (text: String, color: Color) {
         if hit.notNeededHere { return ("Not needed here", .secondary) }
         // Not asked yet: its installer has no prefix to look into before the game's first start.
         if hit.needsFirstStart { return (FixState.absent.label, FixState.absent.color) }
+        if !hit.crossOver && hit.game.byHand != nil {
+            switch hit.state {
+            case .broken: return (hit.game.byHandBroken ?? FixState.broken.label, .orange)
+            case .outdated: return ("Update ready", .blue)
+            case .blocked: return (FixState.blocked.label, .orange)
+            default: break
+            }
+        }
         if !hit.crossOver && hit.game.byHand == nil && hit.state == .outdated { return ("Newer fix ready", .blue) }
         return (hit.state.label, hit.state.color)
+    }
+
+    /// The installer's reason under the state ("Why:" in its --status), for a fix half in place, one
+    /// to do again and an older build: what is missing, what changed. Not where a blocker shows, which
+    /// says the reason itself (a row waiting for a recipe, one that cannot be installed), so it is
+    /// never said twice. Orange where the person has something to do.
+    static func why(_ hit: Hit) -> Line? {
+        guard hit.blocker == nil, [.half, .broken, .outdated].contains(hit.state),
+              let n = hit.note?.trimmingCharacters(in: .whitespaces), !n.isEmpty else { return nil }
+        return Line(text: sentence(n), orange: hit.state != .outdated)
+    }
+
+    /// An installer's words as a row shows them: a capital first, but not in a name that has its own
+    /// capitals ("macOS changed…" stays so).
+    static func sentence(_ s: String) -> String {
+        let first = s.prefix { $0 != " " }
+        if first.dropFirst().contains(where: \.isUppercase) { return s }
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+
+    /// What went wrong in an install or a removal, from that run's lines, as the row says it in
+    /// orange; nil when it went well. The user, 2026-12-09: no "see the log".
+    /// - Exited with an error: the installer's first "error:" line, without "error: ", and the
+    ///   indented lines that go on from it (what to do is often there), three at most.
+    /// - With no "error:" line (Steam's launch options refuse with a line of their own): the last
+    ///   line that is not indented.
+    /// - Exited well and the fix is not as asked: said so.
+    static func failure(_ lines: [String], code: Int32, took: Bool, install: Bool) -> String? {
+        if code == 0 {
+            return took ? nil : install ? "It ran, but the fix is not in place." : "It ran, but the fix is still in place."
+        }
+        func indented(_ l: String) -> Bool { l.first == " " || l.first == "\t" }
+        if let i = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("error:") }) {
+            var parts = [String(lines[i].trimmingCharacters(in: .whitespaces).dropFirst("error:".count))
+                .trimmingCharacters(in: .whitespaces)]
+            for l in lines.dropFirst(i + 1).prefix(3) {
+                let t = l.trimmingCharacters(in: .whitespaces)
+                guard indented(l), !t.isEmpty, !t.hasPrefix("error:") else { break }
+                parts.append(t)
+            }
+            let text = parts.filter { !$0.isEmpty }.joined(separator: " ")
+            if !text.isEmpty { return sentence(text) }
+        }
+        if let last = lines.last(where: { !indented($0) && !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            return sentence(last.trimmingCharacters(in: .whitespaces))
+        }
+        return "It stopped without saying why."
     }
 
     /// What happens next to a NotProton game's fix that goes in by itself, from what the window
@@ -2035,9 +2110,15 @@ enum GameRowWords {
 
     /// The button of a row installed from the window only, in its Status cell: none where a blocker
     /// says what is missing first, nor for a game played in CrossOver, whose tab keeps Install Selected.
+    /// An older build of it has Update: MacGameFix's newer parts go in, and nothing is asked again
+    /// (Model.apply passes MGVF_UPDATE=1).
     static func button(_ hit: Hit) -> String? {
         guard !hit.crossOver, hit.game.byHand != nil, hit.blocker == nil, hit.state != .unknown else { return nil }
-        return hit.state == .absent ? "Install…" : "Install Again…"
+        switch hit.state {
+        case .absent: return "Install…"
+        case .outdated: return "Update"
+        default: return "Install Again…"
+        }
     }
 
     /// The Keep column's help for a fix installed from the window only, beside its hand symbol.
@@ -2129,7 +2210,9 @@ enum GameRowWords {
     /// something an earlier MacGameFix left), grey where it is not a fault, red otherwise.
     enum Tone: String { case grey, orange, red }
     static func blockerTone(_ hit: Hit) -> Tone {
-        if hit.leftover || hit.needsFirstStart { return .orange }
+        // A fix installed from the window only that cannot go in yet: each reason is the person's to
+        // end (start the game once, choose another runner in NotProton).
+        if hit.leftover || hit.needsFirstStart || (hit.game.byHand != nil && !hit.crossOver && hit.state == .blocked) { return .orange }
         return [.noRecipe, .notNeeded].contains(hit.state) || hit.onlyNotProton ? .grey : .red
     }
 }
@@ -2607,6 +2690,62 @@ struct PrefixRunMenu: View {
     }
 }
 
+/// What Show Details… under a failed install or removal shows: that run's lines, as the installer
+/// wrote them, with the line the row says.
+struct WhatHappened: Identifiable {
+    let id = UUID()
+    let game: String
+    let line: String
+    let lines: [String]
+
+    init(_ hit: Hit) {
+        game = hit.game.name
+        line = hit.outcome ?? ""
+        lines = hit.outcomeLines ?? []
+    }
+}
+
+/// The sheet "What happened": the row's failure line, every line of that install or removal, and
+/// Copy, Report on GitHub… (a filled-in issue nothing sends until the person submits it) and Done.
+struct WhatHappenedSheet: View {
+    let what: WhatHappened
+    let catalog: Int
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("\(what.game): what happened").font(.appTitle3.bold())
+                Text(what.line).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding([.horizontal, .top], 20).padding(.bottom, 12)
+            ScrollView {
+                Text(what.lines.isEmpty ? "The installer wrote nothing." : what.lines.joined(separator: "\n"))
+                    .font(.system(.callout, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .padding(12)
+            }
+            .background(Color(nsColor: .textBackgroundColor))
+            Divider()
+            HStack {
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(what.lines.joined(separator: "\n"), forType: .string)
+                }
+                Button("Report on GitHub…") {
+                    NSWorkspace.shared.open(Report.url(game: what.game, problem: what.line, output: what.lines, catalog: catalog))
+                }
+                .help("Opens a new issue on GitHub with these lines filled in. Nothing is sent until you submit it.")
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .padding(12)
+        }
+        .frame(minWidth: 560, idealWidth: 680, minHeight: 360, idealHeight: 480)
+    }
+}
+
 /// A game's state, and below it what went wrong: the last install, what stops the
 /// buttons, or the agent's background attempt with its report.
 struct GameStatusCell: View {
@@ -2634,22 +2773,29 @@ struct GameStatusCell: View {
                     .controlSize(.mini).disabled(model.busy)
                     .help(hit.game.byHand ?? "")
             }
+            // What went wrong in the last install or removal, in the installer's words
+            // (GameRowWords.failure), and every line of that run behind Show Details….
             if let o = hit.outcome {
-                Text(o).font(.appNote).foregroundStyle(.orange).lineLimit(2).help(o)
+                Text(o).font(.appNote).foregroundStyle(.orange).lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true).help(o)
+                if hit.outcomeLines != nil {
+                    Button("Show Details…") { model.whatHappened = WhatHappened(hit) }
+                        .font(.appNote).buttonStyle(.link)
+                }
             }
             // A NotProton game that plays without its fix says so, its installer's reason in the help.
-            if let b = hit.blocker, !hit.notNeededHere {
+            if let b = hit.blocker.map(GameRowWords.sentence), !hit.notNeededHere {
                 // Waiting for a recipe is not a fault: a catalog update ends it. Nor is a fix not needed.
                 // The game's first start is the person's to make: orange (the user, 2026-12-09).
                 let tone = GameRowWords.blockerTone(hit)
                 Text(b).font(.appNote).foregroundStyle(tone == .orange ? Color.orange : tone == .grey ? Color.secondary : Color.red)
                     .lineLimit(3).help(b)
             }
-            // What the installer says of a fix it finds half in place (its "Why:" line): a fix in
-            // NotProton's plugins for a game moved to the FEX tool, where it is not loaded.
-            if hit.blocker == nil, hit.state == .half, let n = hit.note, !n.isEmpty {
-                let said = n.prefix(1).uppercased() + n.dropFirst()
-                Text(said).font(.appNote).foregroundStyle(.orange).lineLimit(3).help(said)
+            // What the installer says of a fix half in place, one to do again or an older build (its
+            // "Why:" line), where no blocker says it already: what is missing, what changed.
+            if let why = GameRowWords.why(hit) {
+                Text(why.text).font(.appNote).foregroundStyle(why.orange ? Color.orange : Color.secondary)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true).help(why.text)
             }
             // What happens next to a fix that goes in by itself (GameRowWords.next), with the tab it
             // asks for: Keep checked or unchecked changes it at once.
@@ -4383,7 +4529,7 @@ struct MacGameFixApp: App {
 /// starts and which lives in the menu bar; and, for the tests and the release,
 /// --agent-once, --menu-report, --games-report, --games-report-json, --engine-report,
 /// --engine-install, --engine-remove, --update-from, --app-update-check, --app-update,
-/// --updates-report, --games-rows, --steam-ask,
+/// --updates-report, --games-rows, --steam-ask, --install-outcome,
 /// --make-catalog, --new-signing-key, and the reports' --probe-report, --fix-report,
 /// --fix-works-url and --works-without-url, which do one thing and exit.
 @main
@@ -4553,7 +4699,8 @@ enum Entry {
                 for hit in hits {
                     let kept = settings.kept.contains { $0.key == hit.key }
                     var parts = [hit.game.name, GameRowWords.label(hit).text]
-                    if let b = hit.blocker, !hit.notNeededHere { parts.append(GameRowWords.blockerTone(hit).rawValue + ": " + b) }
+                    if let b = hit.blocker, !hit.notNeededHere { parts.append(GameRowWords.blockerTone(hit).rawValue + ": " + GameRowWords.sentence(b)) }
+                    if let w = GameRowWords.why(hit) { parts.append("why: " + (w.orange ? "orange: " : "") + w.text) }
                     parts.append(GameRowWords.next(hit, entry: entry, agentOn: agentOn, kept: kept,
                                                    declined: settings.keepDeclined.contains(hit.key)).map(said) ?? "no line")
                     parts.append(GameRowWords.button(hit).map { "button " + $0 } ?? "no button")
@@ -4565,6 +4712,22 @@ enum Entry {
                 }
                 return 0
             }
+        }
+        if let i = args.firstIndex(of: "--install-outcome"), i + 3 < args.count {
+            // The line a row of Games shows after an install or a removal (GameRowWords.failure), for
+            // the tests: the exit code, yes|no for whether the fix is as asked afterwards, and
+            // install|remove; the installer's lines come on standard input. "none" when it went well.
+            // With "report <game>" after them, also the address What happened's Report on GitHub…
+            // opens, on a line of its own after "report ".
+            var lines: [String] = []
+            while let line = readLine(strippingNewline: true) { lines.append(line) }
+            let line = GameRowWords.failure(lines, code: Int32(args[i + 1]) ?? 1, took: args[i + 2] == "yes",
+                                            install: args[i + 3] == "install")
+            print(line ?? "none")
+            if let line, i + 5 < args.count, args[i + 4] == "report" {
+                print("report " + Report.url(game: args[i + 5], problem: line, output: lines, catalog: 0).absoluteString)
+            }
+            exit(0)
         }
         if let i = args.firstIndex(of: "--steam-ask"), i + 5 < args.count {
             // What an install or a removal asks about Steam (GameRowWords.steamAsk), for the tests:

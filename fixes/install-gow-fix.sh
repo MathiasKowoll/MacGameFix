@@ -129,7 +129,7 @@ case "$MODE" in
   gfr_say_tool
   folder="$(folder_status | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | head -1)"; row="$(gfr_status)"
   if [ "$row" != absent ] && [ "$folder" != absent ]; then
-    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
+    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder" >&2
     echo half
   elif [ "$row" != absent ]; then echo "way: plugin"; echo "$row"
   elif [ "$folder" != absent ]; then echo "way: folder"; folder_status

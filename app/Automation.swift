@@ -1241,6 +1241,9 @@ enum Report {
     /// GitHub's new-issue page for a fix that failed, filled in. Nothing is sent
     /// until the user, signed in to GitHub, reads it and presses Submit.
     static func url(game: String, problem: String, output: [String], catalog: Int) -> URL {
+        // The problem as well as the lines: What happened's is the installer's own failure line
+        // (GameRowWords.failure), which often names a folder in the home.
+        let problem = scrub(problem)
         let mac = ProcessInfo.processInfo.operatingSystemVersion
         var tail = output.suffix(60).map(scrub)
         var body = ""

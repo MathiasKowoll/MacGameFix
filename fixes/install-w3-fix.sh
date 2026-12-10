@@ -173,7 +173,7 @@ case "$MODE" in
   gfr_say_tool
   folder="$(folder_status | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | head -1)"; row="$(gfr_status)"
   if [ "$row" != absent ] && [ "$folder" != absent ]; then
-    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
+    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder" >&2
     echo half
   elif [ "$row" != absent ]; then
     echo "way: plugin"
@@ -182,7 +182,7 @@ case "$MODE" in
     # the install that makes the link (2026-12-08). Only a missing bin/x64 says so: a folder or a
     # link of someone else's in its place is one the install leaves alone too.
     if [ "$row" = installed ] && [ ! -e "$X64" ] && [ ! -L "$X64" ]; then
-      echo "Why: bin/x64 is missing, and a launch that asks for it fails: install again to link it" >&2
+      echo "Why: bin/x64 is missing, and a launch that asks for it fails" >&2
       echo half
     else echo "$row"; fi
   elif [ "$folder" != absent ]; then echo "way: folder"; folder_status

@@ -48,7 +48,12 @@
 # so. This installer refuses anything but a game NotProton has started.
 #
 # Run it again after an update to macOS, to the runner or to the game: --status
-# says "broken" once any of them is not what the shaders were compiled with.
+# says "broken" once any of them is not what the shaders were compiled with, and
+# its "Why:" line says which changed. Where nothing is compiled and nothing can be yet, it says
+# "blocked" with a "Why:" line, so the window shows the reason before a click:
+# NotProton has not started the game (there is no runner of the game's), or that
+# runner has no D3DMetal. Disk space and a running game are not looked at there:
+# they change by the minute, and an install says them.
 #
 # HOW FAR IT IS. With MGVF_PROGRESS=1, as the app runs it, the compiling prints
 # lines of "MGVF-PROGRESS <done> <total>", which the app draws as a bar; without
@@ -57,11 +62,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # MGVF-SCOPE: folder
+# MGVF-ONLY: notproton
 # MGVF-GAME: Ori and the Will of the Wisps | oriwotw.exe |
 # MGVF-WHY: Compiles the game's shaders ahead of time, so it no longer hitches when something new comes on screen. NotProton only; takes 5 to 30 minutes.
 # MGVF-CREDIT: macprotips | https://github.com/macprotips/ori-shader-warmer
 # MGVF-BY-HAND: It compiles for 5 to 30 minutes with the Mac working hard, so it is never run in the background: install it again from here after an update to macOS, the runner or the game.
 # MGVF-BY-HAND-REMOVE: MacGameFix forgets that the shaders were compiled; those already compiled stay until macOS clears its cache.
+# MGVF-BY-HAND-BROKEN: Compile again
 
 set -euo pipefail
 
@@ -161,14 +168,47 @@ game_running() {
   exit 1
 }
 
+# What changed since the shaders were compiled, field by field of the marker
+# (game|D3DMetal|runner|macOS|list), as one sentence: "macOS and the game changed".
+changed() {
+  local was now names=() i n
+  IFS='|' read -r -a was <<< "$(marked)"
+  IFS='|' read -r -a now <<< "$(made_with)"
+  local what=("the game" "D3DMetal" "NotProton's runner" "macOS" "MacGameFix's list of the game's shaders")
+  if [ "${#was[@]}" != 5 ]; then printf 'Something changed since the shaders were compiled.\n'; return 0; fi
+  for i in 3 0 2 1 4; do [ "${was[$i]}" = "${now[$i]}" ] || names+=("${what[$i]}"); done
+  n=${#names[@]}
+  case "$n" in
+  0) printf 'Something changed since the shaders were compiled.\n'; return 0 ;;
+  1) printf '%s' "${names[0]}" ;;
+  2) printf '%s and %s' "${names[0]}" "${names[1]}" ;;
+  *) for ((i = 0; i < n - 1; i++)); do printf '%s, ' "${names[$i]}"; done; printf 'and %s' "${names[$((n - 1))]}" ;;
+  esac
+  printf ' changed since the shaders were compiled.\n'
+}
+
 case "$MODE" in
 --status)
+  # What stops a compile, said before anybody clicks: only what is there or not, never what
+  # changes by the minute (disk space, the game running), which the install itself says. Only
+  # with nothing compiled: shaders compiled before the runner went away read broken, with what
+  # changed, so Remove Fix… stays in the row.
+  if [ ! -f "$MARKER" ]; then
+    if ! loader > /dev/null; then
+      echo "Why: Start the game once from Steam for macOS with NotProton, then Scan again."
+      echo blocked; exit 0
+    fi
+    if ! d3dmetal_version > /dev/null; then
+      echo "Why: NotProton's runner for this game has no D3DMetal: choose a D3DMetal runner for it in NotProton, start the game once, then Scan again."
+      echo blocked; exit 0
+    fi
+  fi
   if [ ! -f "$MARKER" ]; then echo absent
   elif [ "$(marked)" != "$(made_with)" ]; then
-    echo "the game, macOS or the NotProton runner changed since the shaders were compiled; install again" >&2
+    echo "Why: $(changed)"
     echo broken
   elif [ -z "$(metal_files)" ]; then
-    echo "the compiled shaders are gone from the cache folder; install again" >&2
+    echo "Why: The compiled shaders are gone from macOS's cache."
     echo broken
   else echo installed; fi
   exit 0

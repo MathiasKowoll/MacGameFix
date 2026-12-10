@@ -172,7 +172,7 @@ row_status() {
     echo "the game or this fix changed since it was installed; install again" >&2; echo broken; return
   fi
   for id in $SHADER_LIST; do
-    [ -f "$GFR_DIR/sm2fix-pool-$id.dxil" ] || { echo "Why: a shader of the fix is missing from NotProton's plugins folder; install again" >&2; echo broken; return; }
+    [ -f "$GFR_DIR/sm2fix-pool-$id.dxil" ] || { echo "Why: a shader of the fix is missing from NotProton's plugins folder" >&2; echo broken; return; }
   done
   echo installed
 }
@@ -199,7 +199,7 @@ case "$MODE" in
   gfr_say_tool
   folder="$(folder_status)"; row="$(row_status)"
   if [ "$row" != absent ] && [ "$folder" != absent ]; then
-    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
+    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder" >&2
     echo half
   elif [ "$row" != absent ]; then echo "way: plugin"; echo "$row"
   elif [ "$folder" != absent ]; then echo "way: folder"; echo "$folder"

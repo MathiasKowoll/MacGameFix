@@ -469,7 +469,7 @@ status() {
   if fh5_plugin_here; then
     echo "looking at $PFX and NotProton's plugins folder"
     if [ "$(own_here)" -gt 0 ]; then
-      echo "Why: the fix is in place both ways, in the prefix and in NotProton's plugins folder: install again to keep one" >&2
+      echo "Why: the fix is in place both ways, in the prefix and in NotProton's plugins folder" >&2
       echo half; return
     fi
     echo "way: plugin"
@@ -478,7 +478,7 @@ status() {
     fh5_rows_folder
     if { [ "$row" = installed ] || [ "$row" = outdated ]; } && signin_present; then echo "$row"
     elif [ "$row" = installed ] || [ "$row" = outdated ]; then
-      echo "Why: the WebView2 values the Xbox sign-in page needs are not in the prefix yet: the fix's DLL writes them at the game's next start with the Game fix row on, or install again" >&2
+      echo "Why: the WebView2 values the Xbox sign-in page needs are not in the prefix yet: the fix's DLL writes them at the game's next start with the Game fix row on" >&2
       echo half
     else echo half; fi
     return
@@ -493,7 +493,7 @@ status() {
   elif [ "$pieces" -eq "$total" ] && [ "$net" = installed ] && rows_ok; then
     echo installed
   elif [ "$pieces" -eq "$total" ] && [ "$net" = installed ]; then
-    echo "Why: NotProton's Xbox Live sign in row is not in place, or was never switched on: quit Steam and install again" >&2
+    echo "Why: NotProton's Xbox Live sign in row is not in place, or was never switched on" >&2
     echo half
   elif [ "$pieces" -gt 0 ] || [ "$net" = installed ] || [ "$net" = half ]; then
     echo "Why: $pieces of $total D3D parts are in place; network fix is ${net:-absent}" >&2

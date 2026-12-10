@@ -112,7 +112,7 @@ case "$RUNNER" in
         read -r sp st < <(signin_parts)
         echo "looking at $PFX and $RUNNER"
         if [ "$st" = 0 ]; then
-          echo "Why: this bottle's advapi32.dll is not one the Xbox sign-in fix was built for"
+          echo "Why: MacGameFix has no Xbox sign-in fix yet for this version of CrossOver; a catalog update brings it."
           echo norecipe
         elif [ "$sp" = "$st" ]; then echo installed
         elif [ "$sp" -gt 0 ]; then
@@ -382,13 +382,14 @@ status() {
   gfr_say_tool
   fh6_rows_folder
   if ! fh6_game_ok; then
-    echo "Why: this game update has not been validated for the FH6 runtime"
+    # No "Why:": the window says that MacGameFix waits for a recipe and a catalog update brings it.
+    echo "this game update has not been validated for the FH6 runtime"
     echo norecipe; return
   fi
   local pieces total
   echo "looking at $PFX and $RUNNER"
   if fh6_plugin_here && [ "$(own_here)" -gt 0 ]; then
-    echo "Why: the fix is in place both ways, in the prefix and in NotProton's plugins folder: install again to keep one" >&2
+    echo "Why: the fix is in place both ways, in the prefix and in NotProton's plugins folder" >&2
     echo half; return
   fi
   read -r pieces total < <(parts)

@@ -58,7 +58,13 @@
 # anything else the player kept in it. Because it asks, the fix is installed from the window
 # only (MGVF-BY-HAND): the agent never runs it in the background.
 # From a terminal nothing is asked: MGVF_LIVE_EDITOR names the folder, and without it the copy
-# in use stays.
+# in use stays. Nor with MGVF_UPDATE=1, which the window passes for its Update, offered when an
+# older play script is in place (--status "outdated"): MacGameFix's newer parts go in and the
+# Live Editor in use stays.
+#
+# What stops it is said by --status as "blocked" with a "Why:" line, which the window shows
+# before anybody clicks: no prefix yet, a CrossOver bottle, or a runner it is not for. None of
+# them is a recipe a catalog brings, so none is "norecipe".
 #
 # WHAT IT PUTS WHERE.
 #   - The Live Editor folder the player chose, copied to
@@ -102,6 +108,7 @@
 # MGVF-INSTRUCTIONS: fc27-instructions.md
 # MGVF-BY-HAND: It asks you for your Live Editor folder, so it is never run in the background: install it again from here when a game update needs a new Live Editor.
 # MGVF-BY-HAND-REMOVE: Steam's Play starts the game's own launcher again, which does not start the game on a Mac. Your Live Editor folder stays.
+# MGVF-BY-HAND-BROKEN: Needs a new Live Editor
 # MGVF-WHY: The Steam copy only starts on a Mac with FC 27 Live Editor in it, a mod tool you download and provide: EA AntiCheat's launcher starts nothing here, and the game closed the moment the editor's window went in. This asks you for your Live Editor folder and copies it, gives the game, alone, the Windows function its activation asks for, loads a library that lets its Direct3D hooks work on D3DMetal and makes Steam's Play start the game with it. Offline, without EA AntiCheat or online modes. NotProton with CrossOver Preview 41303 (Rosetta) only. AT YOUR OWN RISK: MacGameFix does not answer for failures in the game, its saves, its mods or your account.
 # MGVF-CREDIT: xAranaktu, FC 27 Live Editor, the mod tool this starts and does not include | https://github.com/xAranaktu/FC-27-Live-Editor
 # MGVF-CREDIT: xAranaktu, FIFASquadFileDownloader, whose squad unpacker fc27-squads.pl ports (MIT) | https://github.com/xAranaktu/FIFASquadFileDownloader
@@ -142,14 +149,15 @@ STEAM="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"
 AC="EAAntiCheat.GameServiceLauncher.exe"
 
 PFX="${MGVF_BOTTLE:-}"; PFX="${PFX%/}"
-norecipe() { echo "Why: $1" >&2; echo norecipe; exit 0; }
+# What stops the install here, with what to do, for the window to show before a click.
+blocked() { echo "Why: $1" >&2; echo blocked; exit 0; }
 refuse() { echo "error: $1" >&2; echo "       Nothing was changed." >&2; exit 1; }
 if [ -z "$PFX" ] || [ ! -f "$PFX/system.reg" ] || [ ! -d "$PFX/drive_c" ]; then
-  [ "$MODE" = --status ] && norecipe "no prefix to look at (MGVF_BOTTLE); start the game once from Steam so NotProton makes it"
+  [ "$MODE" = --status ] && blocked "Start the game once from Steam for macOS with NotProton, then Scan again."
   refuse "no prefix to work on: start the game once from Steam so NotProton makes its prefix, then install again."
 fi
 if [ -f "$PFX/cxbottle.conf" ] || [ ! -f "$(dirname "$PFX")/notproton-build" ]; then
-  [ "$MODE" = --status ] && norecipe "this game runs in a CrossOver bottle; this is for NotProton only"
+  [ "$MODE" = --status ] && blocked "The game runs in a CrossOver bottle, and this works only with NotProton."
   refuse "$PFX is not a prefix NotProton keeps; this is for NotProton only."
 fi
 
@@ -217,6 +225,7 @@ ask_folder() {
 chosen() {
   local d=""
   if [ -n "${MGVF_LIVE_EDITOR:-}" ]; then d="${MGVF_LIVE_EDITOR%/}"
+  elif [ "${MGVF_UPDATE:-0}" = 1 ] && editor_ok; then d=""
   elif [ "${MGVF_FRONTEND:-}" = app ]; then d="$(ask_folder)"; d="${d%/}"
   fi
   [ -n "$d" ] && printf '%s\n' "$d"
@@ -254,11 +263,11 @@ stopped() {
 
 case "$MODE" in
 --status)
-  right_runner || norecipe "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41303's, on Rosetta"
+  right_runner || blocked "Needs NotProton's runner for CrossOver Preview 41303 on Rosetta; the game runs on the one for CrossOver ${BUILD%-fex}${SIDE:+ (${SIDE##* - })}. Choose the Rosetta 41303 runner for the game in NotProton, start the game once, then Scan again."
   echo "looking at $STORE, NotProton's plugins and Steam's launch options"
   have=0; of=4; why=""; old_scripts=0
   miss() { why="${why:+$why; }$1"; }
-  editor_ok && have=$((have+1)) || miss "no Live Editor folder in $EDITOR"
+  editor_ok && have=$((have+1)) || miss "MacGameFix has no copy of your Live Editor"
   scripts_ok && have=$((have+1)) || { scripts_any && old_scripts=1; miss "the play script is not in place"; }
   wrapped=0; options status >/dev/null 2>&1 && { have=$((have+1)); wrapped=1; } || miss "Steam's launch options do not start the play script"
   # The rows' files only: a row the player switched off is not a broken fix.
@@ -272,7 +281,7 @@ case "$MODE" in
     echo "Why: everything is in place, but NotProton's plugin host is not, so the rows that load the libraries are not offered, and the game says \"There is a problem with your game's setup\": $NP_HOST_NEEDED" >&2
     echo half
   elif [ "$have" -eq $((of-1)) ] && [ "$old_scripts" = 1 ] && editor_ok; then
-    echo "an older play script is in place; installing again brings this one" >&2
+    echo "Why: MacGameFix has a newer play script for the game." >&2
     echo outdated
   else
     echo "Why: $why" >&2

@@ -342,8 +342,12 @@ Measured on 2026-11-18 on an M4 Max, from Metal's own record of the game:
 1,123 shaders compiled in 222 seconds of play before, 70 of those seconds with
 a frame more than 50 ms late; 6 compiled and 1,092 taken from the cache in 158
 seconds after, 21 seconds with a frame that late. Compiling took 272 seconds.
-The games row reads **Needs repair** once macOS, the runner or the game is
-not what the shaders were compiled with: install again. It cannot be marked
+The games row reads **Compile again** once macOS, the game, NotProton's
+runner, D3DMetal or MacGameFix's list is not what the shaders were compiled
+with, says which under it, and has *Install Again…*. Before the game was
+started once with NotProton, or with a runner that has no D3DMetal, the row says
+so instead, with no button. The CrossOver tab lists the game as *Works only with
+NotProton*. It cannot be marked
 Keep, so the agent never starts those minutes of compiling by itself while you
 may be about to play. While it compiles, the
 window shows a bar with the percentage, and a notification says when the game

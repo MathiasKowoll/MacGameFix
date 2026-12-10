@@ -1421,6 +1421,118 @@ check '[ "$(sask auto absent install steam-open no-game -)" = "three | Quit Stea
 rm -rf "$GR" "$GH" "$GN" "$GP" "$AGENTPLIST" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
 printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 
+echo "== a row's reasons, and what went wrong"
+# Reasons instead of bare words (the user, 2026-12-09): the installer's "Why:" under a fix half in
+# place, one to do again and an older build, kept for a fix in a prefix too, and said once; a fix
+# installed from the window only reads its catalog's word for broken (MGVF-BY-HAND-BROKEN), "Update
+# ready" with Update for an older build, and what stops it in orange; a row waiting for a recipe
+# says the installer's reason. Fake Hand Word's installer answers the word in its folder's WORD and
+# the reason in WHY; Fake Prefix Why's, those in its prefix.
+mkdir -p "$T/res6"; cp "$T/res5"/* "$T/res6/"
+cat > "$T/res6/install-fakehand.sh" <<'SH'
+#!/bin/bash
+dir="$1"
+case "${2:-}" in
+  --status)
+    if [ -f "$dir/WHY" ]; then echo "Why: $(cat "$dir/WHY")" >&2; fi
+    if [ -f "$dir/WORD" ]; then cat "$dir/WORD"; else echo absent; fi
+    exit 0 ;;
+  --restore) rm -f "$dir/WORD"; exit 0 ;;
+esac
+echo installed > "$dir/WORD"
+SH
+cat > "$T/res6/install-fakepfxwhy.sh" <<'SH'
+#!/bin/bash
+pfx="${MGVF_BOTTLE:?no prefix given}"
+case "${2:-}" in
+  --status)
+    if [ -f "$pfx/WHY" ]; then echo "Why: $(cat "$pfx/WHY")" >&2; fi
+    if [ -f "$pfx/WORD" ]; then cat "$pfx/WORD"; else echo absent; fi
+    exit 0 ;;
+  --restore) rm -f "$pfx/WORD"; exit 0 ;;
+esac
+echo installed > "$pfx/WORD"
+SH
+# Fake Hand Word works with what Ori's shaders work with in the app's own catalog (MGVF-ONLY).
+/usr/bin/python3 - "$T/res6" "$HERE/MacGameFix.app/Contents/Resources/games.json" <<'PY2'
+import hashlib, json, pathlib, sys
+res = pathlib.Path(sys.argv[1])
+table = json.load(open(res / "games.json"))
+ori = [r for r in json.load(open(sys.argv[2])).get("byHand", []) if r["name"] == "Ori and the Will of the Wisps"]
+row = dict(table["byHand"][0]); row.update(name="Fake Hand Word", exe="FakeHandWord.exe", script="install-fakehand.sh",
+    byHand="It asks you something.", byHandRemove="Your own copy stays.", byHandBroken="Do it again",
+    only=ori[0].get("only", "") if ori else "")
+table["byHand"].append(row)
+row = dict(table["games"][0]); row.update(name="Fake Prefix Why", exe="FakePrefixWhy.exe", script="install-fakepfxwhy.sh",
+    needsPrefix=True, scope="prefix")
+table["games"].append(row)
+json.dump(table, open(res / "games.json", "w"))
+d = json.load(open(res / "catalog.json")); d["version"] = 4000000010; d.pop("notes", None)
+d["files"]["install-fakehand.sh"] = ""; d["files"]["install-fakepfxwhy.sh"] = ""
+d["files"] = {n: hashlib.sha256((res / n).read_bytes()).hexdigest() for n in d["files"]}
+json.dump(d, open(res / "catalog.json", "w"))
+PY2
+"$BIN" --make-catalog "$T/release6" --key "$T/test.key" --from "$T/res6" >/dev/null
+check 'has "$(update "$T/release6" --pubkey "$PUB")" "catalog 4000000010"' "a catalog whose installers give their reasons is taken"
+HW="$LIB/Fake Hand Word"; PW="$LIB/Fake Prefix Why"; PWX="$SUPPORT/Steam/steamapps/compatdata/5353/pfx"
+mkdir -p "$HW" "$PW" "$PWX/drive_c"; touch "$HW/FakeHandWord.exe" "$PW/FakePrefixWhy.exe" "$PWX/user.reg"
+printf '"AppState"\n{\n\t"appid"\t\t"5353"\n\t"name"\t\t"Fake Prefix Why"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Prefix Why"\n\t"buildid"\t\t"1"\n}\n' \
+  > "$SUPPORT/Steam/steamapps/appmanifest_5353.acf"
+rowset '[]' '[]' true
+mkdir -p "$(dirname "$AGENTPLIST")"; touch "$AGENTPLIST"
+hand() { printf '%s\n' "$1" > "$HW/WORD"; if [ -n "${2:-}" ]; then printf '%s\n' "$2" > "$HW/WHY"; else rm -f "$HW/WHY"; fi; }
+hand broken "the game changed since it was done."
+check '[ "$(grow "Fake Hand Word")" = "Fake Hand Word | Do it again | why: orange: The game changed since it was done. | no line | button Install Again… | hand: You install this one yourself: It asks you something. | Remove Fix…: Your own copy stays. | in All, Fixed, All fixes" ]' "a fix installed by hand that must be done again reads its catalog's word, with the installer's reason in orange under it"
+hand outdated "MacGameFix has a newer part for the game."
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Update ready | why: MacGameFix has a newer part for the game. | no line | button Update |"' "an older build of it reads Update ready, with its reason in grey and an Update button"
+hand half "the second part is not in place"
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Half installed | why: orange: The second part is not in place | no line | button Install Again… |"' "half in place, it says what is missing"
+hand blocked "start the game once, then Scan again."
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Cannot be installed here | orange: Start the game once, then Scan again. | no line | no button |" && ! has "$(grow "Fake Hand Word")" "why:"' "what stops it is said once, in orange, with no button"
+hand blocked "Start the game once from Steam for macOS with NotProton, then Scan again."
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Not installed | orange: Start the game once from Steam for macOS with NotProton, then Scan again. | no line | no button |"' "one waiting for the game's first start reads Not installed, as the window's own first-start rows do"
+hand broken
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Do it again | no line | button Install Again… |"' "with no reason from its installer, only its word"
+rm -f "$HW/WORD" "$HW/WHY"
+printf 'half\n' > "$PWX/WORD"; printf 'the second key is missing\n' > "$PWX/WHY"
+check 'has "$(grow "Fake Prefix Why")" "Fake Prefix Why | Half installed | why: orange: The second key is missing |"' "a fix in a prefix keeps its installer's reason: half in place, it says what is missing"
+printf 'norecipe\n' > "$PWX/WORD"; printf 'it needs another runner; choose it in NotProton\n' > "$PWX/WHY"
+check 'has "$(grow "Fake Prefix Why")" "Fake Prefix Why | No recipe for this build yet | grey: It needs another runner; choose it in NotProton |" && ! has "$(grow "Fake Prefix Why")" "why:" && ! has "$(grow "Fake Prefix Why")" "a catalog update brings it"' "a row with no recipe says its installer's reason, once, not that a catalog brings one"
+rm -f "$PWX/WHY"
+check 'has "$(grow "Fake Prefix Why")" "grey: MacGameFix waits for a recipe for the game'"'"'s new build; a catalog update brings it."' "and with no reason from its installer, that a catalog brings one"
+# A fix for NotProton alone (MGVF-ONLY: notproton, as Ori's shaders are), installed from the window only,
+# in a library only a bottle's Steam lists: the CrossOver tab says it works only with NotProton.
+SB2="$SUPPORT/CrossOver/Bottles/Other Steam"; CXL2="$T/cxlib2"
+mkdir -p "$SB2/drive_c/Program Files (x86)/Steam/config" "$SB2/dosdevices" "$CXL2/steamapps/common/Fake Hand Word"
+ln -s / "$SB2/dosdevices/z:"
+printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"Z:%s"\n\t}\n}\n' "$(printf '%s' "$CXL2" | sed 's#/#\\\\#g')" \
+  > "$SB2/drive_c/Program Files (x86)/Steam/config/libraryfolders.vdf"
+touch "$CXL2/steamapps/common/Fake Hand Word/FakeHandWord.exe"
+printf '"AppState"\n{\n\t"appid"\t\t"5454"\n\t"name"\t\t"Fake Hand Word"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Hand Word"\n}\n' > "$CXL2/steamapps/appmanifest_5454.acf"
+check 'L="$(games | grep -F "Fake Hand Word |" | grep -F "played in CrossOver")"; has "$L" "installed from the window only | played in CrossOver, works only with NotProton"' "a fix installed from the window only that works only with NotProton, as Ori's shaders do, is listed so in the CrossOver tab"
+rm -rf "$SB2" "$CXL2"
+# The app's own catalog: Ori's shaders work only with NotProton, and each fix installed by hand has
+# its word for a fix to do again.
+BUNDLED="$HERE/MacGameFix.app/Contents/Resources/games.json"
+bundled() { /usr/bin/python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); g=[r for r in t.get("byHand", []) if r["name"] == sys.argv[2]]; print(("%s|%s" % (g[0].get("only", ""), g[0].get("byHandBroken", ""))) if g else "missing")' "$BUNDLED" "$1"; }
+check '[ "$(bundled "Ori and the Will of the Wisps")" = "notproton|Compile again" ] && [ "$(bundled "EA SPORTS FC 27")" = "notproton|Needs a new Live Editor" ]' "the app's catalog has Ori's shaders for NotProton alone, and the words Compile again and Needs a new Live Editor"
+# The line a row shows after an install or a removal that went wrong (GameRowWords.failure): no "see
+# the log", but the installer's own words.
+outcome() { printf "$1" | "$BIN" --install-outcome "$2" "$3" "$4" 2>&1; }
+check '[ "$(outcome "[1/4] tools\n  kept\nerror: NotProton has not started the game on this Mac.\n       Start the game once with NotProton, close it, and install again.\n       Under CrossOver, its own app does it:\n       https://example.invalid\n       one more\n" 1 no install)" = "NotProton has not started the game on this Mac. Start the game once with NotProton, close it, and install again. Under CrossOver, its own app does it: https://example.invalid" ]' "a failure reads the installer's first error line and up to three indented lines after it"
+check '[ "$(outcome "error: the shaders are being compiled already.\nerror: a second one\n" 1 no install)" = "The shaders are being compiled already." ]' "and stops at the next error line"
+check '[ "$(outcome "looking at the game\nQuit Steam first: it rewrites the launch options when it quits. Nothing was changed.\n  at line 144\n" 2 no install)" = "Quit Steam first: it rewrites the launch options when it quits. Nothing was changed." ]' "with no error line, the last line that is not indented"
+check '[ "$(outcome "" 1 no install)" = "It stopped without saying why." ]' "with no line at all, that it said nothing"
+check '[ "$(outcome "installed\n" 0 no install)" = "It ran, but the fix is not in place." ] && [ "$(outcome "restored\n" 0 no remove)" = "It ran, but the fix is still in place." ]' "a run that ended well with the fix not as asked says so"
+check '[ "$(outcome "installed\n" 0 yes install)" = none ]' "and a run that went well says nothing"
+# What happened's Report on GitHub… files that line as the issue's title and its "What happened": the
+# home folder in it is written as ~ there too, as in the lines.
+OUTR="$(printf 'error: something is running in %s/Library/pfx.\n' "$MACGAMEFIX_HOME" | "$BIN" --install-outcome 1 no install report "Fake Game" 2>&1)"
+issue() { printf '%s\n' "$OUTR" | sed -n 's/^report //p' | /usr/bin/python3 -c 'import sys, urllib.parse; q = urllib.parse.parse_qs(urllib.parse.urlsplit(sys.stdin.read().strip()).query); print(q[sys.argv[1]][0])' "$1"; }
+check '[ "$(printf "%s\n" "$OUTR" | head -1)" = "Something is running in $MACGAMEFIX_HOME/Library/pfx." ] && [ "$(issue title)" = "Fake Game: Something is running in ~/Library/pfx." ] && has "$(issue body)" "**What happened:** Something is running in ~/Library/pfx." && ! has "$(issue title)$(issue body)" "$MACGAMEFIX_HOME"' "the report of a failure has the home folder as ~ in its title and its What happened, not only in its lines"
+rm -rf "$HW" "$PW" "$SUPPORT/Steam/steamapps/compatdata/5353" "$SUPPORT/Steam/steamapps/appmanifest_5353.acf" "$AGENTPLIST"
+printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+
 echo "== each game's compiled shaders, kept whole"
 # Metal's cache of one NotProton game: four files a process takes one of, with a list beside each.
 # Here one is full, two hold less and one is missing; and CrossOver's own folder, which every bottle
