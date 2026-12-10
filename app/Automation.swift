@@ -213,6 +213,9 @@ struct AgentEvent: Codable, Identifiable {
 struct GameMemory: Codable {
     var build = ""
     var catalog = 0
+    /// The NotProton the game was last looked at with (NotProtonVersion.build): another one may
+    /// read rows with other limits, and the rows MacGameFix wrote for it are written again.
+    var notproton = ""
     var checked = Date.distantPast
     var state = ""
 
@@ -222,6 +225,7 @@ struct GameMemory: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         build = try c.decodeIfPresent(String.self, forKey: .build) ?? ""
         catalog = try c.decodeIfPresent(Int.self, forKey: .catalog) ?? 0
+        notproton = try c.decodeIfPresent(String.self, forKey: .notproton) ?? ""
         checked = try c.decodeIfPresent(Date.self, forKey: .checked) ?? .distantPast
         state = try c.decodeIfPresent(String.self, forKey: .state) ?? ""
     }
@@ -566,6 +570,8 @@ enum Agent {
         let games = Catalog.games(in: catalogDir)
         events += await noteGames(games, catalog: catalogDir, version: manifest?.version ?? 0, settings: settings,
                                   state: &state, now: now)
+        // Read once a pass: a game is looked at again when another NotProton came in.
+        let notproton = NotProtonVersion.build()
         for kept in settings.kept {
             guard let game = games.first(where: { $0.name == kept.name }) else { continue }
             // Installed from the window only: it works for minutes (Game.byHand).
@@ -577,7 +583,7 @@ enum Agent {
             if let steam, !steam.settled { continue } // Steam is still writing the game.
             let build = steam?.buildid ?? ""
             let catalog = manifest?.version ?? 0
-            let changed = memory.build != build || memory.catalog != catalog
+            let changed = memory.build != build || memory.catalog != catalog || memory.notproton != notproton
             // The fix goes back into the game's folder whatever runs the game:
             // where it runs is the user's to check, and the window says what
             // each fix requires.
@@ -656,6 +662,7 @@ enum Agent {
             if refused { memory.state = "blocked" }
             memory.build = build
             memory.catalog = catalog
+            memory.notproton = notproton
             memory.checked = now
             state.games[kept.key] = memory
             if let event { events.append(event) }

@@ -88,6 +88,17 @@ enum NotProtonVersion {
         return build.version
     }
 
+    /// Which NotProton is installed, to tell when it changes: its version and the build its own
+    /// installer put in last (install-build.json), "" with none. Another one may read rows with
+    /// other limits, such as how many games a row names (np_apps_max in notproton-plugins.sh).
+    static func build() -> String {
+        struct Build: Decodable { let version: String?; let builtAt: Double? }
+        let file = (try? Data(contentsOf: Engine.notproton.appendingPathComponent("install-build.json")))
+            .flatMap { try? JSONDecoder().decode(Build.self, from: $0) }
+        let parts = [installed() ?? "", file?.version ?? "", file?.builtAt.map { String(Int($0)) } ?? ""]
+        return parts.allSatisfy(\.isEmpty) ? "" : parts.joined(separator: " ")
+    }
+
     /// The numbers of a version, without what a build of one's own adds: "1.2.9.4-plugins.1" is 1.2.9.4.
     static func numbers(_ version: String) -> String {
         String(version.prefix { $0.isNumber || $0 == "." })
