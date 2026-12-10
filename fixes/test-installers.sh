@@ -23,6 +23,9 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -uo pipefail
+# With pipefail, never pipe an installer into grep -q: grep leaves at its first match, the
+# installer's next line gets SIGPIPE, and the check fails by timing (seen 2026-12-10, twice in a
+# row, on "no plugin host"). Read its output first: grep -q ... <<< "$(installer --status 2>&1)".
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 FIX="$(cd "$(dirname "$0")" && pwd)"
 W="$(mktemp -d)"
@@ -564,7 +567,7 @@ MGVF_FIX_WAY=plugin npw > "$W/pbzway.4.log" 2>&1; case "$(npwst)" in *"way: plug
 # Both ways in place (the registry way's own install, run beside the row as gfr_main runs it):
 # that is half, and the row's way named takes the registry way out and keeps the row's switches.
 GFR_INNER=1 npw > /dev/null 2>&1
-case "$(npwst)" in *"|half|") true ;; *) false ;; esac && npw --status 2>&1 | /usr/bin/grep -q 'in place both ways' \
+case "$(npwst)" in *"|half|") true ;; *) false ;; esac && /usr/bin/grep -q 'in place both ways' <<< "$(npw --status 2>&1)" \
   && MGVF_FIX_WAY=plugin npw > "$W/pbzway.5.log" 2>&1 && case "$(npwst)" in *"way: plugin|installed|") true ;; *) false ;; esac \
   && ! /usr/bin/grep -q 'AppDefaults' "$npfx/user.reg" && [ ! -e "$npsys/msmpeg2vdec.dll.mgvf-stock" ] && npown && [ ! -e "$nplug/mgf-4115450.uses" ] \
   && /usr/bin/grep -q 'NOTPROTON_MGF_PBZ_DLLS_4115450=1 ' "$nvdf" && /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 ' "$nvdf" && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
@@ -724,7 +727,7 @@ egst() { eg --status 2>/dev/null | tail -1; }
 [ "$(egst)" = unavailable ] && ! eg > /dev/null 2>&1 && [ ! -d "$egp" ] \
   && say ok "every game's rows: with no NotProton there is nothing to install into, and nothing is made" || say FAIL "every game's rows: no NotProton ($(egst))"
 mkdir -p "$egnp"
-[ "$(egst)" = unavailable ] && eg --status 2>&1 | /usr/bin/grep -q "plugin host is not installed" \
+[ "$(egst)" = unavailable ] && /usr/bin/grep -q "plugin host is not installed" <<< "$(eg --status 2>&1)" \
   && say ok "every game's rows: a NotProton with no plugin host could not load the library, so they are not offered" || say FAIL "every game's rows: no plugin host ($(egst))"
 echo host > "$egnp/plugin-host.dylib"
 [ "$(egst)" = absent ] && say ok "every game's rows: absent before an install" || say FAIL "every game's rows: before an install ($(egst))"
@@ -1497,7 +1500,7 @@ fnrun_with " patch"
 # Nothing else carries the sign-in fix on that runner, so the fix reads half and says why.
 fnp --install > "$fn/install0.log" 2>&1 && [ "$(fnst)" = half ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
   && /usr/bin/grep -q "^note: not complete: NotProton's plugin host is not installed, so NotProton's Xbox Live sign in row cannot be offered" "$fn/install0.log" \
-  && fnp --status 2>&1 | /usr/bin/grep -q "^Why: everything else is in place, but NotProton's plugin host is not installed.*NotProton 1.3.0 and later have the plugin host" \
+  && /usr/bin/grep -q "^Why: everything else is in place, but NotProton's plugin host is not installed.*NotProton 1.3.0 and later have the plugin host" <<< "$(fnp --status 2>&1)" \
   && say ok "fh5 in NotProton: without NotProton's plugin host the fix installs, writes no row, reads half and says why" || say FAIL "fh5 NotProton: no host ($(fnst), $(tail -2 "$fn/install0.log" | tr '\n' ' '))"
 : > "$fnnp/plugin-host.dylib"; fnrun_with ""
 [ "$(fnst)" = installed ] && fnp --install > /dev/null 2>&1 && [ ! -e "$fnconf" ] \
@@ -2605,7 +2608,7 @@ dmon() { /usr/bin/perl -0pi -e 's/("990009"\s*\{\s*"LaunchOptions"\s*")/${1}NOTP
 dmok() { [ ! -e "$dmd" ] && [ "$(cat "$dmg/amd_ags_x64.dll")" = "$dmown" ] && [ ! -e "$dmg/amd_ags_x64_real.dll" ] && [ ! -e "$dmg/mgvf-asf-reader.dll" ]; }
 g="$dmg"; gmap ""
 dm --install --plugin > /dev/null 2>&1 && [ "$(dmw)" = installed ] && dmon && [ "$(dmw)" = outdated ] \
-  && dm --status 2>&1 | /usr/bin/grep -q "^Why: MacGameFix's Video codecs row plays this game's videos, so the fix is no longer needed$" \
+  && /usr/bin/grep -q "^Why: MacGameFix's Video codecs row plays this game's videos, so the fix is no longer needed$" <<< "$(dm --status 2>&1)" \
   && dm --install > "$W/dmc5-codecs1.log" 2>&1 && /usr/bin/grep -q '^notneeded -- ' "$W/dmc5-codecs1.log" && [ "$(dmw)" = notneeded ] && dmok \
   && [ "$(ncoff; cat "$gvdf")" = "$dmbefore" ] \
   && say ok "dmc5 by the row, then the Video codecs row on for the game: outdated, and the next install takes the fix and its switch out (notneeded)" \
@@ -2809,7 +2812,7 @@ n4 --install --folder > "$W/n4.4.log" 2>&1 && [ "$(n4st)" = installed ] && [ ! -
   && [ "$(cat "$n4o")" = "a file of the game's" ] && [ ! -e "$gplug/mgf-game-fixes/2627260" ] \
   && say ok "ng4 beside the game: DirectStorage/dstoragecore.dll renamed as well" || say FAIL "ng4 beside the game: install ($(n4st), $(tail -2 "$W/n4.4.log"))"
 echo "the game's DirectStorage core" > "$n4c"
-[ "$(n4st)" = broken ] && n4 --status 2>&1 | /usr/bin/grep -q 'install again to rename it' && n4 > /dev/null 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4c" ] \
+[ "$(n4st)" = broken ] && /usr/bin/grep -q 'install again to rename it' <<< "$(n4 --status 2>&1)" && n4 > /dev/null 2>&1 && [ "$(n4st)" = installed ] && [ ! -e "$n4c" ] \
   && say ok "ng4 beside the game: the core back after a verification is broken, said, and installing again renames it" \
   || say FAIL "ng4 beside the game: verification ($(n4st))"
 n4 --restore > "$W/n4.5.log" 2>&1; [ "$(n4st)" = absent ] && n4same && cmp -s "$n4g/dstorage.dll" "$W/gfr/own-2627260.dll" \
