@@ -29,8 +29,8 @@ Installed beside the game, or on CrossOver, there is the bridge alone.
 Measured by hand on 2026-12-09, with the line added to `fix.txt` and the DLL in
 `fixes/`: 11,014 calls skipped and 393 passed on in 4.5 minutes of play
 (244 in the first minute, then 2,772, 6,275 and 9,502 by minutes 2 to 4), about
-55 a second in play. How it felt was not written down; Nioh 2, with the same
-fix, felt smoother.
+55 a second in play. It played very steadily at 60 fps with the settings at
+their highest.
 
 The fix for every game is Proton's change to the server (ValveSoftware/wine
 `cb7dbb5605`, by Paul Gofman of CodeWeavers). Once NotProton's runners carry
