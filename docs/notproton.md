@@ -95,6 +95,48 @@ for one:
   row patches that version to 999.99 in memory. EA SPORTS FC 27 1.0.143, which
   wants 610.62, started with no dialog (2026-11-26).
 
+The recomps, the native ports in the Recomp tab that Steam starts through the
+NightSight Recomp tool (`nsr_proton`), get three kinds of rows and no others
+(the user, 2026-12-09): the Metal HUD, the fans and the shader cache.
+NotProton's own rows are not shown for a tool that is not its own.
+
+- **Metal HUD** (`mgf-recomp-hud.conf`, in MacGameFix / Recomp): On or Off.
+- **Metal HUD contents** (`mgf-recomp-hud-elements.conf`): everything, frame
+  rate and GPU time, frame rate only, or Metal's own set.
+- **Metal shader cache** (`mgf-recomp-shaders.conf`, in MacGameFix / Recomp):
+  On (the default) or Off, `RT_METAL_CACHE`. On, KosmicKrisp keeps the Metal
+  binaries it compiled in the port's data folder: Detroit: Become Human's first
+  start took 597 s and the next 8.7 s (2026-12-08). Off compiles them at every
+  start, for when a cached shader is suspected. Only ports whose runtime has
+  the cache read it (Detroit, from Recomp-Framework's detroit-port branch).
+- **Max fan speed** (`mgf-fans.conf`, in MacGameFix / Performance, with the fan
+  helper in place): names NotProton's Rosetta and FEX tools and `nsr_proton`.
+  For a recomp the panel writes the row's env line, `MGF_FANS=max`. The helper
+  (version 4) finds the port's own process by `nsr_proton/games.conf`, as the
+  tool's `run` becomes the app. It counts only a launch line of NotProton's log
+  stamped near the port's start, handing `nsr_proton` a Windows program that
+  game's glob names: a port opened from the Finder never asks.
+
+A port shows the HUD with everything unless a game's row says otherwise. For a
+tool that is not its own, NotProton's panel writes a row's variable without
+`NOTPROTON_ENV_` (`MTL_HUD_ENABLED`, `RT_METAL_CACHE`), and NSR's launcher
+turns `NOTPROTON_ENV_<NAME>` into `<NAME>` too; the port's runtime reads the HUD
+ones and `RT_METAL_CACHE` from the saved launch options also when the app is
+opened outside Steam (Recomp-Framework detroit-port, 2026-12-09).
+`RT_METAL_HUD=0` and `RT_METAL_HUD_ELEMENTS` in the environment still win.
+
+NotProton 1.3.0 shows no plugin row at all for a tool that is not its own and
+does not go from macOS to macOS, which `nsr_proton` (from Windows) does not.
+Its change 8c2e1d2 (2026-12-08, not in a release yet) shows the rows that name
+the tool and give the game something: these four.
+
+A game whose Steam tool becomes `nsr_proton` gets back the launch options the
+agent's rows had switched on for it (`RowsByGame.onRecomps`), with Steam
+closed: they do nothing there. A row the player had already taken out is
+noted as theirs, so it stays out if the game goes back to NotProton, and the
+report names no other row for a recomp. NSR's launcher takes only the rows that name its
+tool since 2026-12-09 (before, a row that named none went to every tool).
+
 MacGameFix also carries four of its fixes as NotProton plugins, which
 NotProton's creator ported and NotProton has not released yet
 (`app/notproton-plugins/ORIGIN.md`). They go into NotProton's plugins folder
@@ -276,9 +318,9 @@ And one is for every game:
 
 And one is the place every NotProton game's fix is installed from:
 
-- **Game fixes** (`mgf-game-fixes/<app id>/`,
-  `mgf-<app id>.uses`, the Game fix rows in `mgf-shared.conf`, and for NINJA
-  GAIDEN 3 a row of its own in `mgf-<app id>.conf`): the fix of
+- **Game fixes** (`mgf-game-fixes/<app id>/`, `mgf-<app id>.uses`, the Game
+  fix rows in `mgf-shared.conf`, and for NINJA GAIDEN 3, Phantom Blade Zero
+  and Forza Horizon 5 a row of their own in `mgf-<app id>.conf`): the fix of
   every game in `fixes/game-fixes-ahead.txt` goes into NotProton's plugins
   folder before Steam has the game, so a game installed or bought later finds
   its fix there. NotProton's author suggested it on 2026-12-08. The catalog's
@@ -291,27 +333,47 @@ And one is the place every NotProton game's fix is installed from:
   game's page shows), so the app switches the game's rows on the first time it
   finds the game in a Steam library with Steam closed (`RowsByGame`, the
   "ahead" source): the Game fix row, a row the fix brings with it (Engine
-  fixes for Rayman Legends Retold, which does not start without it), or the
-  game's own row (NINJA GAIDEN 3's DLLs, which NotProton copies into the
-  prefix at each start). The Witcher 3's `bin/x64` link belongs to the game's
-  folder, so a fix laid down ahead does not make it: once Steam has the game,
-  its installer reads half until an install makes the link. For the games the
-  app has found, installing Game fixes (or Install All) runs each game's own
-  installer as well, and marks the game Keep, so the agent puts its fix back
-  after a Steam update; removing Game fixes takes those fixes out and stops
-  keeping them. Games lists the NotProton games and their state but has no Install for them, except the
+  fixes for Rayman Legends Retold and Phantom Blade Zero, which do not start
+  without it), or the game's own row (the DLLs of NINJA GAIDEN 3 and of
+  Phantom Blade Zero, which NotProton copies into the prefix at each start,
+  and Forza Horizon 5's Xbox Live sign in row), each only for a game on a
+  NotProton tool its record names (from 2026-12-08; Engine fixes is for the
+  Rosetta tools). Those switches are the app's, in its own journal: a game's
+  restore leaves them in its launch options, where they do nothing once the
+  rows are gone. Forza Horizon 5's fix also needs two WebView2 values in the
+  prefix for the Xbox sign-in page; laid down ahead, its DLL writes them at
+  the game's start where they are absent, and its installer's restore takes
+  them out again (2026-12-08). Phantom Blade Zero's pipeline cache goes in
+  ahead as its library and descriptor only: its switch is a launch option of
+  the game's, which the agent's install of the game adds once NotProton has
+  made the prefix (until then its installer reads half). Where the Engine
+  fixes row does not show the game the CPU (any runner but NotProton's 41303
+  tool on Rosetta with the plugin host), that install also puts the CPUID
+  value for `PBZ.exe` into the prefix's registry. The Witcher 3's `bin/x64`
+  link belongs to the game's folder, so a fix laid down ahead does not make
+  it: once Steam has the game, its installer reads half until an install makes
+  the link. For the games the app has found, installing Game fixes (or Install
+  All) runs each game's own installer as well, and marks the game Keep, so the
+  agent puts its fix back after a Steam update; removing Game fixes takes
+  those fixes out and stops keeping them.
+  Games lists the NotProton games and their state but has no Install for them, except the
   fixes installed only by hand (Ori's shaders, FC 27's Live Editor).
-  The games that the table leaves out are installed this way too. Left out
-  of the table: NINJA GAIDEN 4 (it renames the game's own files),
+  The games that the table leaves out are installed this way too. NINJA
+  GAIDEN 4 is in the table since 2026-12-08: its fix's DLL turns DirectStorage
+  off in the game, so its row renames no file of the game's (beside the game,
+  on CrossOver, `DirectStorage/dstoragecore.dll` is renamed as well). Left out
+  of the table:
   RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5, whose videos the Video
   codecs row plays where the Game fix row is offered, Marvel's Spider-Man 2
-  (it rebuilds its shaders from the game's own executable), Forza Horizon 5
-  (it needs the game's prefix) and Forza Horizon 6 (it needs the game's prefix
-  and launch options); both prefixes are made at the game's first start.
+  (it rebuilds its shaders from the game's own executable) and Forza Horizon 6
+  (it needs the game's prefix and launch options, made at its first start).
   A game Steam installs later gets its fix from the menu-bar agent while Game
   fixes is installed: once Steam and NotProton are closed, the agent installs
   the fix by the Game fix row and marks the game Keep (Forza Horizon 5 and 6
-  after their first start). Turning Keep off for a game stops that for that
+  after their first start, as both installers look at the game's prefix;
+  Forza Horizon 5's fix, laid down ahead, then reads installed once its DLL
+  has written the sign-in values, and is kept with nothing run). Turning Keep
+  off for a game stops that for that
   game, and Update All leaves it alone too; installing Game fixes again (its
   own Install, or Install All while it is not installed) takes every game up
   again.
