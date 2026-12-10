@@ -1680,7 +1680,7 @@
       ],
       "cause": "As in Nioh: no WMV3 decoder in CrossOver, and the shared D3D9 surface the cutscene is presented onto comes back with a null share handle.",
       "symptom": "The cutscene refuses to play, then the game crashes",
-      "fix": "The fix's own WMV3 reader (or a staged decoder), then hand the game a share handle that exists",
+      "fix": "The fix's own WMV3 reader (or a staged decoder), then hand the game a share handle that exists; by NotProton's Game fix row also `setcursorpos.dll` (2026-12-09)",
       "backend": "**DXMT only.** The sidecar needs `GetSharedHandle`, `E_NOTIMPL` under D3DMetal",
       "crossover": "Stable 26.3, on a copy of it carrying this project's `winegstreamer` (2026-08-31); CrossOver Preview 27 through NotProton with nothing staged (2026-10-14)",
       "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Nioh-2.md",
