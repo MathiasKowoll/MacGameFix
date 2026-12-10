@@ -71,6 +71,7 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
 **Button row** (962-971). All buttons are disabled while busy.
 - **"Scan"**: looks through the libraries again and asks each game's installer for its state.
 - **"Add Folder…"**: opens a folder picker (multiple folders allowed). Its message is "Choose a Steam library, its steamapps/common folder, or a game folder." (309-320). The chosen folders are saved and a scan runs. A library's own folder, or its `steamapps`, is saved and searched as its `steamapps/common` (`LibraryFolder.common`), so all three choices find the games.
+- **A line in orange under the buttons**, after a scan in which a searched folder could not be searched, as Settings › Folders searched says of it (a disk not connected, a folder MacGameFix may not read, or a folder the user added that is not there; not a read-only disk, whose games are listed): "One folder could not be searched: see Settings › Folders searched." or "<n> folders could not be searched: …". It is gone after a scan where every folder could be searched. It is kept apart from the status line at the bottom of the window, which the look for CrossOver installs writes in the same turn.
 - **"Select All"**: selects every row the current filter shows.
 - **"Install Selected"**: installs on the selected rows that are not already "Installed", and skips a selected row waiting for a recipe (375). Its keyboard shortcut is Return (968).
   - When a selected row's fix changes a macOS game's app (Cyberpunk 2077), the "Change <game>'s app?" alert asks first (section 3, L; 380, 415-433). Cancel installs nothing, on any row.
@@ -324,7 +325,7 @@ Below the rows:
 
 **"Games"** (2187-2202)
 - A disclosure group **"Folders searched (<n>)"** listing every library path, with the number of games found in it. The ones the user added have a **"Remove"** button.
-- Under a path, a line when the folder could not be searched as usual (`LibraryFolder.Status`), in orange when no game in it can be found: the disk is not connected (a `/Volumes/<name>` that is not mounted), the folder is not there, macOS does not let MacGameFix read it (Privacy & Security, Removable or Network Volumes, or Full Disk Access), or the disk is read-only (NTFS, which macOS does not write, is named). After a scan with such a folder, the status line adds "One folder could not be searched: see Settings › Folders searched."
+- Under a path, a line when the folder could not be searched as usual (`LibraryFolder.Status`, as `LibraryFolder.said` filters it), in orange when no game in it can be found: the disk is not connected (a `/Volumes/<name>` that is not mounted), the folder is not there (said only of a folder the user added: the default Steam folder and the libraries `libraryfolders.vdf` and the bottles name are listed whether they exist or not), MacGameFix may not read it (its permissions, or Privacy & Security's Removable or Network Volumes), or the disk is read-only (NTFS, which macOS does not write, is named), where a fix that goes beside the game cannot be installed.
 - **"Add Folder…"**, the same as on the Games tab.
 
 **"Log"**, a disclosure group (2204-2214)

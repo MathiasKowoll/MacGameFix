@@ -37,8 +37,9 @@ enum LibraryFolder {
         case notMounted(volume: String)
         /// The disk is there and the folder is not.
         case missing
-        /// The folder is there and macOS refuses to list it: the privacy setting for
-        /// removable or network volumes, or the folder's own permissions.
+        /// The folder is there and listing it is refused (EPERM or EACCES): the folder's own
+        /// permissions, or macOS's privacy setting for removable or network volumes. The error
+        /// does not say which.
         case noAccess
         /// The disk is mounted read-only: NTFS, which macOS reads and does not write,
         /// or a disk mounted so. `format` is its file system, as statfs names it.
@@ -54,13 +55,12 @@ enum LibraryFolder {
             case .missing:
                 return "This folder is not there any more."
             case .noAccess:
-                return "macOS does not let MacGameFix read this folder. Allow it in System Settings › "
-                    + "Privacy & Security › Files and Folders (Removable Volumes or Network Volumes), "
-                    + "or Full Disk Access, then Scan again."
+                return "MacGameFix may not read this folder: its permissions, or macOS's privacy setting "
+                    + "(System Settings › Privacy & Security › Files and Folders, Removable or Network Volumes)."
             case .readOnly(let format):
                 return format == "ntfs"
-                    ? "This disk is NTFS, which macOS can read but not write: games here are listed, and no fix can be installed into them. An APFS or exFAT disk can be written."
-                    : "This disk is read-only: games here are listed, and no fix can be installed into them."
+                    ? "This disk is NTFS, which macOS reads and does not write: a fix that goes beside a game here cannot be installed."
+                    : "This disk is read-only: a fix that goes beside a game here cannot be installed."
             }
         }
 
@@ -105,6 +105,21 @@ enum LibraryFolder {
             return .readOnly(format: format)
         }
         return .ok
+    }
+
+    /// What is said of a searched folder. A folder not there is said only of one the user added:
+    /// the default Steam folder, and the libraries libraryfolders.vdf and the bottles name, are
+    /// searched whether they are there or not, and on a Mac with no Steam of macOS the default one
+    /// never was. A disk not connected, or a folder not readable, is said of every one.
+    static func said(_ status: Status?, added: Bool) -> Status? {
+        status == .missing && !added ? nil : status
+    }
+
+    /// The Games tab's line for the folders a scan could not search; nil for none.
+    static func notice(unsearched: Int) -> String? {
+        unsearched == 0 ? nil
+            : unsearched == 1 ? "One folder could not be searched: see Settings › Folders searched."
+            : "\(unsearched) folders could not be searched: see Settings › Folders searched."
     }
 
     /// One path as every comparison of folders here makes it.

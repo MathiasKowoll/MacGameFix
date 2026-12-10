@@ -41,6 +41,16 @@ import Foundation
         precondition(LibraryFolder.status(of: locked) == .noAccess, "no access")
         precondition(!LibraryFolder.Status.noAccess.readable && LibraryFolder.Status.readOnly(format: "ntfs").readable)
         precondition(LibraryFolder.Status.readOnly(format: "ntfs").words!.contains("NTFS"))
+
+        // A folder not there is said only of one the user added; the rest of every one.
+        precondition(LibraryFolder.said(.missing, added: false) == nil, "default folder never there")
+        precondition(LibraryFolder.said(.missing, added: true) == .missing, "added folder gone")
+        precondition(LibraryFolder.said(.notMounted(volume: "X"), added: false) == .notMounted(volume: "X"), "vdf disk unplugged")
+        precondition(LibraryFolder.said(.noAccess, added: false) == .noAccess, "vdf folder refused")
+        precondition(LibraryFolder.said(nil, added: true) == nil)
+        precondition(LibraryFolder.notice(unsearched: 0) == nil)
+        precondition(LibraryFolder.notice(unsearched: 1)!.hasPrefix("One folder"))
+        precondition(LibraryFolder.notice(unsearched: 2)!.hasPrefix("2 folders"))
         precondition(LibraryFolder.Status.ok.words == nil)
 
         if CommandLine.arguments.count > 2 {
