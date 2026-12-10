@@ -30,6 +30,17 @@
 # was withdrawn: both builds decode VP9 identically and what stable lacks is a
 # WebM demuxer.
 #
+# THE CURSOR, WO LONG ONLY. In play, Wo Long sets the cursor's position again and again, as Nioh,
+# Nioh 2, Nioh 3 and A.O.T. 3 DEMO do (Koei Tecmo's engine): almost every call asks for the
+# position the cursor already has, and Wine 11.21's server queues a WM_MOUSEMOVE for each
+# (setcursorpos.c says the whole of it, and where Proton fixed it). Wo Long's calls come from a
+# thread other than its message pump. Loaded by NotProton's Game fix row, setcursorpos.dll skips
+# the calls that would not move the cursor (GFR_MORE). By hand on 2026-12-10: 16,863 calls skipped
+# and 69 passed on in 6 minutes, all 69 in the first minute, 50 to 60 a second in play; it felt
+# very steady and smooth, without stutter. DYNASTY WARRIORS: ORIGINS imports SetCursorPos too and
+# is left out until a run of its own with the line is judged. Beside the game, and on CrossOver,
+# there is the bridge alone.
+#
 # Part of MacGameVideoFix — https://github.com/MathiasKowoll/MacGameVideoFix
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
@@ -48,7 +59,8 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: DYNASTY WARRIORS: ORIGINS | DWORIGINS.exe | 
 # MGVF-GAME: Wo Long: Fallen Dynasty | WoLong.exe | 
-# MGVF-WHY: The player needs D3D11 video interfaces D3DMetal lacks, and the decoded frame carried across to its D3D12 renderer.
+# MGVF-WHY: The player needs D3D11 video interfaces D3DMetal lacks, and the decoded frame carried across to its D3D12 renderer. In Wo Long, by NotProton's Game fix row, a SetCursorPos that is not made when the cursor is already there spares the game a message for each call in play.
+# MGVF-LOG: setcursorpos.log
 # MGVF-WAYS: folder plugin
 
 set -euo pipefail
@@ -116,8 +128,11 @@ status() {
 # it can be done; an install that names no way keeps the one in place. The files it uses are
 # named here: the app carries what its installers name.
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
-           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl" "$HERE/setcursorpos.dll")
 . "$HERE/game-fix-row.sh"
+# Wo Long's cursor fix, loaded beside the bridge with the game's import of SetCursorPos pointed at
+# it. DYNASTY WARRIORS: ORIGINS is not given it until a run of its own with the line is judged.
+if [ "$GAME_EXE" = WoLong.exe ]; then GFR_MORE=("$HERE/setcursorpos.dll|WoLong.exe|user32.dll:SetCursorPos"); fi
 gfr_setup "$GAME" "DWORIGINS.exe,WoLong.exe" "$PROXY"
 gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
@@ -156,6 +171,8 @@ case "$MODE" in
   if [ "$(status)" = installed ]; then
     if cmp -s "$LIVE" "$PROXY"; then
       echo "the bridge is already installed, nothing to do"
+      # Beside the game nothing takes the game's import of SetCursorPos (setcursorpos.c).
+      [ "$GAME_EXE" != WoLong.exe ] || echo "  the SetCursorPos fix goes in only by NotProton's Game fix row: install with --plugin"
       exit 0
     fi
     # An older build of ours: the game's own libxess stays where it was saved,
@@ -180,6 +197,7 @@ case "$MODE" in
     cp "$PROXY" "$LIVE.new" && mv -f "$LIVE.new" "$LIVE" || {
       rm -f "$LIVE.new"; echo "error: could not replace the older build of the bridge" >&2; exit 1; }
     echo "updated: an older build of the bridge was in place; it is now this release's"
+    [ "$GAME_EXE" != WoLong.exe ] || echo "  the SetCursorPos fix goes in only by NotProton's Game fix row: install with --plugin"
     exit 0
   fi
 
@@ -269,6 +287,8 @@ case "$MODE" in
   # Long, whose clips are WebM too); stable 26.3 needs the demuxer staged.
   echo "both games' videos are WebM: they need a CrossOver that opens it, Preview 27 as it ships, or 26.3 with the codec staged"
   echo "a log is written to the bottle's C:\\${MARKER} on each launch"
+  # Beside the game nothing takes the game's import of SetCursorPos (setcursorpos.c).
+  [ "$GAME_EXE" != WoLong.exe ] || echo "  the SetCursorPos fix goes in only by NotProton's Game fix row: install with --plugin"
   ;;
 
 *)
