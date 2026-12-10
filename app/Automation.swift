@@ -114,8 +114,8 @@ struct AutoSettings: Codable {
     var pluginsNoticeOff = false
     /// Settings › CrossOver: the CrossOver tab, with the fixes beside a game in a CrossOver
     /// bottle and the DualSense controllers for CrossOver apps (the user, 2026-12-08: CrossOver
-    /// shows only where it is asked for). Nil until it is chosen: then it is on where
-    /// MacGameFix already keeps something for CrossOver (Model.crossOverInUse).
+    /// shows only where it is asked for). Nil until it is chosen, and then off for everyone
+    /// (Model.crossOverShown; the user, 2026-12-09).
     var crossOver: Bool? = nil
     /// Whether NotProton's Game fixes entry is installed (true) or was removed (false), as the
     /// window last did it; nil until either was recorded, when the agent reads it once from the
@@ -557,9 +557,8 @@ enum Agent {
             if word == .absent, !known.contains(name), !added.contains(where: { $0.name == name }) { added.append((name, hint)) }
         }
         var events: [AgentEvent] = []
-        // The CrossOver tab may be hidden (Settings): then the notice says where it is shown. The
-        // agent cannot tell whether the window shows it by itself (Model.crossOverInUse), so only a
-        // tab the person turned on goes without it.
+        // The CrossOver tab is hidden until the person turns it on (Model.crossOverShown): until
+        // then the notice says where it is shown.
         let tab = settings.crossOver == true ? "" : " " + Hint.showTab
         for hint in Hint.allCases {
             let late = behind.filter { $0.hint == hint }.map(\.name), new = added.filter { $0.hint == hint }.map(\.name)

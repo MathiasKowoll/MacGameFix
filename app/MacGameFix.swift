@@ -866,30 +866,20 @@ final class Model: ObservableObject {
             && $0.game.byHand == nil && (!$0.crossOver || crossOverOn) }
     }
 
-    /// Whether the CrossOver tab shows: as Settings › CrossOver says, and until that is chosen,
-    /// where MacGameFix already keeps something for CrossOver.
-    var crossOverOn: Bool { settings.crossOver ?? crossOverInUse }
+    /// Whether the CrossOver tab shows: only once the person turned it on in Settings › CrossOver.
+    var crossOverOn: Bool { Model.crossOverShown(settings) }
+
+    /// Off by default, for everyone (the user, 2026-12-09). From 2026-12-08 until then it showed
+    /// by itself where MacGameFix kept something for CrossOver (the controllers in a CrossOver app,
+    /// a game in CrossOver with its fix): NotProton is where MacGameFix is used, and the tab is
+    /// for whoever asks for it. Moving a game to CrossOver turns it on (setPlaysInCrossOver).
+    nonisolated static func crossOverShown(_ settings: AutoSettings) -> Bool { settings.crossOver == true }
 
     /// No CrossOver Preview app among those found (engineRows, a CrossOver app's rows): MacGameFix
     /// works with CrossOver Preview alone (the user, 2026-12-08), and the CrossOver tab says so
     /// beside the games it moves there. Unknown until the CrossOver installs were looked at.
     var noCrossOverPreview: Bool {
         !engineRows.isEmpty && !engineRows.contains { $0.target.app != nil && $0.target.release.hasPrefix("Preview") }
-    }
-
-    /// Something of MacGameFix's for CrossOver on this Mac: the DualSense controllers kept in a
-    /// CrossOver app, or a game played in CrossOver with its fix beside it or kept. Someone who
-    /// used MacGameFix with CrossOver before the tab was behind a setting finds it there. Not the
-    /// controllers kept in a NotProton runner, nor the retired Rosetta part (EnginePart.offered),
-    /// nor a game that counted as CrossOver's by its folder alone before 2026-12-08.
-    var crossOverInUse: Bool {
-        if settings.modulesKept.contains(where: Engine.isApp) { return true }
-        // A game that works only with NotProton counts while something an earlier MacGameFix put in
-        // place for it is there (Hit.leftover): the tab is where Remove Selected takes it out.
-        return hits.contains {
-            $0.crossOver && ($0.onlyNotProton ? $0.leftover
-                : ([.installed, .outdated, .half, .broken].contains($0.state) && $0.way != "plugin") || isKept($0))
-        }
     }
 
     /// The CrossOver tab shown or hidden. Hidden, the games the person moved to CrossOver go back
@@ -4955,9 +4945,8 @@ struct SettingsView: View {
                     .font(.appNote).foregroundStyle(.secondary)
             }
 
-            // Off for whoever never used CrossOver with MacGameFix; on by itself for whoever did
-            // (crossOverInUse), until they choose (the user, 2026-12-08). It shows the tab, and
-            // nothing more: "Install in CrossOver" read as if it installed something.
+            // Off until the person turns it on (Model.crossOverShown; the user, 2026-12-09). It shows
+            // the tab, and nothing more: "Install in CrossOver" read as if it installed something.
             Section {
                 Toggle("Show CrossOver Tab", isOn: Binding(get: { model.crossOverOn },
                                                            set: { model.setCrossOver($0) }))
@@ -5286,7 +5275,7 @@ enum Entry {
         }
         if args.contains("--games-rows") {
             // What Games shows for each NotProton game, as GameRowWords says it: the bar's sentence,
-            // then for each game its state, why nothing can be done yet, the line under it, its own
+            // whether the CrossOver tab shows, then for each game its state, why nothing can be done yet, the line under it, its own
             // button, its Keep cell, Remove Fix… and the filters that list it. Each game's installer
             // is asked (--status), as the window asks it; nothing is installed.
             wait {
@@ -5300,6 +5289,7 @@ enum Entry {
                     (line.orange ? "orange: " : "") + line.text + (line.go.map { " [\($0.rawValue)]" } ?? "")
                 }
                 print("bar | " + said(GameRowWords.bar(entry: entry, agentOn: agentOn, byHand: hits.contains { $0.game.byHand != nil })))
+                print("crossover tab | " + (Model.crossOverShown(settings) ? "shown" : "hidden"))
                 for hit in hits {
                     let kept = settings.kept.contains { $0.key == hit.key }
                     var parts = [hit.game.name, GameRowWords.label(hit).text]

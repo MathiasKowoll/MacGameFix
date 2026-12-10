@@ -288,13 +288,6 @@ enum Engine {
 
     static func resolved(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().path }
 
-    /// Whether a folder the settings keep (AutoSettings.modulesKept) is a CrossOver app's, by its
-    /// place: <app>.app/Contents/SharedSupport/CrossOver, as targets() names it. A NotProton
-    /// runner's is not; nothing on disk is asked.
-    static func isApp(_ path: String) -> Bool {
-        resolved(path).hasSuffix(".app/Contents/SharedSupport/CrossOver")
-    }
-
     /// Whether a Wine of this CrossOver runs: its processes name its folder.
     static func running(_ target: EngineTarget) -> Bool {
         let proc = Process()

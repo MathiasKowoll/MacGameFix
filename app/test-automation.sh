@@ -1369,6 +1369,14 @@ GRKEY="$(fkey "$GR" "Fake Row")"
 rowset '[]' '[]' false
 OUT="$(grows)"
 check 'has "$OUT" "bar | orange: Install Game fixes, in Improvements, and most fixes go in by themselves. [Open Improvements]"' "without the Game fixes entry, the bar sends the person to Improvements"
+# The CrossOver tab is off until the person turns it on, for everyone (the user, 2026-12-09): the
+# controllers kept in a CrossOver app no longer show it by themselves.
+check 'has "$OUT" "crossover tab | hidden"' "the CrossOver tab is hidden by default"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"modulesKept":["/Applications/CrossOver Preview.app/Contents/SharedSupport/CrossOver"]}' > "$SUPPORT/MacGameFix/automatic.json"
+check 'has "$(grows)" "crossover tab | hidden"' "and stays hidden where MacGameFix keeps the controllers in a CrossOver app"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"crossOver":true}' > "$SUPPORT/MacGameFix/automatic.json"
+check 'has "$(grows)" "crossover tab | shown"' "it shows once the person turned it on"
+rowset '[]' '[]' false
 check '[ "$(grow "Fake Row")" = "Fake Row | Not installed | orange: Install Game fixes, in Improvements, to fix it. [Open Improvements] | no button | Keep off | in All, Not fixed, All fixes" ]' "and a game whose fix goes in by itself says to install Game fixes, with no button of its own"
 check '[ "$(grow "Fake Hand")" = "Fake Hand | Not installed | no line | button Install… | hand: You install this one yourself: It works for minutes. | in All, Not fixed, All fixes" ]' "a fix installed from the window only has its own Install… and a hand in Keep, with its reason"
 check '[ "$(grow "Fake Needless")" = "Fake Needless | Not needed here | Plays without a fix here. | no button | Keep off | in All fixes" ]' "a game that plays without its fix is listed under All fixes alone, greyed, and says so"
