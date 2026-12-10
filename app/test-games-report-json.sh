@@ -40,20 +40,34 @@ if [[ "${1:-}" == "--integration" ]]; then
     export MACGAMEFIX_HOME="$TEMP/home"
     mkdir -p "$MACGAMEFIX_HOME"
     "$BIN" --games-report-json > "$TEMP/empty.json"
-    GAME="$MACGAMEFIX_HOME/Library/Application Support/Steam/steamapps/common/The Witcher 3/bin/x64_dx12"
-    mkdir -p "$GAME"
-    touch "$GAME/witcher3.exe"
+    GAME="$MACGAMEFIX_HOME/Library/Application Support/Steam/steamapps/common/The Witcher 3"
+    mkdir -p "$GAME/bin/x64_dx12"
+    touch "$GAME/bin/x64_dx12/witcher3.exe"
     "$BIN" --games-report-json > "$TEMP/game.json"
-    python3 - "$TEMP/empty.json" "$TEMP/game.json" "$MACGAMEFIX_HOME" <<'PY'
+
+    # Move the game out of the default library. Pass the same array of folder
+    # paths as Add Folder uses, in Foundation's process-local argument domain.
+    EXTRA="$TEMP/Added games"
+    mkdir -p "$EXTRA"
+    mv "$GAME" "$EXTRA/"
+    "$BIN" --games-report-json > "$TEMP/no-extra.json"
+    "$BIN" --games-report-json -extraFolders "(\"$EXTRA\")" > "$TEMP/extra.json"
+    "$BIN" --games-report -extraFolders "(\"$EXTRA\")" > "$TEMP/extra.txt"
+
+    python3 - "$TEMP" <<'PY'
 import json, pathlib, sys
-empty = json.loads(pathlib.Path(sys.argv[1]).read_text())
+root = pathlib.Path(sys.argv[1])
+empty = json.loads((root / 'empty.json').read_text())
 assert empty['schemaVersion'] == 1 and empty['games'] == []
-text = pathlib.Path(sys.argv[2]).read_text()
-report = json.loads(text)
-assert report['schemaVersion'] == 1
-assert any(g['executable'] == 'witcher3.exe' for g in report['games'])
-assert sys.argv[3] not in text
-assert all(set(g) == {'name', 'executable', 'requirement', 'manualInstall', 'needsPrefix', 'prefixCount'} for g in report['games'])
+assert json.loads((root / 'no-extra.json').read_text())['games'] == []
+for filename in ('game.json', 'extra.json'):
+    text = (root / filename).read_text()
+    report = json.loads(text)
+    assert report['schemaVersion'] == 1
+    assert any(g['executable'] == 'witcher3.exe' for g in report['games']), filename
+    assert str(root) not in text, filename
+    assert all(set(g) == {'name', 'executable', 'requirement', 'manualInstall', 'needsPrefix', 'prefixCount'} for g in report['games'])
+assert 'The Witcher 3: Wild Hunt | ' in (root / 'extra.txt').read_text()
 print('games-report-json isolated discovery checks passed')
 PY
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :MacGameFixGamesReportSchemaVersion' "$HERE/MacGameFix.app/Contents/Info.plist")" == 1 ]]
