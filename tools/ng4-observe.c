@@ -53,26 +53,37 @@ static HRESULT WINAPI my_CreateDXGIFactory2(UINT, const GUID *, void **);
 static HRESULT (WINAPI *real_CreateDXGIFactory)(const GUID *, void **);
 static HRESULT (WINAPI *real_CreateDXGIFactory1)(const GUID *, void **);
 static HRESULT (WINAPI *real_CreateDXGIFactory2)(UINT, const GUID *, void **);
+/* DirectStorage's four entry points, here because GetProcAddress hands them out too. */
+static HRESULT (WINAPI *real_DStorageGetFactory)(const GUID *, void **);
+static HRESULT (WINAPI *real_DStorageSetConfiguration)(const void *);
+static HRESULT (WINAPI *real_DStorageSetConfiguration1)(const void *);
+static HRESULT (WINAPI *real_DStorageCreateCompressionCodec)(UINT, UINT, const GUID *, void **);
+static HRESULT WINAPI my_DStorageGetFactory(const GUID *, void **);
+static HRESULT WINAPI my_DStorageSetConfiguration(const void *);
+static HRESULT WINAPI my_DStorageSetConfiguration1(const void *);
+static HRESULT WINAPI my_DStorageCreateCompressionCodec(UINT, UINT, const GUID *, void **);
 
 
-static void logf_(const char *fmt, ...)
+/* One line of the log. Capped at 300 a process, so a probe left on cannot fill the disk; the
+ * DirectStorage coverage lines go through ds_logf_ instead, which is not capped, because the
+ * play test reads their absence as evidence and a cap that had already been reached would make
+ * every log read clean. Each of those is said a bounded number of times by its caller. */
+static void vlogf_(BOOL capped, const char *fmt, va_list ap)
 {
     char buf[1024];
     HANDLE h;
     DWORD written;
-    va_list ap;
     int n, m;
 
     n = snprintf(buf, sizeof(buf) - 2, "[%s] ", process_name());
     if (n < 0) n = 0;
-    va_start(ap, fmt);
     m = vsnprintf(buf + n, sizeof(buf) - 2 - n, fmt, ap);
-    va_end(ap);
     if (m < 0) return;
     n += m;
+    if (n > (int)sizeof(buf) - 2) n = (int)sizeof(buf) - 2;
     buf[n] = '\n';
 
-    if (InterlockedIncrement(&log_lines) > 300) return;
+    if (capped && InterlockedIncrement(&log_lines) > 300) return;
 
     h = CreateFileA(LOGFILE, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
                     NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -80,6 +91,22 @@ static void logf_(const char *fmt, ...)
     SetFilePointer(h, 0, NULL, FILE_END);
     WriteFile(h, buf, n + 1, &written, NULL);
     CloseHandle(h);
+}
+
+static void logf_(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vlogf_(TRUE, fmt, ap);
+    va_end(ap);
+}
+
+static void ds_logf_(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vlogf_(FALSE, fmt, ap);
+    va_end(ap);
 }
 
 /* A media subtype GUID's first four bytes are the FourCC for every codec that
@@ -1944,6 +1971,14 @@ static FARPROC WINAPI my_GetProcAddress(HMODULE module, LPCSTR name)
     SWAP(MFCreateSourceReaderFromURL)
     SWAP(MFCreateDXGIDeviceManager)
     SWAP(D3D12CreateDevice)
+    /* DirectStorage too. The fix turns it off by refusing its four entry points, and with no
+     * file of the game's renamed any way to the factory that passes us by hands the game a live
+     * one, whose queue it cannot have: a dead game. The exe's import table is hooked from DllMain; this
+     * is the other way in, for a game that resolves it by name. */
+    SWAP(DStorageGetFactory)
+    SWAP(DStorageSetConfiguration)
+    SWAP(DStorageSetConfiguration1)
+    SWAP(DStorageCreateCompressionCodec)
     if (watch_present)
     {
         SWAP(CreateDXGIFactory)
@@ -1956,6 +1991,14 @@ static FARPROC WINAPI my_GetProcAddress(HMODULE module, LPCSTR name)
      * list of what it looks for is itself evidence about which player it uses. */
     if ((name[0] == 'M' && name[1] == 'F') || strncmp(name, "CreateDXGI", 10) == 0)
         logf_("GetProcAddress(\"%s\") -> %s", name, proc ? "ok" : "NOT FOUND");
+    /* Any other DirectStorage entry point asked for by name passes unhooked: said, so a run
+     * shows whether the game has a way into DirectStorage this DLL does not watch. */
+    if (strncmp(name, "DStorage", 8) == 0)
+    {
+        static LONG said;
+        if (InterlockedIncrement(&said) <= 16)
+            ds_logf_("GetProcAddress(\"%s\") -> %s, NOT hooked", name, proc ? "ok" : "NOT FOUND");
+    }
     return proc;
 }
 
@@ -4526,8 +4569,9 @@ static void *hook_import_ordinal(const char *dll, WORD ordinal, void *replacemen
  * We are the proxy for that DLL, so the four exports pass through us already.
  * This says whether they are called and what they answer.
  *
- * The forwarding itself is unchanged: each of these calls the real function and
- * returns its result.
+ * The forwarding itself is unchanged in the probe: each calls the real function
+ * and returns its result. The shipped fix answers all four itself, with
+ * E_NOTIMPL and no factory (refuse_dstorage_factory, below).
  */
 /* ---------------------------------------------------------------- crash context
 
@@ -4729,11 +4773,6 @@ static LONG WINAPI fatal_filter_(EXCEPTION_POINTERS *ep)
     return prev_filter_ ? prev_filter_(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
 
-static HRESULT (WINAPI *real_DStorageGetFactory)(const GUID *, void **);
-static HRESULT (WINAPI *real_DStorageSetConfiguration)(const void *);
-static HRESULT (WINAPI *real_DStorageSetConfiguration1)(const void *);
-static HRESULT (WINAPI *real_DStorageCreateCompressionCodec)(UINT, UINT, const GUID *, void **);
-
 /* DirectStorage's configuration, version 1. Laid out here rather than pulled
  * from the SDK header so the probe keeps building without it; the raw dwords
  * are logged alongside the named fields so a run confirms the layout instead
@@ -4925,23 +4964,103 @@ static HRESULT WINAPI my_CreateQueue(void *self, const struct dstorage_queue_des
 }
 
 /*
- * Refusing the factory was an experiment, and it stopped being one.
+ * DIRECTSTORAGE OFF, in the game (the user, 2026-12-08: under NotProton a fix goes by its row,
+ * and a row cannot rename a file of the game's before the game is there).
  *
- * It was left forced on, so every run since has measured the game's fallback
- * I/O path rather than DirectStorage -- including two runs made after the
- * MFTEnumEx gate was answered for the first time, which is exactly when the
- * DirectStorage path became worth seeing. Both stalled identically, which does
- * establish that the fallback path does not work either, but it was not the
- * question being asked.
+ * The title cannot have a DirectStorage queue here: CreateQueue answers DXGI_ERROR_UNSUPPORTED
+ * with a null queue and the game calls through it (legacy/wiki/Findings.md). What plays is
+ * DirectStorage with no core: the game's dispatcher picks DirectStorage on nothing more than a
+ * null test of the factory, and with no factory it takes its other I/O backend. Every run this
+ * probe has logged, by the row on NotProton (played on 2026-12-04) and beside the game on
+ * CrossOver, was made with the game's DirectStorage/dstoragecore.dll disabled by hand, and in
+ * every one the real DirectStorage answered E_NOTIMPL (0x80004001) to all the game asked of it:
+ * "config out -> 0x80004001", "DStorageSetConfiguration1 -> 0x80004001", "DStorageGetFactory
+ * -> 0x80004001". (legacy/wiki/Ninja-Gaiden-4.md said DXGI_ERROR_UNSUPPORTED; the logs do not.)
  *
- * Opt in with NG4_REFUSE_DSTORAGE=1.
+ * This gives the game those same answers itself, without asking DirectStorage: each of the four
+ * entry points answers E_NOTIMPL, with a null out pointer where it has one. No factory is
+ * built, no configuration reaches DirectStorage, and dstoragecore.dll is never loaded by this
+ * DLL. No file of the game's is renamed, so a file verification in Steam cannot undo it.
+ *
+ * The probe's earlier refusal asked the real factory first, released it and answered
+ * E_NOINTERFACE: dstoragecore.dll loaded, a factory built and configured, which the playing
+ * configuration never had. It is gone; there is one refusal, the answers the game played on.
+ *
+ * On in the shipped build (NG4_FIX), whichever way the DLL is in. ng4-keep-dstorage.txt beside
+ * this DLL turns it off: a Steam Play tool hands the game only the variables on its own list, so
+ * a file is the switch that reaches it. NG4_REFUSE_DSTORAGE=1 turns it on in the probe, =0 off in
+ * either build. Turned off, DirectStorage itself answers; where dstoragecore.dll is renamed (the
+ * installer does that beside the game) its answer is the same E_NOTIMPL.
+ *
+ * Coverage is logged, because once nothing is renamed a way into DirectStorage that passes these
+ * hooks by hands the game a live factory, and a dead game: how many entry points the exe's
+ * import table had (DllMain), each one when it is reached, each one asked for by name
+ * (my_GetProcAddress), and every load of a dstorage*.dll, inside one of these hooks or not
+ * (ds_dll_loaded). Those lines are not capped (ds_logf_).
  */
-static BOOL refuse_dstorage_factory;
+#ifdef NG4_FIX
+static BOOL refuse_dstorage_factory = TRUE;  /* NG4_FIX: DirectStorage off */
+#else
+static BOOL refuse_dstorage_factory = FALSE;
+#endif
+
+/* The hook that is running on this thread, for the load watch: a thread-local slot (DllMain's
+ * TlsAlloc), so a load on another thread, or two threads inside hooks at once, cannot be
+ * credited to a hook it did not come from. Only the pass-through path sets it: the refusal
+ * never calls DirectStorage. */
+static DWORD ds_tls = TLS_OUT_OF_INDEXES;
+
+static const char *ds_enter(const char *fn)
+{
+    const char *was = NULL;
+    DWORD err = GetLastError();
+    if (ds_tls != TLS_OUT_OF_INDEXES)
+    {
+        was = (const char *)TlsGetValue(ds_tls);
+        TlsSetValue(ds_tls, (void *)fn);
+    }
+    SetLastError(err);
+    return was;
+}
+
+static void ds_leave(const char *was)
+{
+    DWORD err = GetLastError();
+    if (ds_tls != TLS_OUT_OF_INDEXES) TlsSetValue(ds_tls, (void *)was);
+    SetLastError(err);
+}
+
+static const char *ds_inside_now(void)
+{
+    const char *in = NULL;
+    DWORD err = GetLastError();
+    if (ds_tls != TLS_OUT_OF_INDEXES) in = (const char *)TlsGetValue(ds_tls);
+    SetLastError(err);
+    return in;
+}
+
+/* The refusal, the same for all four: said the first two times each is reached. */
+static HRESULT ds_refuse(const char *fn, LONG *said)
+{
+    if (InterlockedIncrement(said) <= 2)
+        ds_logf_("%s: refused without asking DirectStorage -> 0x%08lx (E_NOTIMPL, DirectStorage's "
+                 "own answer with its core missing, which the game played on)", fn, (long)E_NOTIMPL);
+    return E_NOTIMPL;
+}
 
 static HRESULT WINAPI my_DStorageGetFactory(const GUID *iid, void **out)
 {
     HRESULT hr;
+    const char *was;
 
+    if (refuse_dstorage_factory)
+    {
+        static LONG said;
+        if (out) *out = NULL;
+        return ds_refuse("DStorageGetFactory", &said);
+    }
+
+    was = ds_enter("DStorageGetFactory");
     /* Configuration is only accepted before the factory exists. If the game is
      * about to create one without having configured anything, this is the last
      * moment we get. */
@@ -4952,29 +5071,9 @@ static HRESULT WINAPI my_DStorageGetFactory(const GUID *iid, void **out)
     }
 
     hr = real_DStorageGetFactory ? real_DStorageGetFactory(iid, out) : E_NOTIMPL;
-    logf_("DStorageGetFactory -> 0x%08lx%s", hr,
-          FAILED(hr) ? "   << no factory: the game cannot stream its assets" : "");
-
-    /* Refuse the factory, and let the game choose its other I/O backend.
-     *
-     * The queue cannot be had: every capability DirectStorage asks about is
-     * granted, no pipeline is ever built, and it still refuses -- and the reason
-     * is not reachable from here, because the Agility SDK this game ships is
-     * never loaded under Wine at all. There is nothing left to concede.
-     *
-     * So aim at the game instead of at the queue. Its backend dispatcher picks
-     * DirectStorage on nothing more than a null test of this pointer, which is
-     * exactly why disabling dstoragecore.dll changed behaviour. Refusing here is
-     * the same lever, but without disturbing the install and with every other
-     * probe still reporting -- so this run says how far the other path gets. */
-    if (refuse_dstorage_factory && SUCCEEDED(hr) && out && *out)
-    {
-        void **factory = (void **)*out;
-        ((HRESULT (WINAPI *)(void *))((void **)*factory)[2])(factory);   /* Release */
-        *out = NULL;
-        logf_("  refused, so the game falls back to its other I/O backend");
-        return E_NOINTERFACE;
-    }
+    ds_leave(was);
+    ds_logf_("DStorageGetFactory -> 0x%08lx%s", hr,
+             FAILED(hr) ? "   << no factory: the game cannot stream its assets" : "");
 
     /* Armed. The two runs that appeared to die from this patch were in fact
      * dying inside its own log call, which the crash dump named outright:
@@ -5003,17 +5102,34 @@ static HRESULT WINAPI my_DStorageGetFactory(const GUID *iid, void **out)
 
 static HRESULT WINAPI my_DStorageSetConfiguration(const void *config)
 {
-    HRESULT hr = real_DStorageSetConfiguration ? real_DStorageSetConfiguration(config) : E_NOTIMPL;
+    const char *was;
+    HRESULT hr;
+    if (refuse_dstorage_factory)
+    {
+        static LONG said;
+        return ds_refuse("DStorageSetConfiguration", &said);
+    }
+    was = ds_enter("DStorageSetConfiguration");
+    hr = real_DStorageSetConfiguration ? real_DStorageSetConfiguration(config) : E_NOTIMPL;
+    ds_leave(was);
     logf_("DStorageSetConfiguration -> 0x%08lx", hr);
     return hr;
 }
 
 static HRESULT WINAPI my_DStorageSetConfiguration1(const void *config)
 {
+    const char *was;
     HRESULT hr;
 
     InterlockedExchange(&config1_seen, 1);
+    if (refuse_dstorage_factory)
+    {
+        static LONG said;
+        return ds_refuse("DStorageSetConfiguration1", &said);
+    }
+    was = ds_enter("DStorageSetConfiguration1");
     hr = set_config1_cpu_only((const struct dstorage_config1 *)config);
+    ds_leave(was);
     logf_("DStorageSetConfiguration1 -> 0x%08lx", hr);
     return hr;
 }
@@ -5022,11 +5138,97 @@ static HRESULT WINAPI my_DStorageCreateCompressionCodec(UINT format, UINT thread
                                                         const GUID *iid, void **out)
 {
     static LONG said;
-    HRESULT hr = real_DStorageCreateCompressionCodec
-               ? real_DStorageCreateCompressionCodec(format, threads, iid, out) : E_NOTIMPL;
+    const char *was;
+    HRESULT hr;
+    if (refuse_dstorage_factory)
+    {
+        if (out) *out = NULL;
+        return ds_refuse("DStorageCreateCompressionCodec", &said);
+    }
+    was = ds_enter("DStorageCreateCompressionCodec");
+    hr = real_DStorageCreateCompressionCodec
+       ? real_DStorageCreateCompressionCodec(format, threads, iid, out) : E_NOTIMPL;
+    ds_leave(was);
     if (InterlockedIncrement(&said) <= 2)
         logf_("DStorageCreateCompressionCodec(format=%u) -> 0x%08lx", format, hr);
     return hr;
+}
+
+/* Every dstorage*.dll the process loads from here on, and whether one of the hooks above was
+ * running on the thread that loaded it. dstoragecore.dll is what builds a factory: loaded outside them, the
+ * game found a way into DirectStorage that this DLL does not see, and with nothing renamed
+ * that is the way a live factory reaches it. ntdll's DLL notification, the same in Wine as in
+ * Windows; its layout is written out here rather than taken from winternl.h. */
+struct ng4_ustr { USHORT Length, MaximumLength; WCHAR *Buffer; };
+struct ng4_dll_note { ULONG Flags; const struct ng4_ustr *FullDllName, *BaseDllName; void *DllBase; ULONG SizeOfImage; };
+
+static VOID CALLBACK ds_dll_loaded(ULONG reason, const struct ng4_dll_note *note, void *context)
+{
+    char name[64];
+    USHORT i, n;
+    (void)context;
+    if (reason != 1 || !note || !note->BaseDllName || !note->BaseDllName->Buffer) return;   /* 1: loaded */
+    n = note->BaseDllName->Length / sizeof(WCHAR);
+    for (i = 0; i < n && i < sizeof(name) - 1; i++)
+    {
+        WCHAR c = note->BaseDllName->Buffer[i];
+        name[i] = c < 0x80 ? (char)c : '?';
+    }
+    name[i] = 0;
+    if (_strnicmp(name, "dstorage", 8) != 0) return;
+    {
+        const char *in = ds_inside_now();
+        if (in) ds_logf_("DirectStorage: %s loaded, inside %s", name, in);
+        else ds_logf_("DirectStorage: %s loaded OUTSIDE this DLL's hooks -- a way into "
+                      "DirectStorage that passes them by", name);
+    }
+}
+
+static void watch_dstorage_loads(void)
+{
+    static void *cookie;
+    LONG (NTAPI *reg)(ULONG, void *, void *, void **) = NULL;
+    HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+    if (GetModuleHandleA("dstoragecore.dll"))
+        ds_logf_("DirectStorage: dstoragecore.dll was in the process before this DLL");
+    if (ntdll) *(FARPROC *)&reg = GetProcAddress(ntdll, "LdrRegisterDllNotification");
+    if (reg && reg(0, (void *)ds_dll_loaded, NULL, &cookie) == 0)
+        ds_logf_("DirectStorage: watching for dstorage*.dll loads");
+    else
+        ds_logf_("DirectStorage: cannot watch DLL loads (LdrRegisterDllNotification)");
+}
+
+/* The four entry points, hooked in the exe's import table from DllMain. Until 2026-12-08 they
+ * were hooked on the worker thread, which the game could beat to the factory; harmless while
+ * dstoragecore.dll was renamed, a live factory now. From DllMain the table is bound (NotProton
+ * loads the row's DLL after the DllMain of every DLL the exe imports, before the exe's entry
+ * point; beside the game this DLL is one of those imports) and nothing has called DirectStorage
+ * yet. hook_import reads the exe's headers and changes one slot's protection: no loader call.
+ * The pointer a slot held is the real function, and is what the hook calls. */
+static int ds_early_hooked = -1;   /* how many the import table had; -1 before DllMain */
+
+static void hook_dstorage_early(void)
+{
+    struct { const char *fn; void *ours; void **real; } ds[] = {
+        { "DStorageGetFactory", (void *)my_DStorageGetFactory, (void **)&real_DStorageGetFactory },
+        { "DStorageSetConfiguration", (void *)my_DStorageSetConfiguration,
+          (void **)&real_DStorageSetConfiguration },
+        { "DStorageSetConfiguration1", (void *)my_DStorageSetConfiguration1,
+          (void **)&real_DStorageSetConfiguration1 },
+        { "DStorageCreateCompressionCodec", (void *)my_DStorageCreateCompressionCodec,
+          (void **)&real_DStorageCreateCompressionCodec },
+    };
+    size_t i;
+    int n = 0;
+    for (i = 0; i < sizeof(ds) / sizeof(ds[0]); i++)
+    {
+        void *was = hook_import("dstorage.dll", ds[i].fn, ds[i].ours);
+        if (was) { *ds[i].real = was; n++; }
+        else ds_logf_("DirectStorage (DllMain): %s is not in the exe's import table, NOT hooked there",
+                      ds[i].fn);
+    }
+    ds_early_hooked = n;
+    ds_logf_("DirectStorage (DllMain): %d of 4 entry points hooked in the exe's import table", n);
 }
 
 static void watch_directstorage(void)
@@ -5044,24 +5246,17 @@ static void watch_directstorage(void)
         if (real) logf_("DirectStorage: the game's own dstorage.dll, as this DLL is not in its place");
     }
     if (!real) { logf_("DirectStorage: cannot reach dstorage_real.dll"); return; }
-#define GRAB(fn) *(FARPROC *)&real_##fn = GetProcAddress(real, #fn)
+    /* Only what neither DllMain's import table nor a GetProcAddress has given already: the
+     * hooks themselves are DllMain's (hook_dstorage_early), and hooking again here would take
+     * our own functions for the real ones. */
+#define GRAB(fn) if (!real_##fn) *(FARPROC *)&real_##fn = GetProcAddress(real, #fn)
     GRAB(DStorageGetFactory);
     GRAB(DStorageSetConfiguration);
     GRAB(DStorageSetConfiguration1);
     GRAB(DStorageCreateCompressionCodec);
 #undef GRAB
     {
-        void *was;
-        int n = 0;
-        if ((was = hook_import("dstorage.dll", "DStorageGetFactory",
-                               (void *)my_DStorageGetFactory))) n++;
-        if ((was = hook_import("dstorage.dll", "DStorageSetConfiguration",
-                               (void *)my_DStorageSetConfiguration)))  n++;
-        if ((was = hook_import("dstorage.dll", "DStorageSetConfiguration1",
-                               (void *)my_DStorageSetConfiguration1))) n++;
-        if ((was = hook_import("dstorage.dll", "DStorageCreateCompressionCodec",
-                               (void *)my_DStorageCreateCompressionCodec))) n++;
-        (void)was;
+        int n = ds_early_hooked < 0 ? 0 : ds_early_hooked;
         /* Catch the crash ourselves.
      *
      * Wine writes a backtrace when a process dies, and this launcher sets
@@ -5102,6 +5297,7 @@ static void watch_directstorage(void)
             "BEAST_REFUSE_D3D_MANAGER", "NG4_NO_D3D11_PATCH", "NG4_SELECT_STREAM",
             "NG4_PATCH_D3D12", "NG4_FORCE_PATCH", "NG4_ANSWER_MFT",
             "NG4_WITHHOLD_D3D_FROM_MFT", "NG4_PAINT_TEST", "NG4_CAPS_LIKE_3", "NG4_WATCH_D3D12_RESOURCES", "NG4_WATCH_CAPS", "NG4_WATCH_MOVIE_COPY", "NG4_WATCH_PRESENT", "NG4_NO_TEARING", "NG4_NO_WAITABLE", "NG4_FLIP_MODEL", "NG4_FORCE_WINDOWED",
+            "NG4_REFUSE_DSTORAGE",
         };
         char buf[512];
         size_t i;
@@ -5113,7 +5309,8 @@ static void watch_directstorage(void)
                 logf_("    %s=%s", want[i], buf);
         }
     }
-    logf_("DirectStorage: %d of 4 entry points watched", n);
+    ds_logf_("DirectStorage: %d of 4 entry points watched (hooked from DllMain), %s", n,
+             refuse_dstorage_factory ? "refused" : "passed through");
     }
 }
 
@@ -5210,9 +5407,6 @@ static DWORD WINAPI worker(LPVOID unused)
          * reader may be using one of its own. */
         if (GetEnvironmentVariableA("NG4_WITHHOLD_D3D_FROM_MFT", v, sizeof(v)) && v[0] == '1')
             withhold_d3d_from_mft = TRUE;
-        v[0] = 0;
-        if (GetEnvironmentVariableA("NG4_REFUSE_DSTORAGE", v, sizeof(v)) && v[0] == '1')
-            refuse_dstorage_factory = TRUE;
         v[0] = 0;
         if (GetEnvironmentVariableA("NG4_CPU_DECOMP", v, sizeof(v)) && v[0] == '1')
             force_cpu_decompression = TRUE;
@@ -5334,6 +5528,27 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
         if (!real_GetProcAddress)
             *(FARPROC *)&real_GetProcAddress =
                 GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetProcAddress");
+        /* DirectStorage off before the game can ask for it (refuse_dstorage_factory): the
+         * switches, the load watch, then the hooks. */
+        ds_tls = TlsAlloc();
+        {
+            char v[8] = { 0 }, path[MAX_PATH + 32];
+            char *slash;
+            if (GetEnvironmentVariableA("NG4_REFUSE_DSTORAGE", v, sizeof(v)))
+                refuse_dstorage_factory = v[0] == '1';
+            if (mgvf_self_path_a(inst, path, MAX_PATH) && (slash = strrchr(path, '\\')))
+            {
+                strcpy(slash + 1, "ng4-keep-dstorage.txt");
+                if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES)
+                    refuse_dstorage_factory = FALSE;
+            }
+            ds_logf_("DirectStorage: %s", refuse_dstorage_factory
+                     ? "off, its four entry points refused in the game (E_NOTIMPL)"
+                     : "passed through to the game's own (ng4-keep-dstorage.txt, "
+                       "NG4_REFUSE_DSTORAGE or the probe build)");
+            watch_dstorage_loads();
+            hook_dstorage_early();
+        }
         CreateThread(NULL, 0, worker, NULL, 0, NULL);
     }
     return TRUE;

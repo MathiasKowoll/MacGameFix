@@ -5,6 +5,8 @@
 //   FrameCapRow    "Frame rate cap"              D3DM_MAX_FPS, in the rates this Mac's display holds
 //   RayTracingRow  "Ray tracing off"             D3DM_SUPPORT_DXR=0, in Graphics
 //   DriverVersionRow "NVIDIA driver version"     D3DMetal's driver version, patched in memory
+//   RecompHUDRows  "Metal HUD", "Metal HUD contents"  the Metal HUD of a recomp started by NSR
+//   RecompShaderRow "Metal shader cache"        RT_METAL_CACHE, a recomp's compiled shaders kept
 //
 // and the plugins NotProton's creator ported from MacGameFix's fixes (NotProtonPlugins.swift).
 //
@@ -135,7 +137,9 @@ enum NotProtonRow {
 
     /// Every row MacGameFix keeps, in the agent's pass and the window's scan.
     static func keepAll() -> [String] {
-        [ProcessorsRow.keep(), FrameCapRow.keep(), RayTracingRow.keep(), DriverVersionRow.keep()].compactMap { $0 }
+        ([ProcessorsRow.keep(), FrameCapRow.keep(), RayTracingRow.keep(), DriverVersionRow.keep(), RecompShaderRow.keep()]
+            + RecompHUDRows.keep())
+            .compactMap { $0 }
             + NotProtonPlugins.keep()
     }
 }
@@ -284,5 +288,93 @@ enum DriverVersionRow {
             return "NVIDIA driver row: taken out, the NotProton in Steam does not read patch"
         }
         return NotProtonRow.keep(name: "NVIDIA driver", id: id, file: file, written: "written") { .success(text(grouped: $0)) }
+    }
+}
+
+/// The Metal HUD of a recomp: a native port built on Recomp-Framework, which Steam starts through
+/// the NightSight Recomp tool (nsr_proton) on the Windows game it installed. NotProton's own Metal
+/// HUD row is not shown for a tool that is not NotProton's, so these two rows take its place there.
+/// The panel writes the choice into the game's launch options; NSR's launcher sets MTL_HUD_ENABLED
+/// and MTL_HUD_ELEMENTS from NOTPROTON_ENV_*, and the port's runtime (Recomp-Framework
+/// runtime/boot.c) reads them, from the launch options saved in Steam when the app is started
+/// any other way. A port shows the HUD with every element unless told otherwise, so both rows
+/// default to that, and picking the default clears the game's line.
+enum RecompHUDRows {
+    static let enabledID = "NOTPROTON_ENV_MTL_HUD_ENABLED"
+    static let enabledFile = "mgf-recomp-hud.conf"
+    static let elementsID = "NOTPROTON_ENV_MTL_HUD_ELEMENTS"
+    static let elementsFile = "mgf-recomp-hud-elements.conf"
+    /// Every element libMTLHud names that a port's runtime shows by default: keep it equal to
+    /// `full` in Recomp-Framework's runtime/boot.c.
+    static let every = "device,rosetta,layersize,layerscale,refreshrate,memory,thermal,gamemode,fps,"
+        + "frameinterval,gputime,presentdelay,metalcpu,shaders,disk,frameintervalgraph,gputimeline"
+    static let tool = "nsr_proton"
+
+    private static func head(_ id: String, _ name: String, grouped: Bool) -> [String] {
+        ["[\(id)]", NotProtonRow.label(name, grouped: grouped)] + (grouped ? ["group = MacGameFix / Recomp"] : [])
+    }
+
+    static func enabledText(grouped: Bool) -> String {
+        (head(enabledID, "Metal HUD", grouped: grouped) + [
+            "description = Metal's performance overlay over the game.",
+            "type = choice",
+            "default = 1",
+            "choice = 1 = On",
+            "choice = 0 = Off",
+            "tools = \(tool)",
+        ]).joined(separator: "\n") + "\n"
+    }
+
+    static func elementsText(grouped: Bool) -> String {
+        (head(elementsID, "Metal HUD contents", grouped: grouped) + [
+            "description = What the overlay shows when it is on.",
+            "type = choice",
+            "default = \(every)",
+            "choice = \(every) = Everything",
+            "choice = fps,frameinterval,gputime,frameintervalgraph,gputimeline = Frame rate and GPU time",
+            "choice = fps = Frame rate only",
+            "choice = default = Metal's own set",
+            "tools = \(tool)",
+        ]).joined(separator: "\n") + "\n"
+    }
+
+    static func keep() -> [String?] {
+        [NotProtonRow.keep(name: "recomp Metal HUD", id: enabledID, file: enabledFile, written: "written") {
+             .success(enabledText(grouped: $0))
+         },
+         NotProtonRow.keep(name: "recomp Metal HUD contents", id: elementsID, file: elementsFile, written: "written") {
+             .success(elementsText(grouped: $0))
+         }]
+    }
+}
+
+/// A recomp's Metal shader cache: KosmicKrisp keeps the Metal binaries it compiled from the game's
+/// shaders in the port's data folder (Recomp-Framework runtime/vulkan.c), so only the first start
+/// compiles them. Detroit: Become Human's first start took 597 s and its second 8.7 s with it, on
+/// 2026-12-08. On by default; Off writes RT_METAL_CACHE=0, which only that runtime reads (also from
+/// the saved launch options when the app is opened outside Steam), for when
+/// a cached shader is suspected of a wrong picture. It is one of the three kinds of row a recomp
+/// gets (the user, 2026-12-09: the Metal HUD, the fans and the shaders). A size cap is not
+/// offered: 16 GB by default, and a smaller one would only compile again what it drops. Like the
+/// Metal HUD rows, NSR's launcher and the panel name it RT_METAL_CACHE for a tool that is not
+/// NotProton's.
+enum RecompShaderRow {
+    static let id = "NOTPROTON_ENV_RT_METAL_CACHE"
+    static let file = "mgf-recomp-shaders.conf"
+
+    static func text(grouped: Bool) -> String {
+        (["[\(id)]", NotProtonRow.label("Metal shader cache", grouped: grouped)]
+            + (grouped ? ["group = MacGameFix / Recomp"] : []) + [
+            "description = Keeps the shaders the game compiled, so only its first start compiles them. Off compiles them at every start.",
+            "type = choice",
+            "default = 1",
+            "choice = 1 = On",
+            "choice = 0 = Off",
+            "tools = \(RecompHUDRows.tool)",
+        ]).joined(separator: "\n") + "\n"
+    }
+
+    static func keep() -> String? {
+        NotProtonRow.keep(name: "recomp shader cache", id: id, file: file, written: "written") { .success(text(grouped: $0)) }
     }
 }
