@@ -1804,7 +1804,7 @@
       ],
       "cause": "Two faults, the first hiding the second: no CrossOver ships a WMV3 decoder, so the DirectShow graph never builds; and the D3D9 render target the game asks to share comes back with a null share handle.",
       "symptom": "`Failure to play movie. (RTM_ID_EV0001)`, then a crash",
-      "fix": "The fix's own WMV3 reader (or a staged decoder), then hand the game a share handle that exists",
+      "fix": "The fix's own WMV3 reader (or a staged decoder), then hand the game a share handle that exists; by NotProton's Game fix row also `setcursorpos.dll` (2026-12-09)",
       "backend": "**DXMT only.** The sidecar needs `GetSharedHandle`, `E_NOTIMPL` under D3DMetal",
       "crossover": "Stable 26.3 (`cxoffice-26.3.0rc2`), with winevideo 0.5 in the bottle — 27 Aug 2026; CrossOver Preview 27 through NotProton with nothing staged (2026-10-14)",
       "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Nioh.md",
