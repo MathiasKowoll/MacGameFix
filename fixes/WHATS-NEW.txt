@@ -6,4 +6,4 @@
 A.O.T. 3 DEMO: the menu video shows its picture, and play no longer freezes while the sound goes on. The freeze's part of the fix is loaded only by NotProton's plugins, so install the fix from Games with NotProton. The full game, A.O.T. 3, gets the same fix, not yet tried with it.
 Nioh 3: play felt smoother with a new part of its fix, which only NotProton's plugins load. Install the fix from Games again.
 Nioh 2: play felt smoother with a new part of its fix, which only NotProton's plugins load. Install the fix from Games again.
-Nioh: the same new part of the fix as Nioh 2, which only NotProton's plugins load. Install the fix from Games again.
+Nioh: play was very steady at 60 fps with a new part of its fix, which only NotProton's plugins load. Install the fix from Games again.
