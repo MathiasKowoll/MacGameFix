@@ -10,9 +10,38 @@ code change, no rebuild, the same proxy binary already built for
 | Video | WMV3 in ASF, 529 files |
 | Played by | `IMFSourceReader` on Media Foundation, presented onto a shared D3D9 surface |
 | Symptom | The cutscene refuses to play, then the game crashes |
-| Fix | The fix's own WMV3 reader (or a staged decoder), then hand the game a share handle that exists |
+| Fix | The fix's own WMV3 reader (or a staged decoder), then hand the game a share handle that exists; by NotProton's Game fix row also `setcursorpos.dll` (2026-12-09) |
 | Backend | **DXMT only.** The sidecar needs `GetSharedHandle`, `E_NOTIMPL` under D3DMetal |
 | CrossOver | Stable 26.3, on a copy of it carrying this project's `winegstreamer` (2026-08-31); CrossOver Preview 27 through NotProton with nothing staged (2026-10-14) |
+
+## The cursor, by NotProton's Game fix row (2026-12-09)
+
+In play, Nioh 2 moves the cursor back to the centre of its window again and
+again, as [Nioh 3](Nioh-3.md) and [A.O.T. 3 DEMO](A-O-T-3-Demo.md) do: all three
+use Koei Tecmo's engine. Most of those calls ask for the position the cursor
+already has. Wine 11.21's server, which NotProton's runners are built from,
+queues a `WM_MOUSEMOVE` for each one, so the game has a message to handle for
+every call.
+
+`setcursorpos.dll` (`fixes/setcursorpos.c`, the demo's DLL, unchanged) skips a
+`SetCursorPos` whose target is where the cursor already is, and passes every
+other on to user32. Only NotProton's Game fix row can point the game's import at
+it: for Nioh 2 the installer adds the line
+`nioh2.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos` to the game's
+`fix.txt`, beside the bridge's. Installed beside the game, or on CrossOver,
+there is the bridge alone.
+
+Measured by hand on 2026-12-09, with the line added to `fix.txt` and the DLL in
+`fixes/`, loaded by the row NotProton starts in a launched game: 37,733 calls
+skipped and 117 passed on in 9 minutes of play. By minute: none skipped while
+loading, then 2,708, 5,909, 7,959 and 13,794 at minutes 2 to 5, about 70 a
+second once in play. The game felt smoother, at about 120 fps on average.
+
+[Nioh](Nioh.md) makes the same calls and gets the same line, under `nioh.exe`.
+
+The fix for every game is Proton's change to the server (ValveSoftware/wine
+`cb7dbb5605`, by Paul Gofman of CodeWeavers). Once NotProton's runners carry
+it, this DLL can go.
 
 ## Without a codec in the engine (2026-10-14)
 

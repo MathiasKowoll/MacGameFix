@@ -22,6 +22,17 @@
 # a Media Foundation reader (asf-reader.c), used when Media Foundation refuses
 # the file. Where the codec is staged, wine's own plays first.
 #
+# THE CURSOR. In play, Nioh and Nioh 2 re-centre the cursor the way Nioh 3 and A.O.T. 3 DEMO do
+# (Koei Tecmo's engine): SetCursorPos to where the cursor already is, again and again, and Wine
+# 11.21's server queues a WM_MOUSEMOVE for each (setcursorpos.c says the whole of it, and where
+# Proton fixed it). Loaded by NotProton's Game fix row, setcursorpos.dll skips the calls that
+# would not move the cursor (GFR_MORE), under the game's own executable. By hand on 2026-12-09:
+# Nioh 2, 37,733 calls skipped and 117 passed on in 9 minutes of play, about 70 a second once in
+# play, and it felt smoother, at about 120 fps on average; Nioh, 11,014 skipped and 393 passed on
+# in 4.5 minutes, about 55 a second in play, and it felt smoother, very steady at 60 fps with the settings at their
+# highest. Beside the game, and on CrossOver, there is the
+# bridge alone.
+#
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # WHAT THIS SCRIPT IS FOR, in a form something other than a human can read.
@@ -39,7 +50,8 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: Nioh | nioh.exe | 
 # MGVF-GAME: Nioh 2 | nioh2.exe | 
-# MGVF-WHY: Cutscene runs with sound and no picture. Its video is WMV3, which the fix decodes itself where the engine cannot. Runs on DXMT only.
+# MGVF-WHY: Cutscene runs with sound and no picture. Its video is WMV3, which the fix decodes itself where the engine cannot. Runs on DXMT only. By NotProton's Game fix row, a SetCursorPos that is not made when the cursor is already there spares the game a message for each re-centring in play.
+# MGVF-LOG: setcursorpos.log
 # MGVF-WAYS: folder plugin
 
 set -euo pipefail
@@ -89,8 +101,11 @@ done
 # it can be done; an install that names no way keeps the one in place. The files it uses are
 # named here: the app carries what its installers name.
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
-           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl" "$HERE/setcursorpos.dll")
 . "$HERE/game-fix-row.sh"
+# The cursor's fix, loaded beside the bridge with the game's import of SetCursorPos pointed at it,
+# under the executable of the game in this folder.
+GFR_MORE=("$HERE/setcursorpos.dll|$GAME_EXE|user32.dll:SetCursorPos")
 gfr_setup "$GAME" "nioh.exe,nioh2.exe" "$PROXY" "$READER"
 # Where MacGameFix's Video codecs row plays the game's Windows Media videos (game-fix-row.sh says
 # when), the reader stays out. Not yet played that way (2026-12-07): NieR Replicant's were.
@@ -135,6 +150,7 @@ if is_ours "$LIVE" && [ -f "$REAL" ]; then
   cp "$READER" "$LIVE_READER" && cp "$READER_LICENCES" "$LIVE_LICENCES" || {
     echo "error: could not copy the reader beside the game" >&2; exit 1; }
   echo "installed — the bridge and its decoder are up to date"
+  echo "  the SetCursorPos fix goes in only by NotProton's Game fix row: install with --plugin"
   exit 0
 fi
 
@@ -195,3 +211,5 @@ echo "installed"
 echo "  the video bridge is in place for $GAME_EXE"
 echo "  where the engine cannot decode WMV3, the fix's own decoder does"
 echo "  the game must run on DXMT: CX_GRAPHICS_BACKEND=dxmt"
+# Beside the game nothing takes the game's import of SetCursorPos (setcursorpos.c).
+echo "  the SetCursorPos fix goes in only by NotProton's Game fix row: install with --plugin"

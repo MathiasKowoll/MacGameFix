@@ -446,6 +446,29 @@ nrun notproton-b " group improves needed_for"
   [ "$got" = '[NOTPROTON_MGF_ALL]|label = All (MacGameFix)|improves = 111 One.|needed_for = 222 Two.|[NOTPROTON_MGF_SOME]|label = Some (MacGameFix)|needed_for = 222 Two.|improves = 333 Three.|apps = 222|apps = 333|' ] ) \
   && say ok "shared rows: a row for every game names every game the template gives it; a row with apps names only the games that use it" \
   || say FAIL "shared rows: the games of a row with apps"
+# How many games a shared row names follows what NotProton's run scripts say it takes: 16 in
+# 1.3.0, more in one that raised it. Past that the row names none and is on every game's page.
+# The fewest of the tools decides; a run script with no limits to read, or none at all, is 16.
+# The NotProton app's own run script counts too, as Steam's tools follow it at Steam's next start.
+nmax="$npc/apps-max"; rm -rf "$nmax"; mkdir -p "$nmax/a/compatibilitytools.d/notproton-x" "$nmax/a/compatibilitytools.d/notproton-y" "$nmax/none"
+napp="$nmax/NotProton.app/Contents/Resources/NotProtonApp_NotProtonApp.bundle/Contents/Resources/payload"; mkdir -p "$napp"
+nlimf() { printf '      split("label description section on off apps improves needed_for", f, " ")\n      split("1 1 1 1 1 %s 16 16", m, " ")\n' "$2" > "$1"; }
+nlim() { nlimf "$nmax/a/compatibilitytools.d/$1/run" "$2"; }
+amx() { ( MGVF_STEAM_ROOT="$nmax/$1"; MGVF_NOTPROTON_APP="${nappdir-$nmax/NotProton.app}"; . "$npc/fixes/notproton-plugins.sh"; np_apps_max ); }
+napps() { ( HOME="$nhome"; MGVF_STEAM_ROOT="$nmax/a"; MGVF_NOTPROTON_APP="$nmax/NotProton.app"; . "$npc/fixes/notproton-plugins.sh"
+  printf '%s\n' '[NOTPROTON_MGF_SOME]' 'label = Some' > "$npc/shared-many.conf"
+  NP_SHARED_TEMPLATE="$npc/shared-many.conf"; NP_PLUGINS="$npc/no-plugins"
+  i=100; while [ $i -lt $((100 + $1)) ]; do printf '%s NOTPROTON_MGF_SOME\n' $i; i=$((i + 1)); done \
+    | MGVF_NOTPROTON_VERSION=1.3.0 np_shared_expected | /usr/bin/grep -c '^apps = ' ); }
+nlim notproton-x 16; nlim notproton-y 16; nlimf "$napp/run" 128
+[ "$(amx a)" = 16 ] && [ "$(napps 16)" = 16 ] && [ "$(napps 17)" = 0 ] \
+  && nlim notproton-x 128 && [ "$(amx a)" = 16 ] && [ "$(napps 17)" = 0 ] \
+  && nlim notproton-y 128 && [ "$(amx a)" = 128 ] && [ "$(napps 17)" = 17 ] && [ "$(napps 128)" = 128 ] && [ "$(napps 129)" = 0 ] \
+  && nlimf "$napp/run" 16 && [ "$(amx a)" = 16 ] && [ "$(napps 17)" = 0 ] && [ "$(nappdir="$nmax/no-app" amx a)" = 128 ] && nlimf "$napp/run" 128 \
+  && printf '      split("label description apps", f, " ")\n' > "$nmax/a/compatibilitytools.d/notproton-y/run" && [ "$(amx a)" = 16 ] \
+  && [ "$(amx none)" = 16 ] && [ "$(MGVF_NOTPROTON_APPS_MAX=7 amx none)" = 7 ] \
+  && say ok "shared rows: as many games as every NotProton's run script takes (16, or 128 once all say so, the app's own too), none past it, 16 where none says" \
+  || say FAIL "shared rows: the apps limit from the run scripts ($(amx a), $(napps 17), $(napps 128))"
 # A row that does not work without a field (steam_client = wine, which starts the game through a
 # Windows Steam): written whole where every NotProton in Steam reads the field, left out whole
 # where one does not, with its switch, and the install says which row.
@@ -2505,11 +2528,40 @@ a3f --install --plugin > "$W/aot3full.more1.log" 2>&1 && [ "$(a3fst)" = installe
   || say FAIL "aot3full by the row: two DLLs ($(a3fst), $(tail -2 "$W/aot3full.more1.log"))"
 a3f --restore > "$W/aot3full.more2.log" 2>&1 && [ "$(a3fst)" = absent ] && [ ! -e "$a3fd" ] \
   && say ok "aot3full by the row: restore takes it out" || say FAIL "aot3full by the row: restore ($(a3fst), $(tail -2 "$W/aot3full.more2.log"))"
-# Nioh 3 shares the bridge and not the cursor fix: its fix.txt is the one line it always was.
+# Nioh 2 and Nioh have the bridge and the cursor fix by the row, each on its line of fix.txt, the
+# cursor's under the game's own executable alone (2026-12-09).
+rowcycle nioh2 install-nioh-bridge.sh 990012 "Nioh2" "" nioh2.exe GfeSDK.dll GfeSDK.dll "nioh.exe,nioh2.exe" p5s-video-bridge.log
+n2() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0 /bin/bash "$gfix/install-nioh-bridge.sh" "$gl/common/Nioh2" "$@"; }
+n2st() { n2 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+n2d="$gplug/mgf-game-fixes/990012"
+n2 --install --plugin > "$W/nioh2.more1.log" 2>&1 && [ "$(n2st)" = installed ] \
+  && [ "$(/usr/bin/grep -v '^#' "$n2d/fix.txt")" = "$(printf '%s\n' 'nioh.exe,nioh2.exe|mgf-GfeSDK.dll' 'nioh2.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos')" ] \
+  && cmp -s "$n2d/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" && cmp -s "$n2d/mgf-GfeSDK.dll" "$FIX/GfeSDK.dll" \
+  && say ok "nioh2 by the row: the bridge and the SetCursorPos fix, each on its line of fix.txt" || say FAIL "nioh2 by the row: two DLLs ($(n2st), $(tail -2 "$W/nioh2.more1.log"))"
+rm -f "$n2d/mgf-setcursorpos.dll"
+[ "$(n2st)" = half ] && n2 --install --plugin > "$W/nioh2.more2.log" 2>&1 && [ "$(n2st)" = installed ] && cmp -s "$n2d/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" \
+  && say ok "nioh2 by the row: without the SetCursorPos fix it reads half, and installing again brings it" \
+  || say FAIL "nioh2 by the row: a missing second DLL ($(n2st), $(tail -2 "$W/nioh2.more2.log" 2>/dev/null))"
+n2 --restore > "$W/nioh2.more3.log" 2>&1 && [ "$(n2st)" = absent ] && [ ! -e "$n2d" ] \
+  && say ok "nioh2 by the row: restore takes both DLLs out with the folder" || say FAIL "nioh2 by the row: restore ($(n2st), $(tail -2 "$W/nioh2.more3.log"))"
+n1() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0 /bin/bash "$gfix/install-nioh-bridge.sh" "$gl/common/Nioh" "$@"; }
+n1st() { n1 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+n1d="$gplug/mgf-game-fixes/990005"
+n1 --install --plugin > "$W/nioh.more1.log" 2>&1 && [ "$(n1st)" = installed ] \
+  && [ "$(/usr/bin/grep -v '^#' "$n1d/fix.txt")" = "$(printf '%s\n' 'nioh.exe,nioh2.exe|mgf-GfeSDK.dll' 'nioh.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos')" ] \
+  && cmp -s "$n1d/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" \
+  && say ok "nioh by the row: the bridge and the SetCursorPos fix, the cursor's line under nioh.exe" || say FAIL "nioh by the row: two DLLs ($(n1st), $(tail -2 "$W/nioh.more1.log"))"
+n1 --restore > "$W/nioh.more2.log" 2>&1 && [ "$(n1st)" = absent ] || say FAIL "nioh by the row: restore after the cursor test ($(n1st))"
+# Nioh 3 has the bridge and the cursor fix by the row, each on its line of fix.txt (2026-12-09).
+n3d="$gplug/mgf-game-fixes/990007"
 n3 --install --plugin > "$W/nioh3.more.log" 2>&1 && [ "$(n3st)" = installed ] \
-  && [ "$(/usr/bin/grep -v '^#' "$gplug/mgf-game-fixes/990007/fix.txt")" = 'Nioh3.exe|mgf-amd_ags_x64-nioh3.dll' ] \
-  && [ ! -e "$gplug/mgf-game-fixes/990007/mgf-setcursorpos.dll" ] \
-  && say ok "nioh3 by the row: still the bridge alone, no SetCursorPos fix" || say FAIL "nioh3 by the row: next to aot3 ($(n3st), $(tail -2 "$W/nioh3.more.log"))"
+  && [ "$(/usr/bin/grep -v '^#' "$n3d/fix.txt")" = "$(printf '%s\n' 'Nioh3.exe|mgf-amd_ags_x64-nioh3.dll' 'Nioh3.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos')" ] \
+  && cmp -s "$n3d/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" && cmp -s "$n3d/mgf-amd_ags_x64-nioh3.dll" "$FIX/amd_ags_x64-nioh3.dll" \
+  && say ok "nioh3 by the row: the bridge and the SetCursorPos fix, each on its line of fix.txt" || say FAIL "nioh3 by the row: two DLLs ($(n3st), $(tail -2 "$W/nioh3.more.log"))"
+rm -f "$n3d/mgf-setcursorpos.dll"
+[ "$(n3st)" = half ] && n3 --install --plugin > "$W/nioh3.more2.log" 2>&1 && [ "$(n3st)" = installed ] && cmp -s "$n3d/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" \
+  && say ok "nioh3 by the row: without the SetCursorPos fix it reads half, and installing again brings it" \
+  || say FAIL "nioh3 by the row: a missing second DLL ($(n3st), $(tail -2 "$W/nioh3.more2.log" 2>/dev/null))"
 n3 --restore > /dev/null 2>&1; [ "$(n3st)" = absent ] || say FAIL "nioh3 by the row: restore after the aot3 test ($(n3st))"
 # The second row's names: an installer has all of its executables there or none, since a game
 # uses one row, and NotProton reads 8 processes from a row.
