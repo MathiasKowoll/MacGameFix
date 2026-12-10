@@ -29,7 +29,7 @@
 # would not move the cursor (GFR_MORE), under the game's own executable. By hand on 2026-12-09:
 # Nioh 2, 37,733 calls skipped and 117 passed on in 9 minutes of play, about 70 a second once in
 # play, and it felt smoother, at about 120 fps on average; Nioh, 11,014 skipped and 393 passed on
-# in 4.5 minutes, about 55 a second in play, very steady at 60 fps with the settings at their
+# in 4.5 minutes, about 55 a second in play, and it felt smoother, very steady at 60 fps with the settings at their
 # highest. Beside the game, and on CrossOver, there is the
 # bridge alone.
 #
