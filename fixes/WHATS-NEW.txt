@@ -3,6 +3,4 @@
 # catalog.json as "notes"; the app shows them with the update and the agent in its
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
-A.O.T. 3 DEMO: the menu video shows its picture, and play no longer freezes while the sound goes on. The freeze's part of the fix is loaded only by NotProton's plugins, so install the fix from Games with NotProton. The full game, A.O.T. 3, gets the same fix, not yet tried with it.
-Nioh 3: play felt smoother with a new part of its fix, which only NotProton's plugins load. Install the fix from Games again.
-Nioh and Nioh 2: play felt smoother with a new part of their fix, which only NotProton's plugins load. Install the fix from Games again.
+Wo Long: Fallen Dynasty: play felt very steady and smooth, without stutter, with a new part of its fix, which only NotProton's plugins load. Install the fix from Games again.

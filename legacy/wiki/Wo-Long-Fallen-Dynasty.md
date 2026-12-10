@@ -9,7 +9,7 @@ that bridge since it was written.
 | Video | WebM in the game's own archives, delivered as NV12, 2560×1440, 29.97 fps |
 | Played by | `IMFSourceReader` on Media Foundation, D3D11 decode and a D3D12 renderer |
 | Symptom | The cutscene runs with sound and no picture, and Skip does nothing |
-| Fix | The DYNASTY WARRIORS bridge, on `libxess.dll` |
+| Fix | The DYNASTY WARRIORS bridge, on `libxess.dll`; by NotProton's Game fix row also `setcursorpos.dll` (2026-12-10) |
 | Backend | **D3DMetal**, D3D12 |
 | CrossOver | Preview 27 (27.0.0.41303) through NotProton (2026-12-01); before that, stable 26.3 carrying this project's `winegstreamer` (2026-08-31) |
 
@@ -56,6 +56,40 @@ So Wo Long got a real failure from `GetSharedHandle`, learned it could not
 share, and retried. Seven clean retries instead of an access violation, and a
 log that named the cause. The guard was written as a precaution; this is where
 it paid.
+
+## The cursor, by NotProton's Game fix row (2026-12-10)
+
+In play, Wo Long sets the cursor's position again and again, as [Nioh](Nioh.md),
+[Nioh 2](Nioh-2.md), [Nioh 3](Nioh-3.md) and [A.O.T. 3 DEMO](A-O-T-3-Demo.md)
+do: all of them use Koei Tecmo's engine. Almost every call asks for the position
+the cursor already has. Wine 11.21's server, which NotProton's runners are built
+from, queues a `WM_MOUSEMOVE` for each one, so the game has a message to handle
+for every call.
+
+`setcursorpos.dll` (`fixes/setcursorpos.c`, the demo's DLL, unchanged) skips a
+`SetCursorPos` whose target is where the cursor already is, and passes every
+other on to user32. Only NotProton's Game fix row can point the game's import at
+it: for Wo Long the installer adds the line
+`WoLong.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos` to the game's
+`fix.txt`, beside the bridge's. Installed beside the game, or on CrossOver,
+there is the bridge alone.
+
+Measured by hand on 2026-12-10, on NotProton with Preview 27 (27.0.0.41303),
+with the line added to `fix.txt` and the DLL in `fixes/`: 16,863 calls skipped
+and 69 passed on in 6 minutes, all 69 in the first minute. By minute: 1,589,
+3,216, 6,955, 10,318 and 13,906 skipped at minutes 1 to 5, 50 to 60 a second in
+play. A DLL in front that only counts saw 16,932 `SetCursorPos` calls in the
+same run, every one from a thread other than the game's message pump. The game
+felt very steady and smooth, without stutter; a run without the line the same
+morning is what it was compared with.
+
+[DYNASTY WARRIORS: ORIGINS](Dynasty-Warriors-Origins.md), from the same
+installer, imports `SetCursorPos` too and does not get the line until a run of
+its own with it is judged.
+
+The fix for every game is Proton's change to the server (ValveSoftware/wine
+`cb7dbb5605`, by Paul Gofman of CodeWeavers). Once NotProton's runners carry
+it, this DLL can go.
 
 ## Caveats
 
