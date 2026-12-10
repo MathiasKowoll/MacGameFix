@@ -51,6 +51,7 @@
 # MGVF-GAME: Nioh | nioh.exe | 
 # MGVF-GAME: Nioh 2 | nioh2.exe | 
 # MGVF-WHY: Cutscene runs with sound and no picture. Its video is WMV3, which the fix decodes itself where the engine cannot. Runs on DXMT only. By NotProton's Game fix row, a SetCursorPos that is not made when the cursor is already there spares the game a message for each re-centring in play.
+# MGVF-LOG: setcursorpos.log
 # MGVF-WAYS: folder plugin
 
 set -euo pipefail
