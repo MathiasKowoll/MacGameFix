@@ -2224,8 +2224,9 @@ n1 --install --plugin > "$W/nioh.more1.log" 2>&1 && [ "$(n1st)" = installed ] \
   && cmp -s "$n1d/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" \
   && say ok "nioh by the row: the bridge and the SetCursorPos fix, the cursor's line under nioh.exe" || say FAIL "nioh by the row: two DLLs ($(n1st), $(tail -2 "$W/nioh.more1.log"))"
 n1 --restore > "$W/nioh.more2.log" 2>&1 && [ "$(n1st)" = absent ] || say FAIL "nioh by the row: restore after the cursor test ($(n1st))"
-# Wo Long has the bridge and the cursor fix by the row, each on its line of fix.txt; DYNASTY
-# WARRIORS: ORIGINS, from the same installer, the bridge alone (2026-12-10).
+# Wo Long and DYNASTY WARRIORS: ORIGINS, from the same installer, have the bridge and the cursor
+# fix by the row, each on its line of fix.txt, the cursor's under the game's own executable
+# (2026-12-10).
 wl() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0 /bin/bash "$gfix/install-dwo-bridge.sh" "$gl/common/WoLong" "$@"; }
 wlst() { wl --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
 wld="$gplug/mgf-game-fixes/990008"
@@ -2244,8 +2245,9 @@ dw() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_V
 dwst() { dw --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
 dwd="$gplug/mgf-game-fixes/990013"
 dw --install --plugin > "$W/dwo.more1.log" 2>&1 && [ "$(dwst)" = installed ] \
-  && [ "$(/usr/bin/grep -v '^#' "$dwd/fix.txt")" = 'DWORIGINS.exe,WoLong.exe|mgf-libxess.dll' ] && [ ! -e "$dwd/mgf-setcursorpos.dll" ] \
-  && say ok "dwo by the row: the bridge alone, no SetCursorPos fix" || say FAIL "dwo by the row: the bridge alone ($(dwst), $(tail -2 "$W/dwo.more1.log"))"
+  && [ "$(/usr/bin/grep -v '^#' "$dwd/fix.txt")" = "$(printf '%s\n' 'DWORIGINS.exe,WoLong.exe|mgf-libxess.dll' 'DWORIGINS.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos')" ] \
+  && cmp -s "$dwd/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" && cmp -s "$dwd/mgf-libxess.dll" "$FIX/libxess.dll" \
+  && say ok "dwo by the row: the bridge and the SetCursorPos fix, under the game's own executable" || say FAIL "dwo by the row: two DLLs ($(dwst), $(tail -2 "$W/dwo.more1.log"))"
 dw --restore > "$W/dwo.more2.log" 2>&1 && [ "$(dwst)" = absent ] || say FAIL "dwo by the row: restore after the cursor test ($(dwst))"
 # Nioh 3 has the bridge and the cursor fix by the row, each on its line of fix.txt (2026-12-09).
 n3d="$gplug/mgf-game-fixes/990007"

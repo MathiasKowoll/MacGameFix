@@ -84,8 +84,8 @@ felt very steady and smooth, without stutter; a run without the line the same
 morning is what it was compared with.
 
 [DYNASTY WARRIORS: ORIGINS](Dynasty-Warriors-Origins.md), from the same
-installer, imports `SetCursorPos` too and does not get the line until a run of
-its own with it is judged.
+installer, gets the line too, under its own executable. It makes these calls
+only at times, in play with the mouse; its page has its figures.
 
 The fix for every game is Proton's change to the server (ValveSoftware/wine
 `cb7dbb5605`, by Paul Gofman of CodeWeavers). Once NotProton's runners carry
