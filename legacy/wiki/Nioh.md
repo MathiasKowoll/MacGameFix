@@ -9,9 +9,32 @@ bridge does.
 | Video | WMV3 in ASF, played through DirectShow rather than Media Foundation |
 | Played by | `IGraphBuilder` into VMR9, presenting onto a shared D3D9 surface |
 | Symptom | `Failure to play movie. (RTM_ID_EV0001)`, then a crash |
-| Fix | The fix's own WMV3 reader (or a staged decoder), then hand the game a share handle that exists |
+| Fix | The fix's own WMV3 reader (or a staged decoder), then hand the game a share handle that exists; by NotProton's Game fix row also `setcursorpos.dll` (2026-12-09) |
 | Backend | **DXMT only.** The sidecar needs `GetSharedHandle`, `E_NOTIMPL` under D3DMetal |
 | CrossOver | Stable 26.3 (`cxoffice-26.3.0rc2`), with winevideo 0.5 in the bottle — 27 Aug 2026; CrossOver Preview 27 through NotProton with nothing staged (2026-10-14) |
+
+## The cursor, by NotProton's Game fix row (2026-12-09)
+
+In play, Nioh moves the cursor back to the centre of its window again and
+again, as [Nioh 2](Nioh-2.md), [Nioh 3](Nioh-3.md) and
+[A.O.T. 3 DEMO](A-O-T-3-Demo.md) do: all use Koei Tecmo's engine. Wine 11.21's
+server queues a `WM_MOUSEMOVE` for each call, even one that does not move the
+cursor. `setcursorpos.dll` (`fixes/setcursorpos.c`, unchanged) skips those, and
+only NotProton's Game fix row can point the game's import at it: the installer
+adds `nioh.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos` to the game's
+`fix.txt`, beside the bridge's line. Steam starts `nioh_launcher.exe`, which
+starts `nioh.exe`; the row that loads into a launched game takes it there.
+Installed beside the game, or on CrossOver, there is the bridge alone.
+
+Measured by hand on 2026-12-09, with the line added to `fix.txt` and the DLL in
+`fixes/`: 11,014 calls skipped and 393 passed on in 4.5 minutes of play
+(244 in the first minute, then 2,772, 6,275 and 9,502 by minutes 2 to 4), about
+55 a second in play. How it felt was not written down; Nioh 2, with the same
+fix, felt smoother.
+
+The fix for every game is Proton's change to the server (ValveSoftware/wine
+`cb7dbb5605`, by Paul Gofman of CodeWeavers). Once NotProton's runners carry
+it, this DLL can go.
 
 ## Without a codec in the engine (2026-10-14)
 

@@ -37,8 +37,7 @@ skipped and 117 passed on in 9 minutes of play. By minute: none skipped while
 loading, then 2,708, 5,909, 7,959 and 13,794 at minutes 2 to 5, about 70 a
 second once in play. The game felt smoother, at about 120 fps on average.
 
-[Nioh](Nioh.md) makes the same calls in its code (read, not played) and does not
-get the line until it is played that way.
+[Nioh](Nioh.md) makes the same calls and gets the same line, under `nioh.exe`.
 
 The fix for every game is Proton's change to the server (ValveSoftware/wine
 `cb7dbb5605`, by Paul Gofman of CodeWeavers). Once NotProton's runners carry
