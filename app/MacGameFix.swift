@@ -1103,8 +1103,9 @@ final class Model: ObservableObject {
     }
 
     /// Installs or removes the selected games' fixes, or those of `only`: the games the
-    /// notice above the tabs names. `again`: a fix installed from the window only is installed
-    /// again although it is in place, from its row's Install Again… alone.
+    /// notice above the tabs names. `again`: a fix in place is installed again, from its row's
+    /// Install Again… (installed from the window only) or Install Again in its context menu (one
+    /// that goes in by itself) alone.
     /// `asked`: the caller asked about Steam already (installByHand's alert), so apply does not.
     /// `env`: more for each installer's environment (the folder a fix installed from the window only
     /// takes, MGVF-BY-HAND-FOLDER).
@@ -1113,12 +1114,13 @@ final class Model: ObservableObject {
         guard !busy else { return }
         // A row waiting for a recipe is only removed: what MacGameFix kept for
         // the game's earlier builds goes.
-        // An installed fix is one to install again when the person chose its other way, and one
-        // installed from the window only when its button says Install Again… (a new Live Editor
-        // after a game update, the shaders after a macOS update). Install Selected in the CrossOver
-        // tab skips it: Ori's shaders compile for minutes.
+        // An installed fix is one to install again when the person chose its other way, and any
+        // when its row asked for it (`again`): Install Again… of one installed from the window only
+        // (a new Live Editor after a game update, the shaders after a macOS update), Install Again
+        // in the context menu of one that goes in by itself. Install Selected in the CrossOver tab
+        // skips it: Ori's shaders compile for minutes.
         let targets = (only ?? selected).filter {
-            install ? $0.blocker == nil && ($0.state != .installed || movesWay($0) || (again && $0.game.byHand != nil))
+            install ? $0.blocker == nil && ($0.state != .installed || movesWay($0) || again)
                     : $0.state != .absent
         }
         guard !targets.isEmpty else {
@@ -1153,7 +1155,7 @@ final class Model: ObservableObject {
                 else if install {
                     // A fix installed from the window only that needs Steam closed is refused by its
                     // installer with Steam open (steam-launch-options.pl: "Quit Steam first"): not run.
-                    let refused = targets.filter { $0.game.byHand != nil && GameRowWords.needsSteamClosed($0.state, note: $0.note) }
+                    let refused = targets.filter { GameRowWords.closedSteamOnly($0) && GameRowWords.needsSteamClosed($0.state, note: $0.note) }
                     targets.removeAll { t in refused.contains { $0.id == t.id } }
                     note(GameRowWords.steamStayedOpen(refused: refused.map(\.game.name), others: !targets.isEmpty))
                     if targets.isEmpty {
@@ -1194,7 +1196,7 @@ final class Model: ObservableObject {
                 running = Running(id: id, game: hit.game, install: install, control: control)
                 let code = await Fixer.run(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
                                            catalog: resources, install ? [] : ["--restore"],
-                                           way: install && hit.game.hasRowWay ? way(hit) : nil,
+                                           way: install && hit.game.hasRowWay && (hit.rowCan || hit.crossOver) ? way(hit) : nil,
                                            env: env, control: control,
                                            onProgress: { fraction in
                     Task { @MainActor in
@@ -1350,8 +1352,11 @@ final class Model: ObservableObject {
     /// alert (MGVF-BY-HAND-ASK), which says what it takes and, where Steam quits first, says that
     /// too; then the person's folder, with the window's own panel (MGVF-BY-HAND-FOLDER). Update asks
     /// nothing: MacGameFix's newer parts go in and the folder in use stays.
-    func installByHand(_ hit: Hit) {
-        guard !busy, GameRowWords.button(hit) != nil else { return }
+    /// A fix that goes in by itself takes the same way from its own button (GameRowWords.button)
+    /// and, installed, from Install Again in the context menu (`again`): its catalog has no alert or
+    /// folder, so only the running game, the free space and Steam are looked at, as apply does.
+    func installByHand(_ hit: Hit, again: Bool = false) {
+        guard !busy, GameRowWords.button(hit) != nil || (again && GameRowWords.installAgain(hit)) else { return }
         let game = hit.game
         if isRunning(game) {
             plainAlert(GameRowWords.closeFirst(game), GameRowWords.closeFirstText)
@@ -1487,7 +1492,7 @@ final class Model: ObservableObject {
         guard !hits.isEmpty else { return .none }
         let names = Self.processes()
         let game = names.contains { $0.hasSuffix("/wineserver") || $0.contains("wineserver") }
-        let hand = hits.filter { $0.game.byHand != nil }.map { (state: $0.state, note: $0.note) }
+        let hand = hits.filter(GameRowWords.closedSteamOnly).map { (state: $0.state, note: $0.note) }
         return GameRowWords.steamAsk(hand: hand, others: hits.count - hand.count, install: install,
                                      steamOpen: Self.steamOpen(names), gameRunning: game)
     }
@@ -2326,7 +2331,13 @@ enum GameRowWords {
             if kept || (entry && agentOn && adoptable && (hit.way != "folder" || hit.rowCan)) { return nil }
             return Line(text: "After a game update it is not put back.")
         }
+        // Its own button puts it right now (button): what the lines below send the person to is what
+        // keeps it right afterwards, so they are said as the other way, in grey.
+        let own = hit.state != .absent && button(hit) != nil
         // Game fixes installs it at once, whether the agent runs or not (Model.gameFixes).
+        if !entry && own && !kept {
+            return Line(text: "Or install Game fixes, in Improvements, to have it put right by itself.", go: .improvements)
+        }
         if !entry {
             let what = hit.state == .absent ? "to fix it" : hit.state == .outdated ? "to update it" : "to put it right"
             return Line(text: "Install Game fixes, in Improvements, \(what).", orange: true, go: .improvements)
@@ -2338,7 +2349,14 @@ enum GameRowWords {
                 return Line(text: "NotProton's plugins cannot load this fix here" + (hit.rowWhy.map { ": " + $0 } ?? "") + ".",
                             orange: true)
             }
-            if !adoptable { return Line(text: "Turn Keep on to have it installed.", orange: true) }
+            if !adoptable {
+                // Its own button puts it right now (button): Keep is what follows it after that.
+                if hit.state != .absent { return Line(text: "Or turn Keep on to have it put right by itself.") }
+                return Line(text: "Turn Keep on to have it installed.", orange: true)
+            }
+        }
+        if !agentOn && own && !kept {
+            return Line(text: "Or turn on Run from the menu bar, in Settings, to have it put right by itself.", go: .settings)
         }
         if !agentOn {
             let what = hit.state == .absent ? "puts it in" : hit.state == .outdated ? "puts the newer fix in" : "puts it right"
@@ -2382,8 +2400,20 @@ enum GameRowWords {
     /// Its verbs are its catalog's (MGVF-BY-HAND-BUTTONS): Ori's "Compile Shaders…" and "Compile
     /// Again…", FC 27's "Choose Live Editor…", "Install Again…" and, to do again, "Choose New Live
     /// Editor…"; without the line, Install… and Install Again….
+    /// A fix that goes in by itself has one too once it is in place but not right: Install Again for
+    /// a half or broken one, Update for an older build. Its Keep or the agent would put it right
+    /// later, or never with Keep off; here it goes in now (the user, 2026-12-09: Red Dead Redemption
+    /// 2 read "Half installed" with nothing to click). One not installed still goes in by itself.
     static func button(_ hit: Hit) -> String? {
-        guard !hit.crossOver, hit.game.byHand != nil, hit.blocker == nil, hit.state != .unknown else { return nil }
+        guard !hit.crossOver, hit.blocker == nil, hit.state != .unknown, !hit.notNeededHere else { return nil }
+        guard hit.game.byHand != nil else {
+            guard GameRowWords.againCan(hit) else { return nil }
+            switch hit.state {
+            case .outdated: return "Update"
+            case .half, .broken: return "Install Again"
+            default: return nil
+            }
+        }
         let verbs = hit.game.byHandButtons ?? []
         switch hit.state {
         case .absent: return verbs.first ?? "Install…"
@@ -2391,6 +2421,22 @@ enum GameRowWords {
         case .broken where verbs.count > 2: return verbs[2]
         default: return verbs.count > 1 ? verbs[1] : "Install Again…"
         }
+    }
+
+    /// Install Again in the row's context menu: a fix that goes in by itself and is in place, put in
+    /// again now (a NotProton row's file put back, the launch options written again). A fix installed
+    /// from the window only has its own button for that; one not right has Install Again or Update.
+    static func installAgain(_ hit: Hit) -> Bool {
+        !hit.crossOver && hit.game.byHand == nil && hit.blocker == nil && !hit.notNeededHere && hit.state == .installed
+            && againCan(hit)
+    }
+
+    /// Whether putting a fix that goes in by itself in again can work here: not one in NotProton's
+    /// plugins that they cannot load here (the installer refuses it: "the fix cannot be loaded by
+    /// NotProton here"); one beside the game there goes in again beside it (Model.apply keeps the way
+    /// in place where the row cannot load it).
+    static func againCan(_ hit: Hit) -> Bool {
+        !hit.game.hasRowWay || hit.rowCan || hit.way == "folder"
     }
 
     /// The grey line under a fix installed from the window only that is not installed yet, and that
@@ -2559,6 +2605,14 @@ enum GameRowWords {
     /// yet, or half in place for its launch options (or for a reason the window does not know). A
     /// fix in place again, with its launch options already there, goes in with Steam open (the user,
     /// 2026-12-09: preflight refuses only when the launch options change).
+    /// A fix whose installer refuses an install with Steam open where it has launch options to
+    /// write (steam-launch-options.pl: "Quit Steam first"): one installed from the window only, and
+    /// one that writes them itself rather than by NotProton's Game fix row, whose rows stay off with
+    /// Steam open instead (Red Dead Redemption 2's: its row's switch and the Launcher's window).
+    static func closedSteamOnly(_ hit: Hit) -> Bool {
+        hit.game.byHand != nil || (hit.game.hasRows && !hit.game.hasRowWay)
+    }
+
     static func needsSteamClosed(_ state: FixState, note: String?) -> Bool {
         state == .absent || (state == .half && (note.map { $0.contains("launch options") } ?? true))
     }
@@ -2999,6 +3053,11 @@ struct GamesView: View {
                             Button("Remove Fix…") { model.removeByHand(hit) }
                                 .disabled(model.busy)
                         }
+                        // A fix that goes in by itself, in place: put in again now, whatever its Keep.
+                        if scope == .notProton && GameRowWords.installAgain(hit) {
+                            Button("Install Again") { model.installByHand(hit, again: true) }
+                                .disabled(model.busy)
+                        }
                         if model.steamPlayPrefix(hit) != nil { PrefixRunItems(hit: hit, model: model) }
                     }
                 }
@@ -3297,7 +3356,7 @@ struct GameStatusCell: View {
                 // and not as something to click (seen in a dev build, 2026-12-09).
                 Button(title) { model.installByHand(hit) }
                     .buttonStyle(.bordered).controlSize(.small).disabled(model.busy)
-                    .help(hit.game.byHand ?? "")
+                    .help(hit.game.byHand ?? "Puts the fix in again now, for this game alone.")
             }
             // What it does and what it takes, under a fix installed from the window only that is not
             // in yet (MGVF-BY-HAND-LINE): Ori's "Stops the hitching… Takes 5 to 30 minutes…".
@@ -5312,6 +5371,7 @@ enum Entry {
                     if let page = GameRowWords.page(hit) { parts.append("page " + page.title + " " + page.url.absoluteString) }
                     parts.append(GameRowWords.byHandHelp(hit.game).map { "hand: " + $0 } ?? (kept ? "Keep on" : "Keep off"))
                     if GameRowWords.removable(hit) { parts.append("Remove Fix…: " + GameRowWords.removeText(hit.game)) }
+                    if GameRowWords.installAgain(hit) { parts.append("menu Install Again") }
                     let filters = GamesView.GamesFilter.allCases.filter { GameRowWords.shows(hit, crossOver: false, filter: $0) }
                     parts.append("in " + filters.map(\.rawValue).joined(separator: ", "))
                     print(parts.joined(separator: " | "))

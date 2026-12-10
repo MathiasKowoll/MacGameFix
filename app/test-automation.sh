@@ -1085,7 +1085,7 @@ echo "== a NotProton game Steam installs after the Game fixes entry"
 # install was asked for into "runs" and the way it went in by into row.marker; a file NOROW holds
 # why the row cannot be used here, FAIL makes the install fail, WINDOW is a script it runs
 # while it installs, standing for the window saving the settings meanwhile, and OLD makes a fix
-# in place an older build's.
+# in place an older build's, and HALF one in place but not whole.
 mkdir -p "$T/res4"; cp "$T/res3"/* "$T/res4/"
 cat > "$T/res4/install-fakerow.sh" <<'SH'
 #!/bin/bash
@@ -1094,7 +1094,8 @@ case "${2:-}" in
   --status)
     if [ -f "$dir/NOROW" ]; then echo "plugin: no: $(cat "$dir/NOROW")"; else echo "plugin: yes"; fi
     if [ -f "$dir/row.marker" ]; then
-      echo "way: $(cat "$dir/row.marker")"; if [ -f "$dir/OLD" ]; then echo outdated; else echo installed; fi
+      echo "way: $(cat "$dir/row.marker")"
+      if [ -f "$dir/HALF" ]; then echo half; elif [ -f "$dir/OLD" ]; then echo outdated; else echo installed; fi
     else echo absent; fi
     exit 0 ;;
   --restore) rm -f "$dir/row.marker"; exit 0 ;;
@@ -1367,6 +1368,9 @@ rowset() { # kept games (JSON), declined keys (JSON), gameFixes
 }
 GRKEY="$(fkey "$GR" "Fake Row")"
 rowset '[]' '[]' false
+echo plugin > "$GR/row.marker"; touch "$GR/HALF"
+check 'has "$(grow "Fake Row")" "Fake Row | Half installed | Or install Game fixes, in Improvements, to have it put right by itself. [Open Improvements] | button Install Again |"' "without the Game fixes entry, a half fix has its own Install Again, and the entry is the other way, in grey"
+rm -f "$GR/HALF" "$GR/row.marker"
 OUT="$(grows)"
 check 'has "$OUT" "bar | orange: Install Game fixes, in Improvements, and most fixes go in by themselves. [Open Improvements]"' "without the Game fixes entry, the bar sends the person to Improvements"
 check '[ "$(grow "Fake Row")" = "Fake Row | Not installed | orange: Install Game fixes, in Improvements, to fix it. [Open Improvements] | no button | Keep off | in All, Not fixed, All fixes" ]' "and a game whose fix goes in by itself says to install Game fixes, with no button of its own"
@@ -1381,7 +1385,7 @@ rowset '[]' "[\"$GRKEY\"]" true
 check 'has "$(grow "Fake Row")" "| orange: Turn Keep on to have it installed. |"' "with the agent off and its Keep turned off, the row says to turn Keep on, not the agent"
 rowset '[]' '[]' true
 echo plugin > "$GR/row.marker"; touch "$GR/OLD"
-check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | orange: Turn on Run from the menu bar, in Settings, and MacGameFix puts the newer fix in by itself. [Open Settings] |"' "with the agent off, an older build's line says the newer fix goes in"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | Or turn on Run from the menu bar, in Settings, to have it put right by itself. [Open Settings] | button Update |"' "with the agent off, an older build has its own Update, and the agent is the other way, in grey"
 rm -f "$GR/OLD" "$GR/row.marker"
 mkdir -p "$(dirname "$AGENTPLIST")"; touch "$AGENTPLIST"
 OUT="$(grows)"
@@ -1392,16 +1396,25 @@ check 'has "$(grow "Fake Row")" "| MacGameFix puts it in by itself, with the gam
 # an older build says why, and a fix beside the game is not followed after an update.
 rowset '[]' '[]' true
 echo "the game runs a FEX tool" > "$GR/NOROW"; echo plugin > "$GR/row.marker"; touch "$GR/OLD"
-check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | orange: NotProton'"'"'s plugins cannot load this fix here: the game runs a FEX tool. |"' "where the row cannot load it, an older build says why instead of a promise the agent does not keep"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | orange: NotProton'"'"'s plugins cannot load this fix here: the game runs a FEX tool. | no button |"' "where the row cannot load it, an older build says why instead of a promise the agent does not keep, with no Update its installer would refuse"
 rm -f "$GR/OLD"; echo folder > "$GR/row.marker"
-check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |"' "and a fix beside the game there is not followed after an update"
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |" && has "$(grow "Fake Row")" "| menu Install Again |"' "and a fix beside the game there is not followed after an update, and goes in again beside it from the menu"
+echo plugin > "$GR/row.marker"
+check '! has "$(grow "Fake Row")" "menu Install Again"' "one in NotProton's plugins where they cannot load it has no Install Again in the menu"
 rm -f "$GR/NOROW" "$GR/row.marker"
 rowset '[]' "[\"$GRKEY\"]" true
 check 'has "$(grow "Fake Row")" "| orange: Turn Keep on to have it installed. |"' "with its Keep turned off, the row says to turn it on"
 echo plugin > "$GR/row.marker"
 check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |"' "installed with its Keep turned off, the row says an update is not followed"
+# A fix that goes in by itself and is in place but not right has its own button, whatever its Keep
+# (the user, 2026-12-09: Red Dead Redemption 2 read "Half installed" with nothing to click).
+touch "$GR/HALF"
+check 'has "$(grow "Fake Row")" "| Or turn Keep on to have it put right by itself. | button Install Again | Keep off |"' "half installed with its Keep turned off: Install Again, and Keep as the other way, not in orange"
+rm -f "$GR/HALF"; touch "$GR/OLD"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | Or turn Keep on to have it put right by itself. | button Update | Keep off |" && ! has "$(grow "Fake Row")" "menu Install Again"' "an older build with its Keep turned off: Update, and no Install Again in the menu"
+rm -f "$GR/OLD"
 rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
-check 'has "$(grow "Fake Row")" "Fake Row | Installed | no line | no button | Keep on | in All, Fixed, All fixes"' "installed and kept, nothing more is said"
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | no line | no button | Keep on | menu Install Again | in All, Fixed, All fixes"' "installed and kept, nothing more is said, and the context menu puts it in again"
 touch "$GR/OLD"
 check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | MacGameFix puts the newer fix in by itself, with the game closed. |"' "an older build of a fix that goes in by itself reads Newer fix ready, not install to update"
 rm -f "$GR/OLD" "$GR/row.marker"
