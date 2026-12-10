@@ -494,10 +494,10 @@
           "symbol": null,
           "note": "Live Editor is the player's to provide: from MacGameFix's window the install asks for its folder with macOS's folder chooser, every time, which is also how a new version goes in.",
           "language": "bash",
-          "startLine": 227,
-          "endLine": 233,
-          "commit": "85d248d7f7d79addedbc98b44bc54e2dcd4132eb",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/85d248d7f7d79addedbc98b44bc54e2dcd4132eb/fixes/install-fc27-live-editor.sh#L227-L233",
+          "startLine": 241,
+          "endLine": 247,
+          "commit": "9de5e7f186c27ae1a74882361daef77b93a70723",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9de5e7f186c27ae1a74882361daef77b93a70723/fixes/install-fc27-live-editor.sh#L241-L247",
           "code": "ask_folder() {\n  local prompt=\"Choose your FC 27 Live Editor folder: the one that holds Launcher.exe and FCLiveEditor.DLL.\"\n  editor_ok && prompt=\"$prompt Cancel keeps the Live Editor already in use.\"\n  if [ -n \"${MGVF_CHOOSER:-}\" ]; then \"$MGVF_CHOOSER\" \"$prompt\" 2>/dev/null || true; return 0; fi\n  /usr/bin/osascript -e 'on run argv' -e 'try' -e 'return POSIX path of (choose folder with prompt (item 1 of argv))' \\\n    -e 'on error' -e 'return \"\"' -e 'end try' -e 'end run' \"$prompt\" 2>/dev/null || true\n}"
         },
         {
@@ -505,10 +505,10 @@
           "symbol": null,
           "note": "Live Editor's launcher injects 100 ms after the game appears, and at that the game hung at \"Injecting\" in 2 starts of 10. Its own setting is raised to 1000 ms; a longer one the player set is kept.",
           "language": "bash",
-          "startLine": 65,
-          "endLine": 68,
-          "commit": "97b99e6f8245724efc6a1475032e8d4c5e36afc2",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/97b99e6f8245724efc6a1475032e8d4c5e36afc2/fixes/fc27-le-play.sh#L65-L68",
+          "startLine": 70,
+          "endLine": 73,
+          "commit": "9e37c06b87f555b44fe0d3f522f61ee8869e58a5",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9e37c06b87f555b44fe0d3f522f61ee8869e58a5/fixes/fc27-le-play.sh#L70-L73",
           "code": "config=\"${STEAM_COMPAT_DATA_PATH:-}/pfx/drive_c/FC 27 Live Editor/le_config.json\"\nif [ -f \"$config\" ] && [ \"$opens\" != window ]; then\n  /usr/bin/perl -0pi -e 's/(\"dll_inject_delay\"\\s*:\\s*)(\\d+)/$1 . ($2 < 1000 ? 1000 : $2)/e; s/(\"auto_inject\"\\s*:\\s*)false/${1}true/' \"$config\"\nfi"
         },
         {
@@ -516,10 +516,10 @@
           "symbol": null,
           "note": "Live Editor's launcher has to be waiting before the game starts; then Steam's own command, and the batch file stays until FC27.exe is gone, since NotProton closes the prefix when the program it started ends.",
           "language": "text",
-          "startLine": 52,
-          "endLine": 99,
-          "commit": "58124c285e89a716a9b03cdf87a688c102f1c104",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/58124c285e89a716a9b03cdf87a688c102f1c104/fixes/fc27-le-run.cmd#L52-L99",
+          "startLine": 59,
+          "endLine": 106,
+          "commit": "9de5e7f186c27ae1a74882361daef77b93a70723",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9de5e7f186c27ae1a74882361daef77b93a70723/fixes/fc27-le-run.cmd#L59-L106",
           "code": "echo opening Live Editor's launcher at %time% >> \"%log%\"\nstart \"\" /d \"%le%\" \"%le%\\Launcher.exe\"\nset /a tries=0\n:ready\nset \"ok=0\"\nfor %%f in (\"%le%\\Logs\\live_editor_launcher_*.log\") do copy /y \"%%f\" \"%le%\\Logs\\old\\ready-check.txt\" > nul 2>&1\nfind \"STATUS_WAITING_FOR_GAME\" \"%le%\\Logs\\old\\ready-check.txt\" > nul 2>&1 && set \"ok=1\"\nif \"%ok%\"==\"1\" goto isready\nset /a tries=tries+1\nif %tries% geq 75 goto notready\nping -n 3 127.0.0.1 > nul\ngoto ready\n:notready\necho Live Editor's launcher was not waiting for the game after 150 s: the game is not started >> \"%log%\"\necho Live Editor's launcher did not get ready. Look at its window and at its Logs folder.\ntaskkill /im Launcher.exe >> \"%log%\" 2>&1\nexit /b 1\n:isready\necho Live Editor's launcher is waiting for the game at %time% (after %tries% checks) >> \"%log%\"\n\nrem Steam's own command. Started without waiting: the stub does not return while the EA app's\nrem background service lives, which is long after the game has closed. /b keeps the game's\nrem Wine output in NotProton's log for the game. The link has an ampersand, so it is only\nrem ever written inside quotes.\necho starting \"%FC27_STEAM_COMMAND%\" at %time% >> \"%log%\"\nstart \"\" /b \"C:\\Program Files (x86)\\Steam\\steam.exe\" \"%FC27_STEAM_COMMAND%\"\n\nrem The EA app checks the licence and syncs saves before it starts the game: FC27.exe gets\nrem four minutes to show up.\nset /a tries=0\n:appear\ntasklist | find /i \"FC27.exe\" > nul\nif not errorlevel 1 goto running\nset /a tries=tries+1\nif %tries% geq 80 goto never\nping -n 4 127.0.0.1 > nul\ngoto appear\n:never\necho FC27.exe never started (4 minutes) at %time% >> \"%log%\"\ngoto restore\n:running\necho FC27.exe is running at %time% >> \"%log%\"\n\n:wait\nping -n 4 127.0.0.1 > nul\ntasklist | find /i \"FC27.exe\" > nul\nif not errorlevel 1 goto wait\necho FC27.exe is gone at %time% >> \"%log%\""
         }
       ],
@@ -1824,10 +1824,10 @@
           "symbol": null,
           "note": "The drawing program runs with the game's own runner and D3DMetal, in a prefix made for it and thrown away.",
           "language": "bash",
-          "startLine": 272,
-          "endLine": 284,
-          "commit": "f953f515aee91af31d889a191465b4e18ad2f76d",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f953f515aee91af31d889a191465b4e18ad2f76d/fixes/install-ori-shaders.sh#L272-L284",
+          "startLine": 281,
+          "endLine": 293,
+          "commit": "9e37c06b87f555b44fe0d3f522f61ee8869e58a5",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9e37c06b87f555b44fe0d3f522f61ee8869e58a5/fixes/install-ori-shaders.sh#L281-L293",
           "code": "wine_env() {\n  export CX_ROOT=\"$RUNNER\" CX_HOME=\"$HOME/Library/Application Support/CrossOver\" WINEPREFIX=\"$WORK/prefix\"\n  export WINELOADER=\"$LOADER\" WINESERVER=\"$SERVER\"\n  export WINEDLLPATH=\"$RUNNER/lib/wine/x86_64-windows:$RUNNER/lib/wine/x86_64-unix\"\n  export ROSETTA_ADVERTISE_AVX=1 CX_GRAPHICS_BACKEND=d3dmetal WINEMSYNC=1\n  export WINEDLLOVERRIDES=\"winedbg.exe=d;mscoree=d;mshtml=d\" WINEDEBUG=-all\n  export PATH=\"$RUNNER/bin:/usr/bin:/bin\"\n  local shared\n  for shared in \"$RUNNER/lib64/apple_gptk/external/libd3dshared.dylib\" \"$RUNNER/lib/apple_gptk/external/libd3dshared.dylib\"; do\n    [ -f \"$shared\" ] && { export CX_APPLEGPTK_LIBD3DSHARED_PATH=\"$shared\"; break; }\n  done\n  return 0\n}"
         },
         {
@@ -1835,10 +1835,10 @@
           "symbol": null,
           "note": "Metal's compiled functions go into the four numbered files of the bundle NotProton starts the game from: a process takes whichever is free.",
           "language": "bash",
-          "startLine": 420,
-          "endLine": 427,
-          "commit": "f953f515aee91af31d889a191465b4e18ad2f76d",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f953f515aee91af31d889a191465b4e18ad2f76d/fixes/install-ori-shaders.sh#L420-L427",
+          "startLine": 429,
+          "endLine": 436,
+          "commit": "9e37c06b87f555b44fe0d3f522f61ee8869e58a5",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9e37c06b87f555b44fe0d3f522f61ee8869e58a5/fixes/install-ori-shaders.sh#L429-L436",
           "code": "# A copy is an APFS clone: the four files take the space of one.\nfor n in \"\" 1 2 3; do\n  for ext in data list; do\n    cp -c \"$built_metal/functions.$ext\" \"$dest/functions$n.$ext.mgf-new\" 2>/dev/null \\\n      || cp \"$built_metal/functions.$ext\" \"$dest/functions$n.$ext.mgf-new\"\n    mv -f \"$dest/functions$n.$ext.mgf-new\" \"$dest/functions$n.$ext\"\n  done\ndone"
         }
       ],
