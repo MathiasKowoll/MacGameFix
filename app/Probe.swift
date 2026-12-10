@@ -633,6 +633,9 @@ enum FixReport {
         /// The game's build, as an installer made for each build of the game names it.
         var build: String?
         var steamBuild: String?
+        /// Where Games lists the game (Hit.crossOver): played in CrossOver, or with NotProton. Nil
+        /// for a report not made from a game of Games.
+        var crossOver: Bool?
         var matches: [(file: String, catalog: String)] = []
         var catalogVersion = 0
         /// The prefixes and bottles the fix was given, or else those the game can run in
@@ -671,6 +674,7 @@ enum FixReport {
     /// the catalog, where the game runs, the fix's own logs and this Mac.
     static func facts(_ hit: Hit, kind: Kind, catalog: URL, session: [String]) async -> Facts {
         var f = Facts(kind: kind, game: hit.game, folder: hit.folder)
+        f.crossOver = hit.crossOver
         let steam = SteamApp.of(folder: hit.folder)
         f.appid = steam?.appid ?? ""
         f.steamBuild = steam.flatMap { $0.buildid.isEmpty ? nil : $0.buildid }
@@ -885,10 +889,20 @@ enum FixReport {
         return nil
     }
 
-    /// The kinds of place the game runs in: those the report names, or, when it
-    /// names none, the bottles it only counts.
+    /// The kinds of place the game runs in: where Games lists it, a bottle for a game played in
+    /// CrossOver and a Steam Play prefix for any other (the user, 2026-12-08: one rule, so a report
+    /// never says "A NotProton runner" of a game the CrossOver tab lists); for a report made
+    /// otherwise, those it names, or, when it names none, the bottles it only counts.
     static func kinds(_ f: Facts) -> Set<Prefix.Kind> {
-        f.places.isEmpty && f.otherBottles > 0 ? [.bottle] : Set(f.places.map(\.kind))
+        if let crossOver = f.crossOver {
+            if crossOver { return [.bottle] }
+            // Nothing says a Wine runs it (no prefix yet, no bottle): the player says where it runs.
+            if f.places.isEmpty && f.otherBottles == 0 { return [] }
+            // A Steam game is NotProton's even when only a bottle's Steam has made a place for it; a
+            // folder that is no Steam game names the prefixes it was given.
+            return f.appid.isEmpty ? Set(f.places.map(\.kind)).filter { $0 == .steamPlay } : [.steamPlay]
+        }
+        return f.places.isEmpty && f.otherBottles > 0 ? [.bottle] : Set(f.places.map(\.kind))
     }
 
     /// "Graphics backend", one of the form's options exactly, for a macOS game

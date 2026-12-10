@@ -749,6 +749,12 @@ FXB="$(cat "$T/fix-bottle.md" 2>/dev/null || true)"
 OUT="$(fixform --fix-works-url "Fake Fixed")"
 check 'has "$FXB" "- Runs in: a Steam Play prefix (~/Library/Application Support/Steam/steamapps/compatdata/5151/pfx); another CrossOver bottle whose Steam lists its library, not named here" && has "$FXB" "- In: Steam Play prefix (5151), another CrossOver bottle whose Steam lists its library, not named here" && ! has "$FXB" "Other Title"' "a bottle whose Steam lists the game's library, and holds another game, is counted in the report and not named"
 check '! has "$OUT" "Other Title" && has "$OUT" "runs: A NotProton runner" && has "$OUT" ", catalog 4000000002; NotProton runner · CrossOver Preview 20261006 (27.0.0.41069, D3DMetal 4.0b3); macOS "' "and it changes neither where the form says the game runs nor the versions"
+# With no prefix of its own yet, the game is still the Steam of macOS's, played with NotProton (the user,
+# 2026-12-08): the form says so, as Games lists it, and not "A CrossOver bottle" from the bottle alone.
+mv "$SUPPORT/Steam/steamapps/compatdata/5151" "$T/compat-5151"
+OUT="$(fixform --fix-works-url "Fake Fixed")"
+mv "$T/compat-5151" "$SUPPORT/Steam/steamapps/compatdata/5151"
+check 'has "$OUT" "runs: A NotProton runner" && ! has "$OUT" "A CrossOver bottle" && ! has "$OUT" "BAD"' "a game the Steam of macOS has, with no prefix yet and a bottle whose Steam lists its library, runs in a NotProton runner"
 rm -rf "$OB"
 fixlog "a fix log line long enough that two hundred of them are more than an issue link carries"
 OUT="$(fixform --fix-works-url "Fake Fixed")"
@@ -1033,11 +1039,16 @@ out="$(thirdagent)"
 check 'has "$out" "New fixes are ready (catalog 4000000007)" && ! has "$out" "A newer fix is ready" && ! has "$out" "now has a fix"' "asked first, the catalog that waits is not looked into: no game is named yet"
 printf '{"kept":[],"updates":true,"askFirst":false}' > "$SUPPORT/MacGameFix/automatic.json"; due
 out="$(thirdagent)"
-check '[ "$(readlink "$SUPPORT/MacGameFix/catalog/current")" = 4000000007 ] && has "$out" "ok : A newer fix is ready for: Fake Game. Install it from MacGameFix'"'"'s Games tab; a game marked Keep gets it by itself."' "once the catalog is taken, a game here whose fix has a newer build is named"
+check '[ "$(readlink "$SUPPORT/MacGameFix/catalog/current")" = 4000000007 ] && has "$out" "ok : A newer fix is ready for: Fake Game. Game fixes, in MacGameFix'"'"'s Improvements › NotProton plugins, installs it; a game marked Keep gets it by itself."' "once the catalog is taken, a game here whose fix has a newer build is named, with Game fixes as where a NotProton game's fix is installed from"
 check 'has "$out" "ok : MacGameFix now has a fix for: Fake New, on this Mac."' "and so is a game here that got its first fix"
 check '[ "$(cat "$GAME/fixed.marker")" = 2 ] && [ ! -e "$NEWGAME/fixed.marker" ]' "nothing is installed in a game that is not marked Keep"
 check 'has "$(menu)" "news | yes"' "and the menu bar shows its dot"
 check 'has "$("$BIN" --updates-report 2>&1)" "games | A newer fix is ready for: Fake Game."' "the window's second notice names the game"
+# A fix installed from the window only is not in that notice: its row's Install Again… offers it.
+HANDGAME="$SUPPORT/Steam/steamapps/common/Fake Hand"
+mkdir -p "$HANDGAME"; touch "$HANDGAME/FakeHand.exe"; echo 2 > "$HANDGAME/fixed.marker"
+check 'out="$("$BIN" --updates-report 2>&1)"; has "$out" "games | A newer fix is ready for: Fake Game." && ! has "$out" "Fake Hand"' "an older build of a fix installed by hand is not in the notice"
+rm -rf "$HANDGAME"
 due
 check '[ -z "$(thirdagent)" ]' "said once for a catalog"
 # A fix being tested is named only while the testing switch is on: Fake Trial is the same folder's.
@@ -1072,8 +1083,9 @@ echo "== a NotProton game Steam installs after the Game fixes entry"
 # installed (automatic.json's gameFixes), the agent installs it by the row once Steam and NotProton
 # are closed and marks the game Keep (Agent.adoptFound). The fake installer writes the way each
 # install was asked for into "runs" and the way it went in by into row.marker; a file NOROW holds
-# why the row cannot be used here, FAIL makes the install fail, and WINDOW is a script it runs
-# while it installs, standing for the window saving the settings meanwhile.
+# why the row cannot be used here, FAIL makes the install fail, WINDOW is a script it runs
+# while it installs, standing for the window saving the settings meanwhile, and OLD makes a fix
+# in place an older build's.
 mkdir -p "$T/res4"; cp "$T/res3"/* "$T/res4/"
 cat > "$T/res4/install-fakerow.sh" <<'SH'
 #!/bin/bash
@@ -1081,7 +1093,9 @@ dir="$1"
 case "${2:-}" in
   --status)
     if [ -f "$dir/NOROW" ]; then echo "plugin: no: $(cat "$dir/NOROW")"; else echo "plugin: yes"; fi
-    if [ -f "$dir/row.marker" ]; then echo "way: $(cat "$dir/row.marker")"; echo installed; else echo absent; fi
+    if [ -f "$dir/row.marker" ]; then
+      echo "way: $(cat "$dir/row.marker")"; if [ -f "$dir/OLD" ]; then echo outdated; else echo installed; fi
+    else echo absent; fi
     exit 0 ;;
   --restore) rm -f "$dir/row.marker"; exit 0 ;;
 esac
@@ -1134,6 +1148,15 @@ rowruns() { [ -f "$FR4/runs" ] && /usr/bin/grep -c . "$FR4/runs" || echo 0; }
 rownew() { # the agent takes the catalog as new again, and Fake Row as a fix it did not have
   /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["gamesCatalog"] = 4000000007; d["fixesKnown"] = [n for n in d.get("fixesKnown") or [] if n != "Fake Row"]; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
 }
+# The Steam inside a CrossOver bottle lists this library too, as the user's bottle lists the library
+# on his external disk (SteamLibraryCross): the games here are still NotProton's, for everything in
+# this section (the user, 2026-12-08: one library both Steams share; until then they were CrossOver's).
+SB="$SUPPORT/CrossOver/Bottles/Shared Steam"
+mkdir -p "$SB/drive_c/Program Files (x86)/Steam/config" "$SB/dosdevices"
+ln -s / "$SB/dosdevices/z:"
+printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"Z:%s"\n\t}\n\t"1"\n\t{\n\t\t"path"\t\t"Z:%s"\n\t}\n}\n' \
+  "$(printf '%s' "$SUPPORT/Steam" | sed 's#/#\\\\#g')" "$(printf '%s' "$T/cxlib" | sed 's#/#\\\\#g')" \
+  > "$SB/drive_c/Program Files (x86)/Steam/config/libraryfolders.vdf"
 rowsteam 1 4
 printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 OUT="$(rowagent)"
@@ -1155,7 +1178,7 @@ rowsteam 2 4
 printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true,"keepDeclined":["%s"]}' "$ROWKEY" > "$SUPPORT/MacGameFix/automatic.json"
 check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 1 ] && [ "$(rowsettings)" = "|$ROWKEY|True|raccoon" ]' "a game whose Keep the user turned off is left alone, a new build of it too"
 rownew
-check 'has "$(rowagent)" "now has a fix for: Fake Row" && [ "$(rowruns)" = 1 ]' "and a catalog with a fix for it sends the user to the Games tab, as for a game the agent does not keep"
+check 'OUT="$(rowagent)"; has "$OUT" "now has a fix for: Fake Row, on this Mac. Turn Keep on for the game in MacGameFix'"'"'s Games tab, and MacGameFix installs it." && [ "$(rowruns)" = 1 ]' "and a catalog with a fix for it says to turn its Keep on in Games, where nothing else installs it"
 printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
 check 'has "$(rowagent)" "FAILED Fake Row: The installer failed (status 1)." && [ "$(rowruns)" = 2 ]' "otherwise a new build of the game is tried again, and a failure said again"
 # While it installs, the window saves the settings: another game kept, another icon.
@@ -1175,12 +1198,13 @@ OUT="$(rowagent)"
 check 'has "$OUT" "ok Fake Row: NotProton'"'"'s plugins cannot load this fix here: the game runs a FEX tool." && [ ! -e "$FR4/row.marker" ] && [ "$(rowruns)" = 4 ]' "where the row cannot load it, nothing is put beside the game instead, and the reason is said"
 # A Mac from before the setting, whose Game fixes entry is installed: the catalog's script for it
 # says so, for these two passes alone. The agent remembers Fake Row as a game it kept, which is
-# not kept now: an earlier MacGameFix did not remember a Keep turned off, so it is taken as one.
+# not kept now: its Keep was lost when the fixes moved to the plugins, and it is taken up again
+# (the user, 2026-12-08). Its fix is in place, so nothing is run and nothing is said.
 rm -f "$FR4/NOROW"; echo plugin > "$FR4/row.marker"
 AHEAD="$SUPPORT/MacGameFix/catalog/current/notproton-game-fixes-ahead.sh"
 printf '#!/bin/bash\ncase "${1:-}" in --status) echo installed ;; esac\nexit 0\n' > "$AHEAD"
 printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
-check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 4 ] && [ "$(rowsettings)" = "|$ROWKEY|True|raccoon" ]' "with no Game fixes entry recorded and the entry installed, it is recorded installed, and a game the agent once kept, not kept now, is taken as declined"
+check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 4 ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "with no Game fixes entry recorded and the entry installed, it is recorded installed, and a game the agent once kept, whose Keep was lost, is kept again, nothing declined"
 # A game the agent never kept, as one Steam installed after the entry: taken up in that same pass.
 /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["games"] = {k: v for k, v in d.get("games", {}).items() if not k.endswith("|Fake Row")}; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
 rm -f "$FR4/row.marker"; rowsteam 6 4
@@ -1209,6 +1233,192 @@ rm -f "$FRPX/row.marker"; rowpsteam 2
 OUT="$(rowagent)"
 check 'has "$OUT" "ok Fake Row Prefix: Steam changed the game; the fix is back in place." && [ "$(rowpruns)" = 2 ] && has "$(tail -1 "$FRP/runs")" "plugin " && [ "$(cat "$FRPX/row.marker")" = plugin ]' "after a Steam update the agent puts it back into the prefix by the row"
 rm -rf "$FRP" "$SUPPORT/Steam/steamapps/compatdata/4848" "$SUPPORT/Steam/steamapps/appmanifest_4848.acf"
+
+echo "== where a game is played: NotProton, or CrossOver as an option"
+# The bottle above lists macOS Steam's own library, shared, and one only it lists ($T/cxlib). A game
+# macOS's Steam can see is NotProton's; one whose fix goes beside the game can be moved to CrossOver
+# (automatic.json's crossOverGames); one only a bottle's Steam sees is CrossOver's, and there a fix
+# that needs more than files beside the game works only with NotProton (the user, 2026-12-08).
+mkdir -p "$FR4"; touch "$FR4/FakeRow.exe"; rm -f "$FR4/runs" "$FR4/row.marker"; rowsteam 10 4
+CXP="$T/cxlib/steamapps/common/Fake Row Prefix"; mkdir -p "$CXP"; touch "$CXP/FakeRowPrefix.exe"
+printf '"AppState"\n{\n\t"appid"\t\t"4848"\n\t"name"\t\t"Fake Row Prefix"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Row Prefix"\n\t"buildid"\t\t"1"\n}\n' > "$T/cxlib/steamapps/appmanifest_4848.acf"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":false}' > "$SUPPORT/MacGameFix/automatic.json"
+OUT="$(games)"
+check 'L="$(printf "%s\n" "$OUT" | grep -F "Fake Row |")"; has "$L" "| library shared with CrossOver, can move there" && ! has "$L" "played in CrossOver"' "a game in a library both Steams list is NotProton's, and can move to CrossOver"
+check 'has "$(printf "%s\n" "$OUT" | grep -F "Fake Row Prefix |")" "played in CrossOver, works only with NotProton"' "a game only a bottle's Steam sees is CrossOver's, and its fix in a prefix works only with NotProton"
+# A game's key as the app makes it (gameKey): its folder with symlinks resolved, which Foundation
+# writes without /private when that is the same place.
+fkey() { local p; p="$(cd "$1" && pwd -P)"; case "$p" in /private/*) [ -e "${p#/private}" ] && p="${p#/private}" ;; esac; printf '%s|%s' "$p" "$2"; }
+CXKEY="$(fkey "$FR4" "Fake Row")"
+cxsettings() { # kept games (JSON), the games moved to CrossOver, more settings (",..." JSON)
+  printf '{"kept":%s,"updates":false,"modulesUpdates":false,"gameFixes":true,"crossOverGames":%s%s}' "$1" "$2" "${3:-}" > "$SUPPORT/MacGameFix/automatic.json"
+}
+cxnew() { # the agent takes the catalog as new again, and the game named as a fix it did not have ("" for none)
+  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["gamesCatalog"] = 4000000007; d["fixesKnown"] = [n for n in d.get("fixesKnown") or [] if n != sys.argv[2]]; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json" "$1"
+}
+cxsettings '[]' "[\"$CXKEY\"]"
+check 'has "$(games | grep -F "Fake Row |")" "| played in CrossOver"' "moved by the person, it is played in CrossOver"
+# Moved to CrossOver with Game fixes installed: the agent does not take it up, and a catalog that
+# brings its fix sends the person to the CrossOver tab.
+rownew
+OUT="$(rowagent)"
+check 'has "$OUT" "now has a fix for: Fake Row, on this Mac. Install it from MacGameFix'"'"'s CrossOver tab." && [ "$(rowruns)" = 0 ] && [ ! -e "$FR4/row.marker" ]' "a game moved to CrossOver is not installed by the agent, and its notice points to the CrossOver tab"
+# Kept in CrossOver, with its fix still in NotProton's plugins from when it was NotProton's: the
+# agent moves it beside the game, the one way a bottle loads.
+echo plugin > "$FR4/row.marker"; rowsteam 11 4
+cxsettings "[{\"name\":\"Fake Row\",\"folder\":\"$FR4\"}]" "[\"$CXKEY\"]"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix moved from NotProton'"'"'s plugins to beside the game, for CrossOver." && [ "$(cat "$FR4/row.marker")" = folder ] && [ "$(tail -1 "$FR4/runs")" = folder ]' "a kept CrossOver game's fix in NotProton's plugins is moved beside the game"
+# Not kept, with a newer build of its fix in the catalog: the notice points to the CrossOver tab, and
+# says how to show it unless the person turned it on (Settings › CrossOver).
+touch "$FR4/OLD"; cxsettings '[]' "[\"$CXKEY\"]"; cxnew ""
+check 'has "$(rowagent)" "ok : A newer fix is ready for: Fake Row. Install it from MacGameFix'"'"'s CrossOver tab; a game marked Keep gets it by itself. If MacGameFix has no CrossOver tab, turn on Show CrossOver Tab in its Settings."' "a CrossOver game's newer fix is said with the CrossOver tab, and how to show that tab"
+cxsettings '[]' "[\"$CXKEY\"]" ',"crossOver":true'; cxnew ""
+check 'OUT="$(rowagent)"; has "$OUT" "A newer fix is ready for: Fake Row. Install it from MacGameFix'"'"'s CrossOver tab" && ! has "$OUT" "Show CrossOver Tab"' "with the tab turned on, the notice does not say how to show it"
+rm -f "$FR4/OLD"
+# Back to NotProton, still kept: the fix beside the game moves into the plugins (decision 4: under
+# NotProton nothing beside the game, where it would load beside the plugin).
+rowsteam 12 4
+cxsettings "[{\"name\":\"Fake Row\",\"folder\":\"$FR4\"}]" '[]'
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix moved from beside the game into NotProton'"'"'s plugins." && [ "$(cat "$FR4/row.marker")" = plugin ] && [ "$(tail -1 "$FR4/runs")" = plugin ]' "back with NotProton, a kept game's fix beside the game is moved into the plugins"
+# Not kept, with its fix beside the game, as an earlier MacGameFix left the games of a shared library,
+# where NotProton's plugins cannot load it: not taken up, since kept it would stay beside the game
+# (decision 4), and the fix is left where it is; the reason is said.
+echo folder > "$FR4/row.marker"; echo "the game runs a FEX tool" > "$FR4/NOROW"; rowsteam 13 4
+cxsettings '[]' '[]'
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: NotProton'"'"'s plugins cannot load this fix here: the game runs a FEX tool. The fix beside the game stays there, and MacGameFix does not keep it." && [ "$(cat "$FR4/row.marker")" = folder ] && [ "$(rowsettings)" = "||True|raccoon" ]' "a shared game's fix found beside the game, where the plugins cannot load it, is not taken up, and that is said"
+# Where they can: with Game fixes installed the agent installs it by the row, which takes it from
+# beside the game.
+rm -f "$FR4/NOROW"; rowsteam 14 4
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(cat "$FR4/row.marker")" = plugin ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "a shared game's fix found beside the game is taken up by Game fixes and moved into the plugins"
+# Kept in CrossOver from an earlier MacGameFix, with a fix that needs its prefix, here the bottle: never
+# run (a run would write "runs" beside the game), said once.
+cxsettings "[{\"name\":\"Fake Row Prefix\",\"folder\":\"$CXP\",\"prefixes\":[\"$SB\"]}]" '[]'
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row Prefix: Its fix works only with NotProton, and the game is played in CrossOver: nothing was installed." && [ ! -e "$CXP/runs" ] && [ ! -e "$SB/row.marker" ]' "a kept CrossOver game whose fix is NotProton's alone is not run, and that is said"
+check '! has "$(rowagent)" "Fake Row Prefix" && [ ! -e "$CXP/runs" ]' "and said once a build"
+# Not kept, in a bottle that can take a prefix fix (its Steam lists the library, and it has the DLL a
+# bottle's fixes ride on): a catalog with a fix for it names nothing, since nothing can be installed.
+mkdir -p "$SB/drive_c/windows/system32"; touch "$SB/drive_c/windows/system32/dinput8.dll"
+cxsettings '[]' '[]'; cxnew "Fake Row Prefix"
+check 'OUT="$(rowagent)"; ! has "$OUT" "Fake Row Prefix" && [ ! -e "$CXP/runs" ]' "a catalog's fix for a CrossOver game that works only with NotProton is not announced"
+# A folder outside every Steam library (one added by hand): inside a bottle, CrossOver's, and its kept
+# fix moves beside the game...
+FRB="$SB/drive_c/Games/Fake Row"; mkdir -p "$FRB"; touch "$FRB/FakeRow.exe"; echo plugin > "$FRB/row.marker"
+printf '{"kept":[{"name":"Fake Row","folder":"%s"}],"updates":false,"modulesUpdates":false,"gameFixes":false}' "$FRB" > "$SUPPORT/MacGameFix/automatic.json"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix moved from NotProton'"'"'s plugins to beside the game, for CrossOver." && [ "$(cat "$FRB/row.marker")" = folder ] && [ "$(tail -1 "$FRB/runs")" = folder ]' "a kept game in a folder inside a bottle, outside every library, is CrossOver's: its fix goes beside the game"
+# ...but one whose Steam app id the Steam of macOS has is NotProton's, inside a bottle too.
+FRC="$SB/drive_c/Lib/steamapps/common/Fake Row"; mkdir -p "$FRC"; touch "$FRC/FakeRow.exe"; echo folder > "$FRC/row.marker"
+cp "$SUPPORT/Steam/steamapps/appmanifest_4646.acf" "$SB/drive_c/Lib/steamapps/"
+printf '{"kept":[{"name":"Fake Row","folder":"%s"}],"updates":false,"modulesUpdates":false,"gameFixes":false}' "$FRC" > "$SUPPORT/MacGameFix/automatic.json"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix moved from beside the game into NotProton'"'"'s plugins." && [ "$(cat "$FRC/row.marker")" = plugin ] && [ "$(tail -1 "$FRC/runs")" = plugin ]' "a kept game outside every library whose app id the Steam of macOS has is NotProton's, even inside a bottle"
+# In the shared library, a game whose fix does not go beside the game cannot be moved: a choice
+# for it is not kept, and it stays NotProton's.
+rm -rf "$T/cxlib"
+SRP="$SUPPORT/Steam/steamapps/common/Fake Row Prefix"; mkdir -p "$SRP"; touch "$SRP/FakeRowPrefix.exe"
+cxsettings '[]' "[\"$(fkey "$SRP" "Fake Row Prefix")\"]"
+check 'L="$(games | grep -F "Fake Row Prefix |")"; has "$L" "| library shared with CrossOver" && ! has "$L" "can move there" && ! has "$L" "played in CrossOver"' "a shared game whose fix needs its prefix stays NotProton's, whatever is chosen"
+rm -rf "$FR4" "$SRP" "$SB" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
+printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+
+echo "== what each row of Games says"
+# Games for someone without technical knowledge (the user, 2026-12-09): a NotProton game whose fix
+# goes in by itself says what happens next, aware of the Game fixes entry, the agent and Keep; one
+# installed from the window only has its own button, Install Again… once it is in, a hand in Keep
+# and Remove Fix…; a game that plays without its fix is under All fixes alone. --games-rows prints
+# what the window shows (GameRowWords). A catalog with a fix the installer says is not needed, and
+# what removing the fix installed from the window only leaves behind (MGVF-BY-HAND-REMOVE).
+mkdir -p "$T/res5"; cp "$T/res4"/* "$T/res5/"
+cat > "$T/res5/install-fakenn.sh" <<'NN'
+#!/bin/bash
+case "${2:-}" in --status) echo "Why: NotProton's Video codecs plugin plays its videos"; echo notneeded; exit 0 ;; esac
+exit 0
+NN
+/usr/bin/python3 - "$T/res5" <<'PY'
+import hashlib, json, pathlib, sys
+res = pathlib.Path(sys.argv[1])
+table = json.load(open(res / "games.json"))
+row = dict(table["games"][0]); row.update(name="Fake Needless", exe="FakeNeedless.exe", script="install-fakenn.sh")
+table["games"].append(row)
+table["byHand"][0]["byHandRemove"] = "The test's own folder stays."
+json.dump(table, open(res / "games.json", "w"))
+d = json.load(open(res / "catalog.json")); d["version"] = 4000000009; d.pop("notes", None)
+d["files"]["install-fakenn.sh"] = ""
+d["files"] = {n: hashlib.sha256((res / n).read_bytes()).hexdigest() for n in d["files"]}
+json.dump(d, open(res / "catalog.json", "w"))
+PY
+"$BIN" --make-catalog "$T/release5" --key "$T/test.key" --from "$T/res5" >/dev/null
+check 'has "$(update "$T/release5" --pubkey "$PUB")" "catalog 4000000009"' "a catalog with a fix that is not needed, and with what removing a fix installed by hand leaves, is taken"
+LIB="$SUPPORT/Steam/steamapps/common"
+GR="$LIB/Fake Row"; GH="$LIB/Fake Hand"; GN="$LIB/Fake Needless"; GP="$LIB/Fake Row Prefix"
+mkdir -p "$GR" "$GH" "$GN" "$GP"; touch "$GR/FakeRow.exe" "$GH/FakeHand.exe" "$GN/FakeNeedless.exe" "$GP/FakeRowPrefix.exe"
+rowsteam 20 4
+AGENTPLIST="$MACGAMEFIX_HOME/Library/LaunchAgents/io.github.macgamefix.agent.plist"
+rm -f "$AGENTPLIST"
+grows() { "$BIN" --games-rows 2>&1; }
+grow() { grows | grep -F "$1 |" | head -1; }
+rowset() { # kept games (JSON), declined keys (JSON), gameFixes
+  printf '{"kept":%s,"keepDeclined":%s,"updates":false,"modulesUpdates":false,"gameFixes":%s}' "$1" "$2" "$3" > "$SUPPORT/MacGameFix/automatic.json"
+}
+GRKEY="$(fkey "$GR" "Fake Row")"
+rowset '[]' '[]' false
+OUT="$(grows)"
+check 'has "$OUT" "bar | orange: Install Game fixes, in Improvements, and most fixes go in by themselves. [Open Improvements]"' "without the Game fixes entry, the bar sends the person to Improvements"
+check '[ "$(grow "Fake Row")" = "Fake Row | Not installed | orange: Install Game fixes, in Improvements, to fix it. [Open Improvements] | no button | Keep off | in All, Not fixed, All fixes" ]' "and a game whose fix goes in by itself says to install Game fixes, with no button of its own"
+check '[ "$(grow "Fake Hand")" = "Fake Hand | Not installed | no line | button Install… | hand: You install this one yourself: It works for minutes. | in All, Not fixed, All fixes" ]' "a fix installed from the window only has its own Install… and a hand in Keep, with its reason"
+check '[ "$(grow "Fake Needless")" = "Fake Needless | Not needed here | Plays without a fix here. | no button | Keep off | in All fixes" ]' "a game that plays without its fix is listed under All fixes alone, greyed, and says so"
+check 'has "$(grow "Fake Row Prefix")" "Fake Row Prefix | Not installed | orange: Start the game once from Steam for macOS with NotProton, then Scan again. | no line | no button"' "a game waiting for its first start says so in orange, with nothing more"
+rowset '[]' '[]' true
+OUT="$(grows)"
+check 'has "$OUT" "bar | orange: Turn on Run from the menu bar, in Settings, and most fixes go in by themselves. [Open Settings]" && has "$(grow "Fake Row")" "| orange: Turn on Run from the menu bar, in Settings, and MacGameFix puts it in by itself. [Open Settings] |"' "with the entry and the agent off, the bar and the row send the person to Settings"
+# Keep is decided before the agent: turning the agent on does nothing for a game whose Keep is off.
+rowset '[]' "[\"$GRKEY\"]" true
+check 'has "$(grow "Fake Row")" "| orange: Turn Keep on to have it installed. |"' "with the agent off and its Keep turned off, the row says to turn Keep on, not the agent"
+rowset '[]' '[]' true
+echo plugin > "$GR/row.marker"; touch "$GR/OLD"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | orange: Turn on Run from the menu bar, in Settings, and MacGameFix puts the newer fix in by itself. [Open Settings] |"' "with the agent off, an older build's line says the newer fix goes in"
+rm -f "$GR/OLD" "$GR/row.marker"
+mkdir -p "$(dirname "$AGENTPLIST")"; touch "$AGENTPLIST"
+OUT="$(grows)"
+check 'has "$OUT" "bar | Most fixes go in by themselves. The few that need you have their own button." && has "$(grow "Fake Row")" "| Goes in by itself once Steam and NotProton are closed. |"' "with the entry and the agent on, a game not kept yet goes in by itself once Steam and NotProton are closed"
+rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
+check 'has "$(grow "Fake Row")" "| MacGameFix puts it in by itself, with the game closed. | no button | Keep on |"' "kept, the agent puts it in with the game closed"
+# Where NotProton's row cannot load the fix, the agent does not take the game up (Agent.adoptFound):
+# an older build says why, and a fix beside the game is not followed after an update.
+rowset '[]' '[]' true
+echo "the game runs a FEX tool" > "$GR/NOROW"; echo plugin > "$GR/row.marker"; touch "$GR/OLD"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | orange: NotProton'"'"'s plugins cannot load this fix here: the game runs a FEX tool. |"' "where the row cannot load it, an older build says why instead of a promise the agent does not keep"
+rm -f "$GR/OLD"; echo folder > "$GR/row.marker"
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |"' "and a fix beside the game there is not followed after an update"
+rm -f "$GR/NOROW" "$GR/row.marker"
+rowset '[]' "[\"$GRKEY\"]" true
+check 'has "$(grow "Fake Row")" "| orange: Turn Keep on to have it installed. |"' "with its Keep turned off, the row says to turn it on"
+echo plugin > "$GR/row.marker"
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |"' "installed with its Keep turned off, the row says an update is not followed"
+rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | no line | no button | Keep on | in All, Fixed, All fixes"' "installed and kept, nothing more is said"
+touch "$GR/OLD"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | MacGameFix puts the newer fix in by itself, with the game closed. |"' "an older build of a fix that goes in by itself reads Newer fix ready, not install to update"
+rm -f "$GR/OLD" "$GR/row.marker"
+/bin/bash "$SUPPORT/MacGameFix/catalog/current/install-fake.sh" "$GH" >/dev/null 2>&1
+check '[ "$(grow "Fake Hand")" = "Fake Hand | Installed | no line | button Install Again… | hand: You install this one yourself: It works for minutes. | Remove Fix…: The test'"'"'s own folder stays. | in All, Fixed, All fixes" ]' "installed by hand, it can be installed again and removed, and the removal says what stays"
+rm -f "$GH/fixed.marker"
+# What an install or a removal asks about Steam (GameRowWords.steamAsk): a fix installed from the
+# window only is never offered "Install with Steam Open", which its installer refuses.
+sask() { "$BIN" --steam-ask "$@" 2>&1; }
+check '[ "$(sask hand absent install steam-open no-game -)" = "quitOrCancel | Quit Steam and Install | Cancel" ]' "a first install by hand with Steam open quits Steam or does nothing"
+check '[ "$(sask hand installed install steam-open no-game -)" = none ] && [ "$(sask hand broken install steam-open no-game -)" = none ] && [ "$(sask hand half install steam-open no-game "the play script is not in place")" = none ]' "installed again, its launch options in place, it goes in with Steam open"
+check '[ "$(sask hand half install steam-open no-game "Steam'"'"'s launch options do not start the play script")" = "quitOrCancel | Quit Steam and Install | Cancel" ] && [ "$(sask hand half install steam-open no-game -)" = "quitOrCancel | Quit Steam and Install | Cancel" ]' "half in place for its launch options, or for no reason known, Steam quits first"
+check '[ "$(sask hand installed install steam-closed game-running -)" = "gameRunning | OK | Quit it, then Steam, and install again." ] && [ "$(sask hand absent install steam-open game-running -)" = "gameRunning | OK | Quit it, then Steam, and install again." ]' "with a game running, a fix by hand gets only A game is running"
+check '[ "$(sask hand installed remove steam-closed game-running -)" = "gameRunning | OK | Quit it, then Steam, and remove the fix again." ]' "and from Remove Fix… it says to remove it again, not to install"
+check '[ "$(sask hand installed remove steam-open no-game -)" = "quitOrCancel | Quit Steam and Remove | Cancel" ]' "removing it with Steam open quits Steam first"
+check '[ "$(sask auto absent install steam-open no-game -)" = "three | Quit Steam and Install | Install with Steam Open | Cancel" ] && [ "$(sask auto absent install steam-open game-running -)" = "runningInstall | Install | Cancel" ]' "a fix that goes in by itself keeps its three answers"
+rm -rf "$GR" "$GH" "$GN" "$GP" "$AGENTPLIST" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
 printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 
 echo "== each game's compiled shaders, kept whole"

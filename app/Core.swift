@@ -208,6 +208,10 @@ struct Game: Decodable, Identifiable, Hashable {
     /// MGVF-BY-HAND line): one that works for minutes. Only in games.json's "byHand" table,
     /// which apps older than the field never read.
     var byHand: String? = nil
+    /// What taking such a fix out does, said before Remove Fix… does it (the installer's
+    /// MGVF-BY-HAND-REMOVE line): each one leaves something behind. Absent from catalogs older
+    /// than the field.
+    var byHandRemove: String? = nil
 
     var id: String { name }
 
@@ -218,14 +222,24 @@ struct Game: Decodable, Identifiable, Hashable {
     var notProtonOnly: Bool { only == "notproton" }
     var hasRows: Bool { rows == true }
 
-    /// Of the places found for the game, those its fix is offered: for a fix that puts rows
-    /// into NotProton, the prefixes NotProton keeps alone where there is one, since that is
-    /// how the game runs there and its fix goes by the plugins; a CrossOver bottle only for
-    /// a game with no such prefix, and never for a fix for NotProton alone.
-    func places(among found: [Prefix]) -> [Prefix] {
-        let kept = found.filter { $0.kind == .steamPlay }
-        if notProtonOnly { return kept }
-        return hasRows && !kept.isEmpty ? kept : found
+    /// Of the places found for the game, those its fix is offered: where the game is played
+    /// (Hit.crossOver), its bottles for a game of CrossOver's and the prefix NotProton keeps for
+    /// any other. Until 2026-12-08 a NotProton game with no such prefix was offered the bottles
+    /// whose Steam lists its library; it is played with NotProton, so it waits for its prefix.
+    func places(among found: [Prefix], crossOver: Bool) -> [Prefix] {
+        found.filter { $0.kind == (crossOver ? .bottle : .steamPlay) }
+    }
+
+    /// Whether the fix can go beside the game alone, which is all MacGameFix still does for a
+    /// game played in CrossOver (the user, 2026-12-08: "the future is NotProton, for simplicity
+    /// and maintenance"): its installer has the folder's way (MGVF-WAYS, or one way into the
+    /// game's folder), and it writes nothing into a prefix or bottle, needs no improvement
+    /// MacGameFix no longer puts into a CrossOver app, and changes no macOS app. Only such a game
+    /// can be moved to CrossOver; any other in the CrossOver tab works only with NotProton.
+    var besideTheGame: Bool {
+        !inPrefix && !inApp && !needsPrefix && !notProtonOnly
+            && (ways?.contains("folder") ?? true)
+            && neededParts.allSatisfy(EnginePart.offered.contains)
     }
     var inPrefix: Bool { scope == "prefix" }
 
@@ -377,22 +391,35 @@ struct Hit: Identifiable {
     /// The Steam Play tool Steam maps the game to, as the installer's "tool:" line says; nil
     /// when it does not say.
     var tool: String?
-    /// Whether the game is CrossOver's: in a bottle, or in a library of the Steam inside one.
-    /// Every other Windows game here runs under a Steam Play tool, NotProton, and gets its fix
-    /// from NotProton's plugins alone (the user, 2026-12-08); CrossOver's games are listed in
-    /// the CrossOver tab, which Settings shows.
+    /// Whether the game is played in CrossOver, by where it is (Libraries.Placement, the user,
+    /// 2026-12-08): a game the Steam of macOS cannot see, in a bottle or in a library only a
+    /// bottle's Steam lists, or one in a library both Steams list that the person moved to
+    /// CrossOver (AutoSettings.crossOverGames). Every other game is NotProton's and gets its fix
+    /// from NotProton's plugins alone; CrossOver's games are listed in the CrossOver tab, which
+    /// Settings shows, and their fixes go beside the game.
     var crossOver = false
+    /// Whether the game's library is one both Steams list, macOS's and a bottle's: the game can
+    /// be played either way, and one whose fix goes beside the game (Game.besideTheGame) can be
+    /// moved between Games and the CrossOver tab.
+    var shared = false
 
-    /// Whether the choice of NotProton's plugins is offered for this game here. A game that a
-    /// Game Porting Toolkit fixes by itself (Game.notNeededFrom) needs its fix only under a
-    /// runner whose D3DMetal is older: of NotProton's tools that is the one for CrossOver 26
-    /// (D3DMetal 3.0), so only there, where the fix is needed, is the choice offered. A fix
-    /// already in by the plugins keeps the choice, so that it can be moved.
-    var offersRowWay: Bool {
-        guard game.hasRowWay else { return false }
-        if game.notNeededFrom.isEmpty { return true }
-        return tool?.hasPrefix("notproton-26") == true || way == "plugin"
-    }
+    /// A game in the CrossOver tab whose fix needs more than files beside the game: that is
+    /// done for NotProton alone (the user, 2026-12-08). Listed, greyed, with no Install or Keep.
+    var onlyNotProton: Bool { crossOver && !game.besideTheGame }
+
+    /// Such a game with something of its fix still in place, as an earlier MacGameFix put it into
+    /// the game's bottle or folder: Remove Selected takes it out, and nothing else can.
+    var leftover: Bool { onlyNotProton && [.installed, .outdated, .half, .broken].contains(state) }
+
+    /// A game played in CrossOver whose fix is in NotProton's plugins, where it was while the game
+    /// was played with NotProton: a bottle never loads them, so the game is not fixed until Install
+    /// puts the fix beside it. Not shown as Installed, nor under Fixed.
+    var notBesideYet: Bool { crossOver && game.hasRowWay && way == "plugin" && state == .installed }
+
+    /// Whether the person can move the game between NotProton and CrossOver here: one in a
+    /// library both Steams list whose fix can go beside the game, and not one installed from the
+    /// window only.
+    var movable: Bool { shared && game.besideTheGame && game.byHand == nil }
     var selected = false
     /// What went wrong the last time this game's fix was installed or removed.
     var outcome: String?
@@ -402,6 +429,15 @@ struct Hit: Identifiable {
 
     /// Why no button may touch this row, in the user's terms.
     var blocker: String? {
+        if onlyNotProton {
+            // Every such game is one the Steam of macOS cannot see (Libraries.Placement): a game it
+            // sees is never CrossOver's unless its fix goes beside the game.
+            return leftover
+                ? "MacGameFix put part of its fix in place before; Remove Selected takes it out. To fix the game, "
+                    + "install it with Steam for macOS and play it with NotProton."
+                : "Its fix needs more than files beside the game. To fix it, install the game with Steam for macOS "
+                    + "and play it with NotProton."
+        }
         if state == .noCarrier {
             return "The installer found nothing in this folder for the fix to ride on."
         }
@@ -422,7 +458,9 @@ struct Hit: Identifiable {
             return note ?? "The executable was patched outside MacGameFix; nothing can be installed or removed here."
         }
         if game.needsPrefix && prefixes.isEmpty {
-            return "No prefix for this game was found. Run it once with NotProton or CrossOver, then Scan again."
+            // Only a NotProton game gets here (a CrossOver game whose fix needs this is onlyNotProton),
+            // and NotProton makes the place its fix goes into at the game's first start.
+            return Hit.firstStart
         }
         if game.needsPrefix && chosen.isEmpty {
             return game.prefixDLLs ? "Choose at least one place for its DLLs." : "Choose at least one place for its registry keys."
@@ -435,17 +473,42 @@ struct Hit: Identifiable {
         return nil
     }
 
+    /// The blocker of a NotProton game whose fix needs the prefix NotProton makes at the game's
+    /// first start. Orange, not red: the person ends it by playing the game once (the user,
+    /// 2026-12-09), and the window looks again when it comes back to the front.
+    static let firstStart = "Start the game once from Steam for macOS with NotProton, then Scan again."
+    var needsFirstStart: Bool { blocker == Hit.firstStart }
+
+    /// A NotProton game that needs nothing of its own where it runs, with nothing of its fix in
+    /// place: it plays as it is. Two kinds:
+    /// - its installer says "notneeded": a fix that was only a decoder for the game's videos,
+    ///   where the Video codecs plugin plays them (RESIDENT EVIL 2 and 3, Devil May Cry 5);
+    /// - its fix is one the D3DMetal of its NotProton tool makes unneeded (Game.notNeededFrom:
+    ///   only the CrossOver 26 tool still needs it).
+    /// A fix still in place reads outdated, and is not this. Games lists such a game under All fixes
+    /// alone, greyed (the user, 2026-12-09: someone looking for RESIDENT EVIL 2 finds it there).
+    var notNeededHere: Bool {
+        guard !crossOver else { return false }
+        if state == .notNeeded { return true }
+        guard !game.notNeededFrom.isEmpty, let tool, !tool.hasPrefix("notproton-26") else { return false }
+        return state == .absent
+    }
+
     /// Whether Keep can be turned on: not for a row that is blocked, but for
     /// one waiting for a recipe, which the agent installs once it comes, and one
     /// not needed where the game runs now, which it puts back if that changes. A
     /// kept row can always be turned off.
     /// A fix installed only from the window (Game.byHand) is never kept.
-    var keepable: Bool { game.byHand == nil && (blocker == nil || state == .noRecipe || state == .notNeeded) }
+    var keepable: Bool {
+        game.byHand == nil && !onlyNotProton && (blocker == nil || state == .noRecipe || state == .notNeeded)
+    }
 
-    /// Whether the row can be selected: one that is not blocked, and one
+    /// Whether the row can be selected: one that is not blocked, one
     /// waiting for a recipe, which Remove Selected may still clear of the
-    /// copies kept for the game's earlier builds. Install skips it.
-    var selectable: Bool { blocker == nil || state == .noRecipe }
+    /// copies kept for the game's earlier builds, and a game that works only with
+    /// NotProton with something of its fix left in place (leftover), which Remove
+    /// Selected takes out. Install skips both: they have a blocker.
+    var selectable: Bool { onlyNotProton ? leftover : blocker == nil || state == .noRecipe }
 }
 
 // MARK: - Finding libraries and prefixes
@@ -464,6 +527,20 @@ enum Libraries {
             guard seen.insert(key).inserted else { return }
             found.append(common)
         }
+        for common in macLibraries() { add(common) }
+        for common in bottleLibraries() { add(common) }
+        for u in extra { add(u) }
+        return found
+    }
+
+    /// The steamapps/common of each library the Steam of macOS lists: its own, and those its
+    /// libraryfolders.vdf names. A game there is one macOS's Steam can start with NotProton.
+    static func macLibraries() -> [URL] {
+        var found: [URL] = []
+        var seen = Set<String>()
+        func add(_ common: URL) {
+            if seen.insert(common.standardizedFileURL.path.lowercased()).inserted { found.append(common) }
+        }
         let steam = home.appendingPathComponent("Library/Application Support/Steam")
         add(steam.appendingPathComponent("steamapps/common"))
         for vdf in [steam.appendingPathComponent("config/libraryfolders.vdf"),
@@ -473,9 +550,15 @@ enum Libraries {
                 add(URL(fileURLWithPath: p).appendingPathComponent("steamapps/common"))
             }
         }
-        for common in bottleLibraries() { add(common) }
-        for u in extra { add(u) }
         return found
+    }
+
+    /// A path as every comparison of places here makes it: symlinks resolved (the bottles' root
+    /// is often a link to another disk, and /var is /private/var), and lower case, as the Mac's
+    /// disks compare names. One way for all of them: libraries were compared in lower case and
+    /// a game's folder against the bottles as written, until 2026-12-08.
+    static func norm(_ url: URL) -> String {
+        url.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
     }
 
     /// The steamapps/common of the Steam inside each CrossOver bottle, wherever its
@@ -607,13 +690,14 @@ func gameKey(_ folder: URL, _ name: String) -> String {
 // MARK: - Finding the games
 
 extension Libraries {
-    /// Every supported game in these libraries, with the prefixes a fix that
-    /// writes registry keys could use and what the game runs on.
-    static func find(_ games: [Game], extra: [URL]) -> (libraries: [URL], hits: [Hit]) {
+    /// Every supported game in these libraries, with the prefixes a fix that writes registry keys
+    /// could use and where the game is played (Placement). `crossOver` is the games the person
+    /// moved to CrossOver (AutoSettings.crossOverGames), read from the settings file when not given.
+    static func find(_ games: [Game], extra: [URL], crossOver chosen: Set<String>? = nil)
+        -> (libraries: [URL], hits: [Hit]) {
         let fm = FileManager.default
         let libs = all(extra: extra)
-        let crossOverRoots = self.crossOverRoots()
-        func inCrossOver(_ folder: URL) -> Bool { Libraries.inCrossOver(folder, roots: crossOverRoots) }
+        let placement = Placement(chosen: chosen ?? Set(AutoSettings.load().crossOverGames))
         var hits: [Hit] = []
         var seen = Set<String>()
         for lib in libs {
@@ -626,9 +710,15 @@ extension Libraries {
                     let key = folder.standardizedFileURL.path + "|" + g.name
                     guard seen.insert(key).inserted else { continue }
                     var h = Hit(game: g, folder: folder)
-                    h.crossOver = inCrossOver(folder)
+                    (h.crossOver, h.shared) = placement.of(folder, g)
                     if g.needsPrefix {
-                        h.prefixes = g.places(among: prefixes(for: folder))
+                        var found = prefixes(for: folder)
+                        // A game inside a bottle that no Steam library holds (a folder added by hand
+                        // from an Epic or Battle.net bottle): that bottle.
+                        if let bottle = placement.bottle(holding: folder), !found.contains(where: { norm($0.path) == norm(bottle) }) {
+                            found.append(Prefix(kind: .bottle, path: bottle))
+                        }
+                        h.prefixes = g.places(among: found, crossOver: h.crossOver)
                         h.chosen = Array(h.prefixes.prefix(1))
                     }
                     hits.append(h)
@@ -639,17 +729,69 @@ extension Libraries {
         return (libs, hits)
     }
 
-    /// CrossOver's: the libraries of the Steam inside a bottle, and the bottles themselves
-    /// (a folder the user added may be in one).
-    static func crossOverRoots() -> [String] {
-        (bottleLibraries() + bottles()).map { $0.standardizedFileURL.path }
-    }
+    /// Where a game is played, which decides which tab lists it and how its fix goes in (the user,
+    /// 2026-12-08). A game's folder no longer decides it: one Steam library is often listed by both
+    /// the Steam of macOS and the Steam inside a CrossOver bottle (SteamLibraryCross, on the user's
+    /// external disk), and until that day every game there counted as CrossOver's.
+    /// - A game the Steam of macOS can see is NotProton's: its library is one macOS's Steam lists,
+    ///   or, for a folder added by hand outside every library, macOS's Steam has an appmanifest for
+    ///   its app id. In a library a bottle's Steam lists too (shared), the person may move one
+    ///   whose fix can go beside the game (Game.besideTheGame) to CrossOver, game by game.
+    /// - A game macOS's Steam cannot see, in a bottle or in a library only a bottle's Steam lists,
+    ///   is CrossOver's.
+    /// - Any other folder added by hand, outside every bottle and with no app id macOS's Steam
+    ///   knows, is NotProton's, as it was before this rule.
+    /// The agent asks the same of a kept game (Agent.pass), so the window and the agent agree.
+    struct Placement {
+        let mac: Set<String>
+        let macAppids: Set<String>
+        let bottleLibraries: Set<String>
+        /// Each bottle, with its path as norm() gives it.
+        let bottles: [(url: URL, path: String)]
+        let chosen: Set<String>
 
-    /// Whether a game folder is CrossOver's (Hit.crossOver): the agent asks it of a game kept by
-    /// its folder alone (KeptGame).
-    static func inCrossOver(_ folder: URL, roots: [String]? = nil) -> Bool {
-        let path = folder.standardizedFileURL.path
-        return (roots ?? crossOverRoots()).contains { path == $0 || path.hasPrefix($0 + "/") }
+        init(chosen: Set<String>) {
+            let macCommons = Libraries.macLibraries()
+            mac = Set(macCommons.map(Libraries.norm))
+            // The app ids of macOS's Steam, from its appmanifests' names: nothing is read inside them.
+            var ids = Set<String>()
+            for common in macCommons {
+                let steamapps = common.deletingLastPathComponent()
+                for file in (try? FileManager.default.contentsOfDirectory(atPath: steamapps.path)) ?? []
+                where file.hasPrefix("appmanifest_") && file.hasSuffix(".acf") {
+                    ids.insert(String(file.dropFirst("appmanifest_".count).dropLast(".acf".count)))
+                }
+            }
+            macAppids = ids
+            bottleLibraries = Set(Libraries.bottleLibraries().map(Libraries.norm))
+            bottles = Libraries.bottles().map { ($0, Libraries.norm($0)) }
+            self.chosen = chosen
+        }
+
+        /// The bottle a folder is inside, if any.
+        func bottle(holding folder: URL) -> URL? {
+            let path = Libraries.norm(folder)
+            return bottles.first { path == $0.path || path.hasPrefix($0.path + "/") }?.url
+        }
+
+        /// Whether the game in this folder is played in CrossOver, and whether its library is one
+        /// both Steams list.
+        func of(_ folder: URL, _ game: Game) -> (crossOver: Bool, shared: Bool) {
+            let common = Libraries.norm(folder.deletingLastPathComponent())
+            let inLibrary = mac.contains(common) || bottleLibraries.contains(common)
+            let macSees = mac.contains(common)
+                || (!inLibrary && SteamApp.of(folder: folder).map { !$0.appid.isEmpty && macAppids.contains($0.appid) } == true)
+            let crossOverSees = bottleLibraries.contains(common) || bottle(holding: folder) != nil
+            if macSees {
+                let shared = crossOverSees
+                // A choice is kept only where the game can move: a library a bottle stops listing,
+                // or a fix that no longer goes beside the game, brings it back to NotProton.
+                let moved = shared && game.besideTheGame && game.byHand == nil
+                    && chosen.contains(gameKey(folder, game.name))
+                return (moved, shared)
+            }
+            return (crossOverSees, false)
+        }
     }
 
     /// Where the window keeps the folders the user added, in the app's defaults.

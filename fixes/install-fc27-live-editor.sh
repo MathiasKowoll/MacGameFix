@@ -101,6 +101,7 @@
 # MGVF-TESTING: Mathias Kowoll
 # MGVF-INSTRUCTIONS: fc27-instructions.md
 # MGVF-BY-HAND: It asks you for your Live Editor folder, so it is never run in the background: install it again from here when a game update needs a new Live Editor.
+# MGVF-BY-HAND-REMOVE: Steam's Play starts the game's own launcher again, which does not start the game on a Mac. Your Live Editor folder stays.
 # MGVF-WHY: The Steam copy only starts on a Mac with FC 27 Live Editor in it, a mod tool you download and provide: EA AntiCheat's launcher starts nothing here, and the game closed the moment the editor's window went in. This asks you for your Live Editor folder and copies it, gives the game, alone, the Windows function its activation asks for, loads a library that lets its Direct3D hooks work on D3DMetal and makes Steam's Play start the game with it. Offline, without EA AntiCheat or online modes. NotProton with CrossOver Preview 41303 (Rosetta) only. AT YOUR OWN RISK: MacGameFix does not answer for failures in the game, its saves, its mods or your account.
 # MGVF-CREDIT: xAranaktu, FC 27 Live Editor, the mod tool this starts and does not include | https://github.com/xAranaktu/FC-27-Live-Editor
 # MGVF-CREDIT: xAranaktu, FIFASquadFileDownloader, whose squad unpacker fc27-squads.pl ports (MIT) | https://github.com/xAranaktu/FIFASquadFileDownloader

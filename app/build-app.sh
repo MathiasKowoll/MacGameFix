@@ -147,6 +147,9 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
     # the agent: one that works for minutes. It goes into games.json's "byHand" table,
     # which an app that would let it be kept never reads.
     by_hand = re.search(r"^# MGVF-BY-HAND: (.*)$", text, re.M)
+    # What taking such a fix out leaves behind (MGVF-BY-HAND-REMOVE: <sentence>): Games says it
+    # before Remove Fix… runs the installer with --restore.
+    by_hand_remove = re.search(r"^# MGVF-BY-HAND-REMOVE: (.*)$", text, re.M)
     for m in re.finditer(r"^# MGVF-GAME: (.*?) \| (.*?) \|(.*)$", text, re.M):
         # An optional fourth field names the other executables the title runs as
         # (MK11.exe beside MK11_DX12.exe), so the app knows it is running either way.
@@ -204,6 +207,7 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
             **({"instructions": instructions_text} if instructions_text else {}),
             **({"testing": in_testing.group(1).strip()} if in_testing else {}),
             **({"byHand": by_hand.group(1).strip()} if by_hand else {}),
+            **({"byHandRemove": by_hand_remove.group(1).strip()} if by_hand and by_hand_remove else {}),
         })
 games.sort(key=lambda g: g["name"].lower())
 testing.sort(key=lambda g: g["name"].lower())

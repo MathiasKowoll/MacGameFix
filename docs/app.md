@@ -7,7 +7,10 @@ What the window shows, what each fix requires, how fixes are kept applied and up
 - **Finds the games.** It reads the libraries of the native macOS Steam (where a
   Steam Play tool installs Windows games), the libraries of the Steam inside
   each CrossOver bottle, and any folder you add. Only the supported games below
-  are ever shown; nothing else in your libraries is named.
+  are ever shown; nothing else in your libraries is named. Each game is listed
+  once: in Games when it is played with NotProton, in the CrossOver tab when it
+  is played in CrossOver (see
+  [NotProton or CrossOver](#notproton-or-crossover-where-a-game-is-played)).
 - **Says what is installed**, for each game, by asking that game's installer.
 - **Installs or removes** the fix for one game or several at once. Removing puts
   the game's own files back.
@@ -45,14 +48,109 @@ modules saw each game do; **Report**, for a game that does not work (see
 [Reporting a problem](reporting.md)); and **Settings**, with the background agent, the game
 fixes' updates, the folders searched and the log.
 
+## NotProton or CrossOver: where a game is played
+
+Where a game is played decides which tab lists it and how its fix goes in (the
+user, 2026-12-08: "the future is NotProton, for simplicity and maintenance").
+A game's folder does not decide it: one Steam library is often listed by both
+the Steam of macOS and the Steam inside a CrossOver bottle, and until that day
+every game in such a library counted as CrossOver's.
+
+- **Every game the Steam of macOS can see is a NotProton game**, listed in
+  Games: its library is one macOS's Steam lists, or, for a folder you added
+  outside every library, macOS's Steam knows its Steam app id. Its fix comes
+  from NotProton's plugins alone, installed with **Game fixes** in
+  Improvements › NotProton plugins. Nothing goes beside the game: a fix in a
+  folder both Steams share would also load under NotProton, beside the plugin.
+  A fix an earlier MacGameFix put beside such a game is moved into the
+  plugins, and *Goes into* says what moves it: Game fixes while that entry is
+  not installed; with it installed, the agent by itself; for a game whose Keep
+  you turned off, nothing until you turn Keep on again (the agent leaves such a
+  game alone, and so does Game fixes when the plugins are updated). Where
+  NotProton's plugins cannot load the fix (a game set to a FEX tool, or whose
+  prefix NotProton does not keep), it stays beside the game and the agent
+  does not take the game up, saying why once; a game kept already stays kept,
+  and once an update takes its fix away it is not put back beside the game. Two exceptions: a fix installed from the
+  window only, which its own Install… in its row in Games puts in, and a fix that has no plugin
+  form yet (no `MGVF-WAYS` line with `plugin`, such as Need for Speed
+  Unbound's), which Game fixes puts beside the game, its only way.
+- **A game macOS's Steam cannot see**, in a bottle or in a library only a
+  bottle's Steam lists, is a CrossOver game, listed in the CrossOver tab
+  (Settings › CrossOver › *Show CrossOver Tab*). MacGameFix does only one thing
+  for it: a fix that goes beside the game. Any other fix (DLLs or registry keys
+  in the bottle, the game's prefix) works only with NotProton, and the game is
+  listed greyed with "Works only with NotProton", with no Install or Keep.
+  When an earlier MacGameFix put part of such a fix in place, the row says so
+  and can still be selected for Remove Selected, and the tab is shown for it.
+  MacGameFix works with CrossOver Preview only; where none is installed the
+  tab says to install it.
+- **In a library both Steams list**, a game whose fix can go beside the game
+  can be moved to CrossOver, game by game, with **Play in CrossOver Instead**
+  under its name in Games, and back with **Play with NotProton Instead** in the
+  CrossOver tab. Moving asks nothing and runs nothing: the game leaves Game
+  fixes and the agent, and its NotProton plugin stays until Install in the
+  CrossOver tab puts the fix beside the game, which takes the plugin out in the
+  same install. Until then its status reads "Not beside the game yet", not
+  Installed, since a bottle never loads NotProton's plugins. The choice is kept
+  in `automatic.json` (`crossOverGames`). Turning *Show CrossOver Tab* off
+  brings every moved game back to NotProton, and their fixes then move into
+  NotProton's plugins, where CrossOver cannot load them; its help says so.
+- A folder you added outside every bottle, with no Steam app id macOS's Steam
+  knows, is listed in Games, as before.
+
+The choice of way an earlier MacGameFix offered ("NotProton's plugins" or
+"CrossOver: its folder") is gone, and a choice it kept in its defaults
+(`fixWay.<game>`) is not read: "folder" chosen for a game in a library both
+Steams list counts for nothing, since that game is NotProton's and gets
+NotProton's plugin alone (decision 4); "plugin" is what it gets anyway.
+
+## What each row of Games says
+
+Nobody should click and think something is broken (the user, 2026-12-09), so
+each NotProton row says what happens next, and the colour says whose turn it
+is: green is done, grey is MacGameFix doing it or waiting, orange is yours, red
+cannot be done here.
+
+- **Any row can be selected**, so *It Works…*, *Works Without the Fix…*,
+  *Prefix* and FH6's *Diagnostics* work for every game. Games has no *Select
+  All*, *Install Selected* or *Remove Selected*; the CrossOver tab keeps them.
+- **The sentence beside Scan** says how the fixes go in: without the Game fixes
+  entry, "Install Game fixes, in Improvements, and most fixes go in by
+  themselves." with *Open Improvements*; with the agent off, "Turn on Run from
+  the menu bar, in Settings, and most fixes go in by themselves." with *Open
+  Settings*; otherwise "Most fixes go in by themselves. The few that need you
+  have their own button."
+- **A fix that goes in by itself** has no button. Under its state a line says
+  what comes next, from the Game fixes entry, the agent and the game's Keep, and
+  it changes as soon as Keep is checked or unchecked: install Game fixes; turn
+  the agent on; "MacGameFix puts it in by itself, with the game closed." for a
+  kept game; "Goes in by itself once Steam and NotProton are closed." for one
+  the agent takes up by itself; "Turn Keep on to have it installed." for one
+  whose Keep you turned off, whether the agent runs or not; "NotProton's
+  plugins cannot load this fix here: …" for one the agent leaves alone for that
+  reason; "After a game update it is not put back." for one installed and not
+  kept. Keep is looked at before the agent, so "Turn on Run from the menu
+  bar…" shows only where turning the agent on would install something. An
+  older build reads *Newer fix ready*, and the notice above the tabs never
+  names a fix installed from the window only: its row's *Install Again…*
+  offers it.
+- **A fix installed from the window only** has its own button (see below).
+- **A game waiting for its first start** says "Start the game once from Steam
+  for macOS with NotProton, then Scan again." in orange; the window looks again
+  each time it comes back to the front.
+- **A game that plays without its fix** ("Not needed here") is listed under *All
+  fixes* alone, greyed, with "Plays without a fix here.".
+- When the agent does something to a game, the window asks that game's
+  installer again, so the row changes without a Scan. While the window is
+  busy, the game waits and its row is asked once that ends.
+
+`MacGameFix --games-rows` prints what each NotProton row says, for the tests.
+
 ## What each fix requires
 
-A fix goes into the game's own folder, and the same folder serves every
-place that runs the game: a NotProton runner, a CrossOver bottle, or both.
-Where you run it is yours to check. The app says beside each game what its fix
-requires: the graphics backend it was made for (D3DMetal or DXMT; God of War's
-works on both and names neither), and for some games a CrossOver or D3DMetal
-version.
+The app says beside each game what its fix requires: the graphics backend it
+was made for (D3DMetal or DXMT; God of War's works on both and names neither),
+and for some games a CrossOver or D3DMetal version.
 
 Some fixes are not needed from a D3DMetal version on (CONTROL Resonant,
 Mortal Shell 2, Resonance: A Plague Tale Legacy and both Life is Strange titles
@@ -62,13 +160,19 @@ The exception is a fix that also writes registry keys: Forza Horizon 5, Forza
 Horizon 6, the Kingdom Hearts titles and NieR Replicant; NINJA GAIDEN 3:
 Razor's Edge, whose
 DLLs go there too and nothing into its folder; and Phantom Blade Zero, whose
-H.264 decoder goes there with its registry values. Those keys go into the game's prefix, a
-Steam Play prefix (`compatdata/<appid>/pfx`) or a CrossOver bottle, so the game
-needs to have run there once. The prefix is shown in the game's *Goes into* column. When there is
-more than one, that column is a menu where any number of them can be checked, and the fix goes into
-every prefix checked: the installer runs once for each. Two bottles of the same name are told apart by
-their folder. Unchecking a prefix does not take the fix out
-of it; removing the fix with it checked does.
+H.264 decoder goes there with its registry values. Those keys go into the game's prefix: under
+NotProton the Steam Play prefix (`compatdata/<appid>/pfx`) NotProton makes at the game's first start,
+so until the game has been started once from Steam for macOS with NotProton the row says "Start the
+game once from Steam for macOS with NotProton, then Scan again." The prefix is shown in the game's
+*Goes into* column. Such a fix works only with NotProton (2026-12-08): a game played in CrossOver
+whose fix writes into a bottle is listed greyed in the CrossOver tab, and its bottle is offered only
+so that Remove Selected can take out what an earlier MacGameFix put there. When a game has more than
+one place (two Steam Play prefixes of one game, or two bottles for such a removal), that column is a
+menu where any number of them can be checked, and the installer runs once for each. Two bottles of
+the same name are told apart by their folder. Unchecking a place does not take the fix out of it;
+removing the fix with it checked does. A bottle an earlier MacGameFix wrote such keys into for a game
+now played with NotProton keeps them: NotProton never reads a bottle, and nothing in CrossOver is
+removed by MacGameFix by itself.
 
 Cyberpunk 2077's is the one fix for a macOS game. No Wine runs the game, and
 nothing goes into its folder: the fix changes the game's own app, and it needs
@@ -132,9 +236,11 @@ The measured result and remaining validation are in
 From version 1.4.0 the app can look after the fixes by itself. All of it is off
 until you turn it on, and the fixes stay in the games' own folders as before.
 
-- **Keep it applied.** Ori and the Will of the Wisps' fix cannot be kept: it
-  compiles for minutes with the Mac working hard, so it runs only when you
-  press Install. Every other game can be.
+- **Keep it applied.** Two fixes cannot be kept: Ori and the Will of the
+  Wisps' compiles for minutes with the Mac working hard, and EA SPORTS FC 27's
+  asks for your Live Editor folder, so each runs only when you press its own
+  *Install…* in its row (*Install Again…* once it is in). Their Keep column
+  shows a hand. Every other game can be kept.
 
   Mark a game with *Keep it applied*, and turn on *Run in
   the background, from the menu bar*. That starts a small agent (a LaunchAgent,
@@ -204,7 +310,8 @@ until you turn it on, and the fixes stay in the games' own folders as before.
     installed for it until you mark it.
   - A newer build of a fix already in a marked game replaces the older one.
     The installers compare the files they put in place with the catalog's, and
-    the window shows *Older build: install to update*; the agent installs it
+    the window shows *Newer fix ready* (in the CrossOver tab, and for a fix
+    installed from the window only, *Older build: install to update*); the agent installs it
     again once the game is closed. Spider-Man 2's says *Needs repair* instead,
     since its shaders are rebuilt for each game build as well.
   - A newer build of a fix in a game that is not marked is not installed by
@@ -270,8 +377,22 @@ quits once the install is done. Ori and the Will of the Wisps' is the first.
 Such a fix is installed from the window only. Its installer says so with
 `# MGVF-BY-HAND: <why>`; `build-app.sh` puts it into `games.json`'s `byHand`
 table, which apps before this field never read, so no app that could keep it
-lists it. Its Keep box is off and cannot be checked, its tooltip gives the
-reason, and the agent skips it even if an older setting kept it.
+lists it. In Games its row has its own button in the Status cell, *Install…*,
+or *Install Again…* once anything of it is in place, which installs that game
+alone, an installed one too (a new Live Editor after a game update, the shaders
+after a macOS update). Its Keep column shows a hand whose tooltip gives the
+reason, and the agent skips it even if an older setting kept it. *Remove Fix…*,
+in the row's context menu, takes it out after saying what stays behind, which
+the installer's `# MGVF-BY-HAND-REMOVE: <sentence>` line gives (`byHandRemove`).
+Such a fix is never offered *Install with Steam Open*: FC 27's installer
+refuses with Steam open when it has to change the launch options. A first
+install quits Steam or does nothing, and if Steam does not quit, nothing is
+installed; an install again, with the launch options already in place, goes in
+with Steam open; and with a game running the window says "A game is running"
+("Quit it, then Steam, and install again.", or "… remove the fix again." from
+*Remove Fix…*) and runs nothing. Only the row's button installs an installed
+one again: the CrossOver tab's *Install Selected* skips it, and the notice
+above the tabs does not name it.
 Without `MGVF_PROGRESS`, as from a terminal, the installer prints its progress
 in words.
 

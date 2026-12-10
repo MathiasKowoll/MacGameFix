@@ -494,10 +494,10 @@
           "symbol": null,
           "note": "Live Editor is the player's to provide: from MacGameFix's window the install asks for its folder with macOS's folder chooser, every time, which is also how a new version goes in.",
           "language": "bash",
-          "startLine": 208,
-          "endLine": 214,
-          "commit": "460e78f9dae2422e071f53791ad8c1207d510317",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/460e78f9dae2422e071f53791ad8c1207d510317/fixes/install-fc27-live-editor.sh#L208-L214",
+          "startLine": 209,
+          "endLine": 215,
+          "commit": "063916a5958c3644016b62f627f8e781174fef0a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/063916a5958c3644016b62f627f8e781174fef0a/fixes/install-fc27-live-editor.sh#L209-L215",
           "code": "ask_folder() {\n  local prompt=\"Choose your FC 27 Live Editor folder: the one that holds Launcher.exe and FCLiveEditor.DLL.\"\n  editor_ok && prompt=\"$prompt Cancel keeps the Live Editor already in use.\"\n  if [ -n \"${MGVF_CHOOSER:-}\" ]; then \"$MGVF_CHOOSER\" \"$prompt\" 2>/dev/null || true; return 0; fi\n  /usr/bin/osascript -e 'on run argv' -e 'try' -e 'return POSIX path of (choose folder with prompt (item 1 of argv))' \\\n    -e 'on error' -e 'return \"\"' -e 'end try' -e 'end run' \"$prompt\" 2>/dev/null || true\n}"
         },
         {
@@ -1824,10 +1824,10 @@
           "symbol": null,
           "note": "The drawing program runs with the game's own runner and D3DMetal, in a prefix made for it and thrown away.",
           "language": "bash",
-          "startLine": 221,
-          "endLine": 233,
-          "commit": "18d16805024ece4a3fce790b800506603e2153ec",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/18d16805024ece4a3fce790b800506603e2153ec/fixes/install-ori-shaders.sh#L221-L233",
+          "startLine": 222,
+          "endLine": 234,
+          "commit": "063916a5958c3644016b62f627f8e781174fef0a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/063916a5958c3644016b62f627f8e781174fef0a/fixes/install-ori-shaders.sh#L222-L234",
           "code": "wine_env() {\n  export CX_ROOT=\"$RUNNER\" CX_HOME=\"$HOME/Library/Application Support/CrossOver\" WINEPREFIX=\"$WORK/prefix\"\n  export WINELOADER=\"$LOADER\" WINESERVER=\"$SERVER\"\n  export WINEDLLPATH=\"$RUNNER/lib/wine/x86_64-windows:$RUNNER/lib/wine/x86_64-unix\"\n  export ROSETTA_ADVERTISE_AVX=1 CX_GRAPHICS_BACKEND=d3dmetal WINEMSYNC=1\n  export WINEDLLOVERRIDES=\"winedbg.exe=d;mscoree=d;mshtml=d\" WINEDEBUG=-all\n  export PATH=\"$RUNNER/bin:/usr/bin:/bin\"\n  local shared\n  for shared in \"$RUNNER/lib64/apple_gptk/external/libd3dshared.dylib\" \"$RUNNER/lib/apple_gptk/external/libd3dshared.dylib\"; do\n    [ -f \"$shared\" ] && { export CX_APPLEGPTK_LIBD3DSHARED_PATH=\"$shared\"; break; }\n  done\n  return 0\n}"
         },
         {
@@ -1835,10 +1835,10 @@
           "symbol": null,
           "note": "Metal's compiled functions go into the four numbered files of the bundle NotProton starts the game from: a process takes whichever is free.",
           "language": "bash",
-          "startLine": 369,
-          "endLine": 376,
-          "commit": "18d16805024ece4a3fce790b800506603e2153ec",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/18d16805024ece4a3fce790b800506603e2153ec/fixes/install-ori-shaders.sh#L369-L376",
+          "startLine": 370,
+          "endLine": 377,
+          "commit": "063916a5958c3644016b62f627f8e781174fef0a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/063916a5958c3644016b62f627f8e781174fef0a/fixes/install-ori-shaders.sh#L370-L377",
           "code": "# A copy is an APFS clone: the four files take the space of one.\nfor n in \"\" 1 2 3; do\n  for ext in data list; do\n    cp -c \"$built_metal/functions.$ext\" \"$dest/functions$n.$ext.mgf-new\" 2>/dev/null \\\n      || cp \"$built_metal/functions.$ext\" \"$dest/functions$n.$ext.mgf-new\"\n    mv -f \"$dest/functions$n.$ext.mgf-new\" \"$dest/functions$n.$ext\"\n  done\ndone"
         }
       ],
