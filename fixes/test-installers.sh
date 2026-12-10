@@ -2170,6 +2170,29 @@ a3f --install --plugin > "$W/aot3full.more1.log" 2>&1 && [ "$(a3fst)" = installe
   || say FAIL "aot3full by the row: two DLLs ($(a3fst), $(tail -2 "$W/aot3full.more1.log"))"
 a3f --restore > "$W/aot3full.more2.log" 2>&1 && [ "$(a3fst)" = absent ] && [ ! -e "$a3fd" ] \
   && say ok "aot3full by the row: restore takes it out" || say FAIL "aot3full by the row: restore ($(a3fst), $(tail -2 "$W/aot3full.more2.log"))"
+# Nioh 2 has the bridge and the cursor fix by the row, each on its line of fix.txt; Nioh, from the
+# same installer, the bridge alone (2026-12-09).
+rowcycle nioh2 install-nioh-bridge.sh 990012 "Nioh2" "" nioh2.exe GfeSDK.dll GfeSDK.dll "nioh.exe,nioh2.exe" p5s-video-bridge.log
+n2() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0 /bin/bash "$gfix/install-nioh-bridge.sh" "$gl/common/Nioh2" "$@"; }
+n2st() { n2 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+n2d="$gplug/mgf-game-fixes/990012"
+n2 --install --plugin > "$W/nioh2.more1.log" 2>&1 && [ "$(n2st)" = installed ] \
+  && [ "$(/usr/bin/grep -v '^#' "$n2d/fix.txt")" = "$(printf '%s\n' 'nioh.exe,nioh2.exe|mgf-GfeSDK.dll' 'nioh2.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos')" ] \
+  && cmp -s "$n2d/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" && cmp -s "$n2d/mgf-GfeSDK.dll" "$FIX/GfeSDK.dll" \
+  && say ok "nioh2 by the row: the bridge and the SetCursorPos fix, each on its line of fix.txt" || say FAIL "nioh2 by the row: two DLLs ($(n2st), $(tail -2 "$W/nioh2.more1.log"))"
+rm -f "$n2d/mgf-setcursorpos.dll"
+[ "$(n2st)" = half ] && n2 --install --plugin > "$W/nioh2.more2.log" 2>&1 && [ "$(n2st)" = installed ] && cmp -s "$n2d/mgf-setcursorpos.dll" "$FIX/setcursorpos.dll" \
+  && say ok "nioh2 by the row: without the SetCursorPos fix it reads half, and installing again brings it" \
+  || say FAIL "nioh2 by the row: a missing second DLL ($(n2st), $(tail -2 "$W/nioh2.more2.log" 2>/dev/null))"
+n2 --restore > "$W/nioh2.more3.log" 2>&1 && [ "$(n2st)" = absent ] && [ ! -e "$n2d" ] \
+  && say ok "nioh2 by the row: restore takes both DLLs out with the folder" || say FAIL "nioh2 by the row: restore ($(n2st), $(tail -2 "$W/nioh2.more3.log"))"
+n1() { HOME="$gh" MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0 /bin/bash "$gfix/install-nioh-bridge.sh" "$gl/common/Nioh" "$@"; }
+n1st() { n1 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | tail -1; }
+n1d="$gplug/mgf-game-fixes/990005"
+n1 --install --plugin > "$W/nioh.more1.log" 2>&1 && [ "$(n1st)" = installed ] \
+  && [ "$(/usr/bin/grep -v '^#' "$n1d/fix.txt")" = 'nioh.exe,nioh2.exe|mgf-GfeSDK.dll' ] && [ ! -e "$n1d/mgf-setcursorpos.dll" ] \
+  && say ok "nioh by the row: the bridge alone, no SetCursorPos fix" || say FAIL "nioh by the row: the bridge alone ($(n1st), $(tail -2 "$W/nioh.more1.log"))"
+n1 --restore > "$W/nioh.more2.log" 2>&1 && [ "$(n1st)" = absent ] || say FAIL "nioh by the row: restore after the cursor test ($(n1st))"
 # Nioh 3 has the bridge and the cursor fix by the row, each on its line of fix.txt (2026-12-09).
 n3d="$gplug/mgf-game-fixes/990007"
 n3 --install --plugin > "$W/nioh3.more.log" 2>&1 && [ "$(n3st)" = installed ] \
