@@ -54,6 +54,27 @@ usage() { sed -n '3,12p' "$0" >&2; exit 1; }
 
 . "$HERE/bottles.sh"
 
+# The row's way (BY NOTPROTON'S PLUGINS, below). Sourced here, before the prefix is asked for,
+# because a fix laid down ahead of the game has no prefix to ask about.
+FH5_APP="${MGVF_GAME_APPID:-1551360}"
+FH5_PLUGIN="$HERE/fh5-plugin.dll"
+GFR_PARTS=("$HERE/np-plugin-game-fix.conf" "$HERE/mgf-game-fixes.dll" "$HERE/fh5-plugin.dll")
+. "$HERE/game-fix-row.sh"
+# Bundled dependencies used by game-fix-row.sh: $HERE/notproton-plugins.sh $HERE/steam-launch-options.pl
+
+# AHEAD OF THE GAME (notproton-game-fixes-ahead.sh, MGVF_FIX_AHEAD=1): only what the row's way
+# puts into NotProton's plugins folder, the same pairing as fh5_rows_plugin below: the DLL and its
+# fix.txt, the Game fix row and the game's own sign-in row. No prefix, runner or launch options:
+# the game has none yet. The two WebView2 values, the one part of the fix that lives in the
+# prefix, are written by the DLL itself at the game's start (fh5-d3d12/d3d12.c,
+# fh5_signin_values), so nothing of the prefix is needed ahead (2026-12-08).
+if gfr_ahead; then
+  [ -f "$HERE/np-plugin-fh5.conf" ] || { echo "error: np-plugin-fh5.conf is not beside the installer" >&2; exit 1; }
+  MGVF_GAME_APPID="$FH5_APP" gfr_setup "$GAME" ForzaHorizon5.exe "$FH5_PLUGIN"
+  np_plugins_setup "$FH5_APP" "$GFR_PFX" "$HERE/np-plugin-fh5.conf"
+  gfr_main_ahead "$MODE"; exit $?
+fi
+
 PFX="${MGVF_BOTTLE:-}"
 PFX="${PFX%/}"
 [ -n "$PFX" ] && [ -f "$PFX/user.reg" ] && [ -d "$PFX/drive_c/windows/system32" ] || {
@@ -138,7 +159,12 @@ NOTICES="$HERE/fh5-THIRD-PARTY-LICENCES.md"
 # reads its extra browser arguments from WebView2's policy key, by host
 # executable, as well as from WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, so both
 # settings live in the prefix rather than in Steam's launch options. Values
-# found there before are kept in SIGNIN_STATE and put back by --restore.
+# found there before are kept in SIGNIN_STATE and put back by --restore. By
+# the row the fix's DLL writes the same two values at the game's start where
+# they are absent (BY NOTPROTON'S PLUGINS, below): with no SIGNIN_STATE, a
+# value equal to ours in a NotProton prefix is taken for the DLL's, and --restore
+# takes it out; in a CrossOver bottle, where the DLL is never loaded, it is the
+# player's and stays.
 WV_VER_KEY="Software\\Wine\\AppDefaults\\msedgewebview2.exe"
 WV_VER_NAME="Version"
 WV_VER_DATA="win7"
@@ -146,6 +172,10 @@ WV_ARG_KEY="Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArgu
 WV_ARG_NAME="ForzaHorizon5.exe"
 WV_ARG_DATA="--disable-features=CalculateNativeWinOcclusion"
 SIGNIN_STATE="$PFX/.mgf-fh5-signin"
+# Where the fix's DLL can have written them itself: a NotProton prefix (its runner's record
+# beside it), the only place NotProton's Game fix row loads the DLL. A CrossOver bottle never
+# loads it, so a value equal to ours there was set by hand.
+fh5_dll_may_write() { [ -f "$(dirname "$PFX")/notproton-build" ]; }
 
 # THE SIGN-IN WINDOW'S ROW, on NotProton's runner for CrossOver Preview 41303
 # (Rosetta). The sign-in page is drawn by a WebView2 process into a window of
@@ -170,17 +200,17 @@ SIGNIN_STATE="$PFX/.mgf-fh5-signin"
 # NotProton's author, fh5-d3d12/inject.h), by the "Game fix" row the other games' fixes use
 # (game-fix-row.sh). In that way nothing of them is in the game's folder or the runner: no
 # d3d12.dll in front of D3DMetal's, no apd12 carrier, no ws2_32 proxy, no override. What stays
-# in the prefix either way is the two WebView2 values for the sign-in page (registry values,
-# which no DLL loaded into the game can set in time), and the sign-in window's row is the
-# game's own in both. The way is named after the mode, --plugin or --folder, or by
-# MGVF_FIX_WAY (the app). With none an install keeps the way in place, and takes the prefix's
-# where there is none: the one played so far. By the row it has not been played yet
-# (2026-12-06).
-FH5_APP="${MGVF_GAME_APPID:-1551360}"
-FH5_PLUGIN="$HERE/fh5-plugin.dll"
-GFR_PARTS=("$HERE/np-plugin-game-fix.conf" "$HERE/mgf-game-fixes.dll" "$HERE/fh5-plugin.dll")
-. "$HERE/game-fix-row.sh"
-# Bundled dependencies used by game-fix-row.sh: $HERE/notproton-plugins.sh $HERE/steam-launch-options.pl
+# in the prefix either way is the two WebView2 values for the sign-in page, and the sign-in
+# window's row is the game's own in both. By the row the DLL also writes those two values at
+# the game's start, where they are absent, as plain strings (fh5_signin_values in
+# fh5-d3d12/d3d12.c), so a fix laid down before the game (above) gets them at its first start;
+# an install by the row writes them as well. Until 2026-12-08 this said no DLL in the game could
+# set them in time: nothing measured it, and the sign-in page opens long after the DLL loads
+# (mgf-game-fixes.dll loads it in its own DllMain); a first sign-in in a fresh prefix is the
+# test of it. The way is named after the mode, --plugin or --folder, or by MGVF_FIX_WAY (the
+# app). With none an install keeps the way in place, and takes the prefix's where there is
+# none: the one played first. By the row it was played on 2026-12-06, with the values written
+# by the installer: one run hung at the Xbox sign-in, the next one completed it.
 FH5_GROUP=""
 ROWS_ON=0; ROWS_KNOWN=0; ROWS_NO_HOST=0
 if [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$HOME/Library/Application Support/notproton" ] \
@@ -340,6 +370,15 @@ signin_install() {
       echo "error: a WebView2 sign-in value in user.reg is not a plain string; it was not touched." >&2
       return 1
     }
+    # In a NotProton prefix a value that is already ours, with no record of an earlier install,
+    # is one the fix's DLL wrote at a start (a fix laid down ahead, or installed by the row
+    # before): recorded as absent, so --restore takes it out instead of putting it back as the
+    # player's own. Elsewhere the DLL is never loaded, so such a value was set by hand and is
+    # recorded as it is.
+    if fh5_dll_may_write; then
+      [ "$ver" != "value:$WV_VER_DATA" ] || ver=absent
+      [ "$arg" != "value:$WV_ARG_DATA" ] || arg=absent
+    fi
     { echo "version-before=$ver"; echo "arguments-before=$arg"; } > "$SIGNIN_STATE.mgf-new"
     mv -f "$SIGNIN_STATE.mgf-new" "$SIGNIN_STATE"
   fi
@@ -357,7 +396,15 @@ signin_restore_one() {  # key name ours before-label
   esac
 }
 signin_restore() {
-  [ -f "$SIGNIN_STATE" ] || return 0
+  # No record: no install of the installer's wrote them, but in a NotProton prefix the DLL may
+  # have, at a start (a fix laid down ahead). There a value whose data is ours goes and any other
+  # value is left alone; elsewhere nothing is touched, as nothing of the fix's wrote them.
+  if [ ! -f "$SIGNIN_STATE" ]; then
+    fh5_dll_may_write || return 0
+    [ "$(reg_get "$WV_VER_KEY" "$WV_VER_NAME")" != "$WV_VER_DATA" ] || user_reg_edit "$PFX" delete "$WV_VER_KEY" "$WV_VER_NAME" || return 1
+    [ "$(reg_get "$WV_ARG_KEY" "$WV_ARG_NAME")" != "$WV_ARG_DATA" ] || user_reg_edit "$PFX" delete "$WV_ARG_KEY" "$WV_ARG_NAME" || return 1
+    return 0
+  fi
   signin_restore_one "$WV_VER_KEY" "$WV_VER_NAME" "$WV_VER_DATA" version \
     && signin_restore_one "$WV_ARG_KEY" "$WV_ARG_NAME" "$WV_ARG_DATA" arguments \
     && rm -f "$SIGNIN_STATE"
@@ -431,7 +478,7 @@ status() {
     fh5_rows_folder
     if { [ "$row" = installed ] || [ "$row" = outdated ]; } && signin_present; then echo "$row"
     elif [ "$row" = installed ] || [ "$row" = outdated ]; then
-      echo "Why: the WebView2 values the Xbox sign-in page needs are not in the prefix" >&2
+      echo "Why: the WebView2 values the Xbox sign-in page needs are not in the prefix yet: the fix's DLL writes them at the game's next start with the Game fix row on" >&2
       echo half
     else echo half; fi
     return
