@@ -782,11 +782,11 @@ cp -R "$RES" "$T/res2"
 import json, sys
 d = json.load(open(sys.argv[1])); d["version"] = 4000000005
 # What the catalog says it brings, a line for each thing.
-d["notes"] = "Fake Game runs its movies. And more words about it.\nA second thing"
+d["notes"] = "Fake Game, F.G. 2, runs its movies. And more words about it.\nA second thing"
 json.dump(d, open(sys.argv[1], "w"))
 PY
 "$BIN" --make-catalog "$T/release2" --key "$T/test.key" --from "$T/res2" >/dev/null
-check '/usr/bin/grep -q "Fake Game runs its movies" "$T/release2/catalog.json"' "a release's catalog carries what it brings, under its signature"
+check '/usr/bin/grep -q "Fake Game, F.G. 2, runs its movies" "$T/release2/catalog.json"' "a release's catalog carries what it brings, under its signature"
 due() { /usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1])); d["lastUpdateCheck"] = -1e9; json.dump(d, open(sys.argv[1], "w"))
@@ -796,7 +796,7 @@ waiting() { /usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[
 newagent() { MACGAMEFIX_CATALOG_SOURCE="$T/release2" MACGAMEFIX_CATALOG_PUBKEY="$PUB" "$BIN" --agent-once 2>&1; }
 before="$(readlink "$SUPPORT/MacGameFix/catalog/current")"
 printf '{"kept":[],"updates":true,"askFirst":true}' > "$SUPPORT/MacGameFix/automatic.json"; due
-check 'out="$(newagent)"; has "$out" "New fixes are ready (catalog 4000000005)" && has "$out" "Fake Game runs its movies. A second thing." && [ "$(readlink "$SUPPORT/MacGameFix/catalog/current")" = "$before" ] && [ "$(waiting)" = 4000000005 ]' "asked first, a newer catalog is offered and nothing is installed"
+check 'out="$(newagent)"; has "$out" "New fixes are ready (catalog 4000000005)" && has "$out" "Fake Game, F.G. 2, runs its movies. A second thing." && [ "$(readlink "$SUPPORT/MacGameFix/catalog/current")" = "$before" ] && [ "$(waiting)" = 4000000005 ]' "asked first, a newer catalog is offered and nothing is installed"
 check 'out="$("$BIN" --updates-report 2>&1)"; has "$out" "fixes | catalog $before, of " && has "$out" "notice | An update is available: new fixes." && has "$out" "button | Update" && ! has "$out" "Relaunch"' "the notice offers the new fixes with Update, and there is no Relaunch for a catalog"
 due
 check '! has "$(newagent)" "New fixes are ready" && [ "$(readlink "$SUPPORT/MacGameFix/catalog/current")" = "$before" ]' "and offered once"
@@ -806,7 +806,7 @@ check '[ "$(readlink "$SUPPORT/MacGameFix/catalog/current")" = "$before" ]' "wit
 printf '{"kept":[],"updates":true,"askFirst":false}' > "$SUPPORT/MacGameFix/automatic.json"; due
 out="$(newagent)"
 check '[ "$(readlink "$SUPPORT/MacGameFix/catalog/current")" = 4000000005 ] && [ "$(waiting)" = 0 ]' "automatic, it is installed and no longer waiting"
-check 'has "$out" "The fixes were updated. Fake Game runs its movies. A second thing."' "and the agent says what it brings"
+check 'has "$out" "The fixes were updated. Fake Game, F.G. 2, runs its movies. A second thing."' "and the agent says what it brings, a name with dots in it whole"
 
 echo "== what Settings › Updates says"
 # --updates-report prints the section's lines and the notice's, from the words the window uses.
