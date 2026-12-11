@@ -1,18 +1,19 @@
 # Launch options
 
-The line to play with, in the game's launch options in Steam. Under NotProton MacGameFix installs the fix by the game's own row, and on NotProton's runner for CrossOver Preview 41303, on Rosetta, it also switches on the Engine fixes row:
+The line to play with, in the game's launch options in Steam. Under NotProton MacGameFix installs the fix by the game's own row, and on NotProton's runner for CrossOver Preview 41303, on Rosetta, it also switches on the Engine fixes row and, where NotProton loads a Windows DLL from a row, the Game fix row:
 
 ```
-NOTPROTON_ROSETTA_PIPELINE_CACHE=1 NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_PBZ_DLLS_4115450=1 D3DM_SUPPORT_DXR=0 %command%
+NOTPROTON_ROSETTA_PIPELINE_CACHE=1 NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 NOTPROTON_MGF_PBZ_DLLS_4115450=1 D3DM_SUPPORT_DXR=0 %command%
 ```
 
-On any other NotProton runner, `NOTPROTON_MGF_ENGINE=1` is not there. A fix installed before 2026-12-08, the registry way, has no `NOTPROTON_MGF_PBZ_DLLS_4115450=1` either, until MacGameFix next installs it.
+On any other NotProton runner, `NOTPROTON_MGF_ENGINE=1` and `NOTPROTON_MGF_GAME_FIX=1` are not there. A fix installed before 2026-12-08, the registry way, has no `NOTPROTON_MGF_PBZ_DLLS_4115450=1` either, until MacGameFix next installs it.
 
 | Variable and value | What it does |
 |---|---|
 | `NOTPROTON_ROSETTA_PIPELINE_CACHE=1` | Needed in NotProton. Turns the pipeline cache on (see Shaders). MacGameFix writes it itself when you install the fix and keeps the options you already had. Quit Steam first, or it cannot save them, and do not remove it afterwards: without it the game compiles its shaders again at every start. |
 | `NOTPROTON_MGF_PBZ_DLLS_4115450=1` | Needed in NotProton when the fix is installed by its row (see Its own row). MacGameFix writes it. Without it the game quits on Wine's Visual C++ runtime and its menu video stays black. |
 | `NOTPROTON_MGF_ENGINE=1` | Needed on NotProton's 41303 runner on Rosetta (see Engine fixes row). MacGameFix writes it. Without it the game never opens a window. |
+| `NOTPROTON_MGF_GAME_FIX=1` | On the same runner, where NotProton loads a Windows DLL from a row (see Raw input row). MacGameFix writes it. It loads the raw-input part; the game plays without it. |
 | `D3DM_SUPPORT_DXR=0` | Needed for DLSS. With DLSS available the game closes as it loads a level, whatever upscaler is chosen; this keeps DLSS and stops that. Write it yourself, before `%command%`. |
 
 If you would rather not use DLSS, `D3DM_ENABLE_METALFX=0` in its place turns DLSS off, and you choose TSR in the game. TSR ran better than DLSS in play, but that was not measured.
@@ -35,9 +36,15 @@ With the cache, the first start compiles everything once and keeps it: on a MacB
 - After a macOS update or on another GPU, the cache starts over in a folder of its own, because the compiled code is not valid there. The first start after an update is a slow one again.
 - Removing the fix takes the launch option out, but leaves the cache folder where it is.
 
+# Raw input row
+
+On the same runner, where NotProton loads a Windows DLL from a row, the fix also switches on MacGameFix's shared row **Game fix** for the game the first time: `NOTPROTON_MGF_GAME_FIX=1` goes in front of the launch options, so quit Steam before installing. It loads a DLL that keeps Wine's rescan of the raw input devices off the game's thread. In three runs on 2026-12-10 the game's calls for the device list that took 1 ms or longer were 0.6 to 1.4 a minute with it, against 26 a minute without it. Whether play as a whole is smoother was not measured. Switch the row off in NotProton to play without it; the fix stays installed.
+
+If Steam was open when the fix was installed over an earlier install, the DLL is in place and the row is off: the fix reads partial until you quit Steam and install it again.
+
 # CrossOver
 
-The pipeline cache works in NotProton only: CrossOver has no way to load it. In a CrossOver bottle the rest of the fix is installed, and the game keeps compiling part of its shaders at every start.
+The pipeline cache works in NotProton only: CrossOver has no way to load it. In a CrossOver bottle the rest of the fix is installed, and the game keeps compiling part of its shaders at every start. The raw-input part is not installed in a bottle either: only NotProton's Game fix row loads it.
 
 # Optional
 
@@ -47,7 +54,8 @@ Add these yourself if you want them; none is needed to play.
 |---|---|
 | `MGF_FANS=max` | Runs both fans at full speed while the game runs. Turn **Improvements › Fans** on in MacGameFix first: it installs the helper that does it. |
 | `MTL_HUD_ENABLED=1` | Shows the Metal HUD. |
+| `MGF_RAWINPUT_FIX=0` | Keeps the raw-input part's thread from calling; the DLL still loads and writes its log. For comparing play with and without it. |
 
 # After an update
 
-If a NotProton or prefix update leaves the fix partial, install it again, with Steam closed. With the fix kept applied, MacGameFix does it by itself, by the row. Removing the fix leaves `NOTPROTON_MGF_PBZ_DLLS_4115450=1` and `NOTPROTON_MGF_ENGINE=1` in the launch options when MacGameFix switched them on before the fix was installed; with the rows gone they do nothing.
+If a NotProton or prefix update leaves the fix partial, install it again, with Steam closed. With the fix kept applied, MacGameFix does it by itself, by the row, once Steam and NotProton are closed. Removing the fix also needs Steam closed where the fix switched something on in the launch options: with Steam open nothing is changed. A removal leaves `NOTPROTON_MGF_PBZ_DLLS_4115450=1` and `NOTPROTON_MGF_ENGINE=1` in the launch options when MacGameFix switched them on before the fix was installed; with the rows gone they do nothing.
