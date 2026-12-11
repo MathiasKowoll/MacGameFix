@@ -464,7 +464,8 @@ enum Libraries {
             }
         }
         for common in bottleLibraries() { add(common) }
-        for u in extra { add(u) }
+        // A library or its steamapps chosen by hand is searched at its steamapps/common.
+        for u in extra { add(LibraryFolder.common(for: u)) }
         return found
     }
 

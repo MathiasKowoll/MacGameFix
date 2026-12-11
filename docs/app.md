@@ -92,6 +92,10 @@ command-line flag on older versions.
 `app/test-games-report-json.sh` checks the serialization; add `--integration`
 after building the app to check empty and populated libraries in a throwaway home.
 
+`app/test-library-folders.sh` checks how a chosen folder is searched and what a
+folder's status says (a disk not connected, a folder not readable); add `--volumes` to
+mount a throwaway read-only exFAT image and see it said read-only.
+
 Forza Horizon 5's fix is made from source in this repository. It puts the
 D3D12 proxy in the game folder, makes `apd12.dll` from the runner's own
 D3DMetal DLL, adds that private alias to the runner and prefix, and applies the
