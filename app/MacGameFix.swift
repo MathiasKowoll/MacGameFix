@@ -80,7 +80,12 @@ final class Model: ObservableObject {
     }
     /// A look at the games was asked for while the window was busy: it runs when it is free.
     private var scanWaits = false
-    @Published var status = ""
+    @Published private var windowStatus = (text: "", discovery: false)
+    var status: String {
+        get { windowStatus.text }
+        set { windowStatus = (newValue, false) }
+    }
+    var gamesStatus: String { windowStatus.discovery && !busy ? "" : status }
     /// How far the installer that is running says it is, from 0 to 1; nil for one that does not say.
     @Published var progress: Double?
     /// An install that took at least this long ends with a notification: the user has gone elsewhere.
@@ -667,7 +672,7 @@ final class Model: ObservableObject {
                 if let j = hits.firstIndex(where: { $0.id == id }) { hits[j] = probed }
             }
             busy = false
-            status = found.isEmpty ? "No supported game found in these folders." : "\(found.count) game(s) found."
+            windowStatus = (found.isEmpty ? "No supported game found in these folders." : "\(found.count) game(s) found.", true)
             // The CrossOver installs too, which a tab opened during this look could not ask for.
             if engineRows.isEmpty { scanEngine() }
         }
@@ -715,9 +720,8 @@ final class Model: ObservableObject {
         objectWillChange.send()
     }
 
-    func setFH6Diagnostics(_ on: Bool) {
-        let targets = selected.filter { $0.game.exe.lowercased() == "forzahorizon6.exe" }
-        guard !busy, targets.count == 1, let hit = targets.first else { return }
+    func setFH6Diagnostics(_ on: Bool, for hit: Hit) {
+        guard !busy, hit.game.exe.lowercased() == "forzahorizon6.exe" else { return }
         busy = true
         Task {
             let code = await Fixer.run(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
@@ -779,16 +783,20 @@ final class Model: ObservableObject {
         }
     }
 
-    /// Installs or removes the selected games' fixes, or those of `only`: the games the
-    /// notice above the tabs names.
-    func apply(install: Bool, only: [Hit]? = nil) {
+    func canInstallFix(_ hit: Hit) -> Bool {
+        hit.blocker == nil && (hit.state != .installed || movesWay(hit))
+    }
+
+    func canRemoveFix(_ hit: Hit) -> Bool {
+        hit.selectable && hit.state != .absent
+    }
+
+    /// Installs or removes fixes for the row, selection, or update notice that invoked it.
+    func apply(install: Bool, only: [Hit]) {
         guard !busy else { return }
         // A row waiting for a recipe is only removed: what MacGameFix kept for
         // the game's earlier builds goes.
-        // An installed fix is one to install again when the person chose its other way.
-        let targets = (only ?? selected).filter {
-            install ? $0.blocker == nil && ($0.state != .installed || movesWay($0)) : $0.state != .absent
-        }
+        let targets = only.filter { install ? canInstallFix($0) : canRemoveFix($0) }
         guard !targets.isEmpty else {
             status = install ? "Nothing selected needs installing." : "Nothing selected is installed."
             return
@@ -1309,19 +1317,13 @@ extension Model {
 
     // MARK: A fix's report, from Games
 
-    /// The row It Works… or Works Without the Fix… acts on: one game selected in
-    /// Games, its fix installed, or not installed, as the row last read it.
-    func fixReportHit(_ kind: FixReport.Kind) -> Hit? {
-        FixReport.target(selected, kind: kind)
-    }
-
     /// The game's fix report, saved where the user chooses, and the form for a fix
     /// that works, or for a game that works without it, opened with what the report
     /// read filled in. Its installer is asked again first: a game update that took
     /// the fix away, or the agent putting it back, does not show in the row until
     /// the next scan, and the report and the form would then say the other state.
-    func fixReport(_ kind: FixReport.Kind) {
-        guard !busy, let hit = fixReportHit(kind) else { return }
+    func fixReport(_ kind: FixReport.Kind, for hit: Hit) {
+        guard !busy, hit.selectable, hit.state == kind.state else { return }
         busy = true
         status = "Making \(hit.game.name)'s fix report…"
         let session = FixReport.session(log, game: hit.game.name, folder: hit.folder)
@@ -1386,7 +1388,7 @@ extension Model {
             }
             engineRows = rows
             busy = false
-            status = found.isEmpty ? "No CrossOver or NotProton runner found." : "\(found.count) CrossOver install(s) found."
+            windowStatus = (found.isEmpty ? "No CrossOver or NotProton runner found." : "\(found.count) CrossOver install(s) found.", true)
             // What the Game Mode switch of an earlier version left is taken away here too, for
             // anyone who keeps the agent off (GameMode.swift).
             await Task.detached { GameMode.remove() }.value
@@ -1432,37 +1434,49 @@ extension View {
 struct ContentView: View {
     @StateObject private var model = Model()
     @State private var windowSize = CGSize.zero
+    @State private var tab = Tab.games
+
+    private enum Tab { case games, improvements, recomp, gameFeel, report, settings }
 
     var body: some View {
+        let status = tab == .games ? model.gamesStatus : model.status
         VStack(alignment: .leading, spacing: 10) {
             if model.hasBanner { UpdateBanner(model: model) }
             if !model.behind.isEmpty { FixesBanner(model: model) }
             if model.pluginsNotice { PluginsBanner(model: model) }
-            TabView {
+            TabView(selection: $tab) {
                 GamesView(model: model).padding(.top, 6)
                     .tabItem { Text("Games") }
+                    .tag(Tab.games)
                 EngineView(model: model).padding(.top, 6)
                     .tabItem { Text("Improvements") }
+                    .tag(Tab.improvements)
                 NativeBuildsView(model: model).padding(.top, 6)
                     .tabItem { Text("Recomp") }
+                    .tag(Tab.recomp)
                 if model.padAvailable {
                     ControllersView(model: model).padding(.top, 6)
                         .tabItem { Text("Game Feel") }
+                        .tag(Tab.gameFeel)
                 }
                 ReportView(model: model).padding(.top, 6)
                     .tabItem { Text("Report") }
+                    .tag(Tab.report)
                 SettingsView(model: model).padding(.top, 6)
                     .tabItem { Text("Settings") }
+                    .tag(Tab.settings)
             }
-            HStack {
-                if model.busy {
-                    if let progress = model.progress {
-                        ProgressView(value: progress).frame(width: 160)
-                    } else {
-                        ProgressView().controlSize(.small)
+            if tab != .games || model.busy || !status.isEmpty {
+                HStack {
+                    if model.busy {
+                        if let progress = model.progress {
+                            ProgressView(value: progress).frame(width: 160)
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
                     }
+                    Text(status).font(.callout)
                 }
-                Text(model.status).font(.callout)
             }
         }
         .padding(16)
@@ -1638,296 +1652,461 @@ struct PluginsBanner: View {
 /// The games and their fixes, which go into each game's own folder.
 struct GamesView: View {
     @ObservedObject var model: Model
-    /// Every supported game on this Mac first, whatever was chosen last time.
-    @State private var filter = GamesFilter.all
-    /// The game whose special instructions are open.
+    @State private var filter = PatchFilter.all
+    @State private var showsCatalog = false
     @State private var instructionsFor: Game?
 
-    /// Fixed: the game has its fix in place. All fixes adds the fixes for games not on this Mac.
-    enum GamesFilter: String, CaseIterable, Identifiable {
-        case all = "All", fixed = "Fixed", notFixed = "Not fixed", allFixes = "All fixes"
-        var id: String { rawValue }
+    private enum PatchFilter: String, CaseIterable {
+        case all = "All Games", installed = "Fix Installed", attention = "Needs Attention"
     }
 
-    /// A row: a game found on this Mac, or, under All fixes, one the catalog has a fix for that is not here.
-    struct GameRow: Identifiable {
-        let game: Game
-        let hit: Hit?
-        var id: String { hit?.id ?? "fix|" + game.name }
-    }
-
-    /// Fixed counts a fix of an older build, a half one and one that needs repair: each is on disk;
-    /// and a game whose fix is not needed where it runs now.
-    private func shows(_ hit: Hit) -> Bool {
-        if model.onlyReview && model.keptLine(hit)?.needsUser != true { return false }
-        switch filter {
-        case .all, .allFixes: return true
-        case .fixed: return [.installed, .outdated, .half, .broken, .notNeeded].contains(hit.state)
-        case .notFixed: return [.absent, .noCarrier, .noRecipe, .blocked].contains(hit.state)
+    private var shownHits: [Hit] {
+        model.hits.filter { hit in
+            if model.onlyReview && model.keptLine(hit)?.needsUser != true { return false }
+            switch filter {
+            case .all: return true
+            case .installed: return hit.state == .installed
+            case .attention: return ![.installed, .notNeeded].contains(hit.state)
+            }
         }
     }
 
-    private var shownHits: [Hit] { model.hits.filter(shows) }
-
-    private var rows: [GameRow] {
-        var rows = shownHits.map { GameRow(game: $0.game, hit: $0) }
-        if filter == .allFixes && !model.onlyReview {
-            let found = Set(model.hits.map(\.game.name))
-            rows += model.games.filter { !found.contains($0.name) }.map { GameRow(game: $0, hit: nil) }
-            rows.sort { $0.game.name.localizedCaseInsensitiveCompare($1.game.name) == .orderedAscending }
-        }
-        return rows
-    }
-
-    /// The table's selection is the hits' own, so Install and Remove Selected act on it.
     private var selection: Binding<Set<Hit.ID>> {
-        Binding(get: { Set(model.hits.filter(\.selected).map(\.id)) },
+        Binding(get: { Set(shownHits.filter { $0.selected && $0.selectable }.map(\.id)) },
                 set: { ids in
                     for i in model.hits.indices {
-                        model.hits[i].selected = ids.contains(model.hits[i].id) && model.hits[i].selectable
+                        let selected = ids.contains(model.hits[i].id) && model.hits[i].selectable
+                        if model.hits[i].selected != selected { model.hits[i].selected = selected }
                     }
                 })
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let hits = shownHits
+        let selectedIDs = selection.wrappedValue
+        let selected = model.selected.filter { selectedIDs.contains($0.id) }
+        let selectable = hits.filter(\.selectable)
+        let showsReviewFilter = model.onlyReview || !model.toReview.isEmpty
+        let showsStatusFilter = model.hits.count > 1 || filter != .all
+        VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("MacGameFix").font(.title2.bold())
-                Text("Fixes go into each game's own folder, a few also into its prefix or bottle, one into a macOS game's app, and never change CrossOver. Quit a game before changing its fix.")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .help("The Windows games' fixes work with CrossOver as it ships, CrossOver Preview, and Steam Play tools such as NotProton.")
-            }
-
-            HStack {
-                Button("Scan") { model.scan() }.disabled(model.busy)
-                Button("Add Folder…") { model.addFolder() }.disabled(model.busy)
-                Spacer()
-                Button("Select All") { selection.wrappedValue = Set(shownHits.map(\.id)) }
-                    .disabled(model.busy || shownHits.isEmpty)
-                Button("Install Selected") { model.apply(install: true) }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(model.busy || model.selected.isEmpty)
-                Button("Remove Selected") { model.apply(install: false) }
-                    .disabled(model.busy || model.selected.isEmpty)
-            }
-
-            HStack {
-                Picker("Show", selection: $filter) {
-                    ForEach(GamesFilter.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                if !model.toReview.isEmpty {
-                    Toggle("Only the marked games to review (\(model.toReview.count))", isOn: $model.onlyReview)
-                        .font(.callout)
-                }
-                Spacer()
-                if filter == .allFixes {
-                    Text("\(model.games.count) fix(es), \(Set(model.hits.map(\.game.name)).count) of their games on this Mac")
-                        .font(.caption).foregroundStyle(.secondary)
-                } else if !model.hits.isEmpty {
-                    Text("\(shownHits.count) of \(model.hits.count) game(s)").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if rows.isEmpty {
-                VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    Text("Games on This Mac")
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Text(model.busy ? "Looking…"
-                         : model.hits.isEmpty ? "No supported game found yet."
-                         : filter == .fixed ? "No game is fixed yet. Not fixed shows the supported games found."
-                         : "No game here.")
-                        .foregroundStyle(.secondary)
-                    Text("Supported: " + model.games.map(\.name).joined(separator: ", "))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    Spacer()
+                    Button("Scan for Games") { model.scan() }
+                        .disabled(model.busy)
+                        .help("Check known game folders and Steam libraries again.")
+                    Button("Add Folder…") { model.addFolder() }
+                        .disabled(model.busy)
+                        .help("Add a game folder or Steam library to the scan.")
+                    Button("Browse Fix Catalog…") { showsCatalog = true }
+                        .help("See every game with a fix, including games you haven’t installed.")
                 }
-                .frame(maxWidth: .infinity, minHeight: 180)
-            } else {
-                Table(rows, selection: selection) {
-                    TableColumn("Game") { row in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(row.game.name).fontWeight(.semibold)
-                                if row.game.testing != nil || row.game.supportStatus == "WIP" {
-                                    Text(row.game.supportStatus == "WIP" ? "WIP" : "Testing")
-                                        .font(.caption2.bold())
-                                        .padding(.horizontal, 5).padding(.vertical, 1)
-                                        .background(.orange.opacity(0.2), in: Capsule())
-                                        .foregroundStyle(.orange)
-                                }
-                            }
-                            Text(row.game.symptom).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            if row.game.instructions != nil {
-                                Button("Special instructions…") { instructionsFor = row.game }
-                                    .buttonStyle(.link).font(.caption)
-                                    .help("What this fix needs from you besides installing it, such as launch options.")
-                            }
-                        }
-                        .padding(.vertical, 3)
-                        .help((row.hit.map { $0.folder.path + "\n\n" } ?? "") + row.game.why + row.game.aboutTesting)
-                    }
-                    .width(min: 150, ideal: 200)
-                    TableColumn("Requires") { row in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(row.game.requirementNote ?? "—").font(.caption).foregroundStyle(.secondary).lineLimit(3)
-                                .help(row.game.requirementNote ?? "")
-                            ForEach(model.missingImprovements(row.game)) { part in
-                                HStack(spacing: 4) {
-                                    Label("\(part.title) is not installed", systemImage: "exclamationmark.triangle.fill")
-                                        .labelStyle(.titleAndIcon).font(.caption).foregroundStyle(.orange).lineLimit(2)
-                                    Button("Install…") { model.setAllEngine(part, true) }
-                                        .controlSize(.mini).disabled(model.busy)
-                                }
-                                .help("This game's fix needs the \(part.title) improvement in the CrossOver that runs it. "
-                                      + "Install puts it into every CrossOver it is available for, as All does in Improvements.")
-                            }
-                        }
-                    }
-                    .width(min: 100, ideal: 140)
-                    TableColumn("Status") { row in
-                        if let hit = row.hit { GameStatusCell(hit: hit, model: model) }
-                        else { Text("Not on this Mac").foregroundStyle(.secondary) }
-                    }
-                    .width(min: 100, ideal: 120)
-                    TableColumn("Keep") { row in
-                        if let hit = row.hit {
-                            Toggle("", isOn: Binding(get: { model.isKept(hit) }, set: { model.setKept(hit, $0) }))
-                                .labelsHidden()
-                                .toggleStyle(.checkbox)
-                                .disabled((!hit.keepable && !model.isKept(hit)) || model.busy)
-                                .help(hit.game.byHand.map { "Installed from here only. " + $0 }
-                                      ?? "Keep it applied: put it back after a game update.")
-                        }
-                    }
-                    .width(44)
-                    TableColumn("Goes into") { row in
-                        if let hit = row.hit { GamePrefixCell(hit: hit, model: model) }
-                        else { Text("—").font(.caption).foregroundStyle(.secondary) }
-                    }
-                    .width(min: 110, ideal: 140)
-                }
-                .frame(minHeight: 260)
-                .contextMenu(forSelectionType: String.self) { ids in
-                    if ids.count == 1, let hit = model.hits.first(where: { ids.contains($0.id) }),
-                       model.steamPlayPrefix(hit) != nil {
-                        PrefixRunItems(hit: hit, model: model)
-                    }
-                }
-            }
-
-            // Under the table, not in the toolbar above: with these two its seven buttons come to about
-            // 790 pt (AppKit's push buttons of those titles, measured 2026-10-23), and the window's least
-            // width leaves 688.
-            HStack {
-                Text("Played a game? Select it to report that its fix works, or that it works without it.")
+                Text("Patch supported games on this Mac. Quit the game before applying or removing a fix.")
                     .font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if model.selected.count == 1, model.selected.first?.game.exe.lowercased() == "forzahorizon6.exe" {
-                    Menu("Diagnostics") {
-                        Button("Enable HUD and counters") { model.setFH6Diagnostics(true) }
-                        Button("Disable HUD and counters") { model.setFH6Diagnostics(false) }
+            }
+
+            if showsReviewFilter || showsStatusFilter || selectable.count > 1 {
+                HStack(spacing: 10) {
+                    Spacer()
+                    if showsReviewFilter {
+                        Toggle("Marked for Review (\(model.toReview.count))", isOn: $model.onlyReview)
                     }
-                    .disabled(model.busy)
-                    .help("For the next FH6 launch. Quit Steam first so its settings can be saved safely.")
+                    if showsStatusFilter {
+                        Picker("Show", selection: $filter) {
+                            ForEach(PatchFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    if selectable.count > 1 {
+                        Button("Select All") { selection.wrappedValue = Set(selectable.map(\.id)) }
+                            .disabled(selectedIDs.count == selectable.count || model.busy)
+                            .help("Select every patchable game shown for a batch action.")
+                    }
                 }
-                if model.selected.count == 1, let hit = model.selected.first, model.steamPlayPrefix(hit) != nil {
-                    PrefixRunMenu(hit: hit, model: model, title: "Prefix")
+            }
+
+            if hits.isEmpty {
+                Divider()
+                if model.hits.isEmpty && model.busy {
+                    ContentUnavailableView("Looking for games…", systemImage: "magnifyingglass")
+                } else if filter != .all || model.onlyReview {
+                    ContentUnavailableView {
+                        Label("No games match this view", systemImage: "line.3.horizontal.decrease")
+                    } actions: {
+                        Button("Show All Games") {
+                            filter = .all
+                            model.onlyReview = false
+                        }
+                    }
+                } else {
+                    ContentUnavailableView {
+                        Label("No supported games found", systemImage: "gamecontroller")
+                    } description: {
+                        Text("Use Add Folder to scan a folder or Steam library that MacGameFix hasn’t found.")
+                    }
                 }
-                Button("It Works…") { model.fixReport(.works) }
-                    .disabled(model.busy || model.fixReportHit(.works) == nil)
-                    .help("For one selected game whose fix is installed: saves its fix report and opens a new issue "
-                          + "on GitHub that says the fix works, for the list of verified games, with the game, the "
-                          + "versions and the fix's own log filled in, and where it runs when its folder shows it.")
-                Button("Works Without the Fix…") { model.fixReport(.without) }
-                    .disabled(model.busy || model.fixReportHit(.without) == nil)
-                    .help("For one selected game whose fix is not installed: saves its fix report and opens a new "
-                          + "issue on GitHub that says the game works without the fix, with the game and the versions "
-                          + "filled in. Remove the fix and play the moment it was for first.")
+            } else {
+                Table(of: Hit.self, selection: selection) {
+                    TableColumn("Game") { hit in
+                        GamePatchRow(hit: hit, model: model,
+                                     isPrimary: hits.count == 1 || selectedIDs == [hit.id],
+                                     isDefaultAction: selectedIDs == [hit.id]) { instructionsFor = hit.game }
+                    }
+                } rows: {
+                    ForEach(hits) { hit in
+                        TableRow(hit).selectionDisabled(!hit.selectable)
+                    }
+                }
+                .tableStyle(.inset)
+                .alternatingRowBackgrounds()
+            }
+
+            if selected.count > 1 {
+                let installable = selected.filter(model.canInstallFix)
+                let removable = selected.filter(model.canRemoveFix)
+                Divider()
+                HStack {
+                    Text("\(selected.count) games selected").foregroundStyle(.secondary)
+                    Spacer()
+                    if !removable.isEmpty {
+                        Button(removable.count == 1 ? "Remove 1 Fix" : "Remove \(removable.count) Fixes") {
+                            model.apply(install: false, only: removable)
+                        }
+                    }
+                    if !installable.isEmpty {
+                        Button(installable.count == 1 ? "Apply 1 Fix" : "Apply \(installable.count) Fixes") {
+                            model.apply(install: true, only: installable)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                    }
+                }
+                .disabled(model.busy)
             }
         }
+        .frame(maxHeight: .infinity)
+        .onChange(of: filter) { selection.wrappedValue = [] }
+        .onChange(of: model.onlyReview) { selection.wrappedValue = [] }
         .sheet(item: $instructionsFor) { InstructionsSheet(game: $0) }
-    }
-}
-
-/// Run a program in a game's NotProton prefix: one picked now, or the last one again.
-struct PrefixRunItems: View {
-    let hit: Hit
-    @ObservedObject var model: Model
-
-    var body: some View {
-        Button("Run a Program in This Game's Prefix…") { model.runInPrefix(hit) }
-            .disabled(model.busy)
-            .help("Runs a Windows program, such as a mod installer or a mod manager, inside this game's NotProton "
-                  + "prefix with the runner the game uses. Quit the game first.")
-        if let last = model.lastPrefixProgram(hit) {
-            Button("Run \(last.lastPathComponent) Again") { model.runInPrefix(hit, program: last) }
-                .disabled(model.busy)
-                .help(last.path)
+        .sheet(isPresented: $showsCatalog) {
+            FixCatalogSheet(games: model.games, found: Set(model.hits.map(\.game.id)))
         }
     }
 }
 
-/// The same, as a menu under the games' table for the one selected game.
-struct PrefixRunMenu: View {
-    let hit: Hit
-    @ObservedObject var model: Model
-    let title: String
+private struct FixCatalogSheet: View {
+    let games: [Game]
+    let found: Set<Game.ID>
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.windowSize) private var windowSize
+    @State private var search = ""
+
+    private var matches: [Game] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return games.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
 
     var body: some View {
-        Menu(title) { PrefixRunItems(hit: hit, model: model) }
-            .fixedSize()
-            .disabled(model.busy)
-            .help("Run a Windows program, such as a mod installer or a mod manager, in \(hit.game.name)'s NotProton prefix.")
+        let matches = matches
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Fix Catalog").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                TextField("Search by Game Name", text: $search).textFieldStyle(.roundedBorder)
+            }
+            .padding(16)
+            Divider()
+            if matches.isEmpty {
+                if games.isEmpty {
+                    ContentUnavailableView("No fixes available", systemImage: "gamecontroller")
+                } else {
+                    ContentUnavailableView.search(text: search)
+                }
+            } else {
+                List(matches) { game in
+                    HStack(alignment: .firstTextBaseline, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(game.name).fontWeight(.semibold)
+                            Text(game.symptom).font(.callout).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if found.contains(game.id) {
+                            Text("On This Mac").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .listStyle(.plain)
+            }
+            Divider()
+            HStack {
+                Text(matches.count == 1 ? "1 fix" : "\(matches.count) fixes").foregroundStyle(.secondary)
+                Spacer()
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding(16)
+        }
+        .padSheetSize(in: windowSize)
     }
 }
 
-/// A game's state, and below it what went wrong: the last install, what stops the
-/// buttons, or the agent's background attempt with its report.
-struct GameStatusCell: View {
+private struct GamePatchRow: View {
+    let hit: Hit
+    @ObservedObject var model: Model
+    let isPrimary: Bool
+    let isDefaultAction: Bool
+    let openInstructions: () -> Void
+    @State private var showsInfo = false
+    @State private var pendingFixChange: FixChange?
+
+    private enum FixChange {
+        case install, remove
+
+        var title: String { self == .install ? "Install Fix" : "Remove Fix" }
+    }
+
+    private var game: Game { hit.game }
+
+    private var instructionsTitle: String? {
+        guard let instructions = game.instructions else { return nil }
+        if instructions.hasPrefix("# Sharper pixels (optional)") { return "Sharper Pixels…" }
+        return nil
+    }
+
+    private var statusTitle: String? {
+        switch hit.state {
+        case .installed: return "Fix installed"
+        case .absent: return nil
+        case .outdated: return "Update available"
+        case .half, .broken: return "Fix needs repair"
+        case .unknown: return model.busy ? "Checking fix status…" : "Fix status unavailable"
+        default: return hit.state.label
+        }
+    }
+
+    private var switchState: Bool? {
+        switch hit.state {
+        case .absent: return model.canInstallFix(hit) ? false : nil
+        case .installed, .outdated: return model.canRemoveFix(hit) ? true : nil
+        default: return nil
+        }
+    }
+
+    var body: some View {
+        let location = GameInstallLocation(hit: hit, model: model)
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    Text(game.name).fontWeight(.semibold)
+                        .help(hit.folder.path + "\n\n" + game.why + game.aboutTesting)
+                    Button {
+                        showsInfo.toggle()
+                    } label: {
+                        Image(systemName: "info.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Fix details for \(game.name)")
+                    .help("Fix details")
+                    .popover(isPresented: $showsInfo, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(game.name).font(.headline)
+                            Text(game.symptom)
+                            location
+                        }
+                        .padding(16)
+                        .frame(width: 350, alignment: .leading)
+                    }
+                    if game.testing != nil || game.supportStatus == "WIP" {
+                        Text(game.supportStatus == "WIP" ? "In Progress" : "Testing")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                }
+
+                if let statusTitle {
+                    Text(statusTitle).font(.caption.weight(.medium)).foregroundStyle(hit.state.color)
+                }
+                GamePatchMessages(hit: hit, model: model)
+
+                if let requirements = game.requirementNote {
+                    Text(requirements).font(.caption).foregroundStyle(.secondary)
+                }
+                if game.instructions != nil && instructionsTitle == nil {
+                    Button("Setup Instructions…", action: openInstructions).buttonStyle(.link)
+                }
+                ForEach(model.missingImprovements(game)) { part in
+                    HStack(spacing: 8) {
+                        Label("Requires \(part.title)", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                        Button("Install into CrossOver…") { model.setAllEngine(part, true) }
+                            .buttonStyle(.bordered).controlSize(.small).disabled(model.busy)
+                            .help("Installs this improvement into each eligible CrossOver installation.")
+                    }
+                    .font(.caption)
+                }
+                if location.hasOptions {
+                    Button("Install Options…") { showsInfo = true }.buttonStyle(.link)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 8) {
+                if model.canInstallFix(hit) && hit.state != .absent { patchButton }
+                if let installed = switchState {
+                    Toggle("Fix for \(game.name)", isOn: Binding(get: { installed }, set: {
+                        pendingFixChange = $0 ? .install : .remove
+                    }))
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .help(installed ? "Remove Fix" : "Install Fix")
+                }
+                Menu {
+                    rowActions
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderedButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("More actions for \(game.name)")
+                .help("More actions")
+            }
+            .disabled(model.busy)
+        }
+        .padding(.vertical, 3)
+        .contextMenu {
+            if !model.busy { rowActions }
+        }
+        .alert("\(pendingFixChange?.title ?? "Change Fix") for \(game.name)?", isPresented: Binding(
+            get: { pendingFixChange != nil },
+            set: { if !$0 { pendingFixChange = nil } }
+        ), presenting: pendingFixChange) { change in
+            Button(change.title, role: change == .remove ? .destructive : nil) {
+                model.apply(install: change == .install, only: [hit])
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { change in
+            Text(change == .install
+                 ? "MacGameFix will apply the patch to this game. Quit the game before continuing."
+                 : "MacGameFix will undo this patch. Quit the game before continuing.")
+        }
+    }
+
+    @ViewBuilder private var patchButton: some View {
+        let button = Button(patchAction) {
+            if hit.state == .unknown {
+                pendingFixChange = .install
+            } else {
+                model.apply(install: true, only: [hit])
+            }
+        }
+            .keyboardShortcut(isDefaultAction ? .defaultAction : nil)
+            .accessibilityLabel("\(patchAction) for \(game.name)")
+        if isPrimary {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button.buttonStyle(.bordered)
+        }
+    }
+
+    private var patchAction: String {
+        switch hit.state {
+        case .outdated: return "Update Fix"
+        case .half, .broken: return "Repair Fix"
+        case .installed: return "Move Fix"
+        default: return "Install Fix"
+        }
+    }
+
+    @ViewBuilder private var rowActions: some View {
+        if model.canRemoveFix(hit) && switchState == nil {
+            Button("Remove Fix…", role: .destructive) { pendingFixChange = .remove }
+        }
+        Toggle("Keep Fix Applied", isOn: Binding(get: { model.isKept(hit) }, set: { model.setKept(hit, $0) }))
+            .disabled(!hit.keepable && !model.isKept(hit))
+            .help(hit.game.byHand.map { "Installed from here only. " + $0 }
+                  ?? "Restore this fix after game updates when Settings → Run from the menu bar is on.")
+        if let instructionsTitle {
+            Button(instructionsTitle, action: openInstructions)
+        }
+        if hit.selectable {
+            if hit.state == .installed {
+                Button("Report That the Fix Works…") { model.fixReport(.works, for: hit) }
+                    .help("Saves the fix report and opens an issue form on GitHub.")
+            } else if hit.state == .absent {
+                Button("Report That the Game Works Without the Fix…") { model.fixReport(.without, for: hit) }
+                    .help("Saves the fix report and opens an issue form on GitHub.")
+            }
+        }
+        if model.steamPlayPrefix(hit) != nil {
+            Button("Run a Program in This Game’s Prefix…") { model.runInPrefix(hit) }
+            .help("Runs a Windows program, such as a mod installer, inside this game’s NotProton prefix. Quit the game first.")
+            if let last = model.lastPrefixProgram(hit) {
+                Button("Run \(last.lastPathComponent) Again") { model.runInPrefix(hit, program: last) }
+                .help(last.path)
+            }
+        }
+        if hit.selectable && hit.game.exe.lowercased() == "forzahorizon6.exe" {
+            Button("Enable Diagnostics HUD and Counters") { model.setFH6Diagnostics(true, for: hit) }
+            .help("For the next Forza Horizon 6 launch. Quit Steam first so its settings can be saved safely.")
+            Button("Disable Diagnostics HUD and Counters") { model.setFH6Diagnostics(false, for: hit) }
+            .help("For the next Forza Horizon 6 launch. Quit Steam first so its settings can be saved safely.")
+        }
+    }
+}
+
+/// What stopped a patch, from the last install or the background agent.
+private struct GamePatchMessages: View {
     let hit: Hit
     @ObservedObject var model: Model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(hit.state.label).foregroundStyle(hit.state.color)
+        Group {
             if let o = hit.outcome {
-                Text(o).font(.caption).foregroundStyle(.orange).lineLimit(2).help(o)
+                Text(o).foregroundStyle(.orange)
             }
             if let b = hit.blocker {
                 // Waiting for a recipe is not a fault: a catalog update ends it. Nor is a fix not needed.
-                Text(b).font(.caption).foregroundStyle([.noRecipe, .notNeeded].contains(hit.state) ? Color.secondary : Color.red).lineLimit(2).help(b)
+                Text(b).foregroundStyle([.noRecipe, .notNeeded].contains(hit.state) ? Color.secondary : Color.red)
             }
             // What the installer says of a fix it finds half in place (its "Why:" line): a fix in
             // NotProton's plugins for a game moved to the FEX tool, where it is not loaded.
             if hit.blocker == nil, hit.state == .half, let n = hit.note, !n.isEmpty {
                 let said = n.prefix(1).uppercased() + n.dropFirst()
-                Text(said).font(.caption).foregroundStyle(.orange).lineLimit(3).help(said)
+                Text(said).foregroundStyle(.orange)
             }
             if let line = model.keptLine(hit), line.word == "Failed" {
                 let detail = "In the background: \(line.detail ?? "the fix did not take.")"
-                Text(detail).font(.caption).foregroundStyle(.orange).lineLimit(2).help(detail)
+                Text(detail).foregroundStyle(.orange)
                 if let r = line.report, let url = URL(string: r) {
-                    Button("Report on GitHub…") { NSWorkspace.shared.open(url) }.font(.caption).buttonStyle(.link)
+                    Button("Report on GitHub…") { NSWorkspace.shared.open(url) }.buttonStyle(.link)
                 }
             }
         }
-        .padding(.vertical, 3)
+        .font(.caption)
     }
 }
 
-/// Where a fix that writes registry keys, or puts DLLs into a prefix, goes: a menu
-/// of every prefix and bottle found, any number of them checked. Two bottles of the
-/// same name (CrossOver's and another root's) are told apart by their folder.
-struct GamePrefixCell: View {
+/// The patch destination, with options only when the game has a choice.
+private struct GameInstallLocation: View {
     let hit: Hit
     @ObservedObject var model: Model
 
     /// The places offered: a fix for NotProton alone offers no CrossOver bottle.
     private var places: [Prefix] {
         hit.game.notProtonOnly ? hit.prefixes.filter { $0.kind == .steamPlay } : hit.prefixes
+    }
+
+    private var showsInstallWay: Bool {
+        hit.offersRowWay && (!hit.game.needsPrefix || hit.rowCan || hit.way == "plugin")
+    }
+
+    var hasOptions: Bool {
+        guard !hit.game.inApp, hit.state != .notNeeded else { return false }
+        return showsInstallWay ? hit.rowCan : hit.game.needsPrefix && places.count > 1
     }
 
     /// Whether installing into this prefix puts rows into NotProton's plugins. Not for a fix
@@ -1942,19 +2121,13 @@ struct GamePrefixCell: View {
     /// way of the next install, which is not always where the fix is.
     private var installedWhere: String? {
         guard let installed = hit.way else { return nil }
-        return installed == "plugin" ? "NotProton's plugins" : hit.game.inPrefix ? "its prefix" : "its folder"
+        return installed == "plugin" ? "NotProton plugins" : hit.game.inPrefix ? "the game’s prefix" : "the game folder"
     }
 
-    /// Why the plugins are not offered, in sight: an item that is off in a menu says nothing,
-    /// and its reason was only in the help (a game on NotProton's FEX tool looked as if the
-    /// choice were missing, 2026-12-04). The cause here, the whole sentence with what to do
-    /// in the help.
-    @ViewBuilder private var noPlugins: some View {
-        if hit.offersRowWay, !hit.rowCan, let why = hit.rowWhy {
-            Text("No plugins: " + (why.components(separatedBy: ": ").first ?? why))
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                .help("NotProton's plugins cannot be used here: " + why + ".")
-        }
+    private var pluginNote: String? {
+        guard hit.offersRowWay, !hit.rowCan, let why = hit.rowWhy, !why.isEmpty else { return nil }
+        if why.contains("NotProton FEX tool") { return "The plugin isn’t available on NotProton FEX." }
+        return "Plugin unavailable: " + (why.components(separatedBy: ": ").first ?? why) + "."
     }
 
     /// A prefix NotProton keeps, for a fix that puts rows into NotProton: what the person
@@ -2003,59 +2176,84 @@ struct GamePrefixCell: View {
     }
 
     var body: some View {
-        if hit.game.inApp {
-            Text("Its app").font(.caption).foregroundStyle(.secondary)
-                .help("Changes the game's executable and signs it again ad hoc; the original is kept in MacGameFix's app-backup folder.")
-        } else if hit.offersRowWay && (!hit.game.needsPrefix || hit.rowCan || hit.way == "plugin") {
-            // Two ways in: the person chooses. What is checked is what the next install does.
-            // (A prefix fix has the row's way only in a prefix NotProton keeps: elsewhere its
-            // places are offered as before, below.)
-            let now = model.way(hit)
-            // The other way is named for where it is the way: beside the game is how a fix goes in
-            // on CrossOver, and under NotProton the plugins are. (A prefix fix's own way writes into
-            // the prefix whichever keeps it, so it keeps its name.)
-            let other = hit.game.inPrefix ? "Its prefix" : "CrossOver: its folder"
-            VStack(alignment: .leading, spacing: 2) {
-                Menu {
-                    Toggle("NotProton's plugins", isOn: Binding(get: { now == "plugin" }, set: { if $0 { model.chooseWay(hit, "plugin") } }))
-                        .disabled(!hit.rowCan)
-                    Toggle(other, isOn: Binding(get: { now == "folder" }, set: { if $0 { model.chooseWay(hit, "folder") } }))
-                } label: {
-                    Text(now == "plugin" ? "NotProton's plugins" : other).font(.caption)
+        if !hit.game.inApp && hit.state != .notNeeded {
+            location
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var location: some View {
+        let whereFilesGo = hit.game.inPrefix ? "the game’s prefix" : "the game folder"
+        let verb = hit.state == .installed && !model.movesWay(hit) ? "Installed in" : "Installs in"
+        if showsInstallWay {
+            let way = model.way(hit)
+            let destination = way == "plugin" ? "NotProton plugins" : whereFilesGo
+            VStack(alignment: .leading, spacing: 4) {
+                let summary = "\(verb) \(destination)."
+                if hit.rowCan {
+                    HStack(spacing: 8) {
+                        Text(summary)
+                        wayOptions(way, folder: hit.game.inPrefix ? "Game Prefix" : "Game Folder")
+                    }
+                    .help(wayHelp(way))
+                } else {
+                    Text([summary, pluginNote].compactMap { $0 }.joined(separator: " "))
+                        .help(wayHelp(way))
                 }
-                .disabled(model.busy)
-                .help(wayHelp(now))
-                // Where it is now, in sight: the menu names the next install's way, and read
-                // as where the fix was (2026-12-04).
-                if let installedWhere {
-                    Text("Now in " + installedWhere + (hit.way == now ? "" : "; Install moves it"))
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                if hit.way != way, let installedWhere {
+                    Text("Currently installed in \(installedWhere).")
                 }
-                noPlugins
             }
         } else if !hit.game.needsPrefix {
-            Text(hit.game.inPrefix ? "Its prefix" : "Its folder").font(.caption).foregroundStyle(.secondary)
+            Text("\(verb) \(whereFilesGo).")
         } else if places.count <= 1 {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(hit.chosen.first.map(name) ?? "—").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    .help(placeHelp(hit.chosen.first))
-                noPlugins
+            if let chosen = hit.chosen.first {
+                Text(locationSummary(for: chosen, verb: verb)).help(placeHelp(chosen))
+            }
+            if let pluginNote {
+                Text(pluginNote).help(hit.rowWhy ?? pluginNote)
             }
         } else {
-            Menu {
-                ForEach(places) { p in
-                    Toggle(name(p), isOn: Binding(get: { hit.chosen.contains(p) },
-                                                  set: { on in model.choosePrefix(hit, p, on) }))
+            HStack(spacing: 8) {
+                if let first = hit.chosen.first {
+                    Text(hit.chosen.count == 1
+                         ? locationSummary(for: first, verb: verb)
+                         : "\(verb) \(hit.chosen.count) locations.")
                 }
-            } label: {
-                Text(hit.chosen.isEmpty ? "Choose…"
-                     : hit.chosen.count == 1 ? name(hit.chosen[0]) : "\(hit.chosen.count) places")
-                    .font(.caption)
+                Menu {
+                    ForEach(places) { p in
+                        Toggle(name(p), isOn: Binding(get: { hit.chosen.contains(p) },
+                                                      set: { model.choosePrefix(hit, p, $0) }))
+                    }
+                } label: {
+                    Text(hit.chosen.isEmpty ? "Choose Install Location" : "Install Options")
+                }
+                .fixedSize()
+                .controlSize(.small)
+                .disabled(model.busy)
             }
-            .disabled(model.busy)
             .help(hit.chosen.count == 1 ? placeHelp(hit.chosen[0])
                   : hit.game.prefixWhat + ": " + (hit.chosen.isEmpty ? "none chosen" : hit.chosen.map(name).joined(separator: ", ")) + ".")
         }
+    }
+
+    private func locationSummary(for prefix: Prefix, verb: String) -> String {
+        if rowsGoIn(prefix) || hit.game.inPrefix { return "\(verb) \(name(prefix))." }
+        return "\(verb) the game folder and writes settings into \(name(prefix))."
+    }
+
+    private func wayOptions(_ way: String, folder: String) -> some View {
+        Menu("Install Options") {
+            Picker("Install Location", selection: Binding(get: { way }, set: { model.chooseWay(hit, $0) })) {
+                Text("NotProton Plugins").tag("plugin")
+                Text(folder).tag("folder")
+            }
+            .labelsHidden()
+        }
+        .fixedSize()
+        .controlSize(.small)
+        .disabled(model.busy)
     }
 }
 
