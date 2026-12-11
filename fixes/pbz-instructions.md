@@ -27,9 +27,15 @@ With the cache, the first start compiles everything once and keeps it: on a MacB
 - After a macOS update or on another GPU, the cache starts over in a folder of its own, because the compiled code is not valid there. The first start after an update is a slow one again.
 - Removing the fix takes the launch option out, but leaves the cache folder where it is.
 
+# Raw input row
+
+On the same runner, where NotProton loads a Windows DLL from a row, the fix also switches on MacGameFix's shared row **Game fix** for the game the first time: `NOTPROTON_MGF_GAME_FIX=1` goes in front of the launch options, so quit Steam before installing. It loads a DLL that keeps Wine's rescan of the raw input devices off the game's thread. In three runs on 2026-12-10 the game's calls for the device list that took 1 ms or longer were 0.6 to 1.4 a minute with it, against 26 a minute without it. Whether play as a whole is smoother was not measured. Switch the row off in NotProton to play without it; the fix stays installed.
+
+If Steam was open when the fix was installed over an earlier install, the DLL is in place and the row is off: the fix reads partial until you quit Steam and install it again.
+
 # CrossOver
 
-The pipeline cache works in NotProton only: CrossOver has no way to load it. In a CrossOver bottle the rest of the fix is installed, and the game keeps compiling part of its shaders at every start.
+The pipeline cache works in NotProton only: CrossOver has no way to load it. In a CrossOver bottle the rest of the fix is installed, and the game keeps compiling part of its shaders at every start. The raw-input part is not installed in a bottle either: only NotProton's Game fix row loads it.
 
 # Optional
 
@@ -39,6 +45,7 @@ Add these yourself if you want them; none is needed to play.
 |---|---|
 | `MGF_FANS=max` | Runs both fans at full speed while the game runs. Turn **Improvements › Fans** on in MacGameFix first: it installs the helper that does it. |
 | `MTL_HUD_ENABLED=1` | Shows the Metal HUD. |
+| `MGF_RAWINPUT_FIX=0` | Keeps the raw-input part's thread from calling; the DLL still loads and writes its log. For comparing play with and without it. |
 
 # After an update
 

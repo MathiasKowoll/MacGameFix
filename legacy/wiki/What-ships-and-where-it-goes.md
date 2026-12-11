@@ -38,6 +38,7 @@ refuses a release where the shipped copy differs.
 | `amd_ags_x64-mk11.dll` | `mk11-face-fix.c` | Mortal Kombat 11 |
 | `amd_ags_x64-rayman.dll` | `rayman-retold-fix.c` | Rayman Legends Retold |
 | `setcursorpos.dll` | `setcursorpos.c` | A.O.T. 3 DEMO, A.O.T. 3, Nioh 3, Nioh 2, Nioh, Wo Long, DYNASTY WARRIORS: ORIGINS; no proxy: loaded only by NotProton's Game fix row |
+| `rawinput-fix.dll` | `rawinput-fix.c` | Phantom Blade Zero; no proxy: loaded only by NotProton's Game fix row |
 
 **Where they go:** into the game's own folder, beside the executable, with the
 game's original renamed to `<name>_real.dll`. The installer for each title

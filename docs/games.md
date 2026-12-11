@@ -193,6 +193,60 @@ with a probe on all four CrossOvers: NV12 offered and the clip decoded (30 of 30
 frames, 29 on the 26.3 runner), where CrossOver's own offers no NV12. In a
 CrossOver bottle the game has not been played.
 
+On NotProton's 41303 runner on Rosetta, where NotProton loads a Windows DLL
+from a row, the fix has one more part: `rawinput-fix.dll`, loaded by the Game
+fix row (`NOTPROTON_MGF_GAME_FIX=1`) through the line
+`PBZ.exe|mgf-rawinput-fix.dll|user32.dll:GetRawInputDeviceList` of
+`plugins/mgf-game-fixes/4115450/fix.txt`. The game asks
+`GetRawInputDeviceList` twice every 0.25 s from its game thread, and Wine 11.21
+scans every raw input device again inside a call made more than 2,000 ms after
+the last scan. The DLL passes the game's calls on unchanged and makes the same
+size query from a thread of its own every 2 ms, so the scan falls there; it
+rests 1,850 ms after a slow call and stops 3 s after the game's last.
+
+Measured on 2026-12-10: without it 588 of 10,066 calls took 1 ms or longer in
+1,357 s (26 a minute, the longest 24.3 ms). With it, three runs, each played
+with a controller (on Bluetooth and on a USB cable): 38 of 26,924 in 3,632 s
+(0.6 a minute, the longest 16.6 ms), 8 of 3,724 in 537 s (0.9, the longest 5.8
+ms) and 34 of 10,928 in 1,497 s (1.4, the longest 30.2 ms). A call of the game
+that begins while the DLL's thread is in a scan waits for it: 24 of the 38 and
+27 of the 34 began that way. The DLL moves the scan to its own thread and does
+not make it cheaper: in the third run Wine's server was slow for another reason
+from the tenth minute to the exit, at its worst for about ten minutes, in which
+the thread's scans took 10 to 30 ms on average in each minute (4 to 6 ms
+before, 10 to 15 ms in the six minutes after; 12.6 ms over the whole run,
+against 5.2 ms in the first). That slowing rose with the DLL loaded, had only
+partly eased when the game was quit, and was seen once the same day without it.
+The game closed normally each time: the DLL's log of the first and third run
+ends with its exit line, and the counting DLL's log has the second run's exit
+(the DLL's log of that run was overwritten by the third). Those runs had a
+counting DLL in front of it and the files put in by hand; as the installer lays
+it down it has not been run in the game. Not measured: whether the frames as a
+whole are steadier.
+
+Reasoned and not seen: a hang at exit if the exit catches the DLL's thread
+inside Wine's lock on its raw input devices and something asks for raw input
+afterwards; a game that waits for all its threads. A scan longer than about
+148 ms outlasts the thread's rest of 1,850 ms, so the next one can fall on the
+game (the host test's part 20): the thread's longest call was 57.7 ms in the
+first run and 125.4 ms in the third. `RegisterRawInputDevices`, which scans at
+every call, is not touched. `MGF_RAWINPUT_FIX=0` in the launch options keeps
+the thread from calling.
+
+The DLL writes `rawinput-fix.log` beside itself, in NotProton's
+`plugins/mgf-game-fixes/4115450/`, new at every start. The app's report looks
+for a fix's own log there only for a fix with the row's way, which this one is
+not here: it says the log is not in the game's folder, and the file has to be
+read by hand. The Game fix row is a row new to this fix, so quit Steam before
+installing over an earlier install: with Steam open the install puts the files
+in and leaves the new row off, and the fix reads half until it is installed
+again with Steam closed. Wine has the cause fixed from 11.22 (`c63da7c412`); a
+runner built from that needs no DLL. In a CrossOver bottle, under another
+runner or tool, with a NotProton that loads no DLL from a row, or where
+NotProton's plugins folder has a Game fix loader or record that MacGameFix did
+not put there, this part is left out, the install says so, and the fix reads
+installed without it.
+
 ## Beast of Reincarnation needs CrossOver Preview
 
 On stable CrossOver 26.3 its video stalls after two frames unless the engine
