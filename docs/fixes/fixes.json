@@ -1927,18 +1927,20 @@
       "executable": "PBZ.exe",
       "carrierDirectory": "platform/steam",
       "alsoRuns": [],
-      "summary": "Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25.",
+      "summary": "Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. There, by NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1), a DLL also keeps Wine's rescan of the raw input devices, which the game's own calls set off in its game thread about every two seconds, on a thread of its own; whether play as a whole is smoother was not measured.",
       "page": null,
       "installs": [
         "bottles.sh",
         "msmpeg2vdec-sw.dll",
         "notproton-rosetta-pipeline-cache.dylib",
+        "rawinput-fix.dll",
         "steam-launch-options.pl"
       ],
       "builtFrom": [
         "h264-software-decoder.c",
         "pbz-pipeline-cache/rosetta_pipeline_cache.mm",
-        "pbz-pipeline-cache/pipeline_cache.mm"
+        "pbz-pipeline-cache/pipeline_cache.mm",
+        "rawinput-fix.c"
       ],
       "license": "GPL-3.0-or-later",
       "credits": [
@@ -1959,10 +1961,10 @@
           "symbol": null,
           "note": "Ten values, for PBZ.exe only: the CPUID bits the Rosetta improvement's ntdll adds when asked, Microsoft's Visual C++ runtime loaded before Wine's, and the H.264 decoder below loaded native.",
           "language": "bash",
-          "startLine": 235,
-          "endLine": 241,
-          "commit": "6403516d8c8911b9694b9472d395f3d2bc77fee7",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/6403516d8c8911b9694b9472d395f3d2bc77fee7/fixes/install-pbz-fix.sh#L235-L241",
+          "startLine": 319,
+          "endLine": 325,
+          "commit": "f044d5ddad97d29a14b7cfd565b2f8fc7c4eaaf0",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f044d5ddad97d29a14b7cfd565b2f8fc7c4eaaf0/fixes/install-pbz-fix.sh#L319-L325",
           "code": "values() {\n  printf '%s|%s|%s\\n' \"$ENV_KEY\" \"$CPUID_NAME\" \"$CPUID_DATA\"\n  local d\n  for d in $DLLS; do printf '%s|*%s|native,builtin\\n' \"$DLL_KEY\" \"$d\"; done\n  # native,builtin: should the prefix lose our file, CrossOver's decoder loads.\n  printf '%s|*msmpeg2vdec|native,builtin\\n' \"$DLL_KEY\"\n}"
         },
         {
@@ -1992,16 +1994,27 @@
           "symbol": null,
           "note": "In a NotProton prefix: the signed plugin renamed into NotProton's plugins folder, a descriptor only when none names its id, and the switch in front of PBZ's own launch options.",
           "language": "bash",
-          "startLine": 307,
-          "endLine": 331,
-          "commit": "6403516d8c8911b9694b9472d395f3d2bc77fee7",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/6403516d8c8911b9694b9472d395f3d2bc77fee7/fixes/install-pbz-fix.sh#L307-L331",
+          "startLine": 391,
+          "endLine": 415,
+          "commit": "f044d5ddad97d29a14b7cfd565b2f8fc7c4eaaf0",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f044d5ddad97d29a14b7cfd565b2f8fc7c4eaaf0/fixes/install-pbz-fix.sh#L391-L415",
           "code": "cache_install() {\n  mkdir -p \"$PLUGINS\"\n  # The library is renamed into place, so a game still running keeps the one it loaded.\n  if ! cmp -s \"$CACHE_LIVE\" \"$CACHE_LIB\"; then\n    if [ -f \"$CACHE_LIVE\" ] && ! cache_lib_ours; then\n      echo \"error: $CACHE_LIVE is a different library; it was not touched.\" >&2\n      return 1\n    fi\n    cp -p \"$CACHE_LIB\" \"$CACHE_LIVE.mgf-new\" && mv -f \"$CACHE_LIVE.mgf-new\" \"$CACHE_LIVE\"\n  fi\n  # One the user wrote stays: NotProton refuses a second descriptor for the same id. Ours, as\n  # this installer writes it with the game's line or without, is brought to what NotProton reads.\n  local named=0 grouped=0 text have\n  np_knows_field improves && named=1\n  np_knows_field group && grouped=1\n  text=\"$(cache_conf_text \"$named\" \"$grouped\")\"; have=\"$(cat \"$CACHE_CONF\" 2>/dev/null || true)\"\n  if ! /usr/bin/grep -lqx \"\\[$CACHE_ID\\]\" \"$PLUGINS\"/*.conf 2>/dev/null \\\n     || { [ \"$have\" != \"$text\" ] && { [ \"$have\" = \"$(cache_conf_text 0 0)\" ] || [ \"$have\" = \"$(cache_conf_text 1 0)\" ] \\\n          || [ \"$have\" = \"$(cache_conf_text 0 1)\" ] || [ \"$have\" = \"$(cache_conf_text 1 1)\" ] \\\n          || [ \"$have\" = \"$(cache_conf_text 1 0 old)\" ]; }; }; then\n    printf '%s\\n' \"$text\" > \"$CACHE_CONF.mgf-new\" && mv -f \"$CACHE_CONF.mgf-new\" \"$CACHE_CONF\"\n  fi\n  cache_options install >/dev/null\n  echo \"  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options\"\n}"
+        },
+        {
+          "file": "fixes/rawinput-fix.c",
+          "symbol": "GetRawInputDeviceList",
+          "note": "The game's call, passed to user32 with its arguments untouched and timed; the thread that takes Wine's rescan is below it.",
+          "language": "c",
+          "startLine": 166,
+          "endLine": 183,
+          "commit": "a47c7f48333e10f9f521b22990abc823be7243cc",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a47c7f48333e10f9f521b22990abc823be7243cc/fixes/rawinput-fix.c#L166-L183",
+          "code": "__declspec(dllexport) UINT WINAPI GetRawInputDeviceList(RAWINPUTDEVICELIST *list, UINT *count, UINT size)\n{\n    list_fn real = g_real_list;\n    ULONG64 slow = RIF_LOAD(g_slow_ticks), t0, dt;\n    LONG behind;\n    UINT ret;\n    InterlockedIncrement(&g_game_calls);\n    if (!real) { SetLastError(ERROR_PROC_NOT_FOUND); return ~0u; }\n    if (!slow) { InterlockedIncrement(&g_game_untimed); return real(list, count, size); }\n    /* Read before the call: a wait that starts in the microseconds between this read and Wine's lock is\n     * counted as not behind this DLL's thread. The log's head says so. */\n    behind = RIF_LOAD(g_helper_inside);\n    t0 = RIF_TSC();\n    ret = real(list, count, size);\n    dt = RIF_TSC() - t0;\n    if (dt >= slow) note_slow(dt, behind);\n    return ret;\n}"
         }
       ],
-      "symptom": "Under Rosetta one core runs at 100% and no window ever opens. Once it starts, the menu video is black. Every start compiles shaders again for minutes.",
-      "cause": "Its Denuvo checks the CPU for CLFLUSHOPT, CLWB and RDPID, which Rosetta does not have, and expects x86 answers for debug registers and non-canonical addresses. The game also quits on Wine's builtin Visual C++ runtime. Its menu video goes through Unreal's Electra, which takes NV12 only, and CrossOver's H.264 decoder offers no NV12 on macOS while saying it is D3D aware. It compiles about 66,000 Metal pipelines as it loads, about 8 GB of GPU code, and Metal's system cache stops at about 1.11 GB a file, so some 40% of them are compiled again at every start.",
-      "fix": "On NotProton's 41303 runner on Rosetta, MacGameFix's shared Engine fixes row, which this fix switches on, shows those bits to the game and emulates the instructions and Denuvo's execution breakpoints, on NotProton's own ntdll (played on 2026-11-25). Elsewhere the Rosetta improvement's ntdll.so (engine patch 0017) does it for a process that asks, and this fix asks for PBZ.exe in the prefix's registry. It also loads the game's Visual C++ runtime native first. A decoder DLL of ours, loaded for PBZ.exe from the prefix's system32, serves Microsoft's H.264 decoder class over CrossOver's and offers NV12 without D3D, as winevideo's patch 0006 does inside Wine. With DLSS available, D3DMetal's NVAPI offers NVIDIA opacity micromaps it cannot build, and the game closes as it loads a level, whatever upscaler is chosen. TSR is recommended, as it ran better than DLSS in play (not measured): turn DLSS off for the game (D3DM_ENABLE_METALFX=0 in NotProton's launch options, or CrossOver's DLSS switch for the bottle) and choose TSR in the game. For DLSS, set D3DM_SUPPORT_DXR=0 (NotProton: the game's launch options; a CrossOver bottle: [EnvironmentVariables] in its cxbottle.conf). In a NotProton prefix it also copies a pipeline cache plugin into NotProton's plugins folder and puts NOTPROTON_ROSETTA_PIPELINE_CACHE=1 in front of the game's Steam launch options (with Steam closed): the plugin keeps every pipeline D3DMetal compiles in a cache of its own, up to 10 GB. Measured on 2026-11-20 with the 41303 runner: the first start with it compiled 65,685 pipelines and wrote 7.9 GB, the next one compiled 113.",
+      "symptom": "Under Rosetta one core runs at 100% and no window ever opens. Once it starts, the menu video is black. Every start compiles shaders again for minutes. In play, about every 2.3 seconds, one frame is a few milliseconds longer than its neighbours.",
+      "cause": "Its Denuvo checks the CPU for CLFLUSHOPT, CLWB and RDPID, which Rosetta does not have, and expects x86 answers for debug registers and non-canonical addresses. The game also quits on Wine's builtin Visual C++ runtime. Its menu video goes through Unreal's Electra, which takes NV12 only, and CrossOver's H.264 decoder offers no NV12 on macOS while saying it is D3D aware. It compiles about 66,000 Metal pipelines as it loads, about 8 GB of GPU code, and Metal's system cache stops at about 1.11 GB a file, so some 40% of them are compiled again at every start. From its game thread it asks user32 for the list of raw input devices twice every 0.25 s, and in Wine 11.21 a call made more than 2,000 ms after the last scan scans every device again, in the thread that calls.",
+      "fix": "On NotProton's 41303 runner on Rosetta, MacGameFix's shared Engine fixes row, which this fix switches on, shows those bits to the game and emulates the instructions and Denuvo's execution breakpoints, on NotProton's own ntdll (played on 2026-11-25). Elsewhere the Rosetta improvement's ntdll.so (engine patch 0017) does it for a process that asks, and this fix asks for PBZ.exe in the prefix's registry. It also loads the game's Visual C++ runtime native first. A decoder DLL of ours, loaded for PBZ.exe from the prefix's system32, serves Microsoft's H.264 decoder class over CrossOver's and offers NV12 without D3D, as winevideo's patch 0006 does inside Wine. With DLSS available, D3DMetal's NVAPI offers NVIDIA opacity micromaps it cannot build, and the game closes as it loads a level, whatever upscaler is chosen. TSR is recommended, as it ran better than DLSS in play (not measured): turn DLSS off for the game (D3DM_ENABLE_METALFX=0 in NotProton's launch options, or CrossOver's DLSS switch for the bottle) and choose TSR in the game. For DLSS, set D3DM_SUPPORT_DXR=0 (NotProton: the game's launch options; a CrossOver bottle: [EnvironmentVariables] in its cxbottle.conf). In a NotProton prefix it also copies a pipeline cache plugin into NotProton's plugins folder and puts NOTPROTON_ROSETTA_PIPELINE_CACHE=1 in front of the game's Steam launch options (with Steam closed): the plugin keeps every pipeline D3DMetal compiles in a cache of its own, up to 10 GB. Measured on 2026-11-20 with the 41303 runner: the first start with it compiled 65,685 pipelines and wrote 7.9 GB, the next one compiled 113. On that runner, where NotProton loads a Windows DLL from a row, its Game fix row loads rawinput-fix.dll, which passes the game's calls on unchanged and makes the same query from a thread of its own, so the scan falls there: on 2026-12-10, in three runs with it, 38 of the game's 26,924 calls took 1 ms or longer in 3,632 s (0.6 a minute), 8 of 3,724 in 537 s (0.9) and 34 of 10,928 in 1,497 s (1.4), against 588 of 10,066 in 1,357 s without it (26 a minute). The DLL moves the scan and does not make it cheaper: a call that begins while that thread is in a scan still waits for it, and in the third run, where Wine's server was slow for another reason from the tenth minute to the exit, the scans were longer. Whether the frames as a whole are steadier was not measured. Wine has the cause fixed from 11.22 (c63da7c412).",
       "backend": "D3DMetal 4 on the Intel side (Rosetta): CrossOver Preview 27, or 26.3 with D3DMetal 4.",
       "crossover": "CrossOver Preview 27 (27.0.0.41073), NotProton runner, 2026-11-01",
       "pageUrl": null,
