@@ -63,10 +63,37 @@
 # decoded into the caller's system-memory samples, where CrossOver's own offers
 # no NV12); in the game it has not been played yet.
 #
+# The raw-input fix (rawinput-fix.c), on NotProton's 41303 runner on Rosetta and only where
+# every NotProton in Steam loads a Windows DLL from a row. The game asks user32 for the list
+# of raw input devices from its game thread, and in Wine 11.21 a call made more than two
+# seconds after the last scan scans the devices again, in the thread that calls.
+# rawinput-fix.dll, which NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1) loads from
+# plugins/mgf-game-fixes/4115450, takes the game's import of GetRawInputDeviceList and keeps
+# that scan on a thread of its own. Measured on 2026-12-10 on that runner: without it 588 of
+# the game's 10,066 calls took 1 ms or longer in 1,357 s (26 a minute, the longest 24.3 ms);
+# with it, in three runs played with a controller, 38 of 26,924 in 3,632 s (0.6 a minute),
+# 8 of 3,724 in 537 s (0.9) and 34 of 10,928 in 1,497 s (1.4), the longest 30.2 ms. The DLL
+# moves the scan to its own thread and does not make it cheaper, and a call of the game that
+# begins while that thread is in a scan waits for it: 51 of the 72 slow calls of the first
+# and third run began that way. In the third run Wine's server was slow for another reason
+# from the tenth minute to the exit, at its worst for about ten minutes, in which the thread's
+# scans took 10 to 30 ms on average in each minute (4 to 6 ms before, 10 to 15 ms in the six
+# minutes after); that slowing rose with the DLL loaded, had only partly eased when the game
+# was quit, and was seen once the same day without it. The game ran each time with the DLL
+# loaded and closed normally: this DLL's log of the first and third run ends with its exit
+# line, and the counting DLL's log has the second run's exit (this DLL's log of that run was
+# overwritten by the third). In those runs a counting DLL stood in front of it and the files
+# were put there by hand: laid down by this installer it has not been run in the game. Not measured:
+# whether the frames as a whole are steadier. Anywhere else the fix is complete without it,
+# and the install says that it is not put in. MGF_RAWINPUT_FIX=0 in the launch options keeps
+# the DLL's thread from calling user32. Wine has the cause fixed from 11.22 (c63da7c412);
+# with a runner built from that, this part can go.
+#
 # MGVF-SCOPE: prefix
 # MGVF-INSTRUCTIONS: pbz-instructions.md
 # MGVF-GAME: Phantom Blade Zero | PBZ.exe | platform/steam
-# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25.
+# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. There, by NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1), a DLL also keeps Wine's rescan of the raw input devices, which the game's own calls set off in its game thread about every two seconds, on a thread of its own; whether play as a whole is smoother was not measured.
+# MGVF-LOG: rawinput-fix.log
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -146,8 +173,18 @@ if [ -n "$PFX" ] && [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$NP_SUPP
 # its plugin host, only. That runner keeps NotProton's own ntdll.so, so there the row is what
 # shows the game the CPU (played on 2026-11-25), and the CPUID value below goes unread.
 ROWS_ON=0; ROWS_NO_HOST=0
+# The raw-input fix (rawinput-fix.c), which only NotProton's Game fix row loads. RAW_ON=1 where it goes
+# in; anywhere else RAW_WHY is what the install says of it, and the status does not count it.
+RAW_ON=0
+if [ -n "$BOTTLE" ]; then RAW_WHY="only NotProton's Game fix row loads it, and a CrossOver bottle has no such row"
+else RAW_WHY="only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 runner on Rosetta, with its plugin host"; fi
 if [ "$NOTPROTON" = 1 ]; then
-  . "$HERE/notproton-plugins.sh"
+  # game-fix-row.sh sources notproton-plugins.sh itself, which sets every NP_ variable anew: so it is
+  # sourced here, before the rows are set up, and not later.
+  # Bundled dependencies used by game-fix-row.sh: $HERE/notproton-plugins.sh $HERE/steam-launch-options.pl
+  GFR_PARTS=("$HERE/np-plugin-game-fix.conf" "$HERE/mgf-game-fixes.dll" "$HERE/rawinput-fix.dll")
+  . "$HERE/game-fix-row.sh"
+  GFR_REDIRECT="user32.dll:GetRawInputDeviceList"
   PBZ_STEAM="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"
   np_plugins_setup "$APPID" "$PFX" "$HERE/np-plugin-pbz.conf"
   NP_SHARED_TEMPLATE="$HERE/np-plugin-shared.conf"; NP_SHARED_LIBRARY="$HERE/mgf-engine.dylib"
@@ -168,6 +205,53 @@ if [ "$NOTPROTON" = 1 ]; then
       fi ;;
     esac ;;
   esac
+  # Two sets of rows. With the raw-input fix: the Engine fixes row and the Game fix row, whose loader
+  # (mgf-game-fixes.dll) loads rawinput-fix.dll from plugins/mgf-game-fixes/4115450 and points the game's
+  # import of GetRawInputDeviceList at it (game-fix-row.sh; the two rows as Forza Horizon 6's installer
+  # sets them). Without it: the Engine fixes row alone, as above. The first only where the Engine fixes
+  # row goes in and gfr_can says the Game fix row can load a DLL here: every NotProton in Steam loads a
+  # Windows DLL from a row, and Steam runs the game under a tool the row is for; and only where NotProton's
+  # plugins folder has no loader and no Game fix record that MacGameFix did not put there, which would make
+  # np_plugins_preflight refuse the whole fix (pbz_raw_free). Steam's Play starts two
+  # PBZ.exe, a small starter and the game, and both take the row's loader and the DLL (the loader's log,
+  # 2026-12-10); the starter does not import the function, and there the DLL does nothing.
+  pbz_group="$NP_SHARED_GROUP"
+  pbz_rows_engine() {
+    np_plugins_setup "$APPID" "$PFX" "$HERE/np-plugin-pbz.conf"
+    NP_SHARED_TEMPLATE="$HERE/np-plugin-shared.conf"; NP_SHARED_LIBRARY="$HERE/mgf-engine.dylib"; NP_SHARED_LIBRARIES=()
+    NP_SHARED_USES="NOTPROTON_MGF_ENGINE"; NP_SHARED_GROUP="$pbz_group"
+  }
+  pbz_rows_raw() {
+    # This script is given a prefix, not a game folder in a Steam library: the app id and the prefix are said.
+    MGVF_GAME_APPID="$APPID" MGVF_BOTTLE="$PFX" gfr_setup "" "$EXE" "$HERE/rawinput-fix.dll"
+    NP_SHARED_USES="NOTPROTON_MGF_ENGINE $GFR_ROW"; NP_SHARED_LIBRARIES=("$HERE/mgf-engine.dylib"); NP_SHARED_GROUP="$pbz_group"
+  }
+  pbz_raw_free() {
+    if [ -f "$NP_PLUGINS/mgf-game-fixes.dll" ] && ! np_lib_ours "$HERE/mgf-game-fixes.dll"; then
+      RAW_WHY="NotProton's plugins folder has an mgf-game-fixes.dll that MacGameFix did not ship"; return 1
+    fi
+    # Matched in the shell, not by a pipe into grep -q (game-fix-row.sh says why). The newlines around
+    # the list are written out, as $(...) drops the last one.
+    case "
+$(np_other_records)
+" in
+      *"
+$GFR_ROW
+"*) RAW_WHY="another plugin file in NotProton's plugins folder already has $GFR_ROW"; return 1 ;;
+    esac
+    return 0
+  }
+  if [ "$ROWS_ON" = 1 ]; then
+    pbz_rows_raw
+    if gfr_can; then
+      if pbz_raw_free; then RAW_ON=1; else pbz_rows_engine; fi
+    else
+      # gfr_can's own words for the tool end in "or put the fix beside the game", which this fix cannot.
+      if gfr_rosetta; then RAW_WHY="$GFR_WHY"
+      else RAW_WHY="Steam runs the game $(gfr_tool_said), where NotProton's Game fix row is not offered"; fi
+      pbz_rows_engine
+    fi
+  fi
 fi
 PBZ_NO_HOST_WHY="NotProton's plugin host is not installed, so its Engine fixes row cannot show the game's copy protection the CPU it checks for (CPUID leaf 7, CLWB, RDPID), and nothing else does on this runner. ${NP_HOST_NEEDED:-}"
 
@@ -346,8 +430,12 @@ cache_restore() {
   return 0
 }
 
-# The row's files only: a row the player switched off is not a broken fix.
-rows_ok() { [ "$ROWS_ON" = 0 ] || [ "$(np_plugins_status | tail -1)" = installed ]; }
+# The rows' files only: a row the player switched off is not a broken fix. With the raw-input fix, its
+# DLL and fix.txt as well (gfr_status).
+rows_ok() {
+  [ "$ROWS_ON" = 1 ] || return 0
+  if [ "$RAW_ON" = 1 ]; then [ "$(gfr_status | tail -1)" = installed ]; else [ "$(np_plugins_status | tail -1)" = installed ]; fi
+}
 
 status() {
   local n
@@ -357,6 +445,7 @@ status() {
     if [ "$n" -eq "$COUNT" ] && decoder_placed; then
       if [ "$NOTPROTON" = 1 ] && ! cache_on; then echo "Why: the pipeline cache is not on in NotProton" >&2
       elif [ "$ROWS_NO_HOST" = 1 ]; then echo "Why: everything else is in place, but $PBZ_NO_HOST_WHY" >&2
+      elif [ "$RAW_ON" = 1 ]; then echo "Why: NotProton's Engine fixes row, or the raw-input fix its Game fix row loads, is not in place for the game" >&2
       else echo "Why: NotProton's Engine fixes row is not in place for the game" >&2; fi
     fi
     echo half
@@ -370,8 +459,13 @@ case "$ACTION" in
       if [ -n "$PFX" ]; then prefix_stopped "$PFX" || exit 1; fi
       if [ "$NOTPROTON" = 1 ] && [ -f "$JOURNAL" ]; then cache_options preflight >/dev/null || exit 1; fi
       [ "$NOTPROTON" = 0 ] || cache_restore || gone=0
-      if [ "$NOTPROTON" = 1 ] && { [ -f "$NP_CONF" ] || [ -f "$NP_SWITCHED" ] || [ -f "$NP_JOURNAL" ]; }; then
-        np_plugins_restore || gone=0
+      # The raw-input fix goes out wherever an install put it in, whether or not it could go in now: its
+      # folder, the loader, the Game fix row and its switch, with the Engine fixes row.
+      # gfr_restore calls np_plugins_restore itself, so that runs again only when gfr_restore had nothing to do.
+      if [ "$NOTPROTON" = 1 ]; then
+        pbz_rows_raw
+        if gfr_present; then gfr_restore || gone=0
+        elif [ -f "$NP_CONF" ] || [ -f "$NP_SWITCHED" ] || [ -f "$NP_JOURNAL" ]; then np_plugins_restore || gone=0; fi
       fi
       decoder_out
       if [ -n "$PFX" ]; then
@@ -427,7 +521,10 @@ if [ -n "$PFX" ]; then
   done < <(values)
   echo "  $COUNT values written for $EXE only, into the prefix's user.reg"
   [ "$NOTPROTON" = 0 ] || cache_install || exit 1
-  if [ "$ROWS_ON" = 1 ]; then np_plugins_install || exit 1
+  if [ "$RAW_ON" = 1 ]; then
+    gfr_install || exit 1
+    echo "  raw-input fix: rawinput-fix.dll is in NotProton's plugins folder, for its Game fix row to load into $EXE"
+  elif [ "$ROWS_ON" = 1 ]; then np_plugins_install || exit 1
   elif [ "$ROWS_NO_HOST" = 1 ]; then echo "note: not complete: $PBZ_NO_HOST_WHY"
   elif [ "$NOTPROTON" = 1 ]; then
     # Without the row, only the Rosetta improvement's ntdll.so reads the value.
@@ -452,4 +549,5 @@ else
   /usr/bin/grep -aqF "$CPUID_NAME" "$cx/lib/wine/x86_64-unix/ntdll.so" 2>/dev/null \
     || echo "note: this CrossOver's ntdll.so does not read $CPUID_NAME; put the Rosetta improvement in it."
 fi
+[ "$RAW_ON" = 1 ] || echo "note: the raw-input fix is not put in here: $RAW_WHY"
 echo "installed"

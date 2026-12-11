@@ -226,7 +226,7 @@ how, is in the game's page under `legacy/wiki/`.
 | `install-nioh-bridge.sh` | Nioh, Nioh 2 | `GfeSDK.dll`, and the reader; by NotProton's Game fix row also `setcursorpos.dll`, which goes nowhere else | `p5s-video-bridge.c`; `setcursorpos.c`, built by `fixes/build-setcursorpos.sh` | [Nioh](../legacy/wiki/Nioh.md), [Nioh 2](../legacy/wiki/Nioh-2.md) |
 | `install-nioh3-bridge.sh` | Nioh 3 | `amd_ags_x64.dll` (from `amd_ags_x64-nioh3.dll`), and the reader; by NotProton's Game fix row also `setcursorpos.dll`, which goes nowhere else | `dwo-video-bridge.c`; `setcursorpos.c`, built by `fixes/build-setcursorpos.sh` | [Nioh 3](../legacy/wiki/Nioh-3.md) |
 | `install-aot3-fix.sh` | A.O.T. 3 DEMO, A.O.T. 3 | `amd_ags_x64.dll` (from `amd_ags_x64-nioh3.dll`, Nioh 3's bridge), and the reader; by NotProton's Game fix row also `setcursorpos.dll`, which goes nowhere else | `dwo-video-bridge.c`; `setcursorpos.c`, built by `fixes/build-setcursorpos.sh` | [A.O.T. 3 DEMO](../legacy/wiki/A-O-T-3-Demo.md), [A.O.T. 3](../legacy/wiki/A-O-T-3.md) |
-| `install-pbz-fix.sh` | Phantom Blade Zero | Nothing: ten registry values for `PBZ.exe` in the prefix (the CPUID bits the Wine modules' `ntdll.so` adds, native-first overrides for its Visual C++ runtime and for the decoder) and `msmpeg2vdec.dll` in its `system32` (from `msmpeg2vdec-sw.dll`) | `h264-software-decoder.c`; the engine's `ntdll.so` does the rest (`engine/patches/*/0017`, `0018`) | [Its section](games.md#phantom-blade-zero-needs-the-wine-modules) |
+| `install-pbz-fix.sh` | Phantom Blade Zero | Nothing: ten registry values for `PBZ.exe` in the prefix (the CPUID bits the Wine modules' `ntdll.so` adds, native-first overrides for its Visual C++ runtime and for the decoder) and `msmpeg2vdec.dll` in its `system32` (from `msmpeg2vdec-sw.dll`); by NotProton's Game fix row also `rawinput-fix.dll`, which goes nowhere else | `h264-software-decoder.c`; the engine's `ntdll.so` does the rest (`engine/patches/*/0017`, `0018`); `rawinput-fix.c`, built by `fixes/build-rawinput-fix.sh` | [Its section](games.md#phantom-blade-zero-needs-the-wine-modules) |
 | `install-p5s-bridge.sh` | Persona 5 Strikers | `amd_ags_x64.dll`, and the reader | `p5s-video-bridge.c` | [Persona 5 Strikers](../legacy/wiki/Persona-5-Strikers.md) |
 | `install-resonance-fix.sh` | RESONANCE: A Plague Tale Legacy | `NvCloth_x64.dll` (from `NvCloth_x64-resonance.dll`) | `shader-floor-fix.c` | [RESONANCE](../legacy/wiki/Resonance-A-Plague-Tale-Legacy.md) |
 | `install-tmnt-fix.sh` | TMNT: Splintered Fate | `fmod.dll` (from `fmod-tmnt.dll`) | `d3d12-guards.c` | [TMNT](../legacy/wiki/TMNT-Splintered-Fate.md) |
@@ -246,6 +246,10 @@ how, is in the game's page under `legacy/wiki/`.
   NotProton's Game fix row points the game's import of it there. It is built by
   `fixes/build-setcursorpos.sh`, with the command `fixes/check-builds.sh`
   rebuilds it with.
+- **`rawinput-fix.dll`** is no proxy: it exports `GetRawInputDeviceList` alone, and
+  NotProton's Game fix row points the game's import of it there. It is built by
+  `fixes/build-rawinput-fix.sh`, with the command `fixes/check-builds.sh`
+  rebuilds it with. Its host test is `engine/tests/rawinput-fix/run.sh`.
 - **`sm2-shadertool`** is a Mac program, built with clang as its source's header
   shows.
 - **Work by others:** Spider-Man 2's diagnosis, raw views and rewritten
