@@ -285,6 +285,17 @@ last="$(pbz --restore 2>/dev/null | tail -1)"
 [ "$last" = restored ] && [ "$(pbzst)" = absent ] && ! /usr/bin/grep -q '"WINE_ROSETTA_CPUID7_OR"\|native,builtin' "$pfx/user.reg" \
   && [ "$(cat "$psys/msmpeg2vdec.dll")" = "CrossOver's own msmpeg2vdec" ] && [ ! -e "$psys/msmpeg2vdec.dll.mgvf-stock" ] \
   && say ok "pbz in a Steam Play prefix: restored, every value gone and CrossOver's decoder back" || say FAIL "pbz prefix: restore ($last, $(pbzst))"
+# A CrossOver bottle, reg.exe through a stand-in wine as for FH6's: the raw-input fix is not put in, and the
+# install says why.
+pcx="$W/pbzcx/CrossOver.app/Contents/SharedSupport/CrossOver"; pb="$W/pbzbottle"; mkdir -p "$pcx/bin" "$pb/drive_c/windows/system32" "$W/pbzcxgame" "$W/pbzcxhome"
+printf '#!/bin/sh\nexit 0\n' > "$pcx/bin/wine"; chmod +x "$pcx/bin/wine"; : > "$pb/cxbottle.conf"
+printf 'WINE REGISTRY Version 2\n' > "$pb/user.reg"; printf 'WINE REGISTRY Version 2\n' > "$pb/system.reg"
+HOME="$W/pbzcxhome" MGVF_CX="$pcx" MGVF_BOTTLE="$pb" /bin/bash "$FIX/install-pbz-fix.sh" "$W/pbzcxgame" > "$W/pbzcx.install.log" 2>&1 \
+  && [ "$(tail -1 "$W/pbzcx.install.log")" = installed ] && cmp -s "$pb/drive_c/windows/system32/msmpeg2vdec.dll" "$FIX/msmpeg2vdec-sw.dll" \
+  && /usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and a CrossOver bottle has no such row" "$W/pbzcx.install.log" \
+  && [ -z "$(ls -A "$W/pbzcxhome")" ] && [ ! -e "$W/pbzcxgame/rawinput-fix.dll" ] \
+  && say ok "pbz in a CrossOver bottle: the raw-input fix is not put in, and the install says a bottle has no Game fix row" \
+  || say FAIL "pbz bottle: raw-input note ($(tail -2 "$W/pbzcx.install.log" | tr '\n' ' '))"
 
 # In a NotProton prefix the fix also turns the pipeline cache on: the plugin and its
 # descriptor in NotProton's plugins folder and the switch in PBZ's Steam launch options.
@@ -293,7 +304,7 @@ npc="$W/pbznp"; nhome="$npc/home"; npfx="$npc/compatdata/4115450/pfx"
 mkdir -p "$npfx/drive_c/windows/system32" "$nhome/Library/Application Support/notproton" "$npc/fixes"
 printf 'WINE REGISTRY Version 2\n#arch=win64\n' > "$npfx/user.reg"; touch "$npfx/system.reg"
 echo 27.0.0.41303-fex > "$npc/compatdata/4115450/notproton-build"
-for n in install-pbz-fix.sh bottles.sh msmpeg2vdec-sw.dll notproton-rosetta-pipeline-cache.dylib steam-launch-options.pl notproton-plugins.sh np-plugin-pbz.conf np-plugin-shared.conf mgf-engine.dylib; do cp "$FIX/$n" "$npc/fixes/$n"; done
+for n in install-pbz-fix.sh bottles.sh msmpeg2vdec-sw.dll notproton-rosetta-pipeline-cache.dylib steam-launch-options.pl notproton-plugins.sh np-plugin-pbz.conf np-plugin-shared.conf mgf-engine.dylib game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll rawinput-fix.dll; do cp "$FIX/$n" "$npc/fixes/$n"; done
 sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$npc/fixes/steam-launch-options.pl"
 nvdf="$nhome/Library/Application Support/Steam/userdata/1/config/localconfig.vdf"; mkdir -p "$(dirname "$nvdf")"
 printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"4115450"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"D3DM_SUPPORT_DXR=0 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$nvdf"
@@ -468,11 +479,96 @@ rm -f "$npc/sc-test.conf" "$npc/sc-only.conf" "$npc/sc-shared.conf"
 rm -rf "$ntool" "$ncache" "$npc/shared-test.conf"
 npbzr > /dev/null 2>&1; [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$nshared0" ] && [ "$(cat "$ncache")" = "$ncache0" ] \
   || say FAIL "pbz rows: back to a NotProton without the fields ($(npstr))"
+# The raw-input fix (rawinput-fix.dll), by NotProton's Game fix row beside the Engine fixes row. Up to here
+# no NotProton in Steam loaded a Windows DLL from a row, and Steam Play's prefix above has no NotProton: the
+# fix read installed without it, and each install said that it is not put in.
+npraw="$nplug/mgf-game-fixes/4115450"
+/usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 runner on Rosetta, with its plugin host" "$W/pbz.install.log" \
+  && /usr/bin/grep -qx 'note: the raw-input fix is not put in here: the NotProton in Steam does not load a Windows DLL from a row: update NotProton' "$W/pbzrows.install.log" \
+  && [ ! -e "$nplug/mgf-game-fixes" ] && [ ! -e "$nplug/mgf-game-fixes.dll" ] && ! /usr/bin/grep -q NOTPROTON_MGF_GAME_FIX "$nvdf" \
+  && say ok "pbz: where no Game fix row can load it the raw-input fix stays out, the install says so, and the fix reads installed" \
+  || say FAIL "pbz raw input: left out ($(npstr), $(/usr/bin/grep -h '^note' "$W/pbz.install.log" "$W/pbzrows.install.log" | tr '\n' ' '))"
+# A NotProton that loads one. The install above, with the Engine fixes row alone, is what a catalog from
+# before this fix left: it reads half, and installing again brings the DLL and switches the row on, once.
+mkdir -p "$ntool/notproton-a"; nrun notproton-a " processes"
+npwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.0 MGVF_STEAM_RUNNING=0 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1 >/dev/null | head -1)"
+npold="$(npstr)"
+# Steam open at the install the new catalog brings: the cache's switch is already in the options, so
+# nothing refuses; the files go in, the row new to the fix stays off, and the fix reads half until an
+# install with Steam closed (notproton-plugins.sh). The install after it, below, is that one.
+HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.0 MGVF_STEAM_RUNNING=1 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" > "$W/pbzraw.0.log" 2>&1; npopen=$?
+npopenwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.0 MGVF_STEAM_RUNNING=1 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1 >/dev/null | head -1)"
+[ "$npopen" = 0 ] && [ "$(tail -1 "$W/pbzraw.0.log")" = installed ] \
+  && /usr/bin/grep -q "Steam is open, so the row new to this fix is off (NOTPROTON_MGF_GAME_FIX" "$W/pbzraw.0.log" \
+  && [ "$(npstr)" = half ] && [ "$npopenwhy" = "Why: a row new to this fix is not switched on yet: quit Steam and install again" ] \
+  && cmp -s "$npraw/mgf-rawinput-fix.dll" "$FIX/rawinput-fix.dll" && ! /usr/bin/grep -q NOTPROTON_MGF_GAME_FIX "$nvdf" \
+  && say ok "pbz by the Game fix row: installed over an earlier install with Steam open, the files go in, the new row stays off and the fix reads half" \
+  || say FAIL "pbz raw input: Steam open ($npopen, $(npstr), $npopenwhy, $(tail -3 "$W/pbzraw.0.log" | tr '\n' ' '))"
+[ "$npold" = half ] && [ "$npwhy" = "Why: mgf-rawinput-fix.dll in NotProton's plugins folder is missing or another build" ] \
+  && npbzr > "$W/pbzraw.1.log" 2>&1 && [ "$(npstr)" = installed ] \
+  && /usr/bin/grep -q "a row new to this fix, switched on in the game's launch options: NOTPROTON_MGF_GAME_FIX=1" "$W/pbzraw.1.log" \
+  && ! /usr/bin/grep -q 'the raw-input fix is not put in here' "$W/pbzraw.1.log" \
+  && /usr/bin/grep -qx "  raw-input fix: rawinput-fix.dll is in NotProton's plugins folder, for its Game fix row to load into PBZ.exe" "$W/pbzraw.1.log" \
+  && [ "$(/usr/bin/grep -v '^#' "$npraw/fix.txt")" = 'PBZ.exe|mgf-rawinput-fix.dll|user32.dll:GetRawInputDeviceList' ] \
+  && cmp -s "$npraw/mgf-rawinput-fix.dll" "$FIX/rawinput-fix.dll" && cmp -s "$nplug/mgf-game-fixes.dll" "$FIX/mgf-game-fixes.dll" \
+  && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX' "$nplug/mgf-4115450.uses" \
+  && /usr/bin/grep -qxF '[NOTPROTON_MGF_ENGINE]' "$nshared" && /usr/bin/grep -qxF '[NOTPROTON_MGF_GAME_FIX]' "$nshared" \
+  && /usr/bin/grep -qF '"NOTPROTON_MGF_GAME_FIX=1 NOTPROTON_MGF_ENGINE=1 NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
+  && say ok "pbz by the Game fix row: an install from before the raw-input fix reads half; installing again brings the DLL, its line of fix.txt and the loader, and switches the row on" \
+  || say FAIL "pbz raw input: install ($npold, $(npstr), $npwhy, $(tail -3 "$W/pbzraw.1.log" | tr '\n' ' '), $(cat "$nvdf" | tr '\n' ' '))"
+rm -f "$npraw/mgf-rawinput-fix.dll"
+[ "$(npstr)" = half ] && npbzr > "$W/pbzraw.2.log" 2>&1 && [ "$(npstr)" = installed ] && cmp -s "$npraw/mgf-rawinput-fix.dll" "$FIX/rawinput-fix.dll" \
+  && say ok "pbz by the Game fix row: without the DLL it reads half, and installing again brings it" \
+  || say FAIL "pbz raw input: a missing DLL ($(npstr), $(tail -2 "$W/pbzraw.2.log" 2>/dev/null | tr '\n' ' '))"
 last="$(npbzr --restore 2>/dev/null | tail -1)"
 [ "$last" = restored ] && [ "$(npstr)" = absent ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
   && [ ! -e "$nplug/mgf-4115450.uses" ] && [ ! -e "$nplug/mgf-shared.conf" ] && [ ! -e "$nplug/mgf-engine.dylib" ] \
-  && say ok "pbz in NotProton on 41303 Rosetta: restored, the row, its library and both switches gone" \
-  || say FAIL "pbz rows: restore ($last, $(npstr), $(cat "$nvdf" | tr '\n' ' '))"
+  && [ ! -e "$nplug/mgf-game-fixes" ] && [ ! -e "$nplug/mgf-game-fixes.dll" ] \
+  && say ok "pbz in NotProton on 41303 Rosetta: restored, the rows, their libraries, the raw-input fix's folder and the three switches gone" \
+  || say FAIL "pbz rows: restore ($last, $(npstr), $(cat "$nvdf" | tr '\n' ' '), $(ls "$nplug" | tr '\n' ' '))"
+npbzr > "$W/pbzraw.3.log" 2>&1 && [ "$(npstr)" = installed ] && cmp -s "$npraw/mgf-rawinput-fix.dll" "$FIX/rawinput-fix.dll" \
+  && /usr/bin/grep -qF '"NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
+  && say ok "pbz by the Game fix row: a first install brings the raw-input fix with the rest, both rows switched on" \
+  || say FAIL "pbz raw input: a first install ($(npstr), $(tail -3 "$W/pbzraw.3.log" | tr '\n' ' '), $(cat "$nvdf" | tr '\n' ' '))"
+sed -i '' 's/NOTPROTON_MGF_GAME_FIX=1 //' "$nvdf"
+[ "$(npstr)" = installed ] && npbzr > /dev/null 2>&1 && ! /usr/bin/grep -q NOTPROTON_MGF_GAME_FIX "$nvdf" \
+  && say ok "pbz by the Game fix row: the row the player switched off is not a broken fix, and installing again leaves it off" \
+  || say FAIL "pbz raw input: the player's switch ($(npstr), $(cat "$nvdf" | tr '\n' ' '))"
+# Steam maps the game to a tool the Game fix row is not for: the raw-input fix is left out again, and the
+# install says under which tool.
+nconfig="$nhome/Library/Application Support/Steam/config/config.vdf"; mkdir -p "$(dirname "$nconfig")"
+printf '"InstallConfigStore" { "Software" { "Valve" { "Steam" { "CompatToolMapping" { "4115450" { "name" "notproton-fex-41303" "config" "" "priority" "250" } } } } } }\n' > "$nconfig"
+[ "$(npstr)" = half ] && npbzr > "$W/pbzraw.4.log" 2>&1 && [ "$(npstr)" = installed ] \
+  && /usr/bin/grep -qx "note: the raw-input fix is not put in here: Steam runs the game under the tool notproton-fex-41303, where NotProton's Game fix row is not offered" "$W/pbzraw.4.log" \
+  && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE' "$nplug/mgf-4115450.uses" \
+  && say ok "pbz under a tool the Game fix row is not for: installed again with the Engine fixes row alone, and the install names the tool" \
+  || say FAIL "pbz raw input: another tool ($(npstr), $(tail -2 "$W/pbzraw.4.log" | tr '\n' ' '))"
+last="$(npbzr --restore 2>/dev/null | tail -1)"
+[ "$last" = restored ] && [ "$(npstr)" = absent ] && [ "$(cat "$nvdf")" = "$nvdf0" ] && [ ! -e "$nplug/mgf-game-fixes" ] && [ ! -e "$nplug/mgf-game-fixes.dll" ] \
+  && [ ! -e "$nplug/mgf-4115450.uses" ] && [ ! -e "$nplug/mgf-shared.conf" ] \
+  && say ok "pbz under a tool the Game fix row is not for: restore still takes the raw-input fix's folder and the loader out" \
+  || say FAIL "pbz raw input: restore under another tool ($last, $(npstr), $(ls "$nplug" | tr '\n' ' '))"
+rm -f "$nconfig"
+# A loader, or a record of the Game fix row, in NotProton's plugins folder that MacGameFix did not put there
+# would have the whole fix refused: the fix goes in with the Engine fixes row alone, the install says why,
+# and the other file is left where it is.
+mkdir -p "$nplug"
+for other in loader record; do
+  if [ "$other" = loader ]; then printf 'MZ another loader' > "$nplug/mgf-game-fixes.dll"; otherf="$nplug/mgf-game-fixes.dll"
+    otherwhy="NotProton's plugins folder has an mgf-game-fixes.dll that MacGameFix did not ship"
+  else printf '[NOTPROTON_MGF_GAME_FIX]\nlabel = by hand\n' > "$nplug/by-hand.conf"; otherf="$nplug/by-hand.conf"
+    otherwhy="another plugin file in NotProton's plugins folder already has NOTPROTON_MGF_GAME_FIX"; fi
+  othersum="$(cksum < "$otherf")"
+  npbzr > "$W/pbzraw.$other.log" 2>&1 && [ "$(npstr)" = installed ] \
+    && /usr/bin/grep -qx "note: the raw-input fix is not put in here: $otherwhy" "$W/pbzraw.$other.log" \
+    && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE' "$nplug/mgf-4115450.uses" && [ ! -e "$nplug/mgf-game-fixes" ] \
+    && last="$(npbzr --restore 2>/dev/null | tail -1)" && [ "$last" = restored ] && [ "$(npstr)" = absent ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
+    && [ "$(cksum < "$otherf")" = "$othersum" ] \
+    && say ok "pbz beside a Game fix $other MacGameFix did not put there: installed with the Engine fixes row alone, the install says why, restored, and that file left alone" \
+    || say FAIL "pbz raw input: another $other ($(npstr), $(tail -2 "$W/pbzraw.$other.log" | tr '\n' ' '))"
+  rm -f "$otherf"
+done
+rm -rf "$ntool"
 rm -f "$nhome/Library/Application Support/notproton/plugin-host.dylib"
 printf '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "4115450" { "LaunchOptions" "wrapper %%command%%" } } } } } }\n' > "$nvdf"
 ! npbz > /dev/null 2>&1 && [ ! -e "$nplug/notproton-rosetta-pipeline-cache.dylib" ] && ! /usr/bin/grep -q native "$npfx/user.reg" \
