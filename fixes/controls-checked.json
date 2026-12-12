@@ -1,6 +1,6 @@
 {
   "note": "Written by fixes/check-controls-runners.sh: the DualSense controls' checks on each CrossOver build's NotProton runner. The app's DualSense controllers row is for the tools whose build and side passed.",
-  "sources": "66b6be2077ffc2d42f2452261d070af89b26cf92cd9af73c224b885c825570e6",
+  "sources": "43d8dbf3ad6ee391cfec4d88828de98d4655418a00cf4f5648bc499f9342b624",
   "leftOut": [
     "26."
   ],
