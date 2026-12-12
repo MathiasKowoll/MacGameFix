@@ -479,6 +479,8 @@ struct Hit: Identifiable {
     /// Why, in the installer's words, when it says so on a "Why:" line: what a
     /// fix for a macOS game's app gives for a row it cannot install.
     var note: String?
+    /// Whether --status stopped on an "error:" line instead of giving a word (Fixer.Look.error).
+    var stopped = false
     /// The way the fix is in place, as its installer's --status says on a "way:" line:
     /// "plugin" (loaded by NotProton's row) or "folder" (beside the game); nil when it is not
     /// installed or its installer has one way.
@@ -543,7 +545,8 @@ struct Hit: Identifiable {
                     + "and play it with NotProton."
         }
         if state == .noCarrier {
-            return "The installer found nothing in this folder for the fix to ride on."
+            return note ?? (stopped ? "The installer stopped before it could check the fix here."
+                                    : "The installer found nothing in this folder for the fix to ride on.")
         }
         if state == .notNeeded {
             return note ?? "The installer says the fix is not needed where the game runs now."
@@ -1091,8 +1094,10 @@ enum Fixer {
         for p in prefixes { looks.append(await look(game, folder: folder, prefix: p, catalog: catalog)) }
         let state = combined(looks.map(\.state))
         let same = looks.filter { $0.state == state }
-        return Look(state: state, build: (same.first ?? looks.first)?.build,
-                    note: same.lazy.compactMap(\.note).first)
+        var look = Look(state: state, build: (same.first ?? looks.first)?.build,
+                        note: same.lazy.compactMap(\.note).first)
+        look.error = same.first { !$0.error.isEmpty }?.error ?? []
+        return look
     }
 
     /// One word for several prefixes: theirs when they agree; else a fix the
@@ -1128,6 +1133,16 @@ enum Fixer {
         var rowWhy: String? = nil
         /// The tool Steam maps the game to, from a "tool:" line.
         var tool: String? = nil
+        /// The installer's first "error:" line and the indented lines under it, as it wrote them:
+        /// why --status gave no word (a prefix whose runner it cannot find, for one). For a report,
+        /// not for the person: they name variables and paths, and some end on the line after.
+        var error: [String] = []
+        /// Only the word and the error of a look: what the agent keeps of several prefixes.
+        static func wordAndError(_ other: Look) -> Look {
+            var look = Look(state: other.state)
+            look.error = other.error
+            return look
+        }
     }
 
     static func look(_ game: Game, folder: URL, prefix: String?, catalog: URL) async -> Look {
@@ -1157,6 +1172,10 @@ enum Fixer {
         var look = Look(state: .noCarrier, build: after("Game build: "), note: after("Why: "))
         look.way = after("way: ")
         look.tool = after("tool: ")
+        if let start = output.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("error: ") }) {
+            let rest = output[(start + 1)...].prefix { $0.first == " " || $0.first == "\t" }
+            look.error = [lines[start]] + rest.map { $0.trimmingCharacters(in: .whitespaces) }
+        }
         if let row = after("plugin: ") {
             look.rowCan = row == "yes"
             if row.hasPrefix("no: ") { look.rowWhy = String(row.dropFirst(4)) }

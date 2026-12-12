@@ -1000,17 +1000,17 @@ final class Model: ObservableObject {
             // A prefix fix with a row's way too: its one place is asked whole, for the way it is
             // in and whether the row can be used there.
             let look = await Fixer.look(hit.game, folder: hit.folder, prefix: hit.chosen[0].path.path, catalog: resources)
-            (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
+            (hit.state, hit.build, hit.note, hit.stopped) = (look.state, look.build, look.note, !look.error.isEmpty)
             (hit.way, hit.rowCan, hit.rowWhy, hit.tool) = (look.way, look.rowCan, look.rowWhy, look.tool)
         } else if hit.game.needsPrefix {
             // Its reason too (the installer's "Why:"), which the row shows: FC 27's half install says
             // what is missing, and a runner it is not for says which one it needs.
             let look = await Fixer.look(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path),
                                         catalog: resources)
-            (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
+            (hit.state, hit.build, hit.note, hit.stopped) = (look.state, look.build, look.note, !look.error.isEmpty)
         } else {
             let look = await Fixer.look(hit.game, folder: hit.folder, prefix: nil, catalog: resources)
-            (hit.state, hit.build, hit.note) = (look.state, look.build, look.note)
+            (hit.state, hit.build, hit.note, hit.stopped) = (look.state, look.build, look.note, !look.error.isEmpty)
             (hit.way, hit.rowCan, hit.rowWhy, hit.tool) = (look.way, look.rowCan, look.rowWhy, look.tool)
         }
         if !hit.selectable { hit.selected = false }

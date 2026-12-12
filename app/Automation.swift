@@ -697,7 +697,7 @@ enum Agent {
                 || current.crossOverGames.contains(hit.key) { continue }
             let memoryKey = "adopt:" + hit.key
             var memory = state.games[memoryKey] ?? GameMemory()
-            let (lines, look) = await Fixer.statusRun(game, folder: hit.folder, prefix: prefixes.first, catalog: dir)
+            let look = await Fixer.look(game, folder: hit.folder, prefix: prefixes.first, catalog: dir)
             let word = look.state
             var take = false, ran = false, after = word
             var event: AgentEvent?
@@ -713,10 +713,10 @@ enum Agent {
                 take = true
             } else if word == .blocked || word == .noCarrier || word == .unknown || !look.rowCan {
                 // Not a failure of the fix: the installer's reason, once a build.
-                let error = lines.map { $0.trimmingCharacters(in: .whitespaces) }.first { $0.hasPrefix("error: ") }
                 let why = word == .noCarrier
-                    ? look.note ?? error.map { String($0.dropFirst(7)) }
-                        ?? "The installer found nothing in the game folder for the fix to ride on."
+                    ? look.note ?? (look.error.isEmpty
+                        ? "The installer found nothing in the game folder for the fix to ride on."
+                        : "The installer stopped before it could check the fix.")
                     : word == .blocked || word == .unknown
                     ? look.note ?? "The installer cannot install the fix here."
                     : "NotProton's plugins cannot load this fix here" + (look.rowWhy.map { ": " + $0 } ?? "") + "."
@@ -903,9 +903,10 @@ enum Agent {
             let onlyNotProton = inCrossOver && !game.besideTheGame
             let rowWay = game.hasRowWay && !inCrossOver
             let whole = !game.needsPrefix || (rowWay && kept.prefixes.count == 1)
+            // Asked for several prefixes, only the word and the installer's error count: no way, no row.
             let look = onlyNotProton ? Fixer.Look(state: .unknown) : whole
                 ? await Fixer.look(game, folder: folder, prefix: game.needsPrefix ? kept.prefixes.first : nil, catalog: catalogDir)
-                : Fixer.Look(state: await Fixer.status(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir))
+                : Fixer.Look.wordAndError(await Fixer.look(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir))
             var word = look.state
             // The way each kept game's fix goes in: NotProton's row for a NotProton game where it
             // can load it, the game's folder for a game played in CrossOver. A fix in place the
@@ -927,8 +928,14 @@ enum Agent {
                     event = AgentEvent(date: now, game: game.name, message: "The fix is in place.", failed: false)
                 }
             } else if word == .noCarrier {
-                event = failure(game, now, "The installer found nothing in the game folder for the fix to ride on.",
-                                output: [], catalog: catalog)
+                // Where the installer stopped on an error (FH6's prefix naming a runner NotProton had
+                // replaced, 2026-12-12), that is said, and its lines go in the report: they are for
+                // whoever reads it, not for the person (variables, paths).
+                event = failure(game, now,
+                                look.note ?? (look.error.isEmpty
+                                    ? "The installer found nothing in the game folder for the fix to ride on."
+                                    : "The installer stopped before it could check the fix; the report has its reason."),
+                                output: look.error, catalog: catalog)
             } else if refused {
                 // Not a failure of the fix, and nothing to report: the user is
                 // told the installer's reason once a build, and the window
