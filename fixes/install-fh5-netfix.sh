@@ -43,6 +43,7 @@ usage() { sed -n '3,11p' "$0" >&2; exit 1; }
 }
 
 . "$HERE/bottles.sh"
+. "$HERE/np-prefix-build.sh"
 
 PFX="${MGVF_BOTTLE:-}"
 PFX="${PFX%/}"
@@ -64,10 +65,9 @@ find_runner() {
     printf '%s\n' "${MGVF_CX%/}"
     return 0
   fi
-  local record build candidate
-  record="$(dirname "$PFX")/notproton-build"
-  [ -f "$record" ] || return 1
-  IFS= read -r build < "$record"
+  local build candidate
+  # The runner Steam's tool for the game names, else the one notproton-build says (np-prefix-build.sh).
+  build="$(np_prefix_build "$PFX" | /usr/bin/head -1)" || return 1
   [ -n "$build" ] || return 1
   candidate="$HOME/Library/Application Support/notproton/runners/crossover-$build/CrossOver"
   [ -x "$candidate/bin/wine" ] || return 1

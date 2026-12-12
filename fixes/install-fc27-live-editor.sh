@@ -146,6 +146,7 @@ usage() { sed -n '3,7p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/bottles.sh"
+. "$HERE/np-prefix-build.sh"
 . "$HERE/notproton-plugins.sh"
 
 GAME="${1%/}"
@@ -189,7 +190,7 @@ fi
 # what it runs on ("... - Rosetta" or "... - FEX"). MGVF_CX, when the app passes it, is that
 # runner's CrossOver folder.
 BUILD=""; SIDE=""
-{ IFS= read -r BUILD || true; IFS= read -r SIDE || true; } < "$(dirname "$PFX")/notproton-build"
+{ IFS= read -r BUILD || true; IFS= read -r SIDE || true; } < <(np_prefix_build "$PFX" || true)
 RUNNER="${MGVF_CX:-$HOME/Library/Application Support/notproton/runners/crossover-$BUILD/CrossOver}"
 RUNNER="${RUNNER%/}"
 right_runner() {

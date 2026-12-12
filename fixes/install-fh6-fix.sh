@@ -42,6 +42,7 @@ usage() { sed -n '3,11p' "$0" >&2; exit 1; }
 }
 
 . "$HERE/bottles.sh"
+. "$HERE/np-prefix-build.sh"
 
 PFX="${MGVF_BOTTLE:-}"
 PFX="${PFX%/}"
@@ -57,11 +58,9 @@ find_runner() {
     printf '%s\n' "${MGVF_CX%/}"
     return 0
   fi
-  local record build candidate
-  record="$(dirname "$PFX")/notproton-build"
-  if [ -f "$record" ]; then
-    IFS= read -r build < "$record"
-    [ -n "$build" ] || return 1
+  local build candidate
+  # The runner Steam's tool for the game names, else the one notproton-build says (np-prefix-build.sh).
+  if build="$(np_prefix_build "$PFX" | /usr/bin/head -1)" && [ -n "$build" ]; then
     candidate="$HOME/Library/Application Support/notproton/runners/crossover-$build/CrossOver"
     [ -x "$candidate/bin/wine" ] || return 1
     printf '%s\n' "$candidate"
@@ -284,8 +283,8 @@ fh6_np_knows_groups() {
 }
 fh6_rows_folder
 ROWS_ON=0; ROWS_NO_HOST=0
-# notproton-build's second line says what the runner runs on ("... - Rosetta" or "... - FEX").
-fh6_rosetta() { /usr/bin/sed -n 2p "$(dirname "$PFX")/notproton-build" 2>/dev/null | /usr/bin/grep -q Rosetta; }
+# The second line of what np_prefix_build says (as notproton-build's) is what the runner runs on ("... - Rosetta" or "... - FEX").
+fh6_rosetta() { np_prefix_build "$PFX" 2>/dev/null | /usr/bin/sed -n 2p | /usr/bin/grep -q Rosetta; }
 if { [ "$FH6_BUILD" = 27.0.0.41303 ] || [ "$FH6_BUILD" = 27.0.0.41428 ]; } && np_plugins_ready && fh6_rosetta \
    && [ -f "$NP_SHARED_LIBRARY" ] && [ -f "$NP_SHARED_TEMPLATE" ]; then
   # Without the plugin host the row's library loads and arms nothing, and nothing else carries those fixes

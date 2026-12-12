@@ -53,6 +53,7 @@ usage() { sed -n '3,12p' "$0" >&2; exit 1; }
 }
 
 . "$HERE/bottles.sh"
+. "$HERE/np-prefix-build.sh"
 
 # The row's way (BY NOTPROTON'S PLUGINS, below). Sourced here, before the prefix is asked for,
 # because a fix laid down ahead of the game has no prefix to ask about.
@@ -89,11 +90,9 @@ find_runner() {
     printf '%s\n' "${MGVF_CX%/}"
     return 0
   fi
-  local record build candidate
-  record="$(dirname "$PFX")/notproton-build"
-  if [ -f "$record" ]; then
-    IFS= read -r build < "$record"
-    [ -n "$build" ] || return 1
+  local build candidate
+  # The runner Steam's tool for the game names, else the one notproton-build says (np-prefix-build.sh).
+  if build="$(np_prefix_build "$PFX" | /usr/bin/head -1)" && [ -n "$build" ]; then
     candidate="$HOME/Library/Application Support/notproton/runners/crossover-$build/CrossOver"
     [ -x "$candidate/bin/wine" ] || return 1
     printf '%s\n' "$candidate"
@@ -230,7 +229,7 @@ if [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$HOME/Library/Application
   FH5_GROUP="$NP_SHARED_GROUP"
   # notproton-build: the runner's build, then what it runs on ("... - Rosetta" or "... - FEX").
   fh5_build=""; fh5_side=""
-  { IFS= read -r fh5_build || true; IFS= read -r fh5_side || true; } < "$(dirname "$PFX")/notproton-build"
+  { IFS= read -r fh5_build || true; IFS= read -r fh5_side || true; } < <(np_prefix_build "$PFX" || true)
   case "$fh5_build" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex)
     case "$fh5_side" in *Rosetta*)
       if [ -f "$NP_SUPPORT/plugin-host.dylib" ]; then
