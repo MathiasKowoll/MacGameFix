@@ -30,6 +30,26 @@
 # was withdrawn: both builds decode VP9 identically and what stable lacks is a
 # WebM demuxer.
 #
+# THE CURSOR. Both games set the cursor's position again and again, as Nioh, Nioh 2, Nioh 3 and
+# A.O.T. 3 DEMO do (Koei Tecmo's engine): almost every call asks for the position the cursor
+# already has, and Wine 11.21's server queues a WM_MOUSEMOVE for each (setcursorpos.c says the
+# whole of it, and where Proton fixed it). In both the calls come from a thread other than the
+# message pump. Loaded by NotProton's Game fix row, setcursorpos.dll skips the calls that would
+# not move the cursor (GFR_MORE), under the game's own executable. Beside the game, and on
+# CrossOver, there is the bridge alone.
+#   Wo Long, by hand on 2026-12-10: it makes them in play with no mouse in use (no mouse message
+#   reached the game after the first minute, and the calls went on). 16,863 calls skipped and
+#   69 passed on in 6 minutes, all 69 in the first minute, 50 to 60 a second in play; it felt
+#   very steady and smooth, without stutter.
+#   DYNASTY WARRIORS: ORIGINS, by hand on 2026-12-10: it makes them only at times. In the one
+#   minute of three runs in which it did, it had hidden the cursor and kept it inside a
+#   rectangle (ClipCursor), as a game does that takes the mouse for play: 2,077 calls skipped
+#   and 106 passed on (95 in 100 asked for the place the cursor had). Mouse movement alone did
+#   not bring them: none in the two minutes before, with 44 mouse messages, nor in a run of
+#   32 s with 91. In 9 minutes with a controller alone it made none, so the line did nothing
+#   there and did no harm; that run felt very fluid most of the time. Play with the mouse has
+#   not been judged by feel, and no run without the line was made the same day to compare with.
+#
 # Part of MacGameVideoFix — https://github.com/MathiasKowoll/MacGameVideoFix
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
@@ -48,7 +68,8 @@
 # MGVF-SCOPE: folder
 # MGVF-GAME: DYNASTY WARRIORS: ORIGINS | DWORIGINS.exe | 
 # MGVF-GAME: Wo Long: Fallen Dynasty | WoLong.exe | 
-# MGVF-WHY: The player needs D3D11 video interfaces D3DMetal lacks, and the decoded frame carried across to its D3D12 renderer.
+# MGVF-WHY: The player needs D3D11 video interfaces D3DMetal lacks, and the decoded frame carried across to its D3D12 renderer. By NotProton's Game fix row, a SetCursorPos that is not made when the cursor is already there spares the game a message for each call, in Wo Long throughout play and in DYNASTY WARRIORS: ORIGINS in play with the mouse.
+# MGVF-LOG: setcursorpos.log
 # MGVF-WAYS: folder plugin
 
 set -euo pipefail
@@ -116,8 +137,10 @@ status() {
 # it can be done; an install that names no way keeps the one in place. The files it uses are
 # named here: the app carries what its installers name.
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
-           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
+           "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl" "$HERE/setcursorpos.dll")
 . "$HERE/game-fix-row.sh"
+# The cursor fix, loaded beside the bridge with the game's import of SetCursorPos pointed at it.
+GFR_MORE=("$HERE/setcursorpos.dll|$GAME_EXE|user32.dll:SetCursorPos")
 gfr_setup "$GAME" "DWORIGINS.exe,WoLong.exe" "$PROXY"
 gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
@@ -156,6 +179,8 @@ case "$MODE" in
   if [ "$(status)" = installed ]; then
     if cmp -s "$LIVE" "$PROXY"; then
       echo "the bridge is already installed, nothing to do"
+      # Beside the game nothing takes the game's import of SetCursorPos (setcursorpos.c).
+      echo "  the SetCursorPos fix goes in only by NotProton's Game fix row: install with --plugin"
       exit 0
     fi
     # An older build of ours: the game's own libxess stays where it was saved,
@@ -180,6 +205,7 @@ case "$MODE" in
     cp "$PROXY" "$LIVE.new" && mv -f "$LIVE.new" "$LIVE" || {
       rm -f "$LIVE.new"; echo "error: could not replace the older build of the bridge" >&2; exit 1; }
     echo "updated: an older build of the bridge was in place; it is now this release's"
+    echo "  the SetCursorPos fix goes in only by NotProton's Game fix row: install with --plugin"
     exit 0
   fi
 
@@ -269,6 +295,8 @@ case "$MODE" in
   # Long, whose clips are WebM too); stable 26.3 needs the demuxer staged.
   echo "both games' videos are WebM: they need a CrossOver that opens it, Preview 27 as it ships, or 26.3 with the codec staged"
   echo "a log is written to the bottle's C:\\${MARKER} on each launch"
+  # Beside the game nothing takes the game's import of SetCursorPos (setcursorpos.c).
+  echo "  the SetCursorPos fix goes in only by NotProton's Game fix row: install with --plugin"
   ;;
 
 *)

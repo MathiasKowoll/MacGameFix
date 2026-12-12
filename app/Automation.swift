@@ -875,6 +875,8 @@ enum Agent {
         let placement = Libraries.Placement(chosen: Set(keptNow.crossOverGames))
         // Read once a pass: a game is looked at again when another NotProton came in.
         let notproton = NotProtonVersion.build()
+        // Whether Steam or NotProton's app is open: asked once a pass, and only when a fix is to go in.
+        var hostOpen: Bool?
         for kept in keptNow.kept {
             guard let game = games.first(where: { $0.name == kept.name }) else { continue }
             // Installed from the window only: it works for minutes (Game.byHand).
@@ -958,6 +960,16 @@ enum Agent {
                                        failed: false)
                 }
             } else {
+                // A fix that goes into NotProton's plugins folder or Steam's launch options waits until
+                // Steam and NotProton's app are closed, as adoptFound's do (the plugin install rule).
+                // Installed with Steam open over an earlier install, Phantom Blade Zero's fix put its
+                // files in and left the row new to it switched off, and read half (test-installers.sh,
+                // 2026-12-11); this loop then reported a failure and did not look again for six hours.
+                // Its memory is left as it was, so the next pass with both closed installs it.
+                if !inCrossOver && (game.hasRows || wanted == "plugin") {
+                    if hostOpen == nil { hostOpen = !NotProtonHost.open().isEmpty }
+                    if hostOpen == true { continue }
+                }
                 let out = Collected()
                 let code = await Fixer.run(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir, [],
                                            way: whole ? wanted : nil) {

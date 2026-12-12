@@ -72,10 +72,39 @@
 # decoded into the caller's system-memory samples, where CrossOver's own offers
 # no NV12); in the game it has not been played yet.
 #
+# The raw-input fix (rawinput-fix.c), on NotProton's 41303 runner on Rosetta and only where
+# every NotProton in Steam loads a Windows DLL from a row. The game asks user32 for the list
+# of raw input devices from its game thread, and in Wine 11.21 a call made more than two
+# seconds after the last scan scans the devices again, in the thread that calls.
+# rawinput-fix.dll, which NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1) loads from
+# plugins/mgf-game-fixes/4115450, takes the game's import of GetRawInputDeviceList and keeps
+# that scan on a thread of its own. Measured on 2026-12-10 on that runner: without it 588 of
+# the game's 10,066 calls took 1 ms or longer in 1,357 s (26 a minute, the longest 24.3 ms);
+# with it, in three runs played with a controller, 38 of 26,924 in 3,632 s (0.6 a minute),
+# 8 of 3,724 in 537 s (0.9) and 34 of 10,928 in 1,497 s (1.4), the longest 30.2 ms. The DLL
+# moves the scan to its own thread and does not make it cheaper, and a call of the game that
+# begins while that thread is in a scan waits for it: 51 of the 72 slow calls of the first
+# and third run began that way. In the third run Wine's server was slow for another reason
+# from the tenth minute to the exit, at its worst for about ten minutes, in which the thread's
+# scans took 10 to 30 ms on average in each minute (4 to 6 ms before, 10 to 15 ms in the six
+# minutes after); that slowing rose with the DLL loaded, had only partly eased when the game
+# was quit, and was seen once the same day without it. The game ran each time with the DLL
+# loaded and closed normally: this DLL's log of the first and third run ends with its exit
+# line, and the counting DLL's log has the second run's exit (this DLL's log of that run was
+# overwritten by the third). In those runs a counting DLL stood in front of it and the files
+# were put there by hand: laid down by this installer it has not been run in the game. Not measured:
+# whether the frames as a whole are steadier. Anywhere else the fix is complete without it,
+# and the install says that it is not put in. MGF_RAWINPUT_FIX=0 in the launch options keeps
+# the DLL's thread from calling user32. Wine has the cause fixed from 11.22 (c63da7c412);
+# with a runner built from that, this part can go.
+# By either way in (TWO WAYS IN, below), and ahead of the game, the DLL and fix.txt go into the
+# same folder, plugins/mgf-game-fixes/4115450, where the row's way keeps its own files too.
+#
 # MGVF-SCOPE: prefix
 # MGVF-INSTRUCTIONS: pbz-instructions.md
 # MGVF-GAME: Phantom Blade Zero | PBZ.exe | platform/steam
-# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. Under NotProton the runtime and the decoder go in by a row of the game's own, which NotProton applies at each start and which is laid down before Steam has the game; not played that way yet.
+# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. There, by NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1), a DLL also keeps Wine's rescan of the raw input devices, which the game's own calls set off in its game thread about every two seconds, on a thread of its own; whether play as a whole is smoother was not measured. Under NotProton the runtime and the decoder go in by a row of the game's own, which NotProton applies at each start and which is laid down before Steam has the game; not played that way yet.
+# MGVF-LOG: rawinput-fix.log
 # MGVF-WAYS: folder plugin
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
@@ -165,12 +194,51 @@ if [ -n "$PFX" ] && { [ -f "$(dirname "$PFX")/notproton-build" ] || [ "$AHEAD" =
 # its plugin host, only. That runner keeps NotProton's own ntdll.so, so there the row is what
 # shows the game the CPU (played on 2026-11-25), and the CPUID value below goes unread.
 ROWS_ON=0; ROWS_NO_HOST=0; pbz_build=""; pbz_side=""
-# The registry way's rows: PBZ's note of the shared Engine fixes row. Set here, and set again once
-# game-fix-row.sh, which sources notproton-plugins.sh afresh for the row's way, hands back.
+# The raw-input fix (above), which only NotProton's Game fix row loads: RAW_ON=1 where it goes in,
+# which is wherever the Engine fixes row goes in (ROWS_ON=1), every NotProton in Steam loads a
+# Windows DLL from a row, and NotProton's plugins folder has no loader and no Game fix record that
+# MacGameFix did not put there, which would make np_plugins_preflight refuse the whole fix
+# (pbz_raw_free). The tool Steam runs the game under is not asked, as it is not asked for the
+# Engine fixes row, and ahead of the game there is no tool to ask. NotProton offers the Engine
+# fixes row only on its Rosetta tools (np-plugin-shared.conf), but the Game fix row there and under
+# its CrossOver 26 tool too (notproton-26*): a game mapped to that tool after the install gets the
+# raw-input fix without the Engine fixes row, untested. Anywhere else RAW_WHY is what the install
+# says of it, and the status does not count it.
+RAW_ON=0; RAW_WHY=""
+# Whether NotProton's plugins folder is free for the Game fix row's loader and record: else RAW_WHY
+# says why, and the rest of the fix goes in without the raw-input part.
+pbz_raw_free() {
+  if [ -f "$NP_PLUGINS/mgf-game-fixes.dll" ] && ! np_lib_ours "$HERE/mgf-game-fixes.dll"; then
+    RAW_WHY="NotProton's plugins folder has an mgf-game-fixes.dll that MacGameFix did not ship"; return 1
+  fi
+  # Matched in the shell, not by a pipe into grep -q (game-fix-row.sh says why). The newlines around
+  # the list are written out, as $(...) drops the last one.
+  case "
+$(np_other_records)
+" in
+    *"
+NOTPROTON_MGF_GAME_FIX
+"*) RAW_WHY="another plugin file in NotProton's plugins folder already has NOTPROTON_MGF_GAME_FIX"; return 1 ;;
+  esac
+  return 0
+}
+# The Game fix row and its loader beside the Engine fixes row: where the raw-input fix goes in, and
+# at every removal, which takes them out wherever an install put them in, whether or not they could
+# go in now.
+pbz_raw_rows() {
+  NP_SHARED_LIBRARIES=()
+  if [ "$RAW_ON" = 1 ] || [ "$ACTION" = --restore ]; then
+    NP_SHARED_USES="$NP_SHARED_USES NOTPROTON_MGF_GAME_FIX"; NP_SHARED_LIBRARIES=("$HERE/mgf-game-fixes.dll")
+  fi
+}
+# The registry way's rows: PBZ's note of the shared Engine fixes row, and of the Game fix row with
+# the raw-input fix. Set here, set again once RAW_ON is known, and set again once game-fix-row.sh,
+# which sources notproton-plugins.sh afresh for the row's way, hands back.
 pbz_rows_setup() {
   np_plugins_setup "$APPID" "$PFX" "$HERE/np-plugin-pbz.conf"
   NP_SHARED_TEMPLATE="$HERE/np-plugin-shared.conf"; NP_SHARED_LIBRARY="$HERE/mgf-engine.dylib"
   NP_SHARED_USES="NOTPROTON_MGF_ENGINE"; NP_SHARED_GROUP=""
+  pbz_raw_rows
   # The group "MacGameFix" where NotProton knows groups, as F1 25's rows (install-f125-swofty.sh).
   local run
   for run in "$PBZ_STEAM"/compatibilitytools.d/notproton-*/run; do
@@ -202,6 +270,11 @@ if [ "$NOTPROTON" = 1 ]; then
     esac ;;
   esac
 fi
+if [ -n "$BOTTLE" ]; then RAW_WHY="only NotProton's Game fix row loads it, and a CrossOver bottle has no such row"
+elif [ "$ROWS_ON" = 0 ]; then RAW_WHY="only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 runner on Rosetta, with its plugin host"
+elif ! np_knows_dll_rows; then RAW_WHY="the NotProton in Steam does not load a Windows DLL from a row: update NotProton"
+elif ! pbz_raw_free; then :
+else RAW_ON=1; pbz_rows_setup; fi
 PBZ_NO_HOST_WHY="NotProton's plugin host is not installed, so its Engine fixes row cannot show the game's copy protection the CPU it checks for (CPUID leaf 7, CLWB, RDPID), and nothing else does on this runner. ${NP_HOST_NEEDED:-}"
 
 # bottles.sh answers from user.reg without starting wine, and edits a prefix's.
@@ -397,13 +470,58 @@ cache_restore() {
 }
 
 # Whether the fix is in by NotProton's row of the game's own (game-fix-row.sh, gfs_setup, below):
-# its folder in NotProton's plugins folder, or the game's record, mgf-<app id>.conf. Not the
-# registry way's note of the Engine fixes row (mgf-<app id>.uses), nor the record of the switches
-# and their journal beside the prefix, which both ways keep under the same names
+# what only that way puts in its folder in NotProton's plugins folder (the row's template, the DLLs
+# NotProton copies, the prefix's own files kept aside), or the game's record, mgf-<app id>.conf.
+# Not the registry way's note of the Engine fixes row (mgf-<app id>.uses), nor the record of the
+# switches and their journal beside the prefix, which both ways keep under the same names
 # (notproton-plugins.sh): read as the row's, they made a fix installed and played the registry way
-# on 2026-11-25 read as in place both ways.
+# on 2026-11-25 read as in place both ways. Nor the folder alone: the raw-input fix's DLL and
+# fix.txt are in it by either way, and an install from a catalog before the row's way left them
+# there with the registry way.
 pbz_stage_in() {
-  [ -n "${GFR_DIR:-}" ] && { [ -e "$GFR_DIR" ] || [ -f "$PLUGINS/mgf-${GFR_APPID:-$APPID}.conf" ]; }
+  [ -n "${GFR_DIR:-}" ] || return 1
+  [ -e "$GFR_DIR/row.template" ] || [ -e "$GFR_DIR/system32" ] || [ -e "$GFR_DIR/stock" ] || [ -f "$PLUGINS/mgf-${GFR_APPID:-$APPID}.conf" ]
+}
+
+# The raw-input fix's files, by either way: the DLL and fix.txt as game-fix-row.sh writes them
+# (gfr_payload, gfr_manifest), in the game's folder in NotProton's plugins folder (PBZ_RAW_DIR, set
+# with the row's way below). The Game fix row, its loader and its switch are NotProton's rows'
+# (pbz_raw_rows).
+pbz_raw_in() {
+  local src name
+  /bin/mkdir -p "$PBZ_RAW_DIR" || return 1
+  # Renamed into place, so a game still running keeps the DLL it loaded.
+  while IFS='|' read -r src name; do
+    [ -f "$src" ] || { echo "error: $(basename "$src") is not beside this script" >&2; return 1; }
+    cmp -s "$src" "$PBZ_RAW_DIR/$name" && continue
+    cp -p "$src" "$PBZ_RAW_DIR/$name.mgf-new" && mv -f "$PBZ_RAW_DIR/$name.mgf-new" "$PBZ_RAW_DIR/$name" || return 1
+  done < <(gfr_payload)
+  gfr_manifest > "$PBZ_RAW_DIR/fix.txt.mgf-new" && mv -f "$PBZ_RAW_DIR/fix.txt.mgf-new" "$PBZ_RAW_DIR/fix.txt" || return 1
+  echo "  raw-input fix: rawinput-fix.dll is in NotProton's plugins folder, for its Game fix row to load into $EXE"
+}
+# installed, outdated (the DLL there is another build) or half, with a "Why:" line on stderr.
+pbz_raw_word() {
+  local src name
+  while IFS='|' read -r src name; do
+    [ -f "$PBZ_RAW_DIR/$name" ] || { echo "Why: $name, the raw-input fix, is not in NotProton's plugins folder" >&2; echo half; return; }
+  done < <(gfr_payload)
+  [ "$(cat "$PBZ_RAW_DIR/fix.txt" 2>/dev/null)" = "$(gfr_manifest)" ] || { echo "Why: fix.txt in NotProton's plugins folder is not what this fix writes" >&2; echo half; return; }
+  while IFS='|' read -r src name; do
+    cmp -s "$src" "$PBZ_RAW_DIR/$name" || { echo "Why: $name in NotProton's plugins folder is another build: install to update" >&2; echo outdated; return; }
+  done < <(gfr_payload)
+  echo installed
+}
+# Out with the registry way: the folder goes as game-fix-row.sh's restore takes it (the DLL's log is
+# in it), and NotProton's folder of game folders with the last of them. Not where the row's way is
+# in place: the folder and the files are its, and go with it (gfs_restore).
+pbz_raw_out() {
+  [ -n "${PBZ_RAW_DIR:-}" ] && [ -e "$PBZ_RAW_DIR" ] || return 0
+  pbz_stage_in && return 0
+  /bin/rm -rf "$PBZ_RAW_DIR" || return 1
+  if [ -d "$PLUGINS/mgf-game-fixes" ] && [ -z "$(/bin/ls "$PLUGINS/mgf-game-fixes" | /usr/bin/grep -v '^mgf-game-fixes\.log$')" ]; then
+    /bin/rm -rf "$PLUGINS/mgf-game-fixes"
+  fi
+  return 0
 }
 
 # What the registry way alone leaves: an override value for PBZ.exe, CrossOver's decoder kept
@@ -427,7 +545,8 @@ pbz_ntdll_note() {
     || echo "note: this runner's ntdll.so does not read $CPUID_NAME; put the Rosetta improvement in it."
 }
 
-# The row's files only: a row the player switched off is not a broken fix.
+# The rows' files only: a row the player switched off is not a broken fix. The raw-input fix's own
+# files are asked last (pbz_raw_word).
 rows_ok() { [ "$ROWS_ON" = 0 ] || [ "$(np_plugins_status | tail -1)" = installed ]; }
 
 status() {
@@ -437,11 +556,13 @@ status() {
   # what this way alone writes says it is here.
   if [ -n "$PFX" ] && pbz_stage_in && ! pbz_registry_own; then echo absent; return; fi
   n="$(present)"
-  if [ "$n" -eq "$COUNT" ] && decoder_placed && { [ "$NOTPROTON" = 0 ] || cache_on; } && rows_ok && [ "$ROWS_NO_HOST" = 0 ]; then echo installed
+  if [ "$n" -eq "$COUNT" ] && decoder_placed && { [ "$NOTPROTON" = 0 ] || cache_on; } && rows_ok && [ "$ROWS_NO_HOST" = 0 ]; then
+    if [ "$RAW_ON" = 1 ]; then pbz_raw_word; else echo installed; fi
   elif [ "$n" -gt 0 ] || decoder_placed || { [ "$NOTPROTON" = 1 ] && cache_any; }; then
     if [ "$n" -eq "$COUNT" ] && decoder_placed; then
       if [ "$NOTPROTON" = 1 ] && ! cache_on; then echo "Why: the pipeline cache is not on in NotProton" >&2
       elif [ "$ROWS_NO_HOST" = 1 ]; then echo "Why: everything else is in place, but $PBZ_NO_HOST_WHY" >&2
+      elif [ "$RAW_ON" = 1 ]; then echo "Why: NotProton's Engine fixes row, or the Game fix row that loads the raw-input fix, is not in place for the game" >&2
       else echo "Why: NotProton's Engine fixes row is not in place for the game" >&2; fi
     fi
     echo half
@@ -458,13 +579,27 @@ pbz_preflight() {
     [ -f "$CACHE_LIB" ] && [ -f "$OPTIONS" ] || { echo "error: the pipeline cache's files are not beside this script" >&2; return 1; }
     cache_options preflight >/dev/null || return 1
   fi
+  if [ "$RAW_ON" = 1 ] && [ ! -f "$HERE/rawinput-fix.dll" ]; then echo "error: rawinput-fix.dll is not beside this script" >&2; return 1; fi
   return 0
 }
 # And a removal: the prefix idle, and Steam closed where the cache's switch is to come out.
 pbz_restore_preflight() {
   if [ -n "$PFX" ]; then prefix_stopped "$PFX" || return 1; fi
   if [ "$NOTPROTON" = 1 ] && [ -f "$JOURNAL" ]; then cache_options preflight >/dev/null || return 1; fi
-  return 0
+  pbz_restore_steam
+}
+# Steam closed where a removal has switches to take out of the game's launch options: those a
+# journal says an install switched on, the pipeline cache's ($JOURNAL) and NotProton's rows'
+# ($NP_JOURNAL). steam-launch-options.pl refuses to edit the options while Steam runs. Until
+# 2026-12-11 the registry way's removal went on past that refusal: it took the values and the
+# decoder out, left the rows and their switches on, and said only that some values could not be
+# taken out (in a throwaway home).
+pbz_restore_steam() {
+  [ "$NOTPROTON" = 1 ] || return 0
+  [ -f "$JOURNAL" ] || [ -f "$NP_JOURNAL" ] || return 0
+  np_steam_running || return 0
+  echo "error: Quit Steam first: the fix's switches come out of the game's launch options, which Steam rewrites when it quits. Nothing was changed." >&2
+  return 1
 }
 
 # TWO WAYS IN, in a prefix NotProton keeps. As this script has always done it, the registry way:
@@ -494,7 +629,8 @@ pbz_restore_preflight() {
 # Steam has the game and NotProton has made its prefix: the menu-bar agent's (Agent.adoptFound).
 # Until then the game starts with the rows the app switches on (RowsByGame), without the cache.
 if [ -n "$PFX" ]; then
-  GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/steam-launch-options.pl" "$DECODER" "$CACHE_LIB")
+  GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/steam-launch-options.pl" "$DECODER" "$CACHE_LIB" \
+    "$HERE/np-plugin-shared.conf" "$HERE/mgf-game-fixes.dll" "$HERE/rawinput-fix.dll")
   . "$HERE/game-fix-row.sh"
   gfs_setup "$PFX" NOTPROTON_MGF_PBZ_DLLS "Visual C++ runtime and H.264 decoder" \
     "The game quits on Wine's Visual C++ runtime, and its menu video stays black." \
@@ -503,14 +639,36 @@ if [ -n "$PFX" ]; then
   # Only the row's own files say it is in place (pbz_stage_in), not those it shares with the
   # registry way.
   gfs_present() { pbz_stage_in; }
-  # The Engine fixes row in the game's record, as the registry way has it in its note.
-  if [ "$ROWS_ON" = 1 ]; then
+  # The row's way taken out, by a removal or by an install that moves the fix beside the game: with
+  # both shared rows and the Game fix row's loader, wherever an install put them in, whether or not
+  # they could go in now. With only those of this runner, an install --folder after the game left
+  # the 41303 runner left mgf-engine.dylib and mgf-game-fixes.dll in the plugins folder, named by no
+  # descriptor (2026-12-11, in a throwaway home).
+  gfr_restore() {
+    NP_SHARED_TEMPLATE="$HERE/np-plugin-shared.conf"; NP_SHARED_LIBRARY="$HERE/mgf-engine.dylib"
+    NP_SHARED_USES="NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX"; NP_SHARED_LIBRARIES=("$HERE/mgf-game-fixes.dll")
+    gfs_restore
+  }
+  # The raw-input fix as game-fix-row.sh's Game fix row way lays a fix (gfr_payload, gfr_manifest),
+  # into the same folder by either way: one line of fix.txt, which has the loader point PBZ.exe's
+  # import of GetRawInputDeviceList at the DLL. Steam's Play starts two PBZ.exe, a small starter and
+  # the game, and both take the row's loader and the DLL (the loader's log, 2026-12-10); the starter
+  # does not import the function, and there the DLL does nothing.
+  GFR_EXES="$EXE"; GFR_DLL="$HERE/rawinput-fix.dll"; GFR_REDIRECT="user32.dll:GetRawInputDeviceList"
+  PBZ_RAW_DIR="${GFR_DIR:-$NP_PLUGINS/mgf-game-fixes/$APPID}"
+  # The Engine fixes row in the game's record, as the registry way has it in its note, and the Game
+  # fix row with the raw-input fix; at a removal both, whatever goes in now (pbz_raw_rows).
+  if [ "$ROWS_ON" = 1 ] || [ "$ACTION" = --restore ]; then
     NP_SHARED_TEMPLATE="$HERE/np-plugin-shared.conf"; NP_SHARED_LIBRARY="$HERE/mgf-engine.dylib"
     NP_SHARED_USES="NOTPROTON_MGF_ENGINE"
+    pbz_raw_rows
   fi
+  # What the install says where the raw-input fix does not go in.
+  pbz_raw_note() { [ "$RAW_ON" = 1 ] || echo "note: the raw-input fix is not put in here: $RAW_WHY"; }
   # What the row's way needs beside the row, once the game has its prefix.
   gfr_also_install() {
     cache_install || return 1
+    if [ "$RAW_ON" = 1 ]; then pbz_raw_in || return 1; else pbz_raw_note; fi
     [ "$ROWS_ON" = 0 ] || return 0
     if ! user_reg_edit "$PFX" set "$ENV_KEY" "$CPUID_NAME" "$CPUID_DATA" || ! user_reg_has_value "$PFX" "$ENV_KEY" "$CPUID_NAME"; then
       echo "error: could not write $CPUID_NAME into $PFX/user.reg" >&2; return 1
@@ -523,6 +681,7 @@ if [ -n "$PFX" ]; then
     elif [ "$ROWS_ON" = 0 ] && ! user_reg_has_value "$PFX" "$ENV_KEY" "$CPUID_NAME"; then
       echo "Why: the CPUID value for $EXE is not in the prefix's registry" >&2; echo half
     elif [ "$ROWS_NO_HOST" = 1 ]; then echo "Why: everything else is in place, but $PBZ_NO_HOST_WHY" >&2; echo half
+    elif [ "$RAW_ON" = 1 ]; then pbz_raw_word
     else echo installed; fi
   }
   gfr_also_restore() {
@@ -530,14 +689,18 @@ if [ -n "$PFX" ]; then
     if user_reg_has_value "$PFX" "$ENV_KEY" "$CPUID_NAME"; then user_reg_edit "$PFX" delete "$ENV_KEY" "$CPUID_NAME" || return 1; fi
     return 0
   }
-  # Ahead, the pipeline cache's library and descriptor alone: the game has no launch options yet.
+  # Ahead, the pipeline cache's library and descriptor alone, the game having no launch options yet,
+  # and the raw-input fix's files; they go out with the row's folder (gfs_restore).
   gfr_also_ahead() {
     case "$1" in
-    install) cache_lay ;;
+    install)
+      cache_lay || return 1
+      if [ "$RAW_ON" = 1 ]; then pbz_raw_in; else pbz_raw_note; fi ;;
     restore) cache_restore ;;
     status)
-      if cache_plugin_ok; then echo installed
-      else echo "Why: the pipeline cache's library or descriptor is not in NotProton's plugins folder" >&2; echo half; fi ;;
+      if ! cache_plugin_ok; then echo "Why: the pipeline cache's library or descriptor is not in NotProton's plugins folder" >&2; echo half
+      elif [ "$RAW_ON" = 1 ]; then pbz_raw_word
+      else echo installed; fi ;;
     esac
   }
   if [ "$AHEAD" = 0 ] && [ "${GFR_INNER:-0}" != 1 ]; then
@@ -558,17 +721,30 @@ case "$ACTION" in
       gone=1
       if [ -n "$PFX" ]; then prefix_stopped "$PFX" || exit 1; fi
       if [ "$NOTPROTON" = 1 ] && [ -f "$JOURNAL" ]; then cache_options preflight >/dev/null || exit 1; fi
+      # Asked again here: this removal also runs inside an install that moves the fix to the row's
+      # way (game-fix-row.sh), which asked only what an install asks. Not where the row's way is in
+      # place too: the rows' switches and their journal are that way's and stay.
+      if [ -z "$PFX" ] || ! pbz_stage_in; then pbz_restore_steam || exit 1; fi
       [ "$NOTPROTON" = 0 ] || cache_restore || gone=0
+      rows_out=1
       if [ "$NOTPROTON" = 1 ] && { [ -f "$NP_CONF" ] || [ -f "$NP_SWITCHED" ] || [ -f "$NP_JOURNAL" ]; }; then
         if [ -n "$PFX" ] && pbz_stage_in; then
           # The row's way is in place too, and an install is moving the fix there: the record of
           # the switches and their journal are the row's now, under the same names, and stay.
-          # Only this way's note goes, and the Engine fixes row's games are written again.
+          # Only this way's note goes, and the shared rows' games are written again. The raw-input
+          # fix's files and the Game fix row's loader stay with the row's way.
           rm -f "$NP_CONF"; np_shared_write || gone=0
         else
-          np_plugins_restore || gone=0
+          # With the Engine fixes row, the Game fix row's loader where no other game's row names it
+          # (pbz_raw_rows), and the switches from their journal, the Game fix row's among them.
+          np_plugins_restore || { gone=0; rows_out=0; }
         fi
       fi
+      # The raw-input fix's DLL and fix.txt, from an install of either catalog, whether or not they
+      # could go in now. Not where the rows stayed (np_plugins_restore failed, as it does where the
+      # launch options cannot be written): the Game fix row is still switched on, and its folder keeps
+      # the DLL, fix.txt and the log.
+      if [ "$NOTPROTON" = 1 ] && [ "$rows_out" = 1 ]; then pbz_raw_out || gone=0; fi
       decoder_out
       if [ -n "$PFX" ]; then
         while IFS='|' read -r key name data; do
@@ -617,7 +793,9 @@ if [ -n "$PFX" ]; then
   done < <(values)
   echo "  $COUNT values written for $EXE only, into the prefix's user.reg"
   [ "$NOTPROTON" = 0 ] || cache_install || exit 1
-  if [ "$ROWS_ON" = 1 ]; then np_plugins_install || exit 1
+  if [ "$ROWS_ON" = 1 ]; then
+    np_plugins_install || exit 1
+    if [ "$RAW_ON" = 1 ]; then pbz_raw_in || exit 1; fi
   elif [ "$ROWS_NO_HOST" = 1 ]; then echo "note: not complete: $PBZ_NO_HOST_WHY"
   elif [ "$NOTPROTON" = 1 ]; then
     # Without the row, only the Rosetta improvement's ntdll.so reads the value.
@@ -640,4 +818,5 @@ else
   /usr/bin/grep -aqF "$CPUID_NAME" "$cx/lib/wine/x86_64-unix/ntdll.so" 2>/dev/null \
     || echo "note: this CrossOver's ntdll.so does not read $CPUID_NAME; put the Rosetta improvement in it."
 fi
+[ "$RAW_ON" = 1 ] || echo "note: the raw-input fix is not put in here: $RAW_WHY"
 echo "installed"

@@ -250,12 +250,13 @@ until you turn it on, and the fixes stay in the games' own folders as before.
   `io.github.macgamefix.agent`) that starts when you log in and looks at the
   marked games every two minutes. When Steam updates or verifies a game and its
   fix is gone, the agent installs it again. It waits until the game is closed
-  and Steam has finished writing it. A fix made for each build of the game,
-  Cyberpunk 2077's, waits after an update for a catalog that carries a recipe
-  for the new build, and is installed when one arrives. When its installer
-  will not install it, on an app changed outside MacGameFix or a Mac it is not
-  for, the agent says why once for that build, runs nothing, and reports no
-  failure.
+  and Steam has finished writing it. A fix that goes into NotProton's plugins
+  or Steam's launch options also waits until Steam and NotProton are closed. A
+  fix made for each build of the game, Cyberpunk 2077's, waits after an update
+  for a catalog that carries a recipe for the new build, and is installed when
+  one arrives. When its installer will not install it, on an app changed
+  outside MacGameFix or a Mac it is not for, the agent says why once for that
+  build, runs nothing, and reports no failure.
 - **The menu bar.** The agent lives there as a raccoon. Its menu is a summary,
   however many games are marked: how many fixes are in place, to review,
   waiting for a recipe, or not looked at yet. A count you can act

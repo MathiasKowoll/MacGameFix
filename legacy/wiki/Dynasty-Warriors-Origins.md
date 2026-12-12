@@ -182,6 +182,54 @@ One idea that has not been built, if this is not enough: converting on the GPU,
 by uploading the two NV12 planes and doing the colour conversion in a compute
 shader.
 
+## The cursor, by NotProton's Game fix row (2026-12-10)
+
+At times the game sets the cursor's position again and again,
+as [Wo Long](Wo-Long-Fallen-Dynasty.md), [Nioh](Nioh.md), [Nioh 2](Nioh-2.md),
+[Nioh 3](Nioh-3.md) and [A.O.T. 3 DEMO](A-O-T-3-Demo.md) do: all of them use
+Koei Tecmo's engine. Almost every call asks for the position the cursor already
+has. Wine 11.21's server, which NotProton's runners are built from, queues a
+`WM_MOUSEMOVE` for each one, so the game has a message to handle for every
+call. In the runs below it did so only while it had hidden the cursor and kept
+it inside a rectangle, as a game does that takes the mouse for play. Mouse
+movement alone did not bring the calls, and played with a controller alone the
+game made none.
+
+`setcursorpos.dll` (`fixes/setcursorpos.c`, the demo's DLL, unchanged) skips a
+`SetCursorPos` whose target is where the cursor already is, and passes every
+other on to user32. Only NotProton's Game fix row can point the game's import at
+it: the installer adds the line
+`DWORIGINS.exe|mgf-setcursorpos.dll|user32.dll:SetCursorPos` to the game's
+`fix.txt`, beside the bridge's. Installed beside the game, or on CrossOver,
+there is the bridge alone.
+
+Measured by hand on 2026-12-10, on NotProton with Preview 27 (27.0.0.41303),
+with the line added to `fix.txt` and the DLL in `fixes/`, in three runs:
+
+- **Three minutes, the calls in the third.** 2,077 calls skipped and 106 passed
+  on. A DLL in front that only counts saw 2,184 `SetCursorPos` calls, 2,078 of
+  them (95 in 100) for the place the cursor had, all in that third minute and
+  none from the game's message pump. In the same minute the game called
+  `ShowCursor` 1,521 times, every time to hide it and 1,518 of them changing
+  nothing, and `ClipCursor` 396 times, 394 of them for the rectangle already in
+  force; this DLL touches neither. In the two minutes before, the game took 44
+  mouse messages, gave `ClipCursor` no rectangle and made no `SetCursorPos`
+  call.
+- **32 seconds.** 91 mouse messages, no rectangle, no `SetCursorPos` call.
+- **Nine minutes, a controller alone.** Two mouse messages in the first minute
+  and none after, no `SetCursorPos` call at all, so the line did nothing, and
+  did no harm: the game closed normally. That run felt very fluid most of the
+  time.
+
+What is not known: how play with the mouse feels with the line, since the runs
+have one minute of it; what the line changes by feel, since no run without it
+was made the same day; and what the hand was doing in each minute, which the
+logs do not say.
+
+The fix for every game is Proton's change to the server (ValveSoftware/wine
+`cb7dbb5605`, by Paul Gofman of CodeWeavers). Once NotProton's runners carry
+it, this DLL can go.
+
 ## Caveats
 
 - **Do not use this on a game with anti-cheat.** It patches a running
