@@ -758,16 +758,6 @@
           "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0009-mmdevapi-setupapi-endpoints.patch"
         },
         {
-          "name": "0010-setupapi-base-containerid-wchar.patch",
-          "file": "engine/patches/wine-11.23/0010-setupapi-base-containerid-wchar.patch",
-          "subject": "SetupDiGetDeviceRegistryPropertyA returns SPDRP_BASE_CONTAINERID as a WCHAR string, as Windows does",
-          "modules": [
-            "setupapi"
-          ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0010-setupapi-base-containerid-wchar.patch"
-        },
-        {
           "name": "0011-xaudio2-mastering-voice-device.patch",
           "file": "engine/patches/wine-11.23/0011-xaudio2-mastering-voice-device.patch",
           "subject": "An XAudio2 mastering voice opens the device the game names, not the default one",

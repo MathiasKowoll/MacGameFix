@@ -73,7 +73,6 @@
   "wine-11.23/0007-hidclass-xinput.patch": "A pad with a haptics collection is also offered to XInput",
   "wine-11.23/0008-xinput-sony-order.patch": "XInput reads a Sony pad's own descriptor in Sony's order",
   "wine-11.23/0009-mmdevapi-setupapi-endpoints.patch": "Audio endpoints are listed through SetupAPI as Windows lists them, with the pad's container",
-  "wine-11.23/0010-setupapi-base-containerid-wchar.patch": "SetupDiGetDeviceRegistryPropertyA returns SPDRP_BASE_CONTAINERID as a WCHAR string, as Windows does",
   "wine-11.23/0011-xaudio2-mastering-voice-device.patch": "An XAudio2 mastering voice opens the device the game names, not the default one",
   "wine-11.23/0012-winecoreaudio-edge-output-name.patch": "An Edge shown as a DualSense has the DualSense's audio device on a cable too",
   "wine-11.23/0013-winebus-dualshock4.patch": "The pad shown to a game as a USB DualShock 4 (pad_as=dualshock4)",
