@@ -674,8 +674,8 @@
           "modules": [
             "winebus.sys"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0001-winebus.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0001-winebus.patch"
         },
         {
           "name": "0002-winecoreaudio.patch",
@@ -684,8 +684,8 @@
           "modules": [
             "winecoreaudio.drv"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0002-winecoreaudio.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0002-winecoreaudio.patch"
         },
         {
           "name": "0003-mmdevapi.patch",
@@ -694,8 +694,8 @@
           "modules": [
             "mmdevapi"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0003-mmdevapi.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0003-mmdevapi.patch"
         },
         {
           "name": "0004-winebus-bluetooth.patch",
@@ -704,8 +704,8 @@
           "modules": [
             "winebus.sys"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0004-winebus-bluetooth.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0004-winebus-bluetooth.patch"
         },
         {
           "name": "0005-winecoreaudio-bluetooth.patch",
@@ -714,8 +714,8 @@
           "modules": [
             "winecoreaudio.drv"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0005-winecoreaudio-bluetooth.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0005-winecoreaudio-bluetooth.patch"
         },
         {
           "name": "0006-winebus-xinput-and-triggers.patch",
@@ -724,8 +724,8 @@
           "modules": [
             "winebus.sys"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0006-winebus-xinput-and-triggers.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0006-winebus-xinput-and-triggers.patch"
         },
         {
           "name": "0007-hidclass-xinput.patch",
@@ -734,8 +734,8 @@
           "modules": [
             "hidclass.sys"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0007-hidclass-xinput.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0007-hidclass-xinput.patch"
         },
         {
           "name": "0008-xinput-sony-order.patch",
@@ -744,8 +744,8 @@
           "modules": [
             "xinput1_3"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0008-xinput-sony-order.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0008-xinput-sony-order.patch"
         },
         {
           "name": "0009-mmdevapi-setupapi-endpoints.patch",
@@ -754,8 +754,8 @@
           "modules": [
             "mmdevapi"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0009-mmdevapi-setupapi-endpoints.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0009-mmdevapi-setupapi-endpoints.patch"
         },
         {
           "name": "0011-xaudio2-mastering-voice-device.patch",
@@ -764,8 +764,8 @@
           "modules": [
             "xaudio2_7"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0011-xaudio2-mastering-voice-device.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0011-xaudio2-mastering-voice-device.patch"
         },
         {
           "name": "0012-winecoreaudio-edge-output-name.patch",
@@ -774,8 +774,8 @@
           "modules": [
             "winecoreaudio.drv"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0012-winecoreaudio-edge-output-name.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0012-winecoreaudio-edge-output-name.patch"
         },
         {
           "name": "0013-winebus-dualshock4.patch",
@@ -784,8 +784,8 @@
           "modules": [
             "winebus.sys"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0013-winebus-dualshock4.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0013-winebus-dualshock4.patch"
         },
         {
           "name": "0014-winebus-trigger-replace-and-live-settings.patch",
@@ -794,8 +794,8 @@
           "modules": [
             "winebus.sys"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0014-winebus-trigger-replace-and-live-settings.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0014-winebus-trigger-replace-and-live-settings.patch"
         },
         {
           "name": "0016-winebus-rumble-flag-0x02-keeps-the-motors.patch",
@@ -804,8 +804,8 @@
           "modules": [
             "winebus.sys"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0016-winebus-rumble-flag-0x02-keeps-the-motors.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0016-winebus-rumble-flag-0x02-keeps-the-motors.patch"
         },
         {
           "name": "0017-ntdll-rosetta-cpu-fidelity.patch",
@@ -814,8 +814,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0017-ntdll-rosetta-cpu-fidelity.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0017-ntdll-rosetta-cpu-fidelity.patch"
         },
         {
           "name": "0018-ntdll-d3dmetal-fallback.patch",
@@ -824,8 +824,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0018-ntdll-d3dmetal-fallback.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0018-ntdll-d3dmetal-fallback.patch"
         },
         {
           "name": "0019-ntdll-rosetta-smc-cpuid.patch",
@@ -834,8 +834,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0019-ntdll-rosetta-smc-cpuid.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0019-ntdll-rosetta-smc-cpuid.patch"
         },
         {
           "name": "0020-ntdll-rosetta-cpuid-by-default.patch",
@@ -844,8 +844,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0020-ntdll-rosetta-cpuid-by-default.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0020-ntdll-rosetta-cpuid-by-default.patch"
         },
         {
           "name": "0021-ntdll-timer-relative-overflow.patch",
@@ -854,8 +854,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0021-ntdll-timer-relative-overflow.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0021-ntdll-timer-relative-overflow.patch"
         },
         {
           "name": "0022-ntdll-aarch64-unaligned-iosb-status.patch",
@@ -864,8 +864,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0022-ntdll-aarch64-unaligned-iosb-status.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0022-ntdll-aarch64-unaligned-iosb-status.patch"
         },
         {
           "name": "0023-ntdll-fh6-exception-dispatcher.patch",
@@ -874,8 +874,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0023-ntdll-fh6-exception-dispatcher.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0023-ntdll-fh6-exception-dispatcher.patch"
         },
         {
           "name": "0024-ntdll-fh6-bridge-lea-inc-mul.patch",
@@ -884,8 +884,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0024-ntdll-fh6-bridge-lea-inc-mul.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0024-ntdll-fh6-bridge-lea-inc-mul.patch"
         },
         {
           "name": "0025-ntdll-fh6-chain-on-by-default.patch",
@@ -894,8 +894,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0025-ntdll-fh6-chain-on-by-default.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0025-ntdll-fh6-chain-on-by-default.patch"
         },
         {
           "name": "0026-ntdll-dualstack-ipv4-options.patch",
@@ -904,8 +904,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0026-ntdll-dualstack-ipv4-options.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0026-ntdll-dualstack-ipv4-options.patch"
         },
         {
           "name": "0027-ntdll-dualstack-ipv4-options-switch.patch",
@@ -914,8 +914,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0027-ntdll-dualstack-ipv4-options-switch.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0027-ntdll-dualstack-ipv4-options-switch.patch"
         },
         {
           "name": "0028-ntdll-direct-syscall-under-suspend.patch",
@@ -924,8 +924,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0028-ntdll-direct-syscall-under-suspend.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0028-ntdll-direct-syscall-under-suspend.patch"
         },
         {
           "name": "0029-ntdll-exception-ahead-of-suspend.patch",
@@ -934,8 +934,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0029-ntdll-exception-ahead-of-suspend.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0029-ntdll-exception-ahead-of-suspend.patch"
         },
         {
           "name": "0030-winebus-bluetooth-pad-usb-again.patch",
@@ -944,8 +944,8 @@
           "modules": [
             "winebus.sys"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0030-winebus-bluetooth-pad-usb-again.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0030-winebus-bluetooth-pad-usb-again.patch"
         },
         {
           "name": "0031-ntdll-diagnostic-stores-on-demand.patch",
@@ -954,8 +954,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0031-ntdll-diagnostic-stores-on-demand.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0031-ntdll-diagnostic-stores-on-demand.patch"
         },
         {
           "name": "0032-ntdll-writecopy-pagefile-views-on-macos.patch",
@@ -964,8 +964,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0032-ntdll-writecopy-pagefile-views-on-macos.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0032-ntdll-writecopy-pagefile-views-on-macos.patch"
         },
         {
           "name": "0033-win32u-draw-into-other-process-top-level-windows.patch",
@@ -974,8 +974,8 @@
           "modules": [
             "win32u"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0033-win32u-draw-into-other-process-top-level-windows.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0033-win32u-draw-into-other-process-top-level-windows.patch"
         },
         {
           "name": "0034-kernelbase-device-paths-from-GetMappedFileNameW.patch",
@@ -984,8 +984,8 @@
           "modules": [
             "kernelbase"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0034-kernelbase-device-paths-from-GetMappedFileNameW.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0034-kernelbase-device-paths-from-GetMappedFileNameW.patch"
         },
         {
           "name": "0035-user32-GetPointerDevice-stub.patch",
@@ -994,8 +994,8 @@
           "modules": [
             "user32"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0035-user32-GetPointerDevice-stub.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0035-user32-GetPointerDevice-stub.patch"
         },
         {
           "name": "0036-ntdll-writecopy-shared-only-for-riot.patch",
@@ -1004,8 +1004,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0036-ntdll-writecopy-shared-only-for-riot.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0036-ntdll-writecopy-shared-only-for-riot.patch"
         },
         {
           "name": "0037-ntdll-tcp-noopt-on-request.patch",
@@ -1014,8 +1014,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0037-ntdll-tcp-noopt-on-request.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0037-ntdll-tcp-noopt-on-request.patch"
         },
         {
           "name": "0039-dwrite-fontset-matching-fonts-by-family.patch",
@@ -1024,8 +1024,8 @@
           "modules": [
             "dwrite"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0039-dwrite-fontset-matching-fonts-by-family.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0039-dwrite-fontset-matching-fonts-by-family.patch"
         },
         {
           "name": "0040-directmanipulation-viewport-set-up.patch",
@@ -1034,8 +1034,8 @@
           "modules": [
             "directmanipulation"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0040-directmanipulation-viewport-set-up.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0040-directmanipulation-viewport-set-up.patch"
         },
         {
           "name": "0041-kernelbase-FindPackagesByPackageFamily.patch",
@@ -1045,8 +1045,8 @@
             "kernelbase",
             "kernel32"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0041-kernelbase-FindPackagesByPackageFamily.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0041-kernelbase-FindPackagesByPackageFamily.patch"
         },
         {
           "name": "0042-controls-diagnostics.patch",
@@ -1056,8 +1056,8 @@
             "winebus.sys",
             "winecoreaudio.drv"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0042-controls-diagnostics.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0042-controls-diagnostics.patch"
         },
         {
           "name": "0043-win32u-shm-surface-flush-without-the-user-lock.patch",
@@ -1066,8 +1066,8 @@
           "modules": [
             "win32u"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0043-win32u-shm-surface-flush-without-the-user-lock.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0043-win32u-shm-surface-flush-without-the-user-lock.patch"
         },
         {
           "name": "0044-ntdll-fh6-chain-build-498592.patch",
@@ -1076,8 +1076,8 @@
           "modules": [
             "ntdll"
           ],
-          "commit": "2f3668f46fb26187ad8a03aca5fd4ac1d1943751",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/2f3668f46fb26187ad8a03aca5fd4ac1d1943751/engine/patches/wine-11.23/0044-ntdll-fh6-chain-build-498592.patch"
+          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0044-ntdll-fh6-chain-build-498592.patch"
         }
       ]
     }
@@ -1099,7 +1099,7 @@
       "series": "wine-11.21",
       "support": "kept",
       "keptSince": "2026-12-12",
-      "appSupport": "kept"
+      "appSupport": "none"
     },
     {
       "build": "27.0.0.41428",
