@@ -18,7 +18,10 @@ case "$RUNNER" in
 esac
 NT_DLL="$MODULES/engine-${FH6_BUILD:-none}-x86_64-windows-ntdll.dll"
 NT_UNIX="$MODULES/engine-${FH6_BUILD:-none}-x86_64-unix-ntdll.so"
-BASELINE_PE="$(fh6sha "$NT_DLL")"
+# Empty when the modules catalog has no ntdll.dll for the build: on 41303 and 41428 the fix uses
+# none (FH6_OWN_PE below), and under set -o pipefail a missing file ended the script with no word
+# (the 41428 runner before its modules catalog, 2026-12-12).
+BASELINE_PE="$(fh6sha "$NT_DLL" || true)"
 BASELINE_UNIX=""
 [ "$FH6_BUILD" = 27.0.0.41073 ] && BASELINE_UNIX=dd6ef76ff8d51da5e2d246bdb7432a6c0b110668d742b1937e82ffcbb05d3ea0
 fh6_pe_ok() { [ -f "$1" ] && [ -n "$BASELINE_PE" ] && [ "$(fh6sha "$1")" = "$BASELINE_PE" ]; }

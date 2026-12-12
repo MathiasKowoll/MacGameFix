@@ -249,6 +249,7 @@ pbz_rows_setup() {
 }
 if [ "$NOTPROTON" = 1 ]; then
   . "$HERE/notproton-plugins.sh"
+  . "$HERE/np-prefix-build.sh"
   PBZ_STEAM="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"
   pbz_rows_setup
   if [ "$AHEAD" = 1 ]; then
@@ -258,7 +259,7 @@ if [ "$NOTPROTON" = 1 ]; then
     if [ -f "$NP_SHARED_LIBRARY" ] && [ -f "$NP_SHARED_TEMPLATE" ] && [ -f "$NP_SUPPORT/plugin-host.dylib" ]; then ROWS_ON=1; fi
   else
     # notproton-build: the runner's build, then what it runs on ("... - Rosetta" or "... - FEX").
-    { IFS= read -r pbz_build || true; IFS= read -r pbz_side || true; } < "$(dirname "$PFX")/notproton-build"
+    { IFS= read -r pbz_build || true; IFS= read -r pbz_side || true; } < <(np_prefix_build "$PFX" || true)
   fi
   case "$pbz_build" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex)
     case "$pbz_side" in *Rosetta*)

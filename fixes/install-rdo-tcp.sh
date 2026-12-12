@@ -59,6 +59,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # Sourced for what it tells the app: an installer that sources bottles.sh is handed the
 # prefix it works on in MGVF_BOTTLE (games.json's needsPrefix).
 . "$HERE/bottles.sh"
+. "$HERE/np-prefix-build.sh"
 
 GAME="${1%/}"
 MODE="${2:---install}"
@@ -118,7 +119,7 @@ SWITCH="$(dirname "$PFX")/notproton-tcp-noopt"
 # notproton-build: the runner's build on the first line (27.0.0.41303-fex), and on the second
 # what it runs on ("... - Rosetta" or "... - FEX").
 BUILD=""; SIDE=""
-{ IFS= read -r BUILD || true; IFS= read -r SIDE || true; } < "$(dirname "$PFX")/notproton-build"
+{ IFS= read -r BUILD || true; IFS= read -r SIDE || true; } < <(np_prefix_build "$PFX" || true)
 WIN32U="$MODULES/engine-${BUILD%-fex}-x86_64-unix-win32u.so"
 right_runner() {
   case "$BUILD" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex) ;; *) return 1 ;; esac
