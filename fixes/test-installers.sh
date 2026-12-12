@@ -390,6 +390,15 @@ npout="$(MGVF_NOTPROTON_MINIMUM=1.3.0 MGVF_NOTPROTON_VERSION=1.2.9 MGVF_STEAM_RU
   && ( export MGVF_NOTPROTON_VERSION=1.3.0; . "$FIX/notproton-plugins.sh"; [ "$(np_records_max)" = 512 ] ) \
   && ( export MGVF_NOTPROTON_VERSION=1.3.0-local.1; . "$FIX/notproton-plugins.sh"; [ "$(np_records_max)" = 512 ] ) \
   && say ok "NotProton reads 512 plugin rows from 1.3.0 and 32 before" || say FAIL "np_records_max: 32 before 1.3.0, 512 from it"
+# NotProton's version is what its last install into Steam wrote (install-build.json), before any app's.
+nvh="$W/npversion-home"; mkdir -p "$nvh/Library/Application Support/notproton" "$nvh/Applications/NotProton.app/Contents"
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>1.3.5</string></dict></plist>\n' > "$nvh/Applications/NotProton.app/Contents/Info.plist"
+printf '{"version":"1.2.9","builtAt":1797000000}\n' > "$nvh/Library/Application Support/notproton/install-build.json"
+( export HOME="$nvh"; unset MGVF_NOTPROTON_VERSION MGVF_NOTPROTON_MINIMUM; . "$FIX/notproton-plugins.sh"; [ "$(np_version)" = 1.2.9 ] && np_too_old 2>/dev/null ) \
+  && ( export HOME="$nvh" MGVF_NOTPROTON_VERSION=1.3.0; . "$FIX/notproton-plugins.sh"; [ "$(np_version)" = 1.3.0 ] ) \
+  && /bin/rm "$nvh/Library/Application Support/notproton/install-build.json" \
+  && ( export HOME="$nvh"; unset MGVF_NOTPROTON_VERSION; . "$FIX/notproton-plugins.sh"; v="$(np_version)"; [ -n "$v" ] && [ "$v" != 1.2.9 ] ) \
+  && say ok "NotProton's version is what its last install wrote, before its app's; with no record, an app's" || say FAIL "np_version: the install record first"
 npbzr > "$W/pbzrows.install.log" 2>&1 && [ "$(npstr)" = installed ] \
   && cmp -s "$nplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" \
   && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE$' "$nplug/mgf-4115450.uses" \

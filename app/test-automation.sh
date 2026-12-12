@@ -2245,6 +2245,20 @@ printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > 
 check '! has "$(npv "")" "NotProton " && has "$(npv "")" ": in place"' "a NotProton that says no version gets no line, and its plugins read as before"
 unset MACGAMEFIX_NOTPROTON_VERSIONS
 check '[ "$(npv 1.2.8)" = "NotProton 1.2.8 is older than 1.3.0, the first one these plugins are for. Update NotProton." ]' "without a table to stand in, the catalog's own is read"
+# The version is what NotProton's last install into Steam wrote (install-build.json), not its app's:
+# an app in Applications can be an older copy than the one that installed. The record is read
+# before any app, here before one in the home's Applications that says 1.3.5.
+NPB="$SUPPORT/notproton/install-build.json"; NPAPP="$MACGAMEFIX_HOME/Applications/NotProton.app"
+mkdir -p "$NPAPP/Contents"
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>1.3.5</string></dict></plist>\n' > "$NPAPP/Contents/Info.plist"
+printf '{"version":"1.2.9","builtAt":1797000000}\n' > "$NPB"
+npvr() { env -u MGVF_NOTPROTON_VERSION "$BIN" --plugins-report | head -1; }
+check '[ "$(npvr)" = "NotProton 1.2.9 is older than 1.3.0, the first one these plugins are for. Update NotProton." ]' "the version NotProton's last install wrote is read before its app's"
+printf '{"version":"1.3.0-local.2","builtAt":1797000000}\n' > "$NPB"
+check '[ "$(npvr)" = "NotProton 1.3.0-local.2: tested with MacGameFix." ]' "and a newer install than an app says 1.2.9 is not refused"
+/bin/rm -f "$NPB"
+check '! has "$(npvr)" "1.3.0-local.2" && has "$(npvr)" "NotProton 1."' "with no record, an app's version is read"
+/bin/rm -rf "$MACGAMEFIX_HOME/Applications"
 # A plugin is not put into a NotProton older than the first one the plugins are for; the ones
 # it has are still kept up, and into that version it goes.
 "$BIN" --plugins-remove NOTPROTON_TCP_NOOPT >/dev/null
