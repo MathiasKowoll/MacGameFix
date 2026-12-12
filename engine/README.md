@@ -1,8 +1,9 @@
 # Engine modules: the DualSense on a cable and over Bluetooth
 
 Unlike the game fixes, these files go into CrossOver itself: patched Wine
-modules that replace CrossOver's own in `lib/wine`, in a CrossOver app or a
-NotProton runner. They give a DualSense or DualSense Edge its haptics on a
+modules that replace CrossOver's own in `lib/wine`, in the CrossOver Preview app (the
+only CrossOver app MacGameFix keeps up from 2026-12-08; see "Which CrossOver builds are
+maintained") or a NotProton runner. They give a DualSense or DualSense Edge its haptics on a
 cable, the same pad on Bluetooth as if it were on a cable, XInput (its vibration
 on the motors, or the pad as an XInput controller), trigger effects for a game
 that sets none, and options per game that the app's **Game Feel** tab sets.
@@ -257,7 +258,10 @@ winebus counterpart.
 > did not use it: there a game gets the same from the **Engine fixes** row. A CrossOver that
 > still has it from an earlier version keeps those files until CrossOver is updated or
 > installed again; `engine-modules.sh <CrossOver> --restore --part=rosetta` takes them out by
-> hand. What follows is what the patches do, which is also what that row does.
+> hand, and `--status --part=rosetta` names them (`left`). From 2026-12-08 the catalog no longer
+> ships it for CrossOver Preview 41303 either, but five files a NotProton fix takes
+> ("Which CrossOver builds are maintained"); NotProton's runner for Preview 41073 still gets it,
+> for Forza Horizon 6. What follows is what the patches do, which is also what that row does.
 
 Under Rosetta, Phantom Blade Zero's Denuvo spins one core at 100% and never opens
 a window. Rosetta's x86 CPU lacks what the protection checks for, and two of its
@@ -1104,6 +1108,11 @@ these, neither timer is signalled, and offsets 0, 2, 13, 14 and 15 pass.
 
 ### Wine 11.0 (26.3)
 
+Dropped on 2026-12-08 (the user: MacGameFix keeps up CrossOver Preview alone; see "Which CrossOver
+builds are maintained"): the `wine-11.0` series and the 26.3 modules left the repository, and git
+keeps both (the last commit with them is the parent of the one that took them out). What follows is
+the record of what was built and measured for 26.3.
+
 `wine-11.0` had the haptics on a cable only (`0001`-`0003`). On 2026-11-18 it got the rest of
 the controller series, `0004`-`0016`, which are `wine-11.17`'s made again against Wine 11.0 so
 that each applies with no offset or fuzz. `bus_iohid.c`, where most of the series lives,
@@ -1209,10 +1218,10 @@ and `kernel32.dll`. Nothing else was run: no game is played on 26.3 with these, 
 
 | CrossOver | Sources | Wine | Intel (x86_64) | FEX (arm64) |
 |---|---|---|---|---|
-| Preview 27.0.0.41069 (20261006) | `crossover-sources-20261006.tar.gz` | 11.17 | played; see "Measured" | built, not played |
-| Preview 27.0.0.41073 (20261015) | `crossover-sources-20261015.tar.gz` | 11.17 | played; see "Measured" | built, not played |
-| Preview 27.0.0.41303 (20261111) | `crossover-sources-20261111.tar.gz` | 11.21 | built from `wine-11.21`; `0021` checked with the probe, not played | built; `0021` and `0022` checked with the probes, not played |
-| 26.3.0.39832 | `crossover-sources-26.3.0.tar.gz` | 11.0 | `0001`-`0016` (the controllers; `0004`-`0016` built on 2026-11-18) and, from 2026-11-26, the rest of the engine (`0017`-`0043` but `0022`-`0025`, `0030`, `0031` and `0038`), built, checked with the probes, not played; see "Wine 11.0 (26.3)" | no FEX side |
+| Preview 27.0.0.41069 (20261006) | `crossover-sources-20261006.tar.gz` | 11.17 | played; see "Measured". Dropped 2026-12-08 | built, not played. Dropped 2026-12-08 |
+| Preview 27.0.0.41073 (20261015) | `crossover-sources-20261015.tar.gz` | 11.17 | played; see "Measured". Kept for NotProton's runner alone from 2026-12-08 | built, not played |
+| Preview 27.0.0.41303 (20261111) | `crossover-sources-20261111.tar.gz` | 11.21 | built from `wine-11.21`; `0021` checked with the probe, not played. From 2026-12-08 only the controls ship, and five files of Rosetta's part as NotProton fixes' payload | built; `0021` and `0022` checked with the probes, not played. From 2026-12-08 only the controls ship |
+| 26.3.0.39832 | `crossover-sources-26.3.0.tar.gz` | 11.0 | `0001`-`0016` (the controllers; `0004`-`0016` built on 2026-11-18) and, from 2026-11-26, the rest of the engine (`0017`-`0043` but `0022`-`0025`, `0030`, `0031` and `0038`), built, checked with the probes, not played; see "Wine 11.0 (26.3)". Dropped 2026-12-08 | no FEX side |
 
 `modules/<id>/` holds the files laid out as in `lib/wine` (`x86_64-windows`,
 `x86_64-unix`, `aarch64-windows`, `aarch64-unix`), plus `built-for.json` with the
@@ -1248,22 +1257,17 @@ do it.
 
    ```sh
    ./build.sh <build id> <path to sources/wine> <patch series> [x86_64|arm64]
-   ./build.sh 20261006 ~/sources-cx-20261006/sources/wine wine-11.17
-   ./build.sh 20261006 ~/sources-cx-20261006/sources/wine wine-11.17 arm64
-   ./build.sh 26.3.0 ~/sources-cx-26.3.0/sources/wine wine-11.0
+   ./build.sh 27.0.0.41303 ~/sources-cx-20261111/sources/wine wine-11.21
+   ./build.sh 27.0.0.41303 ~/sources-cx-20261111/sources/wine wine-11.21 arm64
    ```
 
    `x86_64` (the default) builds the Intel side and `arm64` the FEX side. A series
-   without a FEX side (`wine-11.0`) refuses `arm64`.
+   without a FEX side refuses `arm64`.
 
-   Use `wine-11.21` for Wine 11.21 (CrossOver 27 Preview 20261111), `wine-11.17` for
-   Wine 11.17 (the older Previews, kept and not built for any more) and `wine-11.0` for
-   Wine 11.0 (CrossOver 26.3). `wine-11.0` and `wine-11.17` differ in `0002` (Wine 11.0's
-   `winecoreaudio` answers no property yet) and in `0010` (Wine 11.0's
-   `SetupDiGetDeviceRegistryPropertyA` is another function body: `patch` puts 11.17's hunk
-   into `SetupDiGetDeviceInterfaceDetailA` with fuzz 2 and says it succeeded, and that does not
-   compile); `0004`-`0016` are otherwise 11.17's, made again against Wine 11.0 so that each
-   applies there with no offset or fuzz. A rebuild gives different bytes even with no source change, so
+   Use `wine-11.21` for Wine 11.21 (CrossOver 27 Preview 20261111) and `wine-11.17` for
+   Wine 11.17 (Preview 20261015, kept for its NotProton runner and not built for any more). The
+   `wine-11.0` series for CrossOver 26.3 was dropped on 2026-12-08, with the 26.3 modules; git
+   keeps it. A rebuild gives different bytes even with no source change, so
    compare builds by what they import and export, not by hash. `build.conf` in each series sets the
    minimum macOS version and the second rpath that CodeWeavers' own
    `winecoreaudio.so` has.
@@ -1295,52 +1299,62 @@ do it.
 
 ## Which CrossOver builds are maintained
 
-Two are: the stable CrossOver (26.3 now) and the latest Preview (20261111, build
-27.0.0.41303, now). New patches are built for those two, and what is played is played on them.
+One is: the latest CrossOver Preview (20261111, build 27.0.0.41303, now). New patches are built for
+it, and what is played is played on it (the user, 2026-12-08: "the future is NotProton, for
+simplicity and maintenance"; of CrossOver, MacGameFix keeps up only the fixes that go beside a game
+and these controls, and the controls only for CrossOver Preview 27).
 
-How they get them differs by where a game runs. For both CrossOver apps, the stable one and
-the latest Preview, the whole engine is built as Wine modules, copied over CodeWeavers' files
-in place with CodeWeavers' own kept in the backup folder: 26.3 built from that release's own
-sources (`wine-11.0`), 41303 from `wine-11.21`. From MacGameFix 2.0.0 the app puts only the
-controllers' modules there (see "Rosetta's CPU, for copy protection"). NotProton's runners get a game's fix in memory, from
-NotProton's rows (`fixes/engine/mgf-engine.c` and the game's own rows), and keep CodeWeavers'
-`ntdll.so`, `win32u.so`, `kernel32.dll`, `kernelbase.dll`, `user32.dll`, `dwrite.dll` and
-`directmanipulation.dll` (`LEAVE` in `engine-modules.sh`, for 41303 and 26.3). The controls'
-modules go into no runner either: on 41303, both sides, a game gets them from NotProton's
-DualSense controllers row, and from 2026-12-07 the 26.3 runner leaves them too, since the
-controls are not made for NotProton's CrossOver 26 tool (`fixes/controls-checked.json` leaves 26
-out); a game on that tool has CodeWeavers' controls. Modules an earlier install put into the
-26.3 runner go back to CodeWeavers' with the next install, as on 41303. The Engine fixes row is
-for 41303's Rosetta tool alone so far, so NotProton's 26.3 runner has none of the Rosetta fixes
-until a row of it supports that runner.
+The stable CrossOver is not maintained any more: on 2026-12-08 the 26.3 modules and the `wine-11.0`
+series left the catalog and the repository (git keeps them), and so did Preview 20261006
+(27.0.0.41069). Where a CrossOver 26.3 app is the only one installed, the CrossOver tab says plainly
+that MacGameFix no longer keeps it up and to install CrossOver Preview to keep using MacGameFix with
+CrossOver (to update it, for an older Preview's app; to play with the CrossOver Preview app that is
+kept up, where one is installed beside it); the agent says the same once, for an app the controls
+were kept in, and adds that Take Out puts CrossOver's own back only where something of ours is still
+there (with nothing left, it says so and stops counting the controls as kept in that app). Nothing is
+taken out of a CrossOver app unasked: what an earlier install put there stays as it is,
+`engine-modules.sh --status` names it (`left`), and the CrossOver tab's Take Out (which asks first,
+saying what the DualSense loses) or `--restore` puts CrossOver's own files back from the backup.
+NotProton's runner for 26.3 is a separate question, left as it was: the modules go into no runner of
+26.3 (`LEAVE`), and the controls are not made for that tool (`fixes/controls-checked.json` leaves 26
+out). Though the catalog has no build for 26.3, `LEAVE` still covers that runner: what an earlier
+install put there reads `leaving`, and the next install (the agent's, or Take Out on its row) puts
+CodeWeavers' files back, as it did before 2026-12-08.
 
-`"appsKept"` in `support.json` can name a build whose CrossOver app is only kept while its
-NotProton runner is maintained: the app still installs and removes that app's modules as they
-were last built and says "No longer maintained" under it. `app/bundle-engine.py` writes it as
-each build's `"appSupport"`, and `tools/export-engine-docs.py` as `appSupport` and
-`appKeptSince` in `docs/engine/engine.json`. It names none: the 41303 app was only kept from
-2026-11-26 and is maintained again since 2026-11-28, like the stable one's.
+How the latest Preview gets them differs by where a game runs. The CrossOver Preview app gets the
+controllers' modules, copied over CodeWeavers' files in place with CodeWeavers' own kept in the
+backup folder; Rosetta's improvement no longer goes into it (the user, 2026-12-06), and from
+2026-12-08 the catalog does not ship it: `app/bundle-engine.py` ships of that build the controls and
+only the five files of Rosetta's part a NotProton fix takes from the catalog, named under
+`"fixFiles"` in `support.json` (Forza Horizon 6's fix knows the runner's ntdll pair by
+`x86_64-unix/ntdll.so` and `x86_64-windows/ntdll.dll`, Red Dead Redemption 2's takes `win32u.so`,
+F1 25's `dwrite.dll` and `directmanipulation.dll`), and `engine-modules.sh` never puts those into an
+app. NotProton's runners get a game's fix in memory, from NotProton's rows (`fixes/engine/mgf-engine.c`
+and the game's own rows), and keep CodeWeavers' files (`LEAVE` in `engine-modules.sh`), the
+controls' included: on 41303, both sides, a game gets them from NotProton's DualSense controllers row.
 
-The modules of an older Preview are **kept, without support**: they stay in the catalog as
-they were last built, and the app still installs and removes them, so a CrossOver that is
-not updated goes on as it was. Nothing new is built or checked for them, a fix that needs a
-newer patch does not reach them, and a report from one is answered with "update to the
-latest Preview, or use the stable CrossOver". Kept since 2026-11-18: Preview 20261006
-(27.0.0.41069) and Preview 20261015 (27.0.0.41073), both on the `wine-11.17` series, which
-gets no new patches either.
+An older Preview's modules can be **kept for its NotProton runner**: they stay in the catalog as
+they were last built, NotProton's runner of that build still gets them, and no CrossOver app of it
+does. Nothing new is built or checked for them. Kept that way: Preview 20261015 (27.0.0.41073,
+since 2026-11-18, on the `wine-11.17` series), because Forza Horizon 6's fix still puts its ntdll
+pair into NotProton's runner of that build (`fixes/fh6-runtime.sh`) and NotProton still offers its
+tools (`SupportedRunner.swift`). Its app has been refused since 2026-12-08, and the CrossOver tab
+says to update CrossOver Preview.
 
-`support.json` here holds it: `"kept"` names each build that is only kept, with the day it
-stopped being maintained. `app/bundle-engine.py` writes `"support"` (`maintained` or `kept`)
-for every build into the catalog's `engine-modules.json`, and refuses two maintained Previews,
-so a new Preview's modules cannot be bundled before the one before it is named there. From it
-the app says "No longer maintained" under such a CrossOver in the Improvements tab, in
-`--engine-report` (`| kept`) and in the reports it writes; `tools/export-engine-docs.py` puts
-the same list into `docs/engine/engine.json` (`crossover`) for the site.
+`support.json` here holds it: `"kept"` names each build kept for its runner, with the day it stopped
+being maintained, and `"fixFiles"` the files of the maintained build that ship for a fix.
+`app/bundle-engine.py` writes `"support"` (`maintained` or `kept`) and `"appSupport"` (`maintained`,
+or `none` for a kept build) for every build into the catalog's `engine-modules.json`, and refuses a
+second maintained build or a maintained one that is not a Preview, so a new Preview's modules cannot
+be bundled before the one before it is named there, and a stable CrossOver's cannot come back by
+being built. From it the app says "No longer maintained" under a kept runner in the CrossOver tab,
+in `--engine-report` (`| kept`) and in the reports it writes, and "No longer kept up" under an app it
+keeps nothing up in (`| not kept up`); `tools/export-engine-docs.py` puts the same list into
+`docs/engine/engine.json` (`crossover`) for the site.
 
 ## A new CrossOver build
 
-Every CrossOver build, Preview or stable (CrossOver 27 included), needs its own
-modules:
+Every CrossOver Preview build needs its own modules:
 
 1. Get its sources and read `sources/wine/VERSION`.
 2. Pick the series for that Wine. If the patches no longer apply, make a new
@@ -1352,18 +1366,23 @@ modules:
 5. Play one haptics game on a cable with the new modules, then add the build to
    the table above.
 6. For a new Preview, name the Preview before it under `"kept"` in `support.json`
-   ("Which CrossOver builds are maintained"); for a new stable CrossOver, the stable
-   one before it.
+   ("Which CrossOver builds are maintained") if a fix still needs its modules in NotProton's
+   runner of it, or take its modules out. A stable CrossOver gets no modules (the user,
+   2026-12-08): `app/bundle-engine.py` refuses one that is not named as kept.
 
 ## Installing them
 
-The app's **Improvements** tab lists every CrossOver app (in `/Applications`
-and `~/Applications`) and every NotProton runner by its release, under each of
-the two improvements the modules make, says what is in each, and installs or
-removes that improvement with a switch: the DualSense controllers (every module
-but `ntdll.so`) and copy protection under Rosetta (`ntdll.so`, which also carries
-the timer fix, on both sides where the build has it).
-It runs `engine-modules.sh` with `--part=controls` or `--part=rosetta`, which the catalog
+The app's **CrossOver** tab (its Improvements; the Improvements tab until 2026-12-08) says at the top
+which CrossOver it keeps up ("Kept up for the latest CrossOver Preview (20261111)", named by its date
+as the rows name Preview apps), lists every CrossOver app (in `/Applications` and `~/Applications`),
+every NotProton runner the modules still go into, and every runner with files of ours an earlier
+install left ("No longer put here", with Take Out), by its release, says what is in each, and
+installs or removes the DualSense controllers (every module but `ntdll.so`) with a switch. Copy
+protection under Rosetta is no longer offered (the user, 2026-12-06). A CrossOver app MacGameFix no
+longer keeps up (the stable CrossOver, an older Preview) is listed greyed, "No longer kept up", with
+an orange note above the list that says what to do instead and, where an earlier install left files
+of ours, Take Out on its row.
+It runs `engine-modules.sh` with `--part=controls` (or `--part=rosetta`), which the catalog
 carries with the modules (flat, as `engine-<build>-<dir>-<file>`, with
 `engine-modules.json`). They travel in their own signed catalog (`modules.zip`,
 `modules.json`, `modules.json.sig` in a release), apart from the game fixes', so
@@ -1396,8 +1415,12 @@ What else each kind of CrossOver needs:
   Developer ID modules have not been played yet.
 - **CrossOver app:** macOS asks to allow MacGameFix under App Management.
   Changing files inside the app breaks CodeWeavers' signature, so the app is
-  signed again ad hoc and its quarantine attribute cleared; this has not been
-  tried on a CrossOver app yet. That signature does not reach the modules under
+  signed again ad hoc (`codesign --force --deep --sign -`) and its quarantine attribute
+  cleared. That was done to CrossOver 26.3 and CrossOver Preview 41303 from 2026-11-18 on
+  ("Wine 11.0 (26.3)"): both are signed ad hoc since, with no Team ID, and `codesign --verify
+  --strict` passes, but the signature is no longer CodeWeavers' Developer ID, and `--restore`
+  signs the app ad hoc again too: only CrossOver installed again from CodeWeavers' download
+  brings CodeWeavers' signature back. That signature does not reach the modules under
   `lib/wine`: on a fake app (2026-10-22) `codesign --force --deep --sign -` left
   their sha256 and their Developer ID as they were, so the status check still
   finds them. A CrossOver update puts its own files back.

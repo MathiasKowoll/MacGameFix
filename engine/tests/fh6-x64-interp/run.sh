@@ -87,4 +87,8 @@ if [ -f "$STOCK/x86_64-windows/ntdll.dll" ] && [ -f "$STOCK/x86_64-unix/ntdll.so
     echo "FAIL: E2E checksum mismatch ($SUM_OFF vs $SUM_ENV vs $SUM_NP)" >&2; exit 1;
   }
   echo "PASS [Suite 4]: real ntdll.dll hook E2E bit-identical ($SUM_OFF) across off, MGF env and the default (on)"
+else
+  # Until 2026-12-08 the suite was skipped here without a word and the run passed.
+  echo "error: no CodeWeavers ntdll.dll and ntdll.so in $STOCK (MGVF_CHECK_STOCK): the end-to-end hook check cannot run" >&2
+  exit 1
 fi

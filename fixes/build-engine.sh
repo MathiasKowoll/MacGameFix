@@ -45,8 +45,9 @@
 # enumerator-name. package-family's check runs there too but only reports, and rosetta-cpu and
 # direct-syscall are Rosetta's alone (see THE FEX SIDE below).
 # The runner is MGVF_CHECK_RUNNER (the 41303 runner by default); CodeWeavers' files come from
-# MGVF_CHECK_STOCK (MacGameFix's backup of CrossOver Preview 41303's own by default). Without
-# either, or without mingw, the checks are skipped and the script says so.
+# MGVF_CHECK_STOCK (MacGameFix's backup of CrossOver Preview 41303's own by default, else the
+# runner's own files). Without a runner, or without mingw, the checks are skipped and the script
+# says so.
 #
 # The copy in fixes/ is the build signed with Developer ID, a timestamp and the hardened
 # runtime, as MacGameFix distributes Mach-O files; its code is unchanged, which the script checks.
@@ -75,6 +76,13 @@ trap cleanup EXIT
 
 RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41303-fex/CrossOver}"
 STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/CrossOver Preview.app-27.0.0.41303}"
+# Without that backup (a CrossOver Preview app MacGameFix never changed, or one its files were put
+# back in: --restore removes the backup), CodeWeavers' files are the runner's own: the Wine modules
+# leave its ntdll.so, kernel32.dll and kernelbase.dll to CodeWeavers (engine-modules.sh, LEAVE), and
+# its ntdll.dll is NotProton's, which carries none of the engine patches. The checks then still run,
+# where until 2026-12-08 they were skipped and the script ended well. Each check without the library
+# has to fail on it, so a runner that carried an engine patch would still be caught.
+if [ -z "${MGVF_CHECK_STOCK:-}" ] && [ ! -f "$STOCK/x86_64-unix/ntdll.so" ]; then STOCK="$RUNNER/lib/wine"; fi
 if ! command -v x86_64-w64-mingw32-gcc >/dev/null; then
   echo "note: no x86_64-w64-mingw32-gcc, the checks are skipped"
 elif [ ! -x "$RUNNER/lib/wine/x86_64-unix/wine" ]; then

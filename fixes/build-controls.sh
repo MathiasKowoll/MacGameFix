@@ -110,6 +110,16 @@ RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners
 STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/crossover-27.0.0.41303-fex}"
 if ! command -v x86_64-w64-mingw32-gcc >/dev/null; then echo "note: no x86_64-w64-mingw32-gcc, the checks are skipped"; exit 0; fi
 if [ ! -x "$RUNNER/lib/wine/x86_64-unix/wine" ]; then echo "note: no runner at $RUNNER (MGVF_CHECK_RUNNER), the checks are skipped"; exit 0; fi
+# Without MacGameFix's backup of the runner's controls (a runner the Improvements tab never changed,
+# which since 2026-11-27 the modules leave to CodeWeavers), the runner's own files are CodeWeavers',
+# as check-controls-runners.sh takes them; until 2026-12-08 the checks were skipped then, and the
+# build ended well. A runner that still holds MacGameFix's own modules is refused instead.
+if [ -z "${MGVF_CHECK_STOCK:-}" ] && [ ! -f "$STOCK/x86_64-windows/setupapi.dll" ]; then
+  if LC_ALL=C /usr/bin/grep -qa '/tmp/macgamefix-' "$RUNNER/lib/wine/x86_64-unix/winebus.so" 2>/dev/null; then
+    echo "error: $RUNNER holds MacGameFix's own modules and there is no backup of CodeWeavers' files (MGVF_CHECK_STOCK)" >&2; exit 1
+  fi
+  STOCK="$RUNNER/lib/wine"
+fi
 if [ ! -f "$STOCK/x86_64-windows/setupapi.dll" ]; then echo "note: no CodeWeavers setupapi.dll in $STOCK (MGVF_CHECK_STOCK), the checks are skipped"; exit 0; fi
 WORK="$(mktemp -d)"
 cp -cR "$RUNNER" "$WORK/runner"

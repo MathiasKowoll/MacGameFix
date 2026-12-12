@@ -3,6 +3,8 @@
 # "notes"; the app shows them with the update and the agent in its notification.
 # Rewrite them with every change to the modules: what stays here is said again with
 # the next catalog. Lines that start with # are not carried.
-A correction to the last catalog's text, with no file changed. It said CrossOver 26.3 and the CrossOver Preview app get the whole engine. From MacGameFix 2.0.0 a CrossOver app gets DualSense controllers alone (Improvements), for the stable CrossOver and the latest Preview.
-The other Wine fixes that text named, for EA SPORTS FC 27's start, Forza Horizon 5's Xbox sign-in window, Red Dead Online's connection and Forza Horizon 6, are no longer put into a CrossOver app. Under NotProton a game gets them from its own rows. A CrossOver that still has Copy protection under Rosetta from an earlier version keeps those files until CrossOver is updated or installed again.
-NotProton's runners keep CodeWeavers' own Wine files, the runner for CrossOver 26.3 included: the controls are not made for NotProton's CrossOver 26 tool. What an earlier version put into a runner goes back to CodeWeavers' with the next update (Take Out on its row), and the runner leaves the Improvements list.
+MacGameFix now keeps up the DualSense controllers in one CrossOver app: the latest CrossOver Preview (20261111). The stable CrossOver 26.3 and the older Previews' apps are no longer kept up: this catalog has nothing for CrossOver 26.3 or Preview 20261006 any more, and Preview 20261015's modules stay only for games played with NotProton.
+If you play with CrossOver 26.3 or an older Preview, the CrossOver tab says so and what to do: install or update CrossOver Preview. Nothing is taken out of your CrossOver apps by itself. Where an earlier MacGameFix put files into one of them, they stay as they are until you use Take Out on its row in the CrossOver tab, which puts CrossOver's own files back.
+Copy protection under Rosetta is no longer in this catalog for CrossOver Preview either. A CrossOver that still has it from an earlier version keeps those files until CrossOver is updated or installed again.
+Games played with NotProton get these fixes as before, Forza Horizon 6 included.
+The download is smaller: about 6 MB instead of 16 MB.
