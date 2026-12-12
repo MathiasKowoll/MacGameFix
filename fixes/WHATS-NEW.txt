@@ -4,3 +4,4 @@
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
 Phantom Blade Zero: the game's slow calls for the list of input devices, one about every two seconds, fell to about one a minute with a new part of its fix, which only NotProton's plugins load; whether play as a whole is smoother was not measured. Quit Steam, then install the fix from Games again.
+NotProton plugins: an installed NotProton 1.3.0 or later is no longer called too old because an older NotProton app was left in Applications; the version is read from what NotProton installed into Steam.

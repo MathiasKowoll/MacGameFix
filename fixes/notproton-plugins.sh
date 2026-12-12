@@ -144,10 +144,14 @@ np_plugins_ready() {
   [ -n "$NP_PFX" ] && [ -f "$NP_GAME_DIR/notproton-build" ] && [ -d "$NP_SUPPORT" ]
 }
 
-# NotProton's version, from its app, or MGVF_NOTPROTON_VERSION for a test.
+# NotProton's version: what its last install into Steam wrote in its own folder
+# (install-build.json), else its app's, as the app reads it (NotProtonVersion.swift), or
+# MGVF_NOTPROTON_VERSION for a test.
 np_version() {
   if [ -n "${MGVF_NOTPROTON_VERSION:-}" ]; then printf '%s' "$MGVF_NOTPROTON_VERSION"; return; fi
-  local a
+  local a v
+  v="$(/usr/bin/plutil -extract version raw -o - "$HOME/Library/Application Support/notproton/install-build.json" 2>/dev/null)" || v=""
+  if [ -n "$v" ]; then printf '%s\n' "$v"; return; fi
   for a in "/Applications/NotProton.app" "$HOME/Applications/NotProton.app"; do
     [ -f "$a/Contents/Info.plist" ] || continue
     /usr/bin/defaults read "$a/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null && return
