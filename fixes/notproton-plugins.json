@@ -8,7 +8,8 @@
       "worksWith": {
         "crossover": [
           "26.3",
-          "27.0.0.41303"
+          "27.0.0.41303",
+          "27.0.0.41428"
         ]
       },
       "file": "40-unreal-video.conf",
@@ -93,7 +94,8 @@
         "on = 1",
         "inject = 1",
         "tools = notproton-fex-rosetta*",
-        "tools = notproton-fex-41303"
+        "tools = notproton-fex-41303",
+        "tools = notproton-fex-41428"
       ],
       "companion": {
         "folder": "controls-fex",
@@ -103,7 +105,8 @@
         "variant": "mgf-controls-fex",
         "variantLabel": "DualSense controllers on FEX",
         "builds": [
-          "27.0.0.41303-fex"
+          "27.0.0.41303-fex",
+          "27.0.0.41428-fex"
         ]
       }
     },
@@ -134,7 +137,8 @@
       "changes": "Brings the Windows Media decoders too (VC-1, WMV 7/8/9, WMA), is called Video codecs, and goes on for every game.",
       "worksWith": {
         "crossover": [
-          "27.0.0.41303"
+          "27.0.0.41303",
+          "27.0.0.41428"
         ]
       },
       "file": "45-opus-vp9.conf",
