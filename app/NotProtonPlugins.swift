@@ -628,7 +628,7 @@ enum NotProtonPlugins {
     /// One line per plugin, for --plugins-report and the tests.
     static func report() -> String {
         guard let states = states() else { return "plugins: no NotProton" }
-        // How the installed NotProton stands to the versions MacGameFix was tested with, first.
+        // How the installed NotProton stands to the first one the plugins are for, first.
         return (NotProtonVersion.line().map { $0.text + "\n" } ?? "") + states.map { _, label, state in
             switch state {
             case .inPlace: return "\(label): in place"

@@ -7,21 +7,22 @@
 // NotProton itself, field by field (NotProtonRow.knows), and that stays: it is what decides
 // whether a plugin is offered. What that cannot tell is a NotProton nobody tried MacGameFix with.
 //
-// So the signed fixes catalog names the versions that were tried (notproton-versions.json):
+// So the signed fixes catalog names the versions (notproton-versions.json):
 //
 //   oldest   the first NotProton MacGameFix's plugins are for; a plugin is not put into an
 //            older one (tooOld, and np_too_old in the installers), which is the one thing here
 //            that refuses
-//   newest   the last one MacGameFix was tested with
+//   newest   the last one MacGameFix was tested with: a record, which this app does not read
+//            (MacGameFix 2.0.3 and earlier called a later NotProton untested in orange)
 //   notes    for a range of versions (from, and to when it has an end), a sentence to show: what
 //            a version broke and what to do, written when that is known
 //
 // and the window says how the installed NotProton stands to that, in Improvements, NotProton
-// plugins: tested, older than the first, newer than the last, or the note for it. For a newer
-// one it is said and nothing more: no plugin is held back, since a newer NotProton usually
-// works. An older one than the first gets no new plugin, and keeps the ones it has. Being in
-// the catalog, "newest" is raised and a note is added without a new app, as soon as a NotProton
-// release was tried.
+// plugins: the first one or later, older than the first, or the note for it. The first one is a
+// minimum: every later NotProton is for the plugins, as one at it, and the window says so plainly,
+// not that it was never tried (the user, 2026-12-12: a NotProton at or above the first one is not
+// a warning). One known to break something gets a note instead, which the catalog adds without a
+// new app. An older one than the first gets no new plugin, and keeps the ones it has.
 //
 // NotProton's version is what its last install into Steam wrote in its own folder
 // (install-build.json), since that is what the plugins run against; its app's
@@ -46,7 +47,8 @@ enum NotProtonVersion {
     struct Table: Decodable {
         let schema: Int
         let oldest: String
-        let newest: String
+        /// Kept in the catalog for MacGameFix 2.0.3 and earlier, which need it; not read here.
+        let newest: String?
         let notes: [Note]?
     }
     struct Note: Decodable {
@@ -57,9 +59,9 @@ enum NotProtonVersion {
 
     /// How the installed NotProton stands to the versions the catalog names.
     enum Standing: Equatable {
-        case tested
+        /// The first one the plugins are for, or later.
+        case atLeast(String)
         case older(than: String)
-        case newer(than: String)
         case noted(String)
     }
 
@@ -117,8 +119,7 @@ enum NotProtonVersion {
         }
         if let note = (table.notes ?? []).first(where: within) { return .noted(note.text) }
         if Catalog.versionLess(v, numbers(table.oldest)) { return .older(than: table.oldest) }
-        if Catalog.versionLess(numbers(table.newest), v) { return .newer(than: table.newest) }
-        return .tested
+        return .atLeast(table.oldest)
     }
 
     /// What stops a plugin being put into a NotProton older than the first one the plugins are
@@ -139,13 +140,10 @@ enum NotProtonVersion {
         guard FileManager.default.fileExists(atPath: Engine.notproton.path),
               let version = installed(), !numbers(version).isEmpty, let table = table() else { return nil }
         switch standing(version, table) {
-        case .tested:
-            return ("NotProton \(version): tested with MacGameFix.", false)
+        case .atLeast(let oldest):
+            return ("NotProton \(version): these plugins are for NotProton \(oldest) and later.", false)
         case .older(let oldest):
             return ("NotProton \(version) is older than \(oldest), the first one these plugins are for. Update NotProton.", true)
-        case .newer(let newest):
-            return ("NotProton \(version) is newer than \(newest), the last one MacGameFix was tested with. "
-                    + "If a plugin stops working, look for an update of MacGameFix.", true)
         case .noted(let text):
             return ("NotProton \(version): \(text)", true)
         }

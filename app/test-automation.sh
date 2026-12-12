@@ -2246,7 +2246,7 @@ check 'has "$OUT" "D3DMetal video crash row: deleted from NotProton'"'"'s plugin
 check '! MGVF_STEAM_RUNNING=1 "$BIN" --plugins-install >/dev/null && [ ! -e "$NPN" ]' "nor by an install while Steam is open"
 OUT=$("$BIN" --plugins-install)
 check 'has "$OUT" "D3DMetal video crash library: put in place" && has "$OUT" "D3DMetal video crash row: written" && [ -f "$NPN" ] && cmp -s "$NPLIB/d3dmetal-notifier.dylib" "$NPP/d3dmetal-notifier.dylib" && ! has "$OUT" "Unreal" && ! has "$OUT" "DualSense"' "installing again brings it back, and touches no other plugin"
-# The NotProton versions MacGameFix was tested with are a table of the catalog (NotProtonVersion.swift):
+# The NotProton versions are a table of the catalog (NotProtonVersion.swift), the first one a minimum:
 # the report's first line, and the window under the plugins, say how the installed one stands to it.
 npv() { MGVF_NOTPROTON_VERSION="$1" "$BIN" --plugins-report | head -1; }
 check '/usr/bin/python3 -c "
@@ -2256,13 +2256,16 @@ n = lambda v: [int(x) for x in v.split(\".\")]
 sys.exit(0 if t[\"schema\"] == 1 and n(t[\"oldest\"]) == [1, 3, 0] and n(t[\"newest\"]) and isinstance(t[\"notes\"], list) else 1)" "$HERE/MacGameFix.app/Contents/Resources/notproton-versions.json"' "the app carries the table of NotProton versions: the first one the plugins are for (1.3.0), the last one tested, and notes"
 NPVT="$T/notproton-versions.json"; export MACGAMEFIX_NOTPROTON_VERSIONS="$NPVT"
 printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
-check '[ "$(npv 1.2.8)" = "NotProton 1.2.8: tested with MacGameFix." ] && [ "$(npv 1.2.7)" = "NotProton 1.2.7: tested with MacGameFix." ] && [ "$(npv 1.2.9.4)" = "NotProton 1.2.9.4: tested with MacGameFix." ]' "a NotProton from the first version to the last tested reads as tested"
-check '[ "$(npv 1.2.9.4-plugins.1)" = "NotProton 1.2.9.4-plugins.1: tested with MacGameFix." ]' "a build of one's own counts by the numbers before its suffix"
-check '[ "$(npv 1.2.10)" = "NotProton 1.2.10 is newer than 1.2.9.4, the last one MacGameFix was tested with. If a plugin stops working, look for an update of MacGameFix." ] && has "$(npv 1.3)" "is newer than 1.2.9.4"' "a newer NotProton than the last tested says so, number by number, and points at an update of MacGameFix"
+check '[ "$(npv 1.2.8)" = "NotProton 1.2.8: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.2.7)" = "NotProton 1.2.7: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.2.9.4)" = "NotProton 1.2.9.4: these plugins are for NotProton 1.2.7 and later." ]' "a NotProton at the first version or later reads as one the plugins are for"
+check '[ "$(npv 1.2.9.4-plugins.1)" = "NotProton 1.2.9.4-plugins.1: these plugins are for NotProton 1.2.7 and later." ]' "a build of one's own counts by the numbers before its suffix"
+# The first version is a minimum (the user, 2026-12-12): one later than the last tested is no warning.
+check '[ "$(npv 1.2.10)" = "NotProton 1.2.10: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.3)" = "NotProton 1.3: these plugins are for NotProton 1.2.7 and later." ] && ! has "$(npv 1.3.1-local.1)" "newer than"' "a NotProton later than the last tested is not called untested"
 check '[ "$(npv 1.2.6)" = "NotProton 1.2.6 is older than 1.2.7, the first one these plugins are for. Update NotProton." ]' "an older one than the first says to update NotProton"
 check '[ "$(MGVF_NOTPROTON_VERSION=1.2.10 "$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = "$(MGVF_NOTPROTON_VERSION=1.2.8 "$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" ]' "and no plugin is held back for it"
 printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.3.1", "notes": [{"from": "1.3.0", "to": "1.3.0", "text": "its plugins folder moved. Update MacGameFix."}, {"from": "2.0", "text": "not tried yet."}]}\n' > "$NPVT"
-check '[ "$(npv 1.3.0)" = "NotProton 1.3.0: its plugins folder moved. Update MacGameFix." ] && [ "$(npv 1.3.1)" = "NotProton 1.3.1: tested with MacGameFix." ] && [ "$(npv 2.4)" = "NotProton 2.4: not tried yet." ]' "a note of the catalog is what a version in its range reads, and one with no end covers every later version"
+check '[ "$(npv 1.3.0)" = "NotProton 1.3.0: its plugins folder moved. Update MacGameFix." ] && [ "$(npv 1.3.1)" = "NotProton 1.3.1: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 2.4)" = "NotProton 2.4: not tried yet." ]' "a note of the catalog is what a version in its range reads, and one with no end covers every later version"
+printf '{"schema": 1, "oldest": "1.2.7", "notes": []}\n' > "$NPVT"
+check '[ "$(npv 1.4)" = "NotProton 1.4: these plugins are for NotProton 1.2.7 and later." ]' "a table without newest, which this app does not read, is used"
 printf '{"schema": 2, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
 check '! has "$(npv 1.2.8)" "NotProton 1.2.8"' "a table of a newer schema than the app reads is not used"
 printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
@@ -2279,7 +2282,7 @@ printf '{"version":"1.2.9","builtAt":1797000000}\n' > "$NPB"
 npvr() { env -u MGVF_NOTPROTON_VERSION "$BIN" --plugins-report | head -1; }
 check '[ "$(npvr)" = "NotProton 1.2.9 is older than 1.3.0, the first one these plugins are for. Update NotProton." ]' "the version NotProton's last install wrote is read before its app's"
 printf '{"version":"1.3.0-local.2","builtAt":1797000000}\n' > "$NPB"
-check '[ "$(npvr)" = "NotProton 1.3.0-local.2: tested with MacGameFix." ]' "and a newer install than an app says 1.2.9 is not refused"
+check '[ "$(npvr)" = "NotProton 1.3.0-local.2: these plugins are for NotProton 1.3.0 and later." ]' "and a newer install than an app says 1.2.9 is not refused"
 /bin/rm -f "$NPB"
 check '! has "$(npvr)" "1.3.0-local.2" && has "$(npvr)" "NotProton 1."' "with no record, an app's version is read"
 /bin/rm -rf "$MACGAMEFIX_HOME/Applications"

@@ -237,19 +237,21 @@ its own.
 
 A new NotProton can change what the plugins lean on, and then one stops
 working until MacGameFix is updated. So the fixes catalog names the NotProton
-versions MacGameFix was tested with (`fixes/notproton-versions.json`,
-`app/NotProtonVersion.swift`): the first one the plugins are for, the last one
-tested, and a sentence for a version known to break something. Under the
-plugins the window says how the installed NotProton stands to that: tested,
-older than the first, or newer than the last, in which case a plugin that
-stops working wants an update of MacGameFix. For a newer NotProton it only
-says so, and holds no plugin back. The first version is a minimum, 1.3.0: a
-plugin, or a game's rows, are not put into an older NotProton, and the install
-says which version is needed (the app, and `np_too_old` in
+versions (`fixes/notproton-versions.json`, `app/NotProtonVersion.swift`): the
+first one the plugins are for, the last one tested, and a sentence for a
+version known to break something. The first version is a minimum, 1.3.0:
+under the plugins the window says that the installed NotProton is one the
+plugins are for, "NotProton 1.3.1: these plugins are for NotProton 1.3.0 and
+later.", for that version and every later one, and says nothing of a later
+one being untested (until 2.0.3 it called it newer than the last tested, in
+orange). A plugin, or a game's rows, are not put into an older NotProton, and
+the install says which version is needed (the app, and `np_too_old` in
 `fixes/notproton-plugins.sh`, which reads the same table); what such a
 NotProton already has is still kept up, so an update of MacGameFix takes
-nothing from a game that works. Being in the catalog, both versions are
-changed without a new app.
+nothing from a game that works. A version known to break something gets its
+sentence instead. The last version tested stays in the table for MacGameFix
+2.0.3 and earlier, which read it. Being in the catalog, all of it is changed
+without a new app.
 
 The row is switched on game by game. Game Feel does it from the game's own
 sheet, **DualSense controllers in this game**: Turn On writes the row's

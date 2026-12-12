@@ -111,7 +111,7 @@ final class Model: ObservableObject {
     /// Each plugin's own version: the catalog's, the one in place, and what the catalog's changed.
     @Published var pluginVersions: [String: (carried: String, installed: String?, changes: String, works: String, present: Bool)] = [:]
     @Published var pluginsLine = ""
-    /// How the installed NotProton stands to the versions MacGameFix was tested with (NotProtonVersion.swift).
+    /// How the installed NotProton stands to the first one MacGameFix's plugins are for (NotProtonVersion.swift).
     @Published var notProtonVersion: (text: String, warns: Bool)? = nil
     @Published var agentOn = LaunchAgent.enabled
     @Published var events: [AgentEvent] = []
