@@ -54,7 +54,7 @@
 # NEEDS
 #   - meson, ninja, pkg-config, nasm (libvpx's x86_64 assembly): Homebrew has them.
 #   - A NotProton runner whose GStreamer is GSTVER, both architectures (GST_CODECS_RUNNER; the
-#     default is CrossOver Preview 41303's FEX runner, which has lib/x86_64 and lib/aarch64).
+#     default is CrossOver Preview 41428's FEX runner, which has lib/x86_64 and lib/aarch64).
 #   - GLib headers NO NEWER than the runner's GLib, with their pkg-config files
 #     (GST_CODECS_GLIB). The default is the official GStreamer.framework (1.24.13 carries GLib
 #     2.74.4); Homebrew's GLib is too new, see 4.
@@ -73,7 +73,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="${1:-$HERE}"
 SRC="${GST_CODECS_SRC:-$HOME/Development/sources/gst-codecs}"
-RUNNER="${GST_CODECS_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41303-fex/CrossOver}"
+RUNNER="${GST_CODECS_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41428-fex/CrossOver}"
 GLIB="${GST_CODECS_GLIB:-/Library/Frameworks/GStreamer.framework/Versions/1.0}"
 MINOS=14.0   # what CrossOver's own GStreamer plugins are built for
 

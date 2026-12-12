@@ -267,6 +267,18 @@ check 'grep -q "  x86_64-unix/ntdll.so$" "$S3A/installed.list" && [ "$(cat "$X3/
 E3 "$X3" --restore --part=rosetta >/dev/null
 check 'cwso3 "$X3" && cwdw3 "$X3" && ours3 "$X3" x86_64-unix/winecoreaudio.so && ! E3 "$X3" --status | grep -qx left && [ "$(st3 "$X3" --part=controls)" = installed ]' "and --restore --part=rosetta puts CrossOver's own back by the backup, the controls left in"
 E3 "$X3" --restore >/dev/null
+# 41428 (2026-12-12): NotProton's runner leaves both sides' files to NotProton and CodeWeavers, as
+# 41303's: the Rosetta part and the controls alike, and there is nothing of the improvement for it.
+B8=27.0.0.41428
+F8="x86_64-unix/ntdll.so x86_64-windows/ntdll.dll x86_64-windows/dwrite.dll x86_64-unix/winecoreaudio.so x86_64-windows/winebus.sys aarch64-unix/ntdll.so aarch64-unix/winecoreaudio.so aarch64-windows/winebus.sys"
+for f in $F8; do printf 'ours %s wine-11.23\n' "$f" >"$CAT/engine-$B8-$(printf '%s' "$f" | tr / -)"; done
+printf '{"builds": [{"build": "%s", "crossover": "Preview", "wine": "11.23", "files": {}}]}\n' "$B8" >"$CAT/engine-modules.json"
+R8="$T/notproton/runners/crossover-$B8-fex/CrossOver"
+mkdir -p "$R8/lib/wine/x86_64-unix" "$R8/lib/wine/x86_64-windows" "$R8/lib/wine/aarch64-unix" "$R8/lib/wine/aarch64-windows"
+for f in $F8; do printf "CodeWeavers' %s wine-11.23\n" "$f" >"$R8/lib/wine/$f"; done
+cw8() { local f; for f in $F8; do [ "$(cat "$R8/lib/wine/$f")" = "CodeWeavers' $f wine-11.23" ] || return 1; done; }
+E3 "$R8" --part=rosetta >/dev/null; E3 "$R8" --part=controls >/dev/null
+check 'cw8 && ! grep -q . "$MGVF_ENGINE_BACKUP/crossover-$B8-fex/installed.list" 2>/dev/null && [ "$(st3 "$R8" --part=rosetta)" = nomodules ] && [ "$(st3 "$R8" --part=controls)" = nomodules ]' "41428, a NotProton runner: both sides keep their own files, Rosetta's part and the controls, and there is nothing of the improvement for it"
 # 26.3 (CrossOver stable), with a catalog that still has modules for it, as before 2026-12-08: the
 # app gets the controls; NotProton's runner for 26.3 leaves all of it to CodeWeavers, as 41303's
 # does (its controls too from 2026-12-07: they are not made for NotProton's CrossOver 26 tool), and

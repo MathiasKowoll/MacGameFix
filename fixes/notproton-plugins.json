@@ -4,11 +4,13 @@
     {
       "id": "NOTPROTON_UNREAL_VIDEO",
       "name": "Unreal video",
-      "version": "1.0.0",
+      "version": "1.0.1",
+      "changes": "Also for CrossOver Preview 41428, where each of its patterns matches once.",
       "worksWith": {
         "crossover": [
           "26.3",
-          "27.0.0.41303"
+          "27.0.0.41303",
+          "27.0.0.41428"
         ]
       },
       "file": "40-unreal-video.conf",
@@ -82,7 +84,8 @@
     {
       "id": "NOTPROTON_MGF_CONTROLS",
       "name": "DualSense controllers",
-      "version": "1.0.0",
+      "version": "1.0.1",
+      "changes": "Checked on CrossOver Preview 41428, both sides; its setupapi part leaves alone a Wine that already answers right.",
       "file": "mgf-controls.conf",
       "group": "MacGameFix / Controllers",
       "label": "DualSense controllers",
@@ -93,7 +96,8 @@
         "on = 1",
         "inject = 1",
         "tools = notproton-fex-rosetta*",
-        "tools = notproton-fex-41303"
+        "tools = notproton-fex-41303",
+        "tools = notproton-fex-41428"
       ],
       "companion": {
         "folder": "controls-fex",
@@ -103,7 +107,8 @@
         "variant": "mgf-controls-fex",
         "variantLabel": "DualSense controllers on FEX",
         "builds": [
-          "27.0.0.41303-fex"
+          "27.0.0.41303-fex",
+          "27.0.0.41428-fex"
         ]
       }
     },
@@ -130,11 +135,12 @@
     {
       "id": "NOTPROTON_OPUS_VP9",
       "name": "Video codecs",
-      "version": "1.1.0",
-      "changes": "Brings the Windows Media decoders too (VC-1, WMV 7/8/9, WMA), is called Video codecs, and goes on for every game.",
+      "version": "1.1.1",
+      "changes": "Also for CrossOver Preview 41428, whose GStreamer 1.28.4 still lacks these decoders.",
       "worksWith": {
         "crossover": [
-          "27.0.0.41303"
+          "27.0.0.41303",
+          "27.0.0.41428"
         ]
       },
       "file": "45-opus-vp9.conf",
