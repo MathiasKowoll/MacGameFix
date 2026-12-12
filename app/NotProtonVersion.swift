@@ -23,9 +23,13 @@
 // the catalog, "newest" is raised and a note is added without a new app, as soon as a NotProton
 // release was tried.
 //
-// NotProton's version is its app's (CFBundleShortVersionString), or what its last install wrote
-// in its own folder (install-build.json) where the app is not in Applications. A build of one's
-// own carries a suffix ("1.2.9.4-plugins.1"): the numbers before it are what is compared.
+// NotProton's version is what its last install into Steam wrote in its own folder
+// (install-build.json), since that is what the plugins run against; its app's
+// (CFBundleShortVersionString) only where there is no such record. The app in Applications is not
+// always the one that installed: one left there from before, while a newer copy run from elsewhere
+// installed, reads older. A player who said NotProton 1.3.1 was installed was told "NotProton
+// 1.2.9 is older than 1.3.0" (2026-12-12; what was on that Mac was not seen). A build of one's own
+// carries a suffix ("1.2.9.4-plugins.1"): the numbers before it are what is compared.
 //
 // The table has a schema version, as notproton-rows.json has; a newer one than this app reads is
 // not used. A downloaded catalog from before the table existed has none: the app's own stands in.
@@ -76,16 +80,18 @@ enum NotProtonVersion {
     /// (notproton-plugins.sh), and empty stands for a NotProton that says no version.
     static func installed() -> String? {
         if let forced = ProcessInfo.processInfo.environment["MGVF_NOTPROTON_VERSION"] { return forced.isEmpty ? nil : forced }
+        struct Build: Decodable { let version: String }
+        if let data = try? Data(contentsOf: Engine.notproton.appendingPathComponent("install-build.json")),
+           let build = try? JSONDecoder().decode(Build.self, from: data), !build.version.isEmpty {
+            return build.version
+        }
         for app in ["/Applications/NotProton.app", Paths.home.appendingPathComponent("Applications/NotProton.app").path] {
             let plist = URL(fileURLWithPath: app).appendingPathComponent("Contents/Info.plist")
             if let version = NSDictionary(contentsOf: plist)?["CFBundleShortVersionString"] as? String, !version.isEmpty {
                 return version
             }
         }
-        struct Build: Decodable { let version: String }
-        guard let data = try? Data(contentsOf: Engine.notproton.appendingPathComponent("install-build.json")),
-              let build = try? JSONDecoder().decode(Build.self, from: data), !build.version.isEmpty else { return nil }
-        return build.version
+        return nil
     }
 
     /// Which NotProton is installed, to tell when it changes: its version and the build its own
