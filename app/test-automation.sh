@@ -138,7 +138,8 @@ check '[ ! -e "$RUNNER/lib/wine/aarch64-unix/winebus.so" ] && has "$(engine 2026
 rm -rf "$SUPPORT/notproton"
 
 # A catalog with one fake fix: a marker in the game folder, or a failure when
-# the folder holds FAIL.
+# the folder holds FAIL; with NOCARRIER, --status gives no word, and says why with
+# what the file holds, on an "error:" line as the installers do, when it holds anything.
 RES="$T/res"
 mkdir -p "$RES"
 cat > "$RES/install-fake.sh" <<'SH'
@@ -147,6 +148,13 @@ cat > "$RES/install-fake.sh" <<'SH'
 dir="$1"
 case "${2:-}" in
   --status)
+    if [ -f "$dir/NOCARRIER" ]; then
+      if [ -s "$dir/NOCARRIER" ]; then
+        echo "error: $(cat "$dir/NOCARRIER")" >&2
+        echo "       Set MGVF_CX to its CrossOver folder. Nothing was changed." >&2
+      fi
+      exit 1
+    fi
     if [ ! -f "$dir/fixed.marker" ]; then echo absent
     elif [ "$(cat "$dir/fixed.marker")" = 2 ]; then echo installed
     else echo outdated; fi
@@ -332,6 +340,20 @@ echo "== an older build of a fix"
 printf '{"kept":[{"name":"Fake Game","folder":"%s"}],"updates":false}' "$GAME" > "$SUPPORT/MacGameFix/automatic.json"
 echo 1 > "$GAME/fixed.marker"; steam 7 4
 check 'has "$(agent)" "ok Fake Game: The fix is updated to the newer build." && [ "$(cat "$GAME/fixed.marker")" = 2 ]' "an older build in the game folder is replaced with the catalog's"
+
+echo "== an installer that gives no word"
+# As FH6's did on 2026-12-12, when its prefix named a runner NotProton had replaced: the reason is
+# the installer's own, not that nothing was found in the game folder.
+printf 'could not identify the CrossOver/NotProton runner for this prefix' > "$GAME/NOCARRIER"; steam 8 4
+OUT="$(agent)"
+check 'has "$OUT" "FAILED Fake Game: The installer stopped before it could check the fix; the report has its reason." && ! has "$(echo "$OUT" | sed -n "/^FAILED/p")" "MGVF_CX"' "the agent says the installer stopped, not that nothing was found, and keeps its words for the report"
+REPORT="$(echo "$OUT" | sed -n 's/^report //p' | /usr/bin/python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.stdin.read()))')"
+check 'has "$REPORT" "error: could not identify the CrossOver/NotProton runner" && has "$REPORT" "Set MGVF_CX to its CrossOver folder."' "and its report holds the installer's error with the line under it"
+check 'has "$("$BIN" --games-rows 2>&1)" "The installer stopped before it could check the fix here." && ! has "$("$BIN" --games-rows 2>&1)" "ride on"' "and the window says so beside the game"
+: > "$GAME/NOCARRIER"; steam 9 4
+check 'has "$(agent)" "FAILED Fake Game: The installer found nothing in the game folder for the fix to ride on."' "one that says nothing keeps the general reason"
+rm -f "$GAME/NOCARRIER"; steam 10 4
+check 'has "$(agent)" "ok Fake Game: The fix is in place."' "and once it answers again, the fix in place is said"
 
 echo "== a fix that writes registry keys, into more than one prefix"
 KEYS="$SUPPORT/Steam/steamapps/common/Fake Keys"; KEYS2="$T/elsewhere/Fake Keys"
