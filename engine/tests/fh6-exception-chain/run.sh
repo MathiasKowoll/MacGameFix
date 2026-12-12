@@ -4,8 +4,8 @@
 #   /bin/bash engine/tests/fh6-exception-chain/run.sh
 #
 # The chain was engine patches 0023-0025 in MacGameFix's own ntdll.dll; the proxy now hooks it into the
-# ntdll.dll CrossOver Preview 41303 ships. This runs the probe written for the patch,
-# engine/sources/fh6-20261111/pe/exception_chain_probe.c, against that: a copy of the 41303 NotProton runner
+# ntdll.dll CrossOver Preview 41303 and 41428 ship. This runs the probe written for the patch,
+# engine/sources/fh6-20261111/pe/exception_chain_probe.c, against that: a copy of the 41428 NotProton runner
 # with CodeWeavers' own ntdll.dll and ntdll.so (MGVF_CHECK_RUNNER, MGVF_CHECK_STOCK, as build-engine.sh), and
 # chaintest.dll, the hook on its own, exporting the counters the probe reads. Two changes to the probe, made
 # here on a copy: it reads them from chaintest.dll, which it loads, instead of ntdll.dll; and a handler
@@ -22,8 +22,10 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 fix="$here/../../../fixes/fh6-d3d12"; src="$here/../../sources/fh6-20261111/pe"
-runner="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41303-fex/CrossOver}"
-stock="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/CrossOver Preview.app-27.0.0.41303}"
+runner="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41428-fex/CrossOver}"
+# CodeWeavers' own files: MacGameFix's backup of them where the Improvements tab replaced the app's, else the app's.
+stock="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/CrossOver Preview.app-27.0.0.41428}"
+[ -n "${MGVF_CHECK_STOCK:-}" ] || [ -f "$stock/x86_64-windows/ntdll.dll" ] || stock="/Applications/CrossOver Preview.app/Contents/SharedSupport/CrossOver/lib/wine"
 cc="${LLVM_MINGW:-$HOME/.local/cxge/toolchains/llvm-mingw}/bin/x86_64-w64-mingw32-clang"
 [ -x "$cc" ] || { echo "no llvm-mingw clang at $cc (LLVM_MINGW)"; exit 1; }
 [ -f "$stock/x86_64-windows/ntdll.dll" ] && [ -f "$stock/x86_64-unix/ntdll.so" ] || { echo "no CodeWeavers ntdll in $stock (MGVF_CHECK_STOCK)"; exit 1; }
