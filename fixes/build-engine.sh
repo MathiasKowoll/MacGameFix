@@ -44,8 +44,8 @@
 # plays games on), for the fixes that work there: timer-overflow, dualstack-ipv4 and
 # enumerator-name. package-family's check runs there too but only reports, and rosetta-cpu and
 # direct-syscall are Rosetta's alone (see THE FEX SIDE below).
-# The runner is MGVF_CHECK_RUNNER (the 41303 runner by default); CodeWeavers' files come from
-# MGVF_CHECK_STOCK (MacGameFix's backup of CrossOver Preview 41303's own by default, else the
+# The runner is MGVF_CHECK_RUNNER (the 41428 runner by default); CodeWeavers' files come from
+# MGVF_CHECK_STOCK (MacGameFix's backup of CrossOver Preview 41428's own by default, else the
 # runner's own files). Without a runner, or without mingw, the checks are skipped and the script
 # says so.
 #
@@ -74,8 +74,8 @@ trap cleanup EXIT
   "$SRC/enumerator-name/mgf-enumerator-name.c" "$SRC/mgf-signals.c" -DMGF_ENGINE "$HERE/d3dmetal-hookable/mgf-d3dmetal-hookable.c"
 /usr/bin/codesign -f -s - "$WORK/mgf-engine.dylib" 2>/dev/null
 
-RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41303-fex/CrossOver}"
-STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/CrossOver Preview.app-27.0.0.41303}"
+RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41428-fex/CrossOver}"
+STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/CrossOver Preview.app-27.0.0.41428}"
 # Without that backup (a CrossOver Preview app MacGameFix never changed, or one its files were put
 # back in: --restore removes the backup), CodeWeavers' files are the runner's own: the Wine modules
 # leave its ntdll.so, kernel32.dll and kernelbase.dll to CodeWeavers (engine-modules.sh, LEAVE), and

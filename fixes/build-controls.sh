@@ -106,8 +106,11 @@ LLVM_MINGW="${LLVM_MINGW:-$HOME/.local/cxge/toolchains/llvm-mingw}"
 #   - checks/xaudio2.c names the stand-in's output to an XAudio2 mastering voice and counts the
 #     voice's channels (the stand-in's has four, the Mac's own two): the default output's with
 #     the xaudio2 part left out (exit 3), the named one's with it.
-RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41303-fex/CrossOver}"
-STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/crossover-27.0.0.41303-fex}"
+RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41428-fex/CrossOver}"
+# CodeWeavers' files: MacGameFix's backup of them where the Improvements tab ever replaced the
+# runner's, else the runner's own (as check-controls-runners.sh picks them).
+STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/crossover-27.0.0.41428-fex}"
+[ -n "${MGVF_CHECK_STOCK:-}" ] || [ -f "$STOCK/x86_64-windows/setupapi.dll" ] || STOCK="$RUNNER/lib/wine"
 if ! command -v x86_64-w64-mingw32-gcc >/dev/null; then echo "note: no x86_64-w64-mingw32-gcc, the checks are skipped"; exit 0; fi
 if [ ! -x "$RUNNER/lib/wine/x86_64-unix/wine" ]; then echo "note: no runner at $RUNNER (MGVF_CHECK_RUNNER), the checks are skipped"; exit 0; fi
 # Without MacGameFix's backup of the runner's controls (a runner the Improvements tab never changed,
