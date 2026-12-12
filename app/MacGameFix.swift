@@ -1155,6 +1155,9 @@ final class Model: ObservableObject {
                     }
                 } else { note("Steam did not quit: the launch options stay as they are.") }
             }
+            // Before you play waits for the whole run: its Open Steam Again, pressed while later fixes
+            // still go in, would have their installers find Steam open (F1 25 in a run with others).
+            var afterRun: BeforePlay?
             for hit in targets {
                 // A Stop ends the run: the fixes after it are not installed either.
                 if halted { break }
@@ -1243,7 +1246,7 @@ final class Model: ObservableObject {
                     if install, took, h.outcome == nil, let title = hit.game.byHandAfter {
                         let after = GameRowWords.afterInstalled(said.all)
                         if !after.isEmpty {
-                            beforePlay = BeforePlay(game: hit.game.name, title: title, lines: after, steamQuit: steamQuit)
+                            afterRun = BeforePlay(game: hit.game.name, title: title, lines: after, steamQuit: steamQuit)
                         }
                     }
                     // Minutes went by: said where the user is now, the window may be closed or behind.
@@ -1262,6 +1265,7 @@ final class Model: ObservableObject {
             busy = false
             status = stopped ? GameRowWords.stoppedLine
                 : failed == 0 ? "Done: \(done) game(s)." : "Done, \(failed) of \(done) need attention."
+            if let afterRun { beforePlay = afterRun }
         }
     }
 

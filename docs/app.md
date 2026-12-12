@@ -438,7 +438,7 @@ Use* beside *Choose Folder…*, unless `--status` says "MacGameFix has no copy o
 the folder: a repair after NotProton's update or Steam took its rows or launch
 options needs no download again. A panel cancelled runs nothing. After an install that worked, a fix whose installer writes what to do
 before playing after its "installed" line says so in a sheet, titled by its `#
-MGVF-BY-HAND-AFTER: <title>` (FC 27's *Before you play*), with *Open Steam
+MGVF-BY-HAND-AFTER: <title>` (FC 27's and F1 25's *Before you play*; F1 25's only when installed from the window, as the agent installs it in the background), with *Open Steam
 Again* where the install quit Steam. What its row says is what the person does:
 "broken" reads the word of the installer's `# MGVF-BY-HAND-BROKEN: <words>`
 line (`byHandBroken`): *Compile again* for Ori, *Needs a new Live Editor* for

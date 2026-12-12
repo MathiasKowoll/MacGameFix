@@ -309,7 +309,8 @@ struct Game: Decodable, Identifiable, Hashable {
     /// The free space the install needs, looked at before the window asks (MGVF-BY-HAND-SPACE).
     var byHandSpace: ByHandSpace? = nil
     /// The title of the sheet that shows, after an install that worked, what the installer wrote
-    /// after "installed" (MGVF-BY-HAND-AFTER): FC 27's "Before you play".
+    /// after "installed" (MGVF-BY-HAND-AFTER): FC 27's and F1 25's "Before you play". Any fix may
+    /// have it; the agent's installs in the background show nothing.
     var byHandAfter: String? = nil
 
     var id: String { name }
