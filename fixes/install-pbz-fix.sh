@@ -103,7 +103,7 @@
 # MGVF-SCOPE: prefix
 # MGVF-INSTRUCTIONS: pbz-instructions.md
 # MGVF-GAME: Phantom Blade Zero | PBZ.exe | platform/steam
-# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. There, by NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1), a DLL also keeps Wine's rescan of the raw input devices, which the game's own calls set off in its game thread about every two seconds, on a thread of its own; whether play as a whole is smoother was not measured. Under NotProton the runtime and the decoder go in by a row of the game's own, which NotProton applies at each start and which is laid down before Steam has the game; not played that way yet.
+# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start; not on NotProton's 41428 runner, where the game fell over twice while compiling with it and played without it (2026-12-12). On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. There, by NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1), a DLL also keeps Wine's rescan of the raw input devices, which the game's own calls set off in its game thread about every two seconds, on a thread of its own; whether play as a whole is smoother was not measured. Under NotProton the runtime and the decoder go in by a row of the game's own, which NotProton applies at each start and which is laid down before Steam has the game; not played that way yet.
 # MGVF-LOG: rawinput-fix.log
 # MGVF-WAYS: folder plugin
 #
@@ -247,6 +247,12 @@ pbz_rows_setup() {
   case "${MGVF_NOTPROTON_GROUPS:-}" in 0) NP_SHARED_GROUP="" ;; 1) NP_SHARED_GROUP="MacGameFix" ;; esac
   return 0
 }
+# The pipeline cache (pbz-pipeline-cache/ORIGIN.md) was measured on 41303's D3DMetal 3. On 41428's
+# D3DMetal 4.0b4, Rosetta side, the game fell over twice while compiling with it: Metal's compiler
+# faulted in libdispatch, then D3DMetal in CreatePipelineState, and a nested exception ended it. With
+# its switch off in NotProton it compiled and played for 8 minutes (2026-12-12, M4 Max, macOS 26B131).
+# There it is not switched on, and an install takes out a switch an earlier one put in.
+CACHE_HERE=1
 if [ "$NOTPROTON" = 1 ]; then
   . "$HERE/notproton-plugins.sh"
   . "$HERE/np-prefix-build.sh"
@@ -261,6 +267,7 @@ if [ "$NOTPROTON" = 1 ]; then
     # notproton-build: the runner's build, then what it runs on ("... - Rosetta" or "... - FEX").
     { IFS= read -r pbz_build || true; IFS= read -r pbz_side || true; } < <(np_prefix_build "$PFX" || true)
   fi
+  case "$pbz_build" in 27.0.0.41428|27.0.0.41428-fex) CACHE_HERE=0 ;; esac
   case "$pbz_build" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex)
     case "$pbz_side" in *Rosetta*)
       # Without the plugin host the row's library loads and arms nothing, and nothing else on this runner
@@ -397,6 +404,16 @@ cache_options() { /usr/bin/perl "$OPTIONS" "$1" "$APPID" "$JOURNAL" "$CACHE_ID=1
 cache_on() { cache_plugin_ok && cache_options status >/dev/null 2>&1; }
 # The plugin can serve other games too: only PBZ's switch says the fix is partly here.
 cache_any() { cache_options status >/dev/null 2>&1; }
+# The cache as this runner wants it: on, or on 41428 not on by an install of ours (CACHE_HERE). Only a
+# switch the journal says an install put in counts: one the person switched on in NotProton, or that
+# was there before an install, is theirs, and an install could not take it out (steam-launch-options.pl
+# restores from its journal alone).
+cache_ours_on() { [ -f "$JOURNAL" ] && cache_any; }
+cache_right() { if [ "$CACHE_HERE" = 1 ]; then cache_on; else ! cache_ours_on; fi; }
+cache_why() {
+  if [ "$CACHE_HERE" = 1 ]; then echo "the pipeline cache is not on in NotProton"
+  else echo "an earlier install switched the pipeline cache on, and on this runner the game falls over while it compiles with it; installing again takes it out"; fi
+}
 
 # The plugin's descriptor. With 1 it names this game ("improves"), so NotProton offers the row on
 # PBZ's Compatibility page when it is off; only for a NotProton that reads the field, as one
@@ -448,6 +465,15 @@ cache_lay() {
 }
 
 cache_install() {
+  if [ "$CACHE_HERE" = 0 ]; then
+    cache_restore || return 1
+    if cache_any; then
+      echo "note: the pipeline cache's switch is on in the game's launch options, and not by MacGameFix: it is left as it is, though on this runner the game falls over while it compiles with it"
+    else
+      echo "  pipeline cache: not switched on, as on this runner the game falls over while it compiles with it"
+    fi
+    return 0
+  fi
   cache_lay || return 1
   cache_options install >/dev/null
   echo "  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options"
@@ -557,11 +583,11 @@ status() {
   # what this way alone writes says it is here.
   if [ -n "$PFX" ] && pbz_stage_in && ! pbz_registry_own; then echo absent; return; fi
   n="$(present)"
-  if [ "$n" -eq "$COUNT" ] && decoder_placed && { [ "$NOTPROTON" = 0 ] || cache_on; } && rows_ok && [ "$ROWS_NO_HOST" = 0 ]; then
+  if [ "$n" -eq "$COUNT" ] && decoder_placed && { [ "$NOTPROTON" = 0 ] || cache_right; } && rows_ok && [ "$ROWS_NO_HOST" = 0 ]; then
     if [ "$RAW_ON" = 1 ]; then pbz_raw_word; else echo installed; fi
   elif [ "$n" -gt 0 ] || decoder_placed || { [ "$NOTPROTON" = 1 ] && cache_any; }; then
     if [ "$n" -eq "$COUNT" ] && decoder_placed; then
-      if [ "$NOTPROTON" = 1 ] && ! cache_on; then echo "Why: the pipeline cache is not on in NotProton" >&2
+      if [ "$NOTPROTON" = 1 ] && ! cache_right; then echo "Why: $(cache_why)" >&2
       elif [ "$ROWS_NO_HOST" = 1 ]; then echo "Why: everything else is in place, but $PBZ_NO_HOST_WHY" >&2
       elif [ "$RAW_ON" = 1 ]; then echo "Why: NotProton's Engine fixes row, or the Game fix row that loads the raw-input fix, is not in place for the game" >&2
       else echo "Why: NotProton's Engine fixes row is not in place for the game" >&2; fi
@@ -579,6 +605,12 @@ pbz_preflight() {
   if [ "$NOTPROTON" = 1 ]; then
     [ -f "$CACHE_LIB" ] && [ -f "$OPTIONS" ] || { echo "error: the pipeline cache's files are not beside this script" >&2; return 1; }
     cache_options preflight >/dev/null || return 1
+    # On 41428 the install takes an earlier install's switch out (cache_install), an edit the
+    # preflight above, which asks about putting it in, does not see.
+    if [ "$CACHE_HERE" = 0 ] && cache_ours_on && np_steam_running; then
+      echo "error: Quit Steam first: on this runner the pipeline cache's switch comes out of the game's launch options, which Steam rewrites when it quits. Nothing was changed." >&2
+      return 1
+    fi
   fi
   if [ "$RAW_ON" = 1 ] && [ ! -f "$HERE/rawinput-fix.dll" ]; then echo "error: rawinput-fix.dll is not beside this script" >&2; return 1; fi
   return 0
@@ -678,7 +710,7 @@ if [ -n "$PFX" ]; then
     if [ "$ROWS_NO_HOST" = 1 ]; then echo "note: not complete: $PBZ_NO_HOST_WHY"; else pbz_ntdll_note; fi
   }
   gfr_also_status() {
-    if ! cache_on; then echo "Why: the pipeline cache is not on in NotProton" >&2; echo half
+    if ! cache_right; then echo "Why: $(cache_why)" >&2; echo half
     elif [ "$ROWS_ON" = 0 ] && ! user_reg_has_value "$PFX" "$ENV_KEY" "$CPUID_NAME"; then
       echo "Why: the CPUID value for $EXE is not in the prefix's registry" >&2; echo half
     elif [ "$ROWS_NO_HOST" = 1 ]; then echo "Why: everything else is in place, but $PBZ_NO_HOST_WHY" >&2; echo half

@@ -10,7 +10,7 @@ On any other NotProton runner, `NOTPROTON_MGF_ENGINE=1` and `NOTPROTON_MGF_GAME_
 
 | Variable and value | What it does |
 |---|---|
-| `NOTPROTON_ROSETTA_PIPELINE_CACHE=1` | Needed in NotProton. Turns the pipeline cache on (see Shaders). MacGameFix writes it itself when you install the fix and keeps the options you already had. Quit Steam first, or it cannot save them, and do not remove it afterwards: without it the game compiles its shaders again at every start. |
+| `NOTPROTON_ROSETTA_PIPELINE_CACHE=1` | Needed in NotProton, except on its 41428 runner (see Shaders). Turns the pipeline cache on. MacGameFix writes it itself when you install the fix and keeps the options you already had. Quit Steam first, or it cannot save them, and do not remove it afterwards: without it the game compiles its shaders again at every start. |
 | `NOTPROTON_MGF_PBZ_DLLS_4115450=1` | Needed in NotProton when the fix is installed by its row (see Its own row). MacGameFix writes it. Without it the game quits on Wine's Visual C++ runtime and its menu video stays black. |
 | `NOTPROTON_MGF_ENGINE=1` | Needed on NotProton's 41428 or 41303 runner on Rosetta (see Engine fixes row). MacGameFix writes it. Without it the game never opens a window. |
 | `NOTPROTON_MGF_GAME_FIX=1` | On the same runner, where NotProton loads a Windows DLL from a row (see Raw input row). MacGameFix writes it. It loads the raw-input part; the game plays without it. |
@@ -35,6 +35,7 @@ With the cache, the first start compiles everything once and keeps it: on a MacB
 - The cache is in your user cache folder, `notproton-rosetta/pipelines/PBZ_exe/`. It is limited to 10 GB.
 - After a macOS update or on another GPU, the cache starts over in a folder of its own, because the compiled code is not valid there. The first start after an update is a slow one again.
 - Removing the fix takes the launch option out, but leaves the cache folder where it is.
+- On NotProton's 41428 runner the fix does not turn the cache on, and installing it takes out a switch an earlier install put in. There, with the cache on, the game fell over twice while compiling its shaders, about a minute into the start; with the switch off it compiled and played for 8 minutes (2026-12-12). The cache was measured with 41303's D3DMetal 3 and 41428 has D3DMetal 4. On 41428 the game compiles part of its shaders again at every start, as it does without the cache.
 
 # Raw input row
 
