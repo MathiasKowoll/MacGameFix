@@ -264,8 +264,17 @@ mv "$rw32.away" "$rw32"
 printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$rc/notproton-build"
 rout="$(rdo --status 2>&1)"
 [ "$(rdost)" = blocked ] && ! rdo > /dev/null 2>&1 && [ "$(cat "$rvdf")" = "$rvdf0" ] \
-  && case "$rout" in *"Why: Needs NotProton's runner for CrossOver Preview 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41303 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
+  && case "$rout" in *"Why: Needs NotProton's runner for CrossOver Preview 41428 or 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
   && say ok "rdo: the FEX side is blocked, says which runner it needs and what to do, and is refused" || say FAIL "rdo: FEX ($(rdost)): $rout"
+# 41428's runner on Rosetta: its own win32u.so and a variant for that build.
+rw32n="$rfix/engine-27.0.0.41428-x86_64-unix-win32u.so"; echo "ours win32u.so, 41428" > "$rw32n"
+printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - Rosetta\n' > "$rc/notproton-build"
+rdo > "$W/rdo4.log" 2>&1 && [ "$(rdost)" = installed ] && cmp -s "$rwin/x86_64-unix/win32u.so" "$rw32n" \
+  && /usr/bin/grep -qx 'build = 27.0.0.41428-fex' "$rvar" && /usr/bin/grep -qx 'build = 27.0.0.41428' "$rvar" && ! /usr/bin/grep -q '41303' "$rvar" \
+  && say ok "rdo on 41428: installed with 41428's win32u.so, the variant for that build" || say FAIL "rdo on 41428 ($(rdost), $(tail -1 "$W/rdo4.log"))"
+printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$rc/notproton-build"
+[ "$(rdost)" = half ] && rdo --restore > /dev/null 2>&1 && [ "$(rdost)" = absent ] && [ "$(cat "$rvdf")" = "$rvdf0" ] \
+  && say ok "rdo: back on 41303, 41428's variant is half, and restore takes it out" || say FAIL "rdo: back on 41303 ($(rdost))"
 printf '27.0.0.41073-fex\nCrossOver Preview 27.0.0.41073 - Rosetta\n' > "$rc/notproton-build"
 rout="$(rdo --status 2>&1)"
 [ "$(rdost)" = blocked ] && ! rdo > /dev/null 2>&1 \
@@ -527,7 +536,7 @@ npbzr > /dev/null 2>&1; [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$
 # no NotProton in Steam loaded a Windows DLL from a row, and Steam Play's prefix above has no NotProton: the
 # fix read installed without it, and each install said that it is not put in.
 npraw="$nplug/mgf-game-fixes/4115450"
-/usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 runner on Rosetta, with its plugin host" "$W/pbz.install.log" \
+/usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 or 41428 runner on Rosetta, with its plugin host" "$W/pbz.install.log" \
   && /usr/bin/grep -qx 'note: the raw-input fix is not put in here: the NotProton in Steam does not load a Windows DLL from a row: update NotProton' "$W/pbzrows.install.log" \
   && [ ! -e "$nplug/mgf-game-fixes" ] && [ ! -e "$nplug/mgf-game-fixes.dll" ] && ! /usr/bin/grep -q NOTPROTON_MGF_GAME_FIX "$nvdf" \
   && say ok "pbz: where no Game fix row can load it the raw-input fix stays out, the install says so, and the fix reads installed" \
@@ -640,7 +649,7 @@ rm -f "$nconfig"
 # out and says why, and the restore still takes its folder, the loader and the Game fix row out.
 printf '27.0.0.41073-fex\nCrossOver Preview 27.0.0.41073 - Rosetta\n' > "$npc/compatdata/4115450/notproton-build"
 npbzr > "$W/pbzraw.5.log" 2>&1 && [ "$(npstr)" = installed ] && [ -f "$npraw/fix.txt" ] \
-  && /usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 runner on Rosetta, with its plugin host" "$W/pbzraw.5.log" \
+  && /usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 or 41428 runner on Rosetta, with its plugin host" "$W/pbzraw.5.log" \
   && last="$(npbzr --restore 2>/dev/null | tail -1)" && [ "$last" = restored ] && [ "$(npstr)" = absent ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
   && [ ! -e "$nplug/mgf-game-fixes" ] && [ ! -e "$nplug/mgf-game-fixes.dll" ] && [ ! -e "$nplug/mgf-4115450.uses" ] && [ ! -e "$nplug/mgf-shared.conf" ] \
   && say ok "pbz moved off the 41303 Rosetta runner: the install says the raw-input fix is not put in, and the restore still takes its folder and the loader out" \
@@ -880,7 +889,7 @@ case "$(npwst)" in *"way: plugin|installed|") true ;; *) false ;; esac && /usr/b
   && ! /usr/bin/grep -q 'native,builtin' "$npfx/user.reg" && ! /usr/bin/grep -q '^# shared rows' "$nplug/mgf-4115450.conf" && ! /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE' "$nvdf" \
   && /usr/bin/grep -q 'note: this runner.s ntdll.so does not read WINE_ROSETTA_CPUID7_OR' "$W/pbzway.3.log" \
   && [ ! -e "$nprow/fix.txt" ] && [ ! -e "$nprow/mgf-rawinput-fix.dll" ] && ! /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX' "$nvdf" \
-  && /usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 runner on Rosetta, with its plugin host" "$W/pbzway.3.log" \
+  && /usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 or 41428 runner on Rosetta, with its plugin host" "$W/pbzway.3.log" \
   && say ok "pbz by its row on 41073: the CPUID value for PBZ.exe in the registry, no Engine fixes row nor raw-input fix, and the notes that the runner's ntdll.so must read it and why the raw-input fix is not put in" \
   || say FAIL "pbz by its row on 41073 ($(npwst), $(tail -3 "$W/pbzway.3.log" | tr '\n' '|'))"
 MGVF_STEAM_RUNNING=0 HOME="$nhome" MGVF_BOTTLE="$npfx" /bin/bash -c '. "$0/bottles.sh"; user_reg_edit "$1" delete "Software\\Wine\\AppDefaults\\PBZ.exe\\Environment" "WINE_ROSETTA_CPUID7_OR"' "$npc/fixes" "$npfx"
@@ -973,6 +982,18 @@ echo "ours dwrite.dll, a newer build" > "$fc/fixes/engine-27.0.0.41303-x86_64-wi
   && mv "$fc/fixes/engine-27.0.0.41303-x86_64-windows-dwrite.dll" "$fc/dwrite.away" && ! f1 > "$W/f125.nowindow.log" 2>&1 && /usr/bin/grep -q 'update MacGameFix' "$W/f125.nowindow.log" \
   && say ok "f1 25 in NotProton: a newer window module in the catalog is half and installing again brings it; a catalog without one is refused" || say FAIL "f1 25: window modules ($(f1st)): $(tail -2 "$W/f125.nowindow.log" 2>/dev/null)"
 [ -f "$fc/dwrite.away" ] && mv "$fc/dwrite.away" "$fc/fixes/engine-27.0.0.41303-x86_64-windows-dwrite.dll"
+# The game moved to NotProton's runner for CrossOver Preview 41428: the window's variant is 41303's,
+# so it reads half, and installing again brings 41428's two modules and a variant for that build.
+for n in dwrite.dll directmanipulation.dll; do echo "ours $n, 41428" > "$fc/fixes/engine-27.0.0.41428-x86_64-windows-$n"; done
+printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - Rosetta\n' > "$fc/compatdata/3059520/notproton-build"
+[ "$(f1st)" = half ] && f1 > /dev/null 2>&1 && [ "$(f1st)" = installed ] \
+  && cmp -s "$fstore/window/x86_64-windows/dwrite.dll" "$fc/fixes/engine-27.0.0.41428-x86_64-windows-dwrite.dll" \
+  && cmp -s "$fstore/window/x86_64-windows/directmanipulation.dll" "$fc/fixes/engine-27.0.0.41428-x86_64-windows-directmanipulation.dll" \
+  && /usr/bin/grep -qx 'build = 27.0.0.41428-fex' "$fnp/variants/mgf-f125-swofty.conf" && ! /usr/bin/grep -q '41303' "$fnp/variants/mgf-f125-swofty.conf" \
+  && say ok "f1 25 in NotProton on 41428: the window's variant of 41303 is half there, and installing again brings 41428's modules and a variant for it" \
+  || say FAIL "f1 25 on 41428 ($(f1st))"
+printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$fc/compatdata/3059520/notproton-build"
+f1 > /dev/null 2>&1
 last="$(f1 --restore 2>/dev/null | tail -1)"
 [ "$last" = restored ] && [ "$(f1st)" = absent ] && [ "$(cat "$fvdf")" = "$fvdf0" ] && [ "$(cat "$fpfx/user.reg")" = "$(printf "$freg0")" ] \
   && [ ! -e "$fplug/mgf-3059520.uses" ] && [ ! -e "$fplug/mgf-shared.conf" ] && [ ! -e "$fplug/mgf-engine.dylib" ] && [ ! -e "$flogin" ] && [ ! -L "$flogin" ] && [ ! -L "$fbridge/depotcache/3059521_44.manifest" ] && [ ! -L "$fbridge/logs/content_log.txt" ] && [ ! -e "$fstore/f125-swofty-play.sh" ] && [ -f "$fstore/launcher/bin/swofty.exe" ] && [ ! -e "$fpfx/.mgf-f125-swofty" ] \
@@ -1156,7 +1177,7 @@ mv "$fsteam/config/loginusers.vdf.away" "$fsteam/config/loginusers.vdf"
 # The FEX side and a CrossOver bottle are blocked, with what to do: no catalog brings either.
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - FEX\n' > "$fc/compatdata/3059520/notproton-build"
 fout="$(f1 --status 2>&1)"
-[ "$(f1st)" = blocked ] && case "$fout" in *"Why: Needs NotProton's runner for CrossOver Preview 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41303 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
+[ "$(f1st)" = blocked ] && case "$fout" in *"Why: Needs NotProton's runner for CrossOver Preview 41428 or 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
   && say ok "f1 25 in NotProton: the FEX side is blocked, and says which runner it needs and what to do" || say FAIL "f1 25: FEX ($(f1st)): $fout"
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$fc/compatdata/3059520/notproton-build"
 # The play script, with a tool that only says what it was given: the rows are variables in its
@@ -1415,7 +1436,7 @@ MGVF_NOTPROTON_GROUPS=1 e1 --restore > "$W/fc27.restore.log" 2>&1
 # What stops it is blocked, with what to do on its "Why:" line: no catalog brings any of it.
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - FEX\n' > "$ec/compatdata/4080220/notproton-build"
 eout="$(e1 --status 2>&1)"
-[ "$(e1st)" = blocked ] && case "$eout" in *"Why: Needs NotProton's runner for CrossOver Preview 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41303 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
+[ "$(e1st)" = blocked ] && case "$eout" in *"Why: Needs NotProton's runner for CrossOver Preview 41428 or 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
   && say ok "fc 27: the FEX side is blocked, and says which runner it needs and what to do" || say FAIL "fc 27: FEX ($(e1st)): $eout"
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$ec/compatdata/4080220/notproton-build"
 touch "$epfx/cxbottle.conf"; eout="$(e1 --status 2>&1)"
@@ -1954,7 +1975,7 @@ cp "$f6pfx/drive_c/windows/system32/apd12.dll" "$f6/orig-apd12"
 # Exercise the exact installer on a fake executable, substituting only the fixture hash
 # in a disposable copy. Production has no environment switch to bypass the build gate.
 f6fix="$f6/fixes"; mkdir -p "$f6fix"
-for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6fix/$n"; done
+for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6fix/$n"; done
 # The prefix's own advapi32.dll stands for 41073's: that build's hash is the fake's. The
 # runner's must stay as it is.
 printf "CodeWeavers' advapi32\n" > "$f6pfx/drive_c/windows/system32/advapi32.dll"
@@ -2216,7 +2237,7 @@ mkdir -p "$f6rrun/lib/wine/aarch64-unix" "$f6rrun/lib/wine/aarch64-windows"
 printf "CodeWeavers' aarch64-unix/ntdll.so wine-11.21\n" > "$f6rrun/lib/wine/aarch64-unix/ntdll.so"
 echo host > "$f6rnp/plugin-host.dylib"
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$f6r/notproton-build"
-for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6rfix/$n"; done
+for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6rfix/$n"; done
 # The prefix's advapi32.dll stands for 41303's here.
 sed -i '' "s/^    8790c1b25ce4805c6f5fe1f5f103ea51c9439869c04297763652f2970b94febc)/    $(shasum -a 256 "$f6rpfx/drive_c/windows/system32/advapi32.dll" | cut -d' ' -f1))/" "$f6rfix/fh6-signin.sh"
 sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$f6rfix/fh6-launch-options.pl" "$f6rfix/steam-launch-options.pl"
@@ -2368,6 +2389,41 @@ f6pdo --restore > "$f6r/plugin7.log" 2>&1 && [ "$(f6pst)" = absent ] && [ ! -e "
 [ "$(f6do --status 2>/dev/null | /usr/bin/grep -c '^plugin: no: this way is for')" = 1 ] && ! f6do --install --plugin > "$f6/plugin-refused.log" 2>&1 \
   && /usr/bin/grep -q 'Nothing was changed' "$f6/plugin-refused.log" && [ ! -e "$f6home/Library/Application Support/notproton/plugins/mgf-game-fixes" ] \
   && say ok "fh6 by the row: on 41073 it is not offered, and asked for it changes nothing" || say FAIL "fh6 by the row: 41073 ($(f6do --status 2>&1 | head -3 | tr '\n' ' '), $(tail -2 "$f6/plugin-refused.log" 2>&1 | tr '\n' ' '))"
+
+# 41428 (2026-12-12) as 41303: the runner's ntdll pair stays NotProton's and CodeWeavers', the shared
+# Engine fixes row goes in, nothing of the improvement goes into the runner, and the Xbox sign-in fix
+# is the one built against 41428's advapi32.dll.
+f6q="$W/fh6-41428"; f6qhome="$f6q/home"; f6qnp="$f6qhome/Library/Application Support/notproton"; f6qplug="$f6qnp/plugins"
+f6qrun="$f6qnp/runners/crossover-27.0.0.41428-fex/CrossOver"; f6qpfx="$f6q/pfx"; f6qfix="$f6q/fixes"
+mkdir -p "$f6qrun" "$f6qfix" "$f6q/game"
+cp -R "$f6run/" "$f6qrun/"; cp -R "$f6rpfx" "$f6qpfx"; cp "$f6game/forzahorizon6.exe" "$f6q/game/"
+rm -f "$f6qpfx/drive_c/windows/system32/advapi32.dll.mgf-fh6-original"
+printf "CodeWeavers' advapi32 wine-11.23\n" > "$f6qpfx/drive_c/windows/system32/advapi32.dll"
+for f in x86_64-unix/ntdll.so x86_64-windows/ntdll.dll aarch64-unix/ntdll.so; do mkdir -p "$f6qrun/lib/wine/$(dirname "$f")"; printf "NotProton's %s wine-11.23\n" "$f" > "$f6qrun/lib/wine/$f"; done
+mkdir -p "$f6qrun/lib/wine/aarch64-windows"; rm -f "$f6qrun/lib/wine/aarch64-windows/"*
+echo host > "$f6qnp/plugin-host.dylib"
+printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - Rosetta\n' > "$f6q/notproton-build"
+for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6qfix/$n"; done
+# The prefix's advapi32.dll stands for 41428's here.
+sed -i '' "s/^    73c37dde328e9721d26ca5e49db4d7eb1702bd9fb145214b0a62141eb96892d0)/    $(shasum -a 256 "$f6qpfx/drive_c/windows/system32/advapi32.dll" | cut -d' ' -f1))/" "$f6qfix/fh6-signin.sh"
+sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$f6qfix/fh6-launch-options.pl" "$f6qfix/steam-launch-options.pl"
+sed -i '' "s/^GAME_SHA=.*/GAME_SHA=$fixturesha/" "$f6qfix/fh6-runtime.sh"
+f6qconfig="$f6qhome/Library/Application Support/Steam/userdata/1/config"; mkdir -p "$f6qconfig"
+printf '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "2483190" { "LaunchOptions" "PERSONAL=keep %%command%%" } } } } } }\n' > "$f6qconfig/localconfig.vdf"
+f6qdo() { HOME="$f6qhome" MGVF_MODULES="$f6modules" MGVF_CX="$f6qrun" MGVF_BOTTLE="$f6qpfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEAM_RUNNING=0 MGVF_FH6_GPU_IDENTITY=0 /bin/bash "$f6qfix/install-fh6-fix.sh" "$f6q/game" "$@"; }
+f6qst() { f6qdo --status 2>/dev/null | /usr/bin/grep -E '^(installed|absent|half)$' | tail -1; }
+f6qopts() { /usr/bin/perl -ne 'print "$1\n" if /"LaunchOptions" "([^"]*)"/' "$f6qconfig/localconfig.vdf"; }
+f6qnt() { local f; for f in x86_64-unix/ntdll.so x86_64-windows/ntdll.dll aarch64-unix/ntdll.so; do [ "$(cat "$f6qrun/lib/wine/$f")" = "NotProton's $f wine-11.23" ] || return 1; done; [ -z "$(ls -A "$f6qrun/lib/wine/aarch64-windows")" ]; }
+[ "$(f6qst)" = absent ] && f6qdo --install > "$f6q/install.log" 2>&1 && [ "$(f6qst)" = installed ] \
+  && cmp -s "$f6qpfx/drive_c/windows/system32/advapi32.dll" "$FIX/advapi32-fh6-27.0.0.41428.dll" \
+  && cmp -s "$f6qplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" && /usr/bin/grep -q '^\[NOTPROTON_MGF_ENGINE\]$' "$f6qplug/mgf-shared.conf" \
+  && f6qopts | /usr/bin/grep -q '^NOTPROTON_MGF_ENGINE=1 .*PERSONAL=keep %command%$' && f6qnt \
+  && say ok "fh6 on 41428: installed, 41428's sign-in fix in the prefix, the shared Engine fixes row and its switch, and the runner's ntdll pair and FEX side left as they were" \
+  || say FAIL "fh6 on 41428: install ($(f6qst), $(f6qopts), $(tail -3 "$f6q/install.log" | tr '\n' ' '))"
+f6qdo --restore > "$f6q/restore.log" 2>&1 && [ "$(f6qst)" = absent ] \
+  && [ "$(cat "$f6qpfx/drive_c/windows/system32/advapi32.dll")" = "CodeWeavers' advapi32 wine-11.23" ] && f6qnt \
+  && say ok "fh6 on 41428: restore puts the prefix's advapi32.dll back and leaves the runner alone" \
+  || say FAIL "fh6 on 41428: restore ($(f6qst), $(tail -3 "$f6q/restore.log" | tr '\n' ' '))"
 
 # A CrossOver bottle: only the Xbox sign-in fix, nothing in CrossOver itself.
 f6cx="$f6/cx/CrossOver.app/Contents/SharedSupport/CrossOver"; f6b="$f6/bottle"; mkdir -p "$f6cx/bin" "$f6cx/lib/wine/x86_64-windows" "$f6b/drive_c/windows/system32" "$f6/cxgame"
@@ -3445,7 +3501,7 @@ for ahcase in loader host; do
   if [ "$ahcase" = loader ]; then printf 'MZ another loader' > "$ahdp/mgf-game-fixes.dll"
     ahwhy="note: the raw-input fix is not put in here: NotProton's plugins folder has an mgf-game-fixes.dll that MacGameFix did not ship"
   else mv "$ahdh/Library/Application Support/notproton/plugin-host.dylib" "$ahd/plugin-host.dylib.aside"
-    ahwhy="note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 runner on Rosetta, with its plugin host"; fi
+    ahwhy="note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 or 41428 runner on Rosetta, with its plugin host"; fi
   ahout="$(ahdfull --install 2>&1)" && ahrc=0 || ahrc=$?
   [ "$ahrc" = 0 ] && [ "$(printf '%s\n' "$ahout" | tail -1)" = installed ] && printf '%s\n' "$ahout" | /usr/bin/grep -qxF "$ahwhy" \
     && [ "$(ahdfull --status 2>/dev/null | tail -1)" = installed ] && [ -f "$ahdpz/row.template" ] && [ ! -e "$ahdpz/fix.txt" ] && [ ! -e "$ahdpz/mgf-rawinput-fix.dll" ] \

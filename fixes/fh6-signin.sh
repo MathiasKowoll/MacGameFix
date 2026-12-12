@@ -20,7 +20,7 @@
 #
 # The build is the one made against the advapi32.dll the prefix's system32 has (or had,
 # before ours): its sha256 names the CrossOver it came from.
-# Bundled: $HERE/advapi32-fh6-26.3.0.39832.dll $HERE/advapi32-fh6-27.0.0.41073.dll $HERE/advapi32-fh6-27.0.0.41303.dll
+# Bundled: $HERE/advapi32-fh6-26.3.0.39832.dll $HERE/advapi32-fh6-27.0.0.41073.dll $HERE/advapi32-fh6-27.0.0.41303.dll $HERE/advapi32-fh6-27.0.0.41428.dll
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
 # SPDX-License-Identifier: GPL-3.0-only
@@ -29,7 +29,7 @@ S_LIVE="$SYS/advapi32.dll"
 S_KEPT="$S_LIVE.mgf-fh6-original"
 S_VALUE=advapi32
 S_ORDER=native,builtin
-S_BUILDS="26.3.0.39832 27.0.0.41073 27.0.0.41303"
+S_BUILDS="26.3.0.39832 27.0.0.41073 27.0.0.41303 27.0.0.41428"
 
 signin_sha() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; }
 signin_build() {
@@ -37,6 +37,7 @@ signin_build() {
     0375c2ee0e61be9fc3064a07b52f65e73d8a74b06fd06b59ea9e958365a33940) echo 26.3.0.39832 ;;
     7c5e5f2f573e001eabfc39d252428dfcc79c773262b7d00b46301f53fb143dab) echo 27.0.0.41073 ;;
     8790c1b25ce4805c6f5fe1f5f103ea51c9439869c04297763652f2970b94febc) echo 27.0.0.41303 ;;
+    73c37dde328e9721d26ca5e49db4d7eb1702bd9fb145214b0a62141eb96892d0) echo 27.0.0.41428 ;;
     *) return 1 ;;
   esac
 }

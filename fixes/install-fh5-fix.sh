@@ -231,7 +231,7 @@ if [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$HOME/Library/Application
   # notproton-build: the runner's build, then what it runs on ("... - Rosetta" or "... - FEX").
   fh5_build=""; fh5_side=""
   { IFS= read -r fh5_build || true; IFS= read -r fh5_side || true; } < "$(dirname "$PFX")/notproton-build"
-  case "$fh5_build" in 27.0.0.41303|27.0.0.41303-fex)
+  case "$fh5_build" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex)
     case "$fh5_side" in *Rosetta*)
       if [ -f "$NP_SUPPORT/plugin-host.dylib" ]; then
         [ "$fh5_runs" = 1 ] && [ "$fh5_patch" = 1 ] && ROWS_ON=1

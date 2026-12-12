@@ -99,13 +99,14 @@ stopped() {
 
 . "$HERE/fh6-signin.sh"
 # Bundled dependencies used by fh6-signin.sh:
-# $HERE/advapi32-fh6-26.3.0.39832.dll $HERE/advapi32-fh6-27.0.0.41073.dll $HERE/advapi32-fh6-27.0.0.41303.dll
+# $HERE/advapi32-fh6-26.3.0.39832.dll $HERE/advapi32-fh6-27.0.0.41073.dll $HERE/advapi32-fh6-27.0.0.41303.dll $HERE/advapi32-fh6-27.0.0.41428.dll
 
-# The whole improvement needs NotProton's runner for CrossOver Preview 41073 or 41303. In any
+# The whole improvement needs NotProton's runner for CrossOver Preview 41073, 41303 or 41428. In any
 # other bottle or prefix (CrossOver's own, or another runner) only the Xbox sign-in fix goes in.
 case "$RUNNER" in
   */runners/crossover-27.0.0.41073/CrossOver|*/runners/crossover-27.0.0.41073-fex/CrossOver) ;;
   */runners/crossover-27.0.0.41303/CrossOver|*/runners/crossover-27.0.0.41303-fex/CrossOver) ;;
+  */runners/crossover-27.0.0.41428/CrossOver|*/runners/crossover-27.0.0.41428-fex/CrossOver) ;;
   *)
     case "$MODE" in
       --status)
@@ -285,7 +286,7 @@ fh6_rows_folder
 ROWS_ON=0; ROWS_NO_HOST=0
 # notproton-build's second line says what the runner runs on ("... - Rosetta" or "... - FEX").
 fh6_rosetta() { /usr/bin/sed -n 2p "$(dirname "$PFX")/notproton-build" 2>/dev/null | /usr/bin/grep -q Rosetta; }
-if [ "$FH6_BUILD" = 27.0.0.41303 ] && np_plugins_ready && fh6_rosetta \
+if { [ "$FH6_BUILD" = 27.0.0.41303 ] || [ "$FH6_BUILD" = 27.0.0.41428 ]; } && np_plugins_ready && fh6_rosetta \
    && [ -f "$NP_SHARED_LIBRARY" ] && [ -f "$NP_SHARED_TEMPLATE" ]; then
   # Without the plugin host the row's library loads and arms nothing, and nothing else carries those fixes
   # on this runner: no online sessions, the timer thread spinning, and freezes that end in
@@ -333,7 +334,7 @@ own_here() {
 fh6_plugin_can() {
   fh6_rows_plugin
   if [ "$ROWS_ON" != 1 ]; then
-    GFR_WHY="this way is for NotProton's CrossOver Preview 41303 tool on Rosetta, with its plugin host"
+    GFR_WHY="this way is for NotProton's CrossOver Preview 41303 or 41428 tool on Rosetta, with its plugin host"
     return 1
   fi
   gfr_can
