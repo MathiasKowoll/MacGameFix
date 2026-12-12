@@ -133,6 +133,12 @@ trap '"$SERVER" -k 2>/dev/null || true; rm -rf "$WORK"' EXIT
 "$WINE" wineboot -i >/dev/null 2>&1
 "$SERVER" -w
 failed=0
+# Checks whose fix a newer Wine carries itself: there CodeWeavers' file passes without the library,
+# and the library has to leave its answer as it is. setupapi: Wine 11.23 (CrossOver Preview 41428)
+# returns the base container id as WCHAR from the ANSI function too, as engine patch 0010 and
+# controls/setupapi.c do.
+WINE_HAS_IT="setupapi"
+wine_has_it() { case " $WINE_HAS_IT " in *" $1 "*) return 0 ;; esac; return 1; }
 check() {  # <CodeWeavers' files to put, or -> <check> <the exit code without the library> [libraries the check links]
   local files="$1" name="$2" without="$3" rc file; shift 3
   if [ "$files" != - ]; then
@@ -141,10 +147,13 @@ check() {  # <CodeWeavers' files to put, or -> <check> <the exit code without th
   x86_64-w64-mingw32-gcc -O1 -Wall -Werror -o "$WORK/$name.exe" "$SRC/checks/$name.c" "$@"
   rc=0; "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
   "$SERVER" -w
-  if [ "$rc" != "$without" ]; then echo "  FAIL  $name without the library: exit $rc, not $without"; failed=1; fi
+  local has=""; [ "$rc" = 0 ] && wine_has_it "$name" && has=1
+  if [ -z "$has" ] && [ "$rc" != "$without" ]; then echo "  FAIL  $name without the library: exit $rc, not $without"; failed=1; fi
   rc=0; DYLD_INSERT_LIBRARIES="$OUT/mgf-controls.dylib" "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
   "$SERVER" -k 2>/dev/null || true; "$SERVER" -w 2>/dev/null || true
-  if [ "$rc" != 0 ]; then echo "  FAIL  $name with the library: exit $rc"; failed=1; else echo "  ok    $name: fails without the library ($without), passes with it"; fi
+  if [ "$rc" != 0 ]; then echo "  FAIL  $name with the library: exit $rc"; failed=1
+  elif [ -n "$has" ]; then echo "  ok    $name: CodeWeavers' Wine answers so itself, and with the library too"
+  else echo "  ok    $name: fails without the library ($without), passes with it"; fi
 }
 # A check that the rest of the library lets pass half way: it has to fail with its own part
 # left out (MGF_CONTROLS_WITHOUT), with the exit code given.
@@ -255,10 +264,12 @@ fex() {  # <check, built above> <the exit code without the library>
   local name="$1" without="$2" rc=0
   "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
   "$SERVER" -w
-  if [ "$rc" != "$without" ]; then echo "  FAIL  $name (FEX) without the library: exit $rc, not $without"; failed=1; fi
+  local has=""; [ "$rc" = 0 ] && wine_has_it "$name" && has=1
+  if [ -z "$has" ] && [ "$rc" != "$without" ]; then echo "  FAIL  $name (FEX) without the library: exit $rc, not $without"; failed=1; fi
   rc=0; NOTPROTON_PLUGIN_LIBS="$OUT/mgf-controls.dylib" "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
   "$SERVER" -k 2>/dev/null || true; "$SERVER" -w 2>/dev/null || true
   if [ "$rc" != 0 ]; then echo "  FAIL  $name (FEX) with the library: exit $rc"; failed=1
+  elif [ -n "$has" ]; then echo "  ok    $name (FEX): CodeWeavers' Wine answers so itself, and with the library too"
   else echo "  ok    $name (FEX): fails without the library ($without), passes with it"; fi
 }
 fex_left_out() {  # <check> <the part> <the exit code without the part>
