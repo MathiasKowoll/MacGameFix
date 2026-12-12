@@ -597,10 +597,10 @@
           "symbol": null,
           "note": "Swofty Launcher is the player's own download: the .zip, the unpacked folder or its swofty.exe. Whatever is given has to hold exactly one bin/swofty.exe with loader/ beside it, or nothing is changed.",
           "language": "bash",
-          "startLine": 340,
-          "endLine": 355,
-          "commit": "3e84c218a5104add653e085b0348cf5e954360bb",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3e84c218a5104add653e085b0348cf5e954360bb/fixes/install-f125-swofty.sh#L340-L355",
+          "startLine": 341,
+          "endLine": 356,
+          "commit": "d397fa646eeafaeb0f81ecc6a1af200b9853e2d0",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d397fa646eeafaeb0f81ecc6a1af200b9853e2d0/fixes/install-f125-swofty.sh#L341-L356",
           "code": "launcher_in() {  # <given> <work>\n  local from=\"$1\" work=\"$2\" found\n  case \"$from\" in\n  *.zip|*.ZIP)\n    mkdir -p \"$work/out\"\n    ditto -x -k \"$from\" \"$work/out\" || return 0\n    from=\"$work/out\" ;;\n  *.exe|*.EXE) from=\"$(dirname \"$(dirname \"$from\")\")\" ;;\n  esac\n  [ -d \"$from\" ] || return 0\n  found=\"$(find \"$from\" -maxdepth 3 -type f -path '*/bin/swofty.exe' 2>/dev/null)\"\n  [ \"$(printf '%s' \"$found\" | /usr/bin/grep -c .)\" = 1 ] || return 0\n  found=\"$(dirname \"$(dirname \"$found\")\")\"\n  [ -s \"$found/bin/swofty.exe\" ] && [ -d \"$found/loader\" ] && printf '%s\\n' \"$found\"\n  return 0\n}"
         },
         {
@@ -608,10 +608,10 @@
           "symbol": null,
           "note": "Swofty reads ActiveUser to see that Steam is signed in. NotProton's Steam stub does not write it, so the account comes from Steam's own loginusers.vdf.",
           "language": "bash",
-          "startLine": 245,
-          "endLine": 256,
-          "commit": "3e84c218a5104add653e085b0348cf5e954360bb",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3e84c218a5104add653e085b0348cf5e954360bb/fixes/install-f125-swofty.sh#L245-L256",
+          "startLine": 246,
+          "endLine": 257,
+          "commit": "d397fa646eeafaeb0f81ecc6a1af200b9853e2d0",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d397fa646eeafaeb0f81ecc6a1af200b9853e2d0/fixes/install-f125-swofty.sh#L246-L257",
           "code": "steam_account() {\n  [ -f \"$STEAM_LOGIN\" ] || return 1\n  /usr/bin/perl -e '\n    use strict; use warnings; local $/; my $s = <STDIN>; my (@ids, $recent);\n    while ($s =~ /\"(7656\\d{13})\"\\s*\\{([^{}]*)\\}/g) {\n      push @ids, $1; $recent = $1 if $2 =~ /\"MostRecent\"\\s+\"1\"/i;\n    }\n    $recent //= $ids[0] if @ids == 1;\n    exit 1 unless defined $recent;\n    print $recent - 76561197960265728, \"\\n\";\n  ' < \"$STEAM_LOGIN\"\n}"
         },
         {
@@ -1961,10 +1961,10 @@
           "symbol": null,
           "note": "Ten values, for PBZ.exe only: the CPUID bits the Rosetta improvement's ntdll adds when asked, Microsoft's Visual C++ runtime loaded before Wine's, and the H.264 decoder below loaded native.",
           "language": "bash",
-          "startLine": 342,
-          "endLine": 348,
-          "commit": "3e84c218a5104add653e085b0348cf5e954360bb",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3e84c218a5104add653e085b0348cf5e954360bb/fixes/install-pbz-fix.sh#L342-L348",
+          "startLine": 349,
+          "endLine": 355,
+          "commit": "91c59004748a8ce725849e0826fd354e3bb16f16",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/91c59004748a8ce725849e0826fd354e3bb16f16/fixes/install-pbz-fix.sh#L349-L355",
           "code": "values() {\n  printf '%s|%s|%s\\n' \"$ENV_KEY\" \"$CPUID_NAME\" \"$CPUID_DATA\"\n  local d\n  for d in $DLLS; do printf '%s|*%s|native,builtin\\n' \"$DLL_KEY\" \"$d\"; done\n  # native,builtin: should the prefix lose our file, CrossOver's decoder loads.\n  printf '%s|*msmpeg2vdec|native,builtin\\n' \"$DLL_KEY\"\n}"
         },
         {
@@ -1994,11 +1994,11 @@
           "symbol": null,
           "note": "In a NotProton prefix: the signed plugin renamed into NotProton's plugins folder, a descriptor only when none names its id, and the switch in front of PBZ's own launch options.",
           "language": "bash",
-          "startLine": 450,
-          "endLine": 454,
-          "commit": "3e84c218a5104add653e085b0348cf5e954360bb",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3e84c218a5104add653e085b0348cf5e954360bb/fixes/install-pbz-fix.sh#L450-L454",
-          "code": "cache_install() {\n  cache_lay || return 1\n  cache_options install >/dev/null\n  echo \"  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options\"\n}"
+          "startLine": 467,
+          "endLine": 480,
+          "commit": "91c59004748a8ce725849e0826fd354e3bb16f16",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/91c59004748a8ce725849e0826fd354e3bb16f16/fixes/install-pbz-fix.sh#L467-L480",
+          "code": "cache_install() {\n  if [ \"$CACHE_HERE\" = 0 ]; then\n    cache_restore || return 1\n    if cache_any; then\n      echo \"note: the pipeline cache's switch is on in the game's launch options, and not by MacGameFix: it is left as it is, though on this runner the game falls over while it compiles with it\"\n    else\n      echo \"  pipeline cache: not switched on, as on this runner the game falls over while it compiles with it\"\n    fi\n    return 0\n  fi\n  cache_lay || return 1\n  cache_options install >/dev/null\n  echo \"  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options\"\n}"
         },
         {
           "file": "fixes/rawinput-fix.c",

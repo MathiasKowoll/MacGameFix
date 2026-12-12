@@ -182,8 +182,9 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
     # The free space the install needs, looked at before the window asks (MGVF-BY-HAND-SPACE:
     # <GB> | <folder under the home>).
     by_hand_space = re.search(r"^# MGVF-BY-HAND-SPACE: (.*)$", text, re.M)
-    # The title of the sheet that shows, after an install that worked, the lines the installer
-    # wrote after "installed" (MGVF-BY-HAND-AFTER: Before you play).
+    # The title of the sheet that shows, after an install from the window that worked, the lines the
+    # installer wrote after "installed" (MGVF-BY-HAND-AFTER: Before you play). Read for any fix, not
+    # only one installed from the window alone: F1 25's warning too (the user, 2026-12-12).
     by_hand_after = re.search(r"^# MGVF-BY-HAND-AFTER: (.*)$", text, re.M)
     def fields(m, n):
         parts = [x.strip() for x in m.group(1).split("|")]
@@ -261,7 +262,7 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
             **({"byHandStop": int(by_hand_stop.group(1))} if by_hand and by_hand_stop else {}),
             **({"byHandSpace": (lambda f: {"gb": float(f[0]), "under": f[1]})(fields(by_hand_space, (2,)))}
                if by_hand and by_hand_space else {}),
-            **({"byHandAfter": by_hand_after.group(1).strip()} if by_hand and by_hand_after else {}),
+            **({"byHandAfter": by_hand_after.group(1).strip()} if by_hand_after else {}),
         })
 games.sort(key=lambda g: g["name"].lower())
 testing.sort(key=lambda g: g["name"].lower())

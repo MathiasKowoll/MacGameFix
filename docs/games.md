@@ -155,7 +155,9 @@ registry, and reads half until it is there. MacGameFix lays this row, Engine
 fixes and the pipeline cache down before Steam has the game
 (`fixes/game-fixes-ahead.txt`), and switches the rows on once the game is
 installed; the cache's switch follows with the agent's install after the
-first start. An install made the registry way, as the one played on
+first start, except on NotProton's 41428 runner, where the game fell over
+twice while compiling with the cache (2026-12-12) and an install takes the
+switch out. An install made the registry way, as the one played on
 2026-11-25, reads installed and is left as it is while it does. Once it reads
 half (a prefix update puts CrossOver's decoder back, or a catalog brings
 another build of the Engine fixes library), the agent's repair, or an install

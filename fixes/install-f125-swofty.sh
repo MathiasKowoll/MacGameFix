@@ -100,6 +100,7 @@
 # MGVF-INSTRUCTIONS: f125-instructions.md
 # MGVF-WHY: F1 25 only starts on a Mac through Swofty Launcher, a mod launcher you download yourself, and on NotProton it crashed half a minute in and Swofty could not find Steam. This asks you where your Swofty download is and copies it, keeps the game's memory where it does not crash, for this game alone, prepares the game's prefix and makes Steam's Play start the game through it. Offline, without EA AntiCheat or multiplayer. NotProton with CrossOver Preview 41303 (Rosetta) only. AT YOUR OWN RISK: MacGameFix does not answer for failures in the game, its saves or its mods.
 # MGVF-CREDIT: Swofty Launcher, the mod launcher and offline play this starts and does not include | https://f1.swofty.net
+# MGVF-BY-HAND-AFTER: Before you play
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -487,16 +488,23 @@ np_plugins_install || exit 1
 options install >/dev/null || exit 1
 
 echo "installed"
-echo
-echo "  ****************************************************************************"
-echo "  *  WARNING: AT YOUR OWN RISK                                               *"
-echo "  *  MacGameFix takes no responsibility for failures in the game.            *"
-echo "  *  F1 25 now starts without EA AntiCheat, through Swofty Launcher, a       *"
-echo "  *  third-party mod launcher that changes the game's files while it runs.   *"
-echo "  *  A game that stops working, or a save or career that is lost, is not     *"
-echo "  *  MacGameFix's to answer for. Removing the fix gives Steam's Play back.   *"
-echo "  ****************************************************************************"
-echo
+# What the player needs before the first Play. Installed from the window, the window shows these
+# lines in "Before you play" (MGVF-BY-HAND-AFTER), each line a paragraph and the "WARNING: " one in
+# orange, as for EA SPORTS FC 27 (the user, 2026-12-12); a terminal gets the warning in a box.
+if [ "${MGVF_FRONTEND:-}" = app ]; then
+  echo "  WARNING: AT YOUR OWN RISK. MacGameFix takes no responsibility for failures in the game. F1 25 now starts without EA AntiCheat, through Swofty Launcher, a third-party mod launcher that changes the game's files while it runs, that you downloaded and MacGameFix neither made nor distributes. Offline only. A game that stops working, or a save or career that is lost, is not MacGameFix's to answer for. Removing the fix gives Steam's Play back."
+else
+  echo
+  echo "  ****************************************************************************"
+  echo "  *  WARNING: AT YOUR OWN RISK                                               *"
+  echo "  *  MacGameFix takes no responsibility for failures in the game.            *"
+  echo "  *  F1 25 now starts without EA AntiCheat, through Swofty Launcher, a       *"
+  echo "  *  third-party mod launcher that changes the game's files while it runs.   *"
+  echo "  *  A game that stops working, or a save or career that is lost, is not     *"
+  echo "  *  MacGameFix's to answer for. Removing the fix gives Steam's Play back.   *"
+  echo "  ****************************************************************************"
+  echo
+fi
 echo "  Steam's Play now starts F1 25 through Swofty Launcher, with Swofty's active profile."
 echo "  On the game's Compatibility page in NotProton, \"Mod profile\" chooses vanilla or one of your Swofty profiles, and \"Play opens\" Swofty Launcher's window."
 echo "  The first Play shows Swofty's offline play terms in a console window and waits for your answer."

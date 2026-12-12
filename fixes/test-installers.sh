@@ -370,6 +370,37 @@ last="$(npbz --restore 2>/dev/null | tail -1)"
 rm -f "$nplug/rosetta-pipeline-cache.conf"; npbz > /dev/null 2>&1; npbz --restore > /dev/null 2>&1
 [ ! -e "$nplug/rosetta-pipeline-cache.conf" ] && [ ! -e "$nplug/notproton-rosetta-pipeline-cache.dylib" ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
   && say ok "pbz in NotProton: what the fix wrote is gone again after a restore" || say FAIL "pbz NotProton: own files left ($(ls "$nplug"))"
+# On 41428 (D3DMetal 4.0b4) the game fell over twice while compiling with the pipeline cache and
+# played without it (2026-12-12): no switch there, and one an install on 41303 left is taken out.
+echo 27.0.0.41428-fex > "$npc/compatdata/4115450/notproton-build"
+npbz > "$W/pbznp.41428.log" 2>&1 && [ "$(npst)" = installed ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
+  && /usr/bin/grep -q "pipeline cache: not switched on, as on this runner the game falls over" "$W/pbznp.41428.log" \
+  && say ok "pbz in NotProton on 41428: installed without the pipeline cache's switch" \
+  || say FAIL "pbz NotProton 41428: install ($(npst), $(tail -2 "$W/pbznp.41428.log" | tr '\n' ' '))"
+npbz --restore > /dev/null 2>&1; echo 27.0.0.41303-fex > "$npc/compatdata/4115450/notproton-build"; npbz > /dev/null 2>&1
+echo 27.0.0.41428-fex > "$npc/compatdata/4115450/notproton-build"
+np41428why="$(HOME="$nhome" MGVF_BOTTLE="$npfx" /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1)"
+np41428open="$(MGVF_STEAM_RUNNING=1 npbz 2>&1)" && np41428rc=0 || np41428rc=$?
+[ "$np41428rc" != 0 ] && case "$np41428open" in *"Quit Steam first: on this runner the pipeline cache's switch comes out"*) true ;; *) false ;; esac \
+  && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
+  && say ok "pbz in NotProton on 41428: with Steam open, an install that would take an earlier switch out refuses before it changes anything" \
+  || say FAIL "pbz NotProton 41428: Steam open ($np41428rc, $(printf '%s' "$np41428open" | tail -2 | tr '\n' ' '))"
+/usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" && [ "$(npst)" = half ] \
+  && case "$np41428why" in *"Why: an earlier install switched the pipeline cache on, and on this runner the game falls over while it compiles with it"*) true ;; *) false ;; esac \
+  && MGVF_STEAM_RUNNING=0 npbz > /dev/null 2>&1 && [ "$(npst)" = installed ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
+  && [ ! -e "$nplug/rosetta-pipeline-cache.conf" ] && [ ! -e "$nplug/notproton-rosetta-pipeline-cache.dylib" ] \
+  && say ok "pbz in NotProton on 41428: a switch left from 41303 reads half and says why, and installing again takes it and the plugin out" \
+  || say FAIL "pbz NotProton 41428: switch left ($(npst), $(printf '%s' "$np41428why" | tr '\n' ' '))"
+# A switch the person put in themselves, with no journal of ours: theirs, left, and the fix reads installed.
+sed -i '' 's/"D3DM_SUPPORT_DXR=0 %command%"/"NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"/' "$nvdf"
+npown="$(npbz 2>&1)"
+[ ! -f "$npc/compatdata/4115450/pfx/.mgf-pbz-launch-options.json" ] && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" && [ "$(npst)" = installed ] \
+  && case "$npown" in *"note: the pipeline cache's switch is on in the game's launch options, and not by MacGameFix: it is left as it is"*) true ;; *) false ;; esac \
+  && say ok "pbz in NotProton on 41428: a switch the person put in is left, said, and the fix reads installed" \
+  || say FAIL "pbz NotProton 41428: the person's switch ($(npst), $(printf '%s' "$npown" | tail -2 | tr '\n' ' '))"
+sed -i '' 's/NOTPROTON_ROSETTA_PIPELINE_CACHE=1 //' "$nvdf"
+npbz --restore > /dev/null 2>&1; echo 27.0.0.41303-fex > "$npc/compatdata/4115450/notproton-build"
+[ "$(cat "$nvdf")" = "$nvdf0" ] && [ "$(npst)" = absent ] && say ok "pbz in NotProton on 41428: restored as before" || say FAIL "pbz NotProton 41428: restore ($(npst))"
 # On 41303 on Rosetta, with NotProton's plugin host: PBZ also takes the shared "Engine fixes"
 # row (0017, 0019 and 0020 from mgf-engine.dylib), its switch beside the pipeline cache's.
 [ ! -e "$nplug/mgf-4115450.uses" ] && say ok "pbz in NotProton without the plugin host or Rosetta named: no Engine fixes row" \
@@ -969,6 +1000,15 @@ f1 > "$W/f125.install.log" 2>&1 || say FAIL "f1 25: install failed: $(tail -2 "$
   && /usr/bin/grep -qx '\[mgf-f125-swofty-window\]' "$fnp/variants/mgf-f125-swofty.conf" && /usr/bin/grep -qx "src = $fstore/window" "$fnp/variants/mgf-f125-swofty.conf" \
   && /usr/bin/grep -qx 'build = 27.0.0.41303-fex' "$fnp/variants/mgf-f125-swofty.conf" && /usr/bin/grep -qx 'apps = 3059520' "$fnp/variants/mgf-f125-swofty.conf" \
   && say ok "f1 25 in NotProton: Swofty Launcher's window gets the two Wine modules as a runner variant for 41303; the player's launcher, the play script, the two values, the links, no row of its own but four shared rows for it, each saying where it was played, Swofty's profiles offered by name (not one it could not carry, nor vanilla twice), the engine library, both shared switches and the script in the launch options, on a runner without patch 0038" || say FAIL "f1 25: installed ($(f1st)): $(tail -3 "$W/f125.install.log")"
+# Before you play (MGVF-BY-HAND-AFTER): from the window, the warning as one "WARNING: " line after
+# "installed", then what Play does; a terminal gets it in a box.
+fapp="$(MGVF_FRONTEND=app f1 2>&1)"
+/usr/bin/grep -q '^  \*  WARNING: AT YOUR OWN RISK' "$W/f125.install.log" && [ "$(f1st)" = installed ] \
+  && printf '%s\n' "$fapp" | /usr/bin/sed -n '/^installed$/,$p' | /usr/bin/grep -q "^  WARNING: AT YOUR OWN RISK. MacGameFix takes no responsibility for failures in the game. F1 25 now starts without EA AntiCheat" \
+  && ! printf '%s\n' "$fapp" | /usr/bin/sed -n '/^installed$/,$p' | /usr/bin/grep -q '\*\*\*' \
+  && printf '%s\n' "$fapp" | /usr/bin/sed -n '/^installed$/,$p' | /usr/bin/grep -q "^  Steam's Play now starts F1 25 through Swofty Launcher" \
+  && /usr/bin/grep -qx '# MGVF-BY-HAND-AFTER: Before you play' "$FIX/install-f125-swofty.sh" \
+  && say ok "f1 25: Before you play, the warning as one line for the window and in a box for a terminal" || say FAIL "f1 25: before you play ($(f1st), $(printf '%s' "$fapp" | tail -4 | tr '\n' ' '))"
 mv "$fnp/plugin-host.dylib" "$fnp/plugin-host.away"
 fout="$(f1 --status 2>&1)"   # read whole: a reader that leaves early would end the status with a broken pipe
 [ "$(f1st)" = half ] && case "$fout" in *"NotProton 1.3.0 and later have the plugin host, and NotProton's Update brings it"*) true ;; *) false ;; esac \
