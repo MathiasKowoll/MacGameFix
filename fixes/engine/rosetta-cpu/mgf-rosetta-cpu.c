@@ -202,6 +202,7 @@ static void (*wine_trap)(int, siginfo_t *, void *);  // Wine's SIGTRAP handler, 
 static int breakpoints_on;
 static unsigned breakpoints_ever_used;
 static long (*query_memory)(void *, const void *, unsigned, void *, size_t, size_t *);  // NtQueryVirtualMemory
+static long (*query_thread)(void *, unsigned, void *, unsigned, unsigned *);  // NtQueryInformationThread
 static uintptr_t old_continue, old_continue_ex, old_set_context;
 
 static uintptr_t current_teb(void) {
@@ -245,11 +246,11 @@ static int exec_breakpoint(const struct dr_data *d, unsigned i) {
     return (d->dr7 & (3u << (i * 2))) && !((d->dr7 >> (16 + i * 4)) & 0xf) && d->dr[i];
 }
 
-// Brings the current thread's guarded pages in line with its debug registers, as 0017's
+// Brings `teb`'s guarded pages in line with its debug registers, as 0017's
 // sync_sw_breakpoints; a breakpoint on the address the thread resumes at stays out (the resume
 // flag). From a signal handler (`in_signal`) it gives up rather than wait for the lock.
-static void sync(uintptr_t resume, int in_signal) {
-    uintptr_t teb = current_teb(), want[4] = {0};
+static void sync_teb(uintptr_t teb, uintptr_t resume, int in_signal) {
+    uintptr_t want[4] = {0};
     struct dr_data *d;
     int any = 0, unlocked = 0;
     if (!teb) return;
@@ -398,6 +399,10 @@ static int on_trap(int sig, siginfo_t *info, ucontext_t *uc) {
     return 1;
 }
 
+static void sync(uintptr_t resume, int in_signal) {
+    sync_teb(current_teb(), resume, in_signal);
+}
+
 // After a suspend: a context another thread set is applied there, inside ntdll.so.
 static void after_usr1(int sig, siginfo_t *info, ucontext_t *uc, uintptr_t pc) {
     (void)sig; (void)info; (void)pc;
@@ -433,8 +438,20 @@ static long continue_ex_hook(void *context, void *args) {
 
 static long set_context_hook(void *thread, void *context) {
     long rc = ((long (*)(void *, void *))old_set_context)(thread, context);
-    if (!rc && thread == (void *)~(uintptr_t)1 && context && sets_debug_registers(context))  // GetCurrentThread()
-        sync(resume_of(context), 0);
+    if (!rc && context && sets_debug_registers(context)) {
+        if (thread == (void *)~(uintptr_t)1) {
+            sync(resume_of(context), 0);
+        } else if (query_thread) {
+            struct { int32_t status; uint32_t pad; uintptr_t teb; uintptr_t rest[4]; } tbi = {0};
+            if (!query_thread(thread, 0, &tbi, sizeof(tbi), NULL) && tbi.teb) {
+                struct dr_data *d = dr_of(tbi.teb);
+                memcpy(d->dr, (const unsigned char *)context + 0x48, sizeof(d->dr));
+                memcpy(&d->dr6, (const unsigned char *)context + 0x68, sizeof(d->dr6));
+                memcpy(&d->dr7, (const unsigned char *)context + 0x70, sizeof(d->dr7));
+                sync_teb(tbi.teb, resume_of(context), 0);
+            }
+        }
+    }
     return rc;
 }
 
@@ -446,6 +463,8 @@ static int hook(const struct mach_header_64 *mh, intptr_t slide, const char *nam
 static void arm_breakpoints(const struct mach_header_64 *mh, intptr_t slide) {
     query_memory = (long (*)(void *, const void *, unsigned, void *, size_t, size_t *))api->symbol(
         mh, slide, "_NtQueryVirtualMemory");
+    query_thread = (long (*)(void *, unsigned, void *, unsigned, unsigned *))api->symbol(
+        mh, slide, "_NtQueryInformationThread");
     if (!query_memory || !mgf_signal_first(api, mh, slide, SIGTRAP, on_trap) ||
         !mgf_signal_after(api, mh, slide, SIGUSR1, after_usr1)) {
         api->log(TAG, "execution breakpoints: no place in ntdll.so, not armed");
