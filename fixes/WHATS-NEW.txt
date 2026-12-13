@@ -3,6 +3,7 @@
 # catalog.json as "notes"; the app shows them with the update and the agent in its
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
+DYNASTY WARRIORS: ORIGINS: its cutscenes play with their picture, and skipping one no longer closes the game.
 Wo Long: Fallen Dynasty: on NotProton's runner for CrossOver Preview 41428 its cutscenes were black with their sound; they play again. The video bridge it shares with Nioh 3, KINGDOM HEARTS and the ATTACK ON TITAN 3 demo now works on that runner as it did on the earlier one.
 NotProton plugins: they now need NotProton 1.3.1 or later; with 1.3.0, update NotProton first. A NotProton later than the last one tried is no longer shown in orange as untested.
 F1 25: installed from MacGameFix's window, its fix now shows what to know before you play, the risk first, as EA SPORTS FC 27's does.

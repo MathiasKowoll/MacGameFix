@@ -201,6 +201,25 @@ static const GUID iid_dxgi_buffer   = { 0xe7174cfa, 0x1c9e, 0x48b1,
 /* Set once OpenSharedHandle is watched, so nothing hands out a handle only
  * that hook can make sense of. */
 static BOOL d3d12_bridge_armed;
+/*
+ * Set the first time one of the D3D12 hooks actually runs.
+ *
+ * "Armed" only says a vtable was patched -- not that the game's renderer uses
+ * that vtable. In DYNASTY WARRIORS: ORIGINS it did not: the patched device was
+ * Streamline's proxy, the renderer worked on the native device behind it, and
+ * the invented handle went to D3DMetal, which could not open it. The video
+ * player was left without a texture, showed black, and crashed when a skip
+ * read through the empty slot. A renderer creates its committed resources long
+ * before the first clip, so a hook that has never run by then is not on the
+ * device that matters, and the game must not be handed a handle only that
+ * hook can understand.
+ */
+static volatile LONG d3d12_hook_seen;
+/* The handle D3DMetal 4 itself returns for the shared texture. Recognised like
+ * BRIDGE_HANDLE, so the game can keep a real handle and still get the bridge's
+ * texture -- and if the hook is ever missed, it opens a real texture instead of
+ * passing an invented value to D3DMetal. */
+static HANDLE shared_real_handle;
 /* The D3D11 texture the game asked to share: its shape, not the clip's. */
 static UINT share_width, share_height, share_format;
 
@@ -1867,8 +1886,10 @@ static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)
     {
         static LONG told;
         if (InterlockedIncrement(&told) <= 12)
-            logf_("GetSharedHandle -> 0x%08lx%s", (unsigned long)hr,
-                  (handle && d3d12_bridge_armed) ? "   (answering BRIDGE_HANDLE)" : "");
+            logf_("GetSharedHandle -> 0x%08lx %p%s", (unsigned long)hr, handle ? *handle : NULL,
+                  (SUCCEEDED(hr) && handle && *handle) ? "   (real handle, kept)"
+                  : (handle && d3d12_bridge_armed && d3d12_hook_seen) ? "   (answering BRIDGE_HANDLE)"
+                  : (handle && d3d12_bridge_armed) ? "   (D3D12 hook never ran: no handle invented)" : "");
     }
     /*
      * Only invent a handle if the side that can recognise it is armed.
@@ -1880,17 +1901,20 @@ static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)
      * D3D12 arrives through Streamline and the hook had not been placed there
      * yet. Reporting the original failure is the safe answer.
      *
-     * And answer it where the real call succeeds too. D3DMetal 4.0b4 (CrossOver
-     * Preview 41428, NotProton's 41428 runner) shares a D3D11 texture with D3D12
-     * and returns S_OK with a real handle. The bridge then stepped aside and the
-     * game drew the real shared texture, which nothing fills: the decoder's frames
-     * reach only the bridge's own (the video processor is ours, a stub), so the
-     * cutscene was black with its sound. Measured on Wo Long: Fallen Dynasty
-     * (2026-12-12): every frame decoded (luma 57 to 59 at frames 30 and 120), and
-     * "GetSharedHandle -> 0x00000000" with no "bridge ready" where 41303 logged
-     * 0x80004001 and the bridge's texture.
+     * And where the real call succeeds, keep its handle and recognise it.
+     * D3DMetal 4.0b4 (CrossOver Preview 41428, NotProton's 41428 runner) shares
+     * a D3D11 texture with D3D12 and returns S_OK with a real handle. Opened as
+     * it is, that texture stays black: nothing fills it, because the video
+     * processor is ours, a stub. Measured on Wo Long: Fallen Dynasty
+     * (2026-12-12). d3d12_open_shared_handle hands back the bridge's texture for
+     * this handle as for BRIDGE_HANDLE; if the hook is not on the game's device,
+     * the game opens the real texture and plays black without a crash.
+     *
+     * An invented handle only once the D3D12 hook has been seen running, for
+     * the reason at d3d12_hook_seen.
      */
-    if (handle && d3d12_bridge_armed) { *handle = BRIDGE_HANDLE; return S_OK; }
+    if (SUCCEEDED(hr) && handle && *handle) { shared_real_handle = *handle; return hr; }
+    if (handle && d3d12_bridge_armed && d3d12_hook_seen) { *handle = BRIDGE_HANDLE; return S_OK; }
     return hr;
 }
 
@@ -1981,7 +2005,25 @@ static HRESULT WINAPI my_D3D11CreateDevice(void *adapter, UINT driver_type, HMOD
 }
 
 static HRESULT (WINAPI *real_D3D12CreateDevice)(void *, UINT, REFIID, void **);
-static HRESULT (WINAPI *real_open_shared_handle)(void *, HANDLE, REFIID, void **);
+
+/* The originals of the two patched slots, per vtable: a game may create more
+ * than one kind of device, and one class's original must never be called for
+ * another. */
+typedef HRESULT (WINAPI *open_shared_fn)(void *, HANDLE, REFIID, void **);
+typedef HRESULT (WINAPI *create_committed_fn)(void *, const void *, UINT,
+        const void *, UINT, const void *, REFIID, void **);
+struct d3d12_patch { void **vtbl; open_shared_fn open_shared; create_committed_fn create_committed; BOOL patched; };
+static struct d3d12_patch d3d12_patched[4];
+static volatile LONG d3d12_patched_n;
+
+static struct d3d12_patch *d3d12_patch_of_(void *self)
+{
+    void **vtbl = *(void ***)self;
+    LONG i, n = d3d12_patched_n;
+    for (i = 0; i < n; ++i) if (d3d12_patched[i].vtbl == vtbl) return &d3d12_patched[i];
+    for (i = 0; i < n; ++i) if (d3d12_patched[i].patched) return &d3d12_patched[i];
+    return n ? &d3d12_patched[0] : NULL;
+}
 
 /*
  * D3D12 resources large enough to hold a frame.
@@ -1994,14 +2036,12 @@ static HRESULT (WINAPI *real_open_shared_handle)(void *, HANDLE, REFIID, void **
  * D3D12_RESOURCE_DESC: Width is a UINT64 at offset 16, Height a UINT at 24,
  * Format a UINT at 32.
  */
-static HRESULT (WINAPI *real_create_committed)(void *, const void *, UINT,
-        const void *, UINT, const void *, REFIID, void **);
-
 static HRESULT WINAPI d3d12_create_committed(void *self, const void *heap, UINT heap_flags,
         const void *desc, UINT state, const void *clear, REFIID iid, void **out)
 {
-    HRESULT hr = real_create_committed(self, heap, heap_flags, desc, state, clear,
-                                       iid, out);
+    HRESULT hr = d3d12_patch_of_(self)->create_committed(self, heap, heap_flags, desc,
+                                                          state, clear, iid, out);
+    d3d12_hook_seen = 1;
     if (desc)
     {
         static LONG told;
@@ -2174,18 +2214,22 @@ static void plane_write(const BYTE *nv12, UINT stride, UINT width, UINT height)
 static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,
                                                REFIID iid, void **out)
 {
+    BOOL ours = handle == BRIDGE_HANDLE || (shared_real_handle && handle == shared_real_handle);
+    d3d12_hook_seen = 1;
     {
         static LONG told;
         if (InterlockedIncrement(&told) <= 12)
             logf_("D3D12 OpenSharedHandle %p %s%s", handle, guid_text_(iid),
-                  handle == BRIDGE_HANDLE ? "   << ours" : "");
+                  handle == BRIDGE_HANDLE ? "   << ours" : ours ? "   << ours (real handle)" : "");
     }
-    if (handle == BRIDGE_HANDLE)
+    if (ours)
     {
         HRESULT hr;
         if (!out) return E_INVALIDARG;
         *out = NULL;
-        if (!IsEqualGUID(iid, &IID_ID3D12Resource)) return E_NOINTERFACE;
+        if (!IsEqualGUID(iid, &IID_ID3D12Resource))
+            return handle == BRIDGE_HANDLE ? E_NOINTERFACE
+                 : d3d12_patch_of_(self)->open_shared(self, handle, iid, out);
 
         EnterCriticalSection(&frame_lock);
         /* A new clip of another size: the game has made a new texture and is
@@ -2213,6 +2257,14 @@ static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,
              */
             bridge_create((ID3D12Device *)self, frame_width, frame_height);
         }
+        if (!bridge_texture && handle != BRIDGE_HANDLE)
+        {
+            /* A real handle we could not build a texture for: the real texture
+             * is black, but a texture -- the game must not be left with none. */
+            LeaveCriticalSection(&frame_lock);
+            logf_("bridge: no texture of ours for the real handle; opening the real one");
+            return d3d12_patch_of_(self)->open_shared(self, handle, iid, out);
+        }
         hr = bridge_texture ? S_OK : E_FAIL;
         if (bridge_texture)
         {
@@ -2222,21 +2274,116 @@ static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,
         LeaveCriticalSection(&frame_lock);
         return hr;
     }
-    return real_open_shared_handle(self, handle, iid, out);
+    return d3d12_patch_of_(self)->open_shared(self, handle, iid, out);
+}
+
+/* Streamline's proxies answer this IID with the native interface they wrap;
+ * slGetNativeInterface is built on it, and returns that interface AddRef'd. */
+static const GUID iid_sl_base = { 0xadec44e2, 0x61f0, 0x45c3,
+                                  { 0xad, 0x9f, 0x1b, 0x37, 0x37, 0x92, 0x84, 0xff } };
+
+static const char *owner_of_(const void *address)
+{
+    static char names[4][MAX_PATH];
+    static LONG next;
+    char *out = names[InterlockedIncrement(&next) & 3];
+    HMODULE module = NULL;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            (LPCSTR)address, &module)
+        || !GetModuleFileNameA(module, out, MAX_PATH))
+        lstrcpyA(out, "(no PE module)");
+    return out;
+}
+
+/* Patch one device's vtable, once per vtable, and say whether its two slots
+ * are ours. Armed only if both slots took: a failed patch used to be reported
+ * as armed all the same.
+ *
+ * The entry is published before the slots change, so a hook running on
+ * another thread the moment they do always finds its original. If a patch is
+ * refused the entry still holds the untouched originals, which is harmless. */
+static BOOL d3d12_patch_device_(void *device, const char *what)
+{
+    void **vtbl = *(void ***)device;
+    struct d3d12_patch *p;
+    void *open_shared, *create_committed;
+    LONG i, n = d3d12_patched_n;
+
+    for (i = 0; i < n; ++i) if (d3d12_patched[i].vtbl == vtbl) return d3d12_patched[i].patched;
+    if (n >= (LONG)(sizeof(d3d12_patched) / sizeof(d3d12_patched[0]))) return FALSE;
+    p = &d3d12_patched[n];
+    p->vtbl = vtbl;
+    p->open_shared      = (open_shared_fn)vtbl[32];
+    p->create_committed = (create_committed_fn)vtbl[27];
+    p->patched = FALSE;
+    MemoryBarrier();
+    d3d12_patched_n = n + 1;
+
+    open_shared      = patch_vtable_slot(device, 32, d3d12_open_shared_handle);
+    create_committed = open_shared ? patch_vtable_slot(device, 27, d3d12_create_committed) : NULL;
+    logf_("D3D12 %s device %p, vtable in %s: slot 32 %s, slot 27 %s", what, device,
+          owner_of_(vtbl), open_shared ? "patched" : "PATCH FAILED",
+          create_committed ? "patched" : open_shared ? "PATCH FAILED" : "not tried");
+    if (!open_shared || !create_committed)
+    {
+        if (open_shared) patch_vtable_slot(device, 32, (void *)p->open_shared);
+        return FALSE;
+    }
+    p->patched = TRUE;
+    if (!bridge_device) bridge_device = (ID3D12Device *)device;
+    if (!d3d12_bridge_armed)
+    {
+        d3d12_bridge_armed = TRUE;
+        logf_("D3D12 device reached, bridge armed");
+    }
+    return TRUE;
 }
 
 static HRESULT WINAPI my_D3D12CreateDevice(void *adapter, UINT feature_level,
                                            REFIID iid, void **device)
 {
     HRESULT hr = real_D3D12CreateDevice(adapter, feature_level, iid, device);
-    if (SUCCEEDED(hr) && device && *device && !real_open_shared_handle)
     {
-        /* ID3D12Device slot 32 is OpenSharedHandle, 27 CreateCommittedResource. */
-        real_open_shared_handle = patch_vtable_slot(*device, 32, d3d12_open_shared_handle);
-        real_create_committed   = patch_vtable_slot(*device, 27, d3d12_create_committed);
-        bridge_device = (ID3D12Device *)*device;
-        d3d12_bridge_armed = TRUE;
-        logf_("D3D12 device reached, bridge armed");
+        static LONG told;
+        if (InterlockedIncrement(&told) <= 6)
+            logf_("D3D12CreateDevice from %s -> 0x%08lx", owner_of_((void *)real_D3D12CreateDevice),
+                  (unsigned long)hr);
+    }
+    if (SUCCEEDED(hr) && device && *device)
+    {
+        IUnknown *base = NULL;
+        /*
+         * Behind a Streamline proxy, patch the native device.
+         *
+         * DYNASTY WARRIORS: ORIGINS asks sl.interposer.dll for D3D12CreateDevice,
+         * gets Streamline's proxy, unwraps it with slGetNativeInterface and
+         * renders -- and opens its shared video texture -- on the native device
+         * (DWORIGINS.exe 0x1418a104b-0x1418a10bd, 0x1421f4f23). Patching the
+         * proxy left that untouched: no CreateCommittedResource was ever seen
+         * there, and the cutscenes were black on every runner. The proxy
+         * forwards into the native device, so patching that one covers a game
+         * that keeps the proxy too (Nioh 3).
+         *
+         * And the proxy when the native vtable will not be written. D3DMetal 3
+         * on CrossOver 26.3 refuses VirtualProtect on its D3D12 vtables
+         * (Spider-Man 2, NINJA GAIDEN 4); Nioh 3 played its cutscenes there
+         * because the vtable patched was the proxy's, in sl.interposer.dll.
+         * For a game that renders on the native device that patch never runs,
+         * so no handle is invented for it (d3d12_hook_seen).
+         */
+        if (SUCCEEDED(IUnknown_QueryInterface((IUnknown *)*device, &iid_sl_base, (void **)&base))
+            && base && (void *)base != *device)
+        {
+            if (!d3d12_patch_device_(base, "native (behind Streamline's proxy)"))
+                d3d12_patch_device_(*device, "Streamline proxy (native refused)");
+            IUnknown_Release(base);
+        }
+        else
+        {
+            if (base) IUnknown_Release(base);
+            d3d12_patch_device_(*device, "returned");
+        }
     }
     return hr;
 }
