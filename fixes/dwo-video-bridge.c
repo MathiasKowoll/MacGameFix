@@ -1856,7 +1856,7 @@ static HRESULT WINAPI context_qi(void *self, REFIID iid, void **out)
     return real_context_qi(self, iid, out);
 }
 
-/* The handle the game passes to its renderer. D3DMetal answers E_NOTIMPL, so
+/* The handle the game passes to its renderer. D3DMetal 3 answers E_NOTIMPL, so
  * answer for it and recognise the value when it comes back. */
 static HRESULT (WINAPI *real_res_get_shared_handle)(void *, HANDLE *);
 static HRESULT (WINAPI *real_texture_qi)(void *, REFIID, void **);
@@ -1868,7 +1868,7 @@ static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)
         static LONG told;
         if (InterlockedIncrement(&told) <= 12)
             logf_("GetSharedHandle -> 0x%08lx%s", (unsigned long)hr,
-                  (FAILED(hr) && d3d12_bridge_armed) ? "   (answering BRIDGE_HANDLE)" : "");
+                  (handle && d3d12_bridge_armed) ? "   (answering BRIDGE_HANDLE)" : "");
     }
     /*
      * Only invent a handle if the side that can recognise it is armed.
@@ -1879,8 +1879,18 @@ static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)
      * dereferencing 0xD3D12B21D. Nioh 3 crashed exactly that way, because its
      * D3D12 arrives through Streamline and the hook had not been placed there
      * yet. Reporting the original failure is the safe answer.
+     *
+     * And answer it where the real call succeeds too. D3DMetal 4.0b4 (CrossOver
+     * Preview 41428, NotProton's 41428 runner) shares a D3D11 texture with D3D12
+     * and returns S_OK with a real handle. The bridge then stepped aside and the
+     * game drew the real shared texture, which nothing fills: the decoder's frames
+     * reach only the bridge's own (the video processor is ours, a stub), so the
+     * cutscene was black with its sound. Measured on Wo Long: Fallen Dynasty
+     * (2026-12-12): every frame decoded (luma 57 to 59 at frames 30 and 120), and
+     * "GetSharedHandle -> 0x00000000" with no "bridge ready" where 41303 logged
+     * 0x80004001 and the bridge's texture.
      */
-    if (FAILED(hr) && handle && d3d12_bridge_armed) { *handle = BRIDGE_HANDLE; return S_OK; }
+    if (handle && d3d12_bridge_armed) { *handle = BRIDGE_HANDLE; return S_OK; }
     return hr;
 }
 
