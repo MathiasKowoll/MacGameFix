@@ -269,14 +269,15 @@ Wine's own d3d12core.
 ## Game Porting Toolkit 4.0b4
 
 CrossOver Preview 27.0.0.41428 (2026-12-11) ships D3DMetal 4.0b4 in its
-`apple_gptk`. Mortal Kombat 11 was played on it through NotProton on
-2026-12-13.
+`apple_gptk`. Mortal Kombat 11 and Rayman Legends Retold were played on it
+through NotProton on 2026-12-13.
 
 | Game | On 4.0b4 | Fix needed on 4.0b4 |
 | --- | --- | --- |
 | Mortal Kombat 11, DirectX 12 on D3DMetal | Faces clean, movies broken, with the fix out (`MK11_DX12.exe`, the user, 2026-12-13 09:39 and 13:16) | Faces no; movies yes |
 | Mortal Kombat 11, DirectX 11 on D3DMetal | Faces clean, movies broken, with the fix out (`MK11.exe`, the user, 2026-12-13 13:14) | Faces no; movies yes |
 | Mortal Kombat 11 on DXMT 0.81 | Faces and movies both broken with the fix out (`MK11.exe`, the same build, the user, 2026-12-13 13:11) | Yes, both |
+| Rayman Legends Retold, DirectX 12 on D3DMetal | Glows and sparks clean, with the fix out (the user, 2026-12-12, and 2026-12-13 09:29 to 09:34) | No |
 
 The faces were checked with the fix out, not assumed: the installer's
 `--status` said `absent`, the game's `amd_ags_x64.dll` was AMD's own, and the
@@ -295,8 +296,13 @@ still need the face part as well, and so does DXMT: the DXMT 0.81 of this
 build was played with the fix out (the Game fix row off, nothing loaded by it),
 and both faults were there.
 
-Rayman Legends Retold, whose fault is the same three-float views, was not
-played on 4.0b4.
+Rayman Legends Retold, whose fault is the same three-float views, played
+without its particle fix: the game's `amd_ags_x64.dll` was AMD's own, and no
+`D3DM_SUPPORT_RGB32_TYPED_BUFFERS` was set for the run. It reached the menu and
+played with no visual fault, and the session ended clean after 286 s. It still
+needs Engine fixes, for its Denuvo. Ubisoft Connect installed itself in the new
+prefix on the first start and needed nothing more. Which change in 4.0b4 cured
+the particles has not been measured either.
 
 ## What each title actually loads
 
