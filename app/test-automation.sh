@@ -1487,7 +1487,7 @@ OUT="$(grows)"
 check 'has "$OUT" "bar | orange: Turn on Run from the menu bar, in Settings, and most fixes go in by themselves. [Open Settings]" && has "$(grow "Fake Row")" "| orange: Turn on Run from the menu bar, in Settings, and MacGameFix puts it in by itself. [Open Settings] |"' "with the entry and the agent off, the bar and the row send the person to Settings"
 # Keep is decided before the agent: turning the agent on does nothing for a game whose Keep is off.
 rowset '[]' "[\"$GRKEY\"]" true
-check 'has "$(grow "Fake Row")" "| orange: Turn Keep on to have it installed. |"' "with the agent off and its Keep turned off, the row says to turn Keep on, not the agent"
+check 'has "$(grow "Fake Row")" "| Turn Keep on to have it installed. |"' "with the agent off and its Keep turned off, the row says to turn Keep on, not the agent"
 rowset '[]' '[]' true
 echo plugin > "$GR/row.marker"; touch "$GR/OLD"
 check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | Or turn on Run from the menu bar, in Settings, to have it put right by itself. [Open Settings] | button Update |"' "with the agent off, an older build has its own Update, and the agent is the other way, in grey"
@@ -1508,9 +1508,13 @@ echo plugin > "$GR/row.marker"
 check '! has "$(grow "Fake Row")" "menu Install Again"' "one in NotProton's plugins where they cannot load it has no Install Again in the menu"
 rm -f "$GR/NOROW" "$GR/row.marker"
 rowset '[]' "[\"$GRKEY\"]" true
-check 'has "$(grow "Fake Row")" "| orange: Turn Keep on to have it installed. |"' "with its Keep turned off, the row says to turn it on"
+check 'has "$(grow "Fake Row")" "| Turn Keep on to have it installed. |"' "with its Keep turned off, the row says to turn it on, in grey: the person chose it"
+# Remove Fix… takes a fix that goes in by itself out and turns its Keep off; Install Now puts it
+# back now (the user, 2026-12-13: Games had no way to take PBZ's fix out).
+check 'has "$(grow "Fake Row")" "| menu Install Now |" && ! has "$(grow "Fake Row")" "menu Remove Fix"' "out, with its Keep turned off: Install Now in the menu, and nothing to remove"
 echo plugin > "$GR/row.marker"
 check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |"' "installed with its Keep turned off, the row says an update is not followed"
+check 'has "$(grow "Fake Row")" "| menu Remove Fix… |" && ! has "$(grow "Fake Row")" "menu Install Now"' "in place, with its Keep turned off: Remove Fix… in the menu, and no Install Now"
 # A fix that goes in by itself and is in place but not right has its own button, whatever its Keep
 # (the user, 2026-12-09: Red Dead Redemption 2 read "Half installed" with nothing to click).
 touch "$GR/HALF"
@@ -1519,7 +1523,7 @@ rm -f "$GR/HALF"; touch "$GR/OLD"
 check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | Or turn Keep on to have it put right by itself. | button Update | Keep off |" && ! has "$(grow "Fake Row")" "menu Install Again"' "an older build with its Keep turned off: Update, and no Install Again in the menu"
 rm -f "$GR/OLD"
 rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
-check 'has "$(grow "Fake Row")" "Fake Row | Installed | no line | no button | Keep on | menu Install Again | in All, Fixed, All fixes"' "installed and kept, nothing more is said, and the context menu puts it in again"
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | no line | no button | Keep on | menu Install Again | menu Remove Fix… | in All, Fixed, All fixes"' "installed and kept, nothing more is said, and the context menu puts it in again or takes it out"
 touch "$GR/OLD"
 check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | MacGameFix puts the newer fix in by itself, with the game closed. |"' "an older build of a fix that goes in by itself reads Newer fix ready, not install to update"
 rm -f "$GR/OLD" "$GR/row.marker"

@@ -976,6 +976,11 @@ enum Agent {
                     if hostOpen == nil { hostOpen = !NotProtonHost.open().isEmpty }
                     if hostOpen == true { continue }
                 }
+                // Kept still, now: the window's Remove Fix… turns Keep off and takes the fix out
+                // while this pass runs from the settings it read at its start, and would put it back.
+                let current = AutoSettings.load()
+                guard current.kept.contains(where: { $0.key == kept.key }), !current.keepDeclined.contains(kept.key)
+                else { continue }
                 let out = Collected()
                 let code = await Fixer.run(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir, [],
                                            way: whole ? wanted : nil) {
