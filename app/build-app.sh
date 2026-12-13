@@ -60,17 +60,23 @@ PRERELEASE_TAG=""
 # app that took these catalogs would take MacGameFix's files out of that runner and have
 # nothing to give in their place; refused, it keeps the catalogs it has and says the new
 # ones need 2.0.0, and 1.6.4 and later bring themselves to it.
-CATALOG_MIN_APP="2.0.0"
+# From 2.1.0 the catalogs ask for 2.1.0 (the user, 2026-12-12): their installers are made for its
+# app (the Game fix row's way, the agent that adopts and waits for Steam), and their table asks for
+# NotProton 1.3.1 (notproton-versions.json). A 2.0.x app keeps the catalogs it has, for NotProton
+# 1.3.0, until it updates to 2.1.0, which it offers by itself; nothing it has is taken away.
+CATALOG_MIN_APP="2.1.0"
 # The modules' catalog asks for the app that knows a CrossOver MacGameFix no longer keeps up
 # (Engine.notKeptUp, "left" and Take Out): from 2026-12-08 the catalog has no modules for the stable
 # CrossOver 26.3 or the older Previews' apps (the user: CrossOver Preview alone), and a 2.0.2 app
 # would show such an app as "not available yet", say nothing and offer no Take Out. Refused, a 2.0.x
 # app keeps the modules' catalog it has, which still keeps 26.3 up, until it updates. 2.0.3 is the
-# next app; if the release that carries this code has another number, this rises with it.
-MODULES_MIN_APP="2.0.3"
+# next app; if the release that carries this code has another number, this rises with it. 2.1.0 since
+# the modules for CrossOver Preview 41428 (the user, 2026-12-12: they come with 2.1.0).
+MODULES_MIN_APP="2.1.0"
 # The NotProton plugins' catalog (plugins.json): no app before the one that first reads it looks
 # for it, so this only has to rise when the definitions ask more of the app than their "schema" says.
-PLUGINS_MIN_APP="2.0.1"
+# 2.1.0 with the other two (the user, 2026-12-12): its plugins are for NotProton 1.3.1 and its app.
+PLUGINS_MIN_APP="2.1.0"
 # The private half of the key whose public half Automation.swift carries. It
 # never enters the repository; without it the build writes no release catalog.
 SIGNING_KEY="${MACGAMEFIX_SIGNING_KEY:-$HOME/.config/macgamefix/catalog-signing.key}"

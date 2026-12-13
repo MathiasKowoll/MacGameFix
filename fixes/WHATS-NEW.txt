@@ -3,6 +3,7 @@
 # catalog.json as "notes"; the app shows them with the update and the agent in its
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
+NotProton plugins: they now need NotProton 1.3.1 or later; with 1.3.0, update NotProton first. A NotProton later than the last one tried is no longer shown in orange as untested.
 F1 25: installed from MacGameFix's window, its fix now shows what to know before you play, the risk first, as EA SPORTS FC 27's does.
 Phantom Blade Zero: on NotProton's runner for CrossOver Preview 41428 its fix no longer turns on the pipeline cache, with which the game fell over while compiling its shaders; installing the fix again takes it out.
 Phantom Blade Zero: a new part of its fix goes in by itself once Steam and NotProton are both closed, where Game fixes is installed in Improvements and Run from the menu bar is on; with it the game's slow calls for the list of input devices, one about every two seconds, fell to about one a minute (only NotProton's plugins load it, and whether play as a whole is smoother was not measured).
