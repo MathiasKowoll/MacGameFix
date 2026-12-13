@@ -119,7 +119,10 @@ notice and the notification show.
 **A change to the fixes, the Wine modules or the NotProton plugins alone needs no new app.** Installed
 apps take each catalog from the latest release on their own, so the release
 stays and only that catalog's three files are replaced. A new version is for a
-change to the app itself.
+change to the app itself. Each catalog names the app it needs (`minimumApp`,
+set in `app/build-app.sh`): from 2.1.0 all three ask for 2.1.0, whose
+installers and plugins they are and whose table asks for NotProton 1.3.1, so
+a 2.0.x app keeps the catalogs it has until it updates.
 1. Merge the change into main and build from main. The build writes the three
    catalogs in `app/dist`, each with a new version.
 2. Run `fixes/test-installers.sh` and `fixes/check-builds.sh`, and compare the

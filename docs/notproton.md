@@ -239,10 +239,12 @@ A new NotProton can change what the plugins lean on, and then one stops
 working until MacGameFix is updated. So the fixes catalog names the NotProton
 versions (`fixes/notproton-versions.json`, `app/NotProtonVersion.swift`): the
 first one the plugins are for, the last one tested, and a sentence for a
-version known to break something. The first version is a minimum, 1.3.0:
-under the plugins the window says that the installed NotProton is one the
-plugins are for, "NotProton 1.3.1: these plugins are for NotProton 1.3.0 and
-later.", for that version and every later one, and says nothing of a later
+version known to break something. The first version is a minimum, 1.3.1
+since MacGameFix 2.1.0, whose plugins need it (it names up to 128 games in a
+row where 1.3.0 named 16, and it brings the runner for CrossOver Preview
+41428): under the plugins the window says that the installed NotProton is one
+the plugins are for, "NotProton 1.3.2: these plugins are for NotProton 1.3.1
+and later.", for that version and every later one, and says nothing of a later
 one being untested (until 2.0.3 it called it newer than the last tested, in
 orange). A plugin, or a game's rows, are not put into an older NotProton, and
 the install says which version is needed (the app, and `np_too_old` in
