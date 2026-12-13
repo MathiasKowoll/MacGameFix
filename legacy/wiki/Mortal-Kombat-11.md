@@ -17,7 +17,8 @@ and hands frames out in decode order. See [Movies](#movies) for the second.
 CrossOver Preview 27.0.0.41428 (2026-12-11), whose D3DMetal is 4.0b4, the faces
 were clean on DirectX 12 with the fix out (2026-12-13). The H.264 decoder of the
 same build still offers no NV12 and still hands frames out in decode order, so
-the fix stays. See [Game Porting Toolkit 4.0b4](Games.md#game-porting-toolkit-40b4).
+the fix stays. On the DXMT 0.81 of that build (`MK11.exe`), both faults were
+there with the fix out. See [Game Porting Toolkit 4.0b4](Games.md#game-porting-toolkit-40b4).
 
 ## Where it comes from
 
