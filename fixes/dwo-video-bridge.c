@@ -2582,6 +2582,142 @@ static LONG CALLBACK quiet_launcher_shutdown(EXCEPTION_POINTERS *info)
     return EXCEPTION_CONTINUE_SEARCH;   /* not reached */
 }
 
+#ifdef MGF_KH_DIAG
+/*
+ * Diagnostic build only (-DMGF_KH_DIAG, never shipped): every exception the KH
+ * 2.8 launcher raises, logged and passed on unchanged. The launcher dies with a
+ * read of NULL+0x18 at an address no module's preferred base covers (2026-12-13),
+ * and winedbg is off in these runs, so the module, the kind of memory and the
+ * return addresses on the stack are written here instead.
+ */
+#include <tlhelp32.h>
+static volatile LONG diag_count;
+
+static void diag_where_(const char *what, ULONG_PTR addr)
+{
+    HMODULE m = NULL;
+    MEMORY_BASIC_INFORMATION mbi;
+    char name[MAX_PATH] = "";
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)addr, &m) && m)
+    {
+        const char *slash;
+        GetModuleFileNameA(m, name, sizeof(name));
+        slash = strrchr(name, '\\');
+        logf_("  %s %p = %s+0x%llx", what, (void *)addr, slash ? slash + 1 : name,
+              (unsigned long long)(addr - (ULONG_PTR)m));
+        return;
+    }
+    if (VirtualQuery((void *)addr, &mbi, sizeof(mbi)))
+        logf_("  %s %p = no module: allocation %p, region %p+0x%llx, state 0x%lx, protect 0x%lx, type %s",
+              what, (void *)addr, mbi.AllocationBase, mbi.BaseAddress, (unsigned long long)mbi.RegionSize,
+              mbi.State, mbi.Protect,
+              mbi.Type == MEM_IMAGE ? "image" : mbi.Type == MEM_MAPPED ? "mapped" : mbi.Type == MEM_PRIVATE ? "private" : "none");
+    else
+        logf_("  %s %p = no module, VirtualQuery fails (%lu)", what, (void *)addr, GetLastError());
+}
+
+static LONG CALLBACK diag_launcher_exception(EXCEPTION_POINTERS *info)
+{
+    const EXCEPTION_RECORD *r = info ? info->ExceptionRecord : NULL;
+    const CONTEXT *c = info ? info->ContextRecord : NULL;
+    LONG n;
+    if (!r) return EXCEPTION_CONTINUE_SEARCH;
+    /* Debug strings and C++ throws are noise; Mono's own null writes are many. */
+    if (r->ExceptionCode == 0x40010006 || r->ExceptionCode == 0x4001000A) return EXCEPTION_CONTINUE_SEARCH;
+    n = InterlockedIncrement(&diag_count);
+    if (n > 40) return EXCEPTION_CONTINUE_SEARCH;
+    logf_("diag #%ld: code 0x%08lx flags 0x%lx at %p, thread %lu, params %lu: %llx %llx",
+          n, r->ExceptionCode, r->ExceptionFlags, r->ExceptionAddress, GetCurrentThreadId(),
+          r->NumberParameters,
+          (unsigned long long)(r->NumberParameters > 0 ? r->ExceptionInformation[0] : 0),
+          (unsigned long long)(r->NumberParameters > 1 ? r->ExceptionInformation[1] : 0));
+    diag_where_("pc", (ULONG_PTR)r->ExceptionAddress);
+    if (c)
+    {
+        const ULONG_PTR *sp = (const ULONG_PTR *)c->Rsp;
+        int i, shown = 0;
+        logf_("  rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rbp %llx rsp %llx r8 %llx r9 %llx",
+              c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi, c->Rdi, c->Rbp, c->Rsp, c->R8, c->R9);
+        /* Return addresses: whatever on the stack points into a module or executable memory. */
+        for (i = 0; i < 160 && shown < 14; ++i)
+        {
+            MEMORY_BASIC_INFORMATION mbi;
+            ULONG_PTR v;
+            if (IsBadReadPtr(sp + i, sizeof(*sp))) break;
+            v = sp[i];
+            if (v < 0x10000 || !VirtualQuery((void *)v, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT
+                || !(mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
+                continue;
+            {
+                char tag[24];
+                snprintf(tag, sizeof(tag), "stack[%d]", i);
+                diag_where_(tag, v);
+            }
+            ++shown;
+        }
+    }
+    /* Whether the launcher had already started a title. */
+    if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
+    {
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snap != INVALID_HANDLE_VALUE)
+        {
+            PROCESSENTRY32 pe;
+            pe.dwSize = sizeof(pe);
+            if (Process32First(snap, &pe))
+                do
+                    if (strstr(pe.szExeFile, "KINGDOM") || strstr(pe.szExeFile, "Kingdom"))
+                        logf_("  running: %s (pid %lu)", pe.szExeFile, pe.th32ProcessID);
+                while (Process32Next(snap, &pe));
+            CloseHandle(snap);
+        }
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
+/*
+ * The KINGDOM HEARTS HD 2.8 launcher's own way of dying, on D3DMetal 4.
+ *
+ * The launcher closes once a title is picked, and its starter opens the title
+ * only after it is gone. On CrossOver Preview 41428 it often dies while
+ * closing: a Mono thread releases what it drew with, and D3DMetal sends
+ * textureType to a Metal texture already freed (objc_msgSend+0x1d reading
+ * 0x18). The fault is in macOS code, which no Windows handler can recover
+ * from, so Wine starts its debugger and the dying launcher can sit there for
+ * minutes while the title never opens (2026-12-13, three runs out of four).
+ * It did so also in a run with none of this bridge's hooks in the launcher,
+ * so the hooks stay: the launchers play films through them (Back Cover in
+ * 2.8, Re:coded and 358/2 Days in 1.5+2.5).
+ *
+ * The gate: an access violation whose address is in no module and in no
+ * committed memory Windows can see, i.e. inside the Mac's own libraries. Mono's
+ * NullReferenceExceptions fault in its generated code, which is committed
+ * executable memory, and are left to Mono. Such a fault is already fatal; this
+ * only makes the launcher end now, with 0, instead of hanging in the debugger.
+ */
+static LONG CALLBACK quiet_launcher_native_fault(EXCEPTION_POINTERS *info)
+{
+    const EXCEPTION_RECORD *r = info ? info->ExceptionRecord : NULL;
+    MEMORY_BASIC_INFORMATION mbi;
+    HMODULE m = NULL;
+
+    if (!r || r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION)
+        return EXCEPTION_CONTINUE_SEARCH;
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)r->ExceptionAddress, &m) && m)
+        return EXCEPTION_CONTINUE_SEARCH;
+    if (VirtualQuery(r->ExceptionAddress, &mbi, sizeof(mbi)) && mbi.State == MEM_COMMIT)
+        return EXCEPTION_CONTINUE_SEARCH;
+    logf_("launcher: %s of %p in the Mac's own code at %p -- the launcher was closing; "
+          "ending it now so the title can open",
+          r->NumberParameters > 0 && r->ExceptionInformation[0] ? "write" : "read",
+          (void *)(r->NumberParameters > 1 ? r->ExceptionInformation[1] : 0), r->ExceptionAddress);
+    TerminateProcess(GetCurrentProcess(), 0);
+    return EXCEPTION_CONTINUE_SEARCH;   /* not reached */
+}
+
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
 {
     HANDLE thread;
@@ -2648,6 +2784,17 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
                     AddVectoredExceptionHandler(1, quiet_launcher_shutdown);
                     logf_("launcher: shutdown fault filter armed for %s",
                           launchers[i]);
+                    /* The launchers only: a title's own faults are its own. */
+                    if (i < 2)
+                    {
+                        AddVectoredExceptionHandler(1, quiet_launcher_native_fault);
+                        logf_("launcher: a fault in the Mac's own code while closing ends it at once");
+                    }
+#ifdef MGF_KH_DIAG
+                    /* First, ahead of both filters: it only logs. */
+                    AddVectoredExceptionHandler(1, diag_launcher_exception);
+                    logf_("diag: every exception of %s is logged (diagnostic build)", launchers[i]);
+#endif
                     break;
                 }
         }
