@@ -1100,7 +1100,7 @@ final class Model: ObservableObject {
     /// `env`: more for each installer's environment (the folder a fix installed from the window only
     /// takes, MGVF-BY-HAND-FOLDER).
     func apply(install: Bool, only: [Hit]? = nil, quitSteamFirst: Bool = false, again: Bool = false,
-               asked: Bool = false, env more: [String: String] = [:]) {
+               asked: Bool = false, appsAsked: Bool = false, env more: [String: String] = [:]) {
         guard !busy else { return }
         // A row waiting for a recipe is only removed: what MacGameFix kept for
         // the game's earlier builds goes.
@@ -1117,7 +1117,8 @@ final class Model: ObservableObject {
             status = install ? "Nothing selected needs installing." : "Nothing selected is installed."
             return
         }
-        if install, !confirmGameApps(targets.filter(\.game.inApp)) { return }
+        // `appsAsked`: Install Now asked about a macOS game's app when it turned Keep on.
+        if install, !appsAsked, !confirmGameApps(targets.filter(\.game.inApp)) { return }
         // NotProton's rows are switched on in Steam's launch options, which Steam writes over
         // while it is open: the person is offered to quit it first.
         var quitSteam = quitSteamFirst
@@ -1349,8 +1350,10 @@ final class Model: ObservableObject {
     /// A fix that goes in by itself takes the same way from its own button (GameRowWords.button)
     /// and, installed, from Install Again in the context menu (`again`): its catalog has no alert or
     /// folder, so only the running game, the free space and Steam are looked at, as apply does.
-    func installByHand(_ hit: Hit, again: Bool = false) {
-        guard !busy, GameRowWords.button(hit) != nil || (again && GameRowWords.installAgain(hit)) else { return }
+    /// `now`: Install Now (Model.installNow), whose Keep it turned on already.
+    func installByHand(_ hit: Hit, again: Bool = false, now: Bool = false) {
+        guard !busy, GameRowWords.button(hit) != nil || (again && GameRowWords.installAgain(hit))
+                || (now && GameRowWords.installNow(hit, declined: true)) else { return }
         let game = hit.game
         if isRunning(game) {
             plainAlert(GameRowWords.closeFirst(game), GameRowWords.closeFirstText)
@@ -1392,7 +1395,7 @@ final class Model: ObservableObject {
                 env[folder.variable] = chosen.path
             }
         }
-        apply(install: true, only: [hit], quitSteamFirst: asked && quits, again: true, asked: asked, env: env)
+        apply(install: true, only: [hit], quitSteamFirst: asked && quits, again: true, asked: asked, appsAsked: now, env: env)
     }
 
     /// The folder a fix installed from the window only takes, from the window's own panel, opened
@@ -1457,6 +1460,48 @@ final class Model: ObservableObject {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         apply(install: false, only: [hit], quitSteamFirst: ask == .quitOrCancel)
     }
+
+    /// Remove Fix… for a fix that goes in by itself (GameRowWords.removableByItself): as removeByHand,
+    /// with a running game asked about first whatever the fix, since its installer refuses then, and
+    /// Steam quit first where the fix is in NotProton's rows. Its Keep goes off (declined) before the
+    /// fix comes out, so the agent's next pass does not put it back.
+    func removeByItself(_ hit: Hit) {
+        guard !busy, GameRowWords.removableByItself(hit) else { return }
+        // A macOS game's own app, open, is refused by its installer as a Wine game is.
+        if isRunning(hit.game) {
+            plainAlert(GameRowWords.closeFirst(hit.game), GameRowWords.closeFirstText)
+            return
+        }
+        let names = Self.processes()
+        let game = names.contains { $0.hasSuffix("/wineserver") || $0.contains("wineserver") }
+        let ask = GameRowWords.steamAsk(hand: [(state: hit.state, note: hit.note)], others: 0, install: false,
+                                        steamOpen: usesRows(hit) && Self.steamOpen(names), gameRunning: game)
+        if ask == .gameRunning { gameRunningAlert(install: false); return }
+        let alert = NSAlert()
+        alert.messageText = "Remove the fix?"
+        alert.informativeText = GameRowWords.removeByItselfText
+            + (ask == .quitOrCancel ? " Steam quits first: it rewrites the game's launch options." : "")
+        for title in ask == .quitOrCancel ? GameRowWords.steamButtons(ask, install: false) : ["Remove", "Cancel"] {
+            alert.addButton(withTitle: title)
+        }
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        setKept(hit, false)
+        apply(install: false, only: [hit], quitSteamFirst: ask == .quitOrCancel)
+    }
+
+    /// Install Now for a fix that goes in by itself and is out (GameRowWords.installNow): Keep on,
+    /// then the same way as Install Again.
+    /// Keep goes on first: a Cancel at Steam's question leaves the fix to the agent's next pass,
+    /// which is what Keep on asks for.
+    func installNow(_ hit: Hit) {
+        guard !busy, GameRowWords.installNow(hit, declined: isDeclined(hit)) else { return }
+        setKept(hit, true)
+        guard isKept(hit) else { return }
+        installByHand(hit, again: true, now: true)
+    }
+
+    /// Whether the person turned this game's Keep off (AutoSettings.keepDeclined).
+    func isDeclined(_ hit: Hit) -> Bool { settings.keepDeclined.contains(hit.key) }
 
     /// Whether Install would move this installed fix to the other way the person chose.
     func movesWay(_ hit: Hit) -> Bool {
@@ -2394,7 +2439,9 @@ enum GameRowWords {
             if !adoptable {
                 // Its own button puts it right now (button): Keep is what follows it after that.
                 if hit.state != .absent { return Line(text: "Or turn Keep on to have it put right by itself.") }
-                return Line(text: "Turn Keep on to have it installed.", orange: true)
+                // Grey: the person turned it off, or took the fix out with Remove Fix…, which is a
+                // choice and not something left to do (the user, 2026-12-13).
+                return Line(text: "Turn Keep on to have it installed.")
             }
         }
         if !agentOn && own && !kept {
@@ -2612,6 +2659,24 @@ enum GameRowWords {
         !hit.crossOver && hit.game.byHand != nil && [.installed, .outdated, .half, .broken].contains(hit.state)
     }
     static func removeText(_ game: Game) -> String { game.byHandRemove ?? "MacGameFix takes its fix out of the game." }
+
+    /// Remove Fix… in a row's context menu for a fix that goes in by itself, with something of it in
+    /// place (the user, 2026-12-13: Games had no way to take PBZ's fix out). Its Keep goes off, so
+    /// neither the agent nor Game fixes puts it back; Install Now in the same menu, or Keep, does.
+    static func removableByItself(_ hit: Hit) -> Bool {
+        !hit.crossOver && hit.game.byHand == nil && hit.blocker == nil && !hit.notNeededHere
+            && [.installed, .outdated, .half, .broken].contains(hit.state)
+    }
+    static let removeByItselfText = "MacGameFix takes its fix out, and leaves the game without it until you "
+        + "choose Install Now or turn its Keep on."
+
+    /// Install Now in the row's context menu: a fix that goes in by itself, not in place, and whose
+    /// Keep the person turned off (Remove Fix… does), put in now rather than left out. Its Keep goes
+    /// on, so it stays in. One never turned off goes in by Game fixes and the agent, as before.
+    static func installNow(_ hit: Hit, declined: Bool) -> Bool {
+        declined && !hit.crossOver && hit.game.byHand == nil && hit.blocker == nil && !hit.notNeededHere
+            && hit.state == .absent && againCan(hit)
+    }
 
     /// Which filters list a row of Games (`crossOver`: the CrossOver tab's). A NotProton game that
     /// plays without its fix is under All fixes alone (the user, 2026-12-09). Fixed counts a fix of
@@ -3098,6 +3163,16 @@ struct GamesView: View {
                         // A fix that goes in by itself, in place: put in again now, whatever its Keep.
                         if scope == .notProton && GameRowWords.installAgain(hit) {
                             Button("Install Again") { model.installByHand(hit, again: true) }
+                                .disabled(model.busy)
+                        }
+                        // One that is out: in now, and kept.
+                        if scope == .notProton && GameRowWords.installNow(hit, declined: model.isDeclined(hit)) {
+                            Button("Install Now") { model.installNow(hit) }
+                                .disabled(model.busy)
+                        }
+                        // And taken out, with its Keep off so nothing puts it back.
+                        if scope == .notProton && GameRowWords.removableByItself(hit) {
+                            Button("Remove Fix…") { model.removeByItself(hit) }
                                 .disabled(model.busy)
                         }
                         if model.steamPlayPrefix(hit) != nil { PrefixRunItems(hit: hit, model: model) }
@@ -5474,6 +5549,8 @@ enum Entry {
                     parts.append(GameRowWords.byHandHelp(hit.game).map { "hand: " + $0 } ?? (kept ? "Keep on" : "Keep off"))
                     if GameRowWords.removable(hit) { parts.append("Remove Fix…: " + GameRowWords.removeText(hit.game)) }
                     if GameRowWords.installAgain(hit) { parts.append("menu Install Again") }
+                    if GameRowWords.installNow(hit, declined: settings.keepDeclined.contains(hit.key)) { parts.append("menu Install Now") }
+                    if GameRowWords.removableByItself(hit) { parts.append("menu Remove Fix…") }
                     let filters = GamesView.GamesFilter.allCases.filter { GameRowWords.shows(hit, crossOver: false, filter: $0) }
                     parts.append("in " + filters.map(\.rawValue).joined(separator: ", "))
                     print(parts.joined(separator: " | "))
