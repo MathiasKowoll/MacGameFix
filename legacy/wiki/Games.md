@@ -274,7 +274,7 @@ CrossOver Preview 27.0.0.41428 (2026-12-11) ships D3DMetal 4.0b4 in its
 
 | Game | On 4.0b4 | Fix needed on 4.0b4 |
 | --- | --- | --- |
-| Mortal Kombat 11 | Faces clean with the fix out (`MK11_DX12.exe`, the user, 2026-12-13 09:39); the movies still come from a decoder that offers no NV12 and hands frames out of order (the fix's log, 13:05) | Faces no; movies yes |
+| Mortal Kombat 11, DirectX 12 on D3DMetal | Faces clean, movies broken, with the fix out (`MK11_DX12.exe`, the user, 2026-12-13 09:39 and 13:16) | Faces no; movies yes |
 | Mortal Kombat 11, DirectX 11 on D3DMetal | Faces clean, movies broken, with the fix out (`MK11.exe`, the user, 2026-12-13 13:14) | Faces no; movies yes |
 | Mortal Kombat 11 on DXMT 0.81 | Faces and movies both broken with the fix out (`MK11.exe`, the same build, the user, 2026-12-13 13:11) | Yes, both |
 
@@ -287,8 +287,8 @@ The movies are CrossOver's H.264 decoder, not D3DMetal, and this build has not
 changed it. In a later session, on DirectX 11 over D3DMetal with the fix in by
 the Game fix row, the fix's log said `the H.264 decoder offers no NV12; it is
 offered first`, and of a movie's 295 frames 199 were handed out in a different
-order than decoded. Played then with the fix out, on DirectX 11 over D3DMetal, the movies were
-broken and the faces clean. So **the fix stays for everyone**: the face part does
+order than decoded. Played then with the fix out, on DirectX 12 and on DirectX 11 over D3DMetal,
+the movies were broken and the faces clean. So **the fix stays for everyone**: the face part does
 nothing worse than replace two shaders on 4.0b4, and the movie part is still
 what gives the movies their colours and their order. D3DMetal 4.0b3 and earlier
 still need the face part as well, and so does DXMT: the DXMT 0.81 of this
