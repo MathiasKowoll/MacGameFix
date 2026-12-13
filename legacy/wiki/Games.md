@@ -266,6 +266,29 @@ each fix was measured against, and for these titles that is 4.0b2.
 Wine's own d3d12core.
 
 
+## Game Porting Toolkit 4.0b4
+
+CrossOver Preview 27.0.0.41428 (2026-12-11) ships D3DMetal 4.0b4 in its
+`apple_gptk`. Mortal Kombat 11 was played on it through NotProton on
+2026-12-13 with its fix out, checked rather than assumed: the installer's
+`--status` said `absent`, the game's `amd_ags_x64.dll` was AMD's own, and the
+Game fix row's log had no load of the fix for the game since 2026-12-04.
+
+| Game | Without its fix on 4.0b4 | Fix needed on 4.0b4 |
+| --- | --- | --- |
+| Mortal Kombat 11 | Faces clean; movies in colour and smooth (`MK11_DX12.exe`, D3DMetal; the user, 2026-12-13) | No, on DirectX 12 |
+
+Both of its faults are gone at once: the faces are D3DMetal's (three-float
+buffer views), the movies CrossOver's H.264 decoder, and the build changes
+both. Which change cured either has not been measured.
+Rayman Legends Retold, whose fault is the same three-float views, was not
+played on 4.0b4.
+
+**The fix stays**, for whoever runs D3DMetal 4.0b3 or earlier, and for
+`MK11.exe` on DXMT, which reads such a view as one float an element and was not
+played on this build.
+
+
 ## What each title actually loads
 
 The table above says whether a title works. This one says what it is made of:
