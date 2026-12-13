@@ -1375,7 +1375,7 @@
       "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Mortal-Kombat-11.md",
       "graphicsBackend": "d3dmetal",
       "gptk": null,
-      "notNeededFromGptk": null
+      "notNeededFromGptk": "4.0b4"
     },
     {
       "title": "Mortal Shell 2",
