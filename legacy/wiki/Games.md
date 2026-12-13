@@ -270,24 +270,28 @@ Wine's own d3d12core.
 
 CrossOver Preview 27.0.0.41428 (2026-12-11) ships D3DMetal 4.0b4 in its
 `apple_gptk`. Mortal Kombat 11 was played on it through NotProton on
-2026-12-13 with its fix out, checked rather than assumed: the installer's
-`--status` said `absent`, the game's `amd_ags_x64.dll` was AMD's own, and the
-Game fix row's log had no load of the fix for the game since 2026-12-04.
+2026-12-13.
 
-| Game | Without its fix on 4.0b4 | Fix needed on 4.0b4 |
+| Game | On 4.0b4 | Fix needed on 4.0b4 |
 | --- | --- | --- |
-| Mortal Kombat 11 | Faces clean; movies in colour and smooth (`MK11_DX12.exe`, D3DMetal; the user, 2026-12-13) | No, on DirectX 12 |
+| Mortal Kombat 11 | Faces clean with the fix out (`MK11_DX12.exe`, the user, 2026-12-13 09:39); the movies still come from a decoder that offers no NV12 and hands frames out of order (the fix's log, 13:05) | Faces no; movies yes |
 
-Both of its faults are gone at once: the faces are D3DMetal's (three-float
-buffer views), the movies CrossOver's H.264 decoder, and the build changes
-both. Which change cured either has not been measured.
+The faces were checked with the fix out, not assumed: the installer's
+`--status` said `absent`, the game's `amd_ags_x64.dll` was AMD's own, and the
+Game fix row's log had no load of the fix for the game that morning. Which
+change in 4.0b4 cured them has not been measured.
+
+The movies are CrossOver's H.264 decoder, not D3DMetal, and this build has not
+changed it. In a later session, on DirectX 11 over D3DMetal with the fix in by
+the Game fix row, the fix's log said `the H.264 decoder offers no NV12; it is
+offered first`, and of a movie's 295 frames 199 were handed out in a different
+order than decoded. So **the fix stays for everyone**: the face part does
+nothing worse than replace two shaders on 4.0b4, and the movie part is still
+what gives the movies their colours and their order. DXMT and D3DMetal 4.0b3
+and earlier still need the face part as well.
+
 Rayman Legends Retold, whose fault is the same three-float views, was not
 played on 4.0b4.
-
-**The fix stays**, for whoever runs D3DMetal 4.0b3 or earlier, and for
-`MK11.exe` on DXMT, which reads such a view as one float an element and was not
-played on this build.
-
 
 ## What each title actually loads
 

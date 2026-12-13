@@ -13,12 +13,11 @@ and hands frames out in decode order. See [Movies](#movies) for the second.
 | Backend | **D3DMetal** with D3D12 (`MK11_DX12.exe`) and **DXMT** with D3D11 (`MK11.exe`): one install covers both, whichever Steam starts |
 | CrossOver | Preview 27 through NotProton, Game Porting Toolkit 4.0b3 (2026-10-16 and 17) |
 
-**Not needed on D3DMetal 4.0b4.** On CrossOver Preview 27.0.0.41428
-(2026-12-11), whose D3DMetal is 4.0b4, the game was played on DirectX 12 with
-the fix out, and both faults were gone: faces clean, movies in colour and smooth
-(2026-12-13). The fix stays for D3DMetal 4.0b3 and earlier, and for DirectX 11
-on DXMT, which was not played on that build. See
-[Game Porting Toolkit 4.0b4](Games.md#game-porting-toolkit-40b4).
+**On D3DMetal 4.0b4 the faces need no fix; the movies still do.** On
+CrossOver Preview 27.0.0.41428 (2026-12-11), whose D3DMetal is 4.0b4, the faces
+were clean on DirectX 12 with the fix out (2026-12-13). The H.264 decoder of the
+same build still offers no NV12 and still hands frames out in decode order, so
+the fix stays. See [Game Porting Toolkit 4.0b4](Games.md#game-porting-toolkit-40b4).
 
 ## Where it comes from
 

@@ -187,8 +187,7 @@
       "codec": "",
       "gptk": "",
       "env": {},
-      "symptom": "Dark smeared patches on bare faces once they animate; movies grey with purple and green bands, and choppy",
-      "not_needed_from_gptk": "4.0b4"
+      "symptom": "Dark smeared patches on bare faces once they animate; movies grey with purple and green bands, and choppy"
     },
     "MortalShell2-Win64-Shipping.exe": {
       "title": "Mortal Shell 2",
