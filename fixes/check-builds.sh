@@ -174,6 +174,50 @@ for dll in "$HERE"/*.dll; do
   # is generated from the exact names and ordinals of the Wine ws2_32 it is
   # built for. Recreate that table from the shipped proxy itself: installer
   # validation separately refuses a runner whose table differs.
+  # GRANDIA HD Remaster is 32-bit (i686) and proxies mf.dll directly via its own DEF.
+  if [ "$name" = mf-grandia.dll ]; then
+    CC32=""
+    for c in "$MINGW_BIN/i686-w64-mingw32-clang" "$MINGW_BIN/i686-w64-mingw32-gcc" \
+             "$(command -v i686-w64-mingw32-clang 2>/dev/null || true)" \
+             "$(command -v i686-w64-mingw32-gcc 2>/dev/null || true)"; do
+      [ -n "$c" ] && [ -x "$c" ] && { CC32="$c"; break; }
+    done
+    if [ -z "$CC32" ]; then
+      printf '  %-32s ?  no i686-w64-mingw32 compiler found\n' "$name"
+      drifted=$((drifted + 1)); continue
+    fi
+    out="$TMP/$name.d"; mkdir -p "$out"
+    if ! "$CC32" -shared -O2 -Wall -Wextra -s \
+          -o "$out/mf-grandia.dll" "$HERE/grandia-mf-fix.c" "$HERE/grandia-mf-fix.def" \
+          -lole32 -luuid -static-libgcc 2>"$out/err"; then
+      printf '  %-32s !! grandia-mf-fix.c does not compile\n' "$name"
+      [ "$VERBOSE" = 1 ] && sed 's/^/       /' "$out/err"
+      drifted=$((drifted + 1)); continue
+    fi
+    checked=$((checked + 1))
+    python3 "$PE" exports "$dll"                  | sort > "$out/exp.old"
+    python3 "$PE" exports "$out/mf-grandia.dll"   | sort > "$out/exp.new"
+    meaningful "$dll"                             > "$out/str.old"
+    meaningful "$out/mf-grandia.dll"              > "$out/str.new"
+    exp_delta="$(comm -3 "$out/exp.old" "$out/exp.new" | wc -l | tr -d ' ')"
+    gone="$(comm -23 "$out/str.old" "$out/str.new")"
+    came="$(comm -13 "$out/str.old" "$out/str.new")"
+    n_gone="$(printf '%s' "$gone" | grep -c . || true)"
+    n_came="$(printf '%s' "$came" | grep -c . || true)"
+    if [ "$exp_delta" = 0 ] && [ "$n_gone" = 0 ] && [ "$n_came" = 0 ]; then
+      printf '  %-32s ok   grandia-mf-fix.c (i686)\n' "$name"
+    else
+      drifted=$((drifted + 1))
+      printf '  %-32s DRIFT  grandia-mf-fix.c  (exports %s, strings -%s +%s)\n' \
+        "$name" "$exp_delta" "$n_gone" "$n_came"
+      if [ "$VERBOSE" = 1 ]; then
+        printf '%s\n' "$gone" | grep . | head -8 | sed 's/^/       shipped only: /'
+        printf '%s\n' "$came" | grep . | head -8 | sed 's/^/       source only:  /'
+      fi
+    fi
+    continue
+  fi
+
   if [ "$name" = ws2_32-fh5.dll ]; then
     out="$TMP/$name.d"; mkdir -p "$out"
     def="$out/ws2_32.def"
