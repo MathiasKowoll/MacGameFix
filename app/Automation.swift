@@ -615,6 +615,16 @@ enum Agent {
         }
     }
 
+    /// Whether adoptFound runs the game's installer for what its --status look found: not for a fix
+    /// it keeps with nothing run (in place and not beside the game, not needed, waiting for a recipe),
+    /// nor for one it refuses (blocked, nothing to ride on, unknown, or one the row cannot load).
+    static func willInstall(_ look: Fixer.Look) -> Bool {
+        let word = look.state
+        let besideIt = word == .installed && look.way == "folder"
+        if (word == .installed && !besideIt) || word == .notNeeded || word == .noRecipe { return false }
+        return !(word == .blocked || word == .noCarrier || word == .unknown || !look.rowCan)
+    }
+
     /// A game whose fix the Game fixes entry installs and keeps: a NotProton game (not CrossOver's)
     /// whose fix NotProton's Game fix row can load, and not one installed from the window only.
     static func adoptable(_ hit: Hit) -> Bool {
@@ -682,24 +692,32 @@ enum Agent {
         }
         // The plugin install rule: nothing goes into NotProton's folder or Steam's launch options
         // while either is open. Looked at again at the next pass with both closed. Steam is open
-        // most of the time, so each game waiting for it is named once, with what to close (the
-        // user, 2026-12-14: Marvel's Spider-Man 2 waited all night for Steam with nothing said). Its
-        // memory keeps "waiting" and nothing else, so its build still reads as changed once both close.
+        // most of the time, so a game whose fix that pass would install is named once for each
+        // Steam build and catalog, with what to close (the user, 2026-12-14: Marvel's Spider-Man 2
+        // waited all night for Steam with nothing said). Its installer is asked --status first, which
+        // changes nothing, as noteGames does with Steam open: a game that pass keeps with nothing run
+        // (laid down ahead, not needed, waiting for a recipe) or refuses is not promised anything.
+        // What was said is remembered under "wait:", apart from the game's "adopt:" memory, whose
+        // once-a-build refusals and failures go by its own state.
         guard !waiting.isEmpty else { return (nil, []) }
         let open = NotProtonHost.open()
         guard open.isEmpty else {
             let what = open.joined(separator: " and ") + (open.count == 1 ? " is" : " are")
             var said: [AgentEvent] = []
-            // Only a game its build or the catalog brought here: one looked at again after `recheck`
-            // or by the menu's look, whose last try was refused or failed, may not go in at all.
-            for (hit, _, _, changed) in waiting where changed {
-                let memoryKey = "adopt:" + hit.key
-                var memory = state.games[memoryKey] ?? GameMemory()
-                guard memory.state != "waiting" else { continue }
-                memory.state = "waiting"
-                state.games[memoryKey] = memory
-                said.append(AgentEvent(date: now, game: hit.game.name,
-                                       message: "Its fix goes in by itself once \(what) closed.", failed: false))
+            for (hit, steam, prefixes, changed) in waiting where changed {
+                let waitKey = "wait:" + hit.key
+                var told = state.games[waitKey] ?? GameMemory()
+                guard told.build != steam.buildid || told.catalog != version else { continue }
+                let look = await Fixer.look(hit.game, folder: hit.folder, prefix: prefixes.first, catalog: dir)
+                told.build = steam.buildid
+                told.catalog = version
+                told.checked = now
+                told.state = willInstall(look) ? "said" : "quiet"
+                state.games[waitKey] = told
+                if willInstall(look) {
+                    said.append(AgentEvent(date: now, game: hit.game.name,
+                                           message: "Its fix goes in by itself once \(what) closed.", failed: false))
+                }
             }
             return (nil, said)
         }
@@ -791,6 +809,7 @@ enum Agent {
                 }
                 taken = true
                 state.games["adopt:" + one.key] = nil
+                state.games["wait:" + one.key] = nil
                 // What the loop after this one would find, so that it does not ask again in this pass.
                 // A game waiting for a recipe is left to it: it says so, once a build.
                 if one.after == .installed || one.after == .notNeeded {

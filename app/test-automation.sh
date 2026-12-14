@@ -1266,12 +1266,17 @@ rownew
 check 'OUT="$(ROWSTEAM=1 rowagent)"; ! has "$OUT" "now has a fix for: Fake Row" && has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 0 ]' "with the entry installed, a catalog with a fix for a NotProton game here does not send the user to the Games tab: the agent installs it, and says it waits for Steam to close"
 check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ -z "$(ROWNP=1 rowagent)" ] && [ "$(rowruns)" = 0 ] && [ "$(rowsettings)" = "||True|raccoon" ]' "with the entry installed, nothing is run while Steam or NotProton is open, and the wait is said once"
 rowforget() { # the agent forgets what it said of Fake Row while it waited
-  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["games"] = {k: v for k, v in d.get("games", {}).items() if not (k.startswith("adopt:") and k.endswith("|Fake Row"))}; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
+  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["games"] = {k: v for k, v in d.get("games", {}).items() if not (k.startswith("wait:") and k.endswith("|Fake Row"))}; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
 }
 rowforget
 check 'has "$(ROWNP=1 rowagent)" "ok Fake Row: Its fix goes in by itself once NotProton is closed." && [ "$(rowruns)" = 0 ]' "the wait names NotProton when it alone is open"
 rowforget
 check 'has "$(ROWSTEAM=1 ROWNP=1 rowagent)" "ok Fake Row: Its fix goes in by itself once Steam and NotProton are closed." && [ "$(rowruns)" = 0 ]' "and both when both are open"
+rowforget; echo plugin > "$FR4/row.marker"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 0 ]' "a fix already in place (laid down ahead), which the agent keeps with nothing run, is not promised"
+rm -f "$FR4/row.marker"; rowforget; echo "the game runs a FEX tool" > "$FR4/NOROW"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 0 ]' "nor one the row cannot load, which the agent refuses"
+rm -f "$FR4/NOROW"; rowforget
 touch "$FR4/FAIL"
 OUT="$(rowagent)"
 check 'has "$OUT" "FAILED Fake Row: The installer failed (status 1)." && [ "$(cat "$FR4/runs")" = plugin ] && [ "$(rowsettings)" = "||True|raccoon" ]' "a failing install by the row is reported, and the game is not kept"
