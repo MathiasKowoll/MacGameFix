@@ -84,8 +84,8 @@
     {
       "id": "NOTPROTON_MGF_CONTROLS",
       "name": "DualSense controllers",
-      "version": "1.0.1",
-      "changes": "Checked on CrossOver Preview 41428, both sides; its setupapi part leaves alone a Wine that already answers right.",
+      "version": "1.0.2",
+      "changes": "The pad's audio outputs carry their class, AudioEndpoint, which Ghost of Tsushima looks for before it plays the haptics (issue 380).",
       "file": "mgf-controls.conf",
       "group": "MacGameFix / Controllers",
       "label": "DualSense controllers",
