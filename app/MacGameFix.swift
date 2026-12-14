@@ -68,6 +68,15 @@ final class WindowLog: ObservableObject {
 final class Model: ObservableObject {
     @Published var hits: [Hit] = [] { didSet { endReviewIfDone() } }
     @Published var libraries: [URL] = []
+    /// Each searched folder's status (LibraryFolder.Status), by LibraryFolder.key: a disk
+    /// not connected, one macOS will not let this app read, one it cannot write.
+    @Published var libraryStatus: [String: LibraryFolder.Status] = [:]
+    /// The folders the user added, by the searched folder each one is (LibraryFolder.key of
+    /// LibraryFolder.common), from the last scan: a look at a disk is never made in the window.
+    @Published var extraByLibrary: [String: [URL]] = [:]
+    /// The Games tab's line for searched folders that could not be searched, from the last scan;
+    /// nil when every one could. Apart from `status`, which scanEngine() writes in the same turn.
+    @Published var libraryNotice: String?
     @Published var busy = false {
         didSet {
             WindowApp.busy = busy
@@ -908,15 +917,40 @@ final class Model: ObservableObject {
         panel.allowsMultipleSelection = true
         panel.message = "Choose a Steam library, its steamapps/common folder, or a game folder."
         guard panel.runModal() == .OK else { return }
-        var list = extraFolders
-        for u in panel.urls where !list.contains(u) { list.append(u) }
-        extraFolders = list
+        let chosen = panel.urls
+        Task {
+            // Kept as it is searched: a library's own folder or its steamapps is its steamapps/common.
+            // Finding which is a look at the disk, so it is made off the main thread.
+            let searched = await Task.detached { chosen.map(LibraryFolder.common(for:)) }.value
+            var list = extraFolders
+            var keys = Set(list.map(LibraryFolder.key)).union(extraByLibrary.keys)
+            for u in searched where keys.insert(LibraryFolder.key(u)).inserted { list.append(u) }
+            extraFolders = list
+            scan()
+        }
+    }
+
+    /// Whether a searched folder is one the user added, chosen as it is searched or, as a
+    /// library was kept before 2026-12-09, as its library's own folder.
+    func isExtra(_ lib: URL) -> Bool { extraByLibrary[LibraryFolder.key(lib)] != nil }
+
+    /// What is said of a searched folder (LibraryFolder.said).
+    func libraryState(_ lib: URL) -> LibraryFolder.Status? {
+        LibraryFolder.said(libraryStatus[LibraryFolder.key(lib)], added: isExtra(lib))
+    }
+
+    func removeExtra(_ lib: URL) {
+        let added = extraByLibrary[LibraryFolder.key(lib)] ?? [lib]
+        extraFolders = extraFolders.filter { u in !added.contains { $0.path == u.path } }
         scan()
     }
 
-    func removeExtra(_ url: URL) {
-        extraFolders = extraFolders.filter { $0 != url }
-        scan()
+    /// How many of the games found are in this searched folder: in it, or the folder itself.
+    func gameCount(in lib: URL) -> Int {
+        let key = LibraryFolder.key(lib)
+        return Set(hits.filter { LibraryFolder.key($0.folder) == key
+                                 || LibraryFolder.key($0.folder.deletingLastPathComponent()) == key }
+                       .map(\.folder.path)).count
     }
 
     func scan() {
@@ -940,6 +974,13 @@ final class Model: ObservableObject {
             let chosen = Set(settings.crossOverGames)
             let (libs, found) = await Task.detached { Libraries.find(games, extra: extra, crossOver: chosen) }.value
             libraries = libs
+            // A disk not connected, not readable or read-only is said, not taken for an empty library.
+            libraryStatus = await Task.detached {
+                Dictionary(libs.map { (LibraryFolder.key($0), LibraryFolder.status(of: $0)) }) { a, _ in a }
+            }.value
+            extraByLibrary = await Task.detached {
+                Dictionary(grouping: extra) { LibraryFolder.key(LibraryFolder.common(for: $0)) }
+            }.value
             hits = found
             // A game kept applied keeps the prefixes it was marked with, of those still there.
             for i in hits.indices where hits[i].game.needsPrefix {
@@ -980,6 +1021,10 @@ final class Model: ObservableObject {
             }.value
             busy = false
             status = found.isEmpty ? "No supported game found in these folders." : "\(found.count) game(s) found."
+            // A library macOS's Steam lists on a disk that is not connected, or one this app may
+            // not read, is the usual reason a game on an external disk is missing: said in Games, on
+            // a line of its own, since scanEngine() below writes `status` in this same turn.
+            libraryNotice = LibraryFolder.notice(unsearched: libs.filter { libraryState($0)?.readable == false }.count)
             // The CrossOver installs too, which a tab opened during this look could not ask for.
             if engineRows.isEmpty { scanEngine() }
         }
@@ -2993,6 +3038,10 @@ struct GamesView: View {
                     Button("Remove Selected") { model.apply(install: false, only: scoped) }
                         .disabled(model.busy || scoped.isEmpty)
                 }
+            }
+
+            if let notice = model.libraryNotice {
+                Text(notice).font(.appCallout).foregroundStyle(.orange)
             }
 
             HStack {
@@ -5229,10 +5278,22 @@ struct SettingsView: View {
             Section {
                 DisclosureGroup("Folders searched (\(model.libraries.count))") {
                     ForEach(model.libraries, id: \.self) { lib in
-                        HStack {
-                            Text(lib.path).font(.appNote).lineLimit(1).truncationMode(.middle).help(lib.path)
+                        let state = model.libraryState(lib)
+                        HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(lib.path).font(.appNote).lineLimit(1).truncationMode(.middle).help(lib.path)
+                                if let words = state?.words {
+                                    Text(words).font(.appNote)
+                                        .foregroundStyle(state?.readable == false ? .orange : .secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
                             Spacer()
-                            if model.extraFolders.contains(lib) {
+                            if state?.readable != false {
+                                let n = model.gameCount(in: lib)
+                                Text(n == 1 ? "1 game" : "\(n) games").font(.appNote).foregroundStyle(.secondary)
+                            }
+                            if model.isExtra(lib) {
                                 Button("Remove") { model.removeExtra(lib) }.font(.appNote).disabled(model.busy)
                             }
                         }
@@ -5717,7 +5778,7 @@ enum Entry {
             // Same discovery as the text report. A versioned schema avoids parsing
             // display strings, and deliberately leaves out game and prefix paths.
             let (dir, _) = Catalog.active()
-            let games = Libraries.find(Catalog.games(in: dir), extra: []).hits.map { hit in
+            let games = Libraries.find(Catalog.games(in: dir), extra: Libraries.extraFolders).hits.map { hit in
                 GamesReport.Game(name: hit.game.name, executable: hit.game.exe,
                     requirement: hit.game.requirementNote ?? "no special requirement",
                     manualInstall: hit.game.byHand != nil, needsPrefix: hit.game.needsPrefix,
@@ -5736,7 +5797,7 @@ enum Entry {
             // Every supported game found, what its fix requires, and for a fix
             // that writes registry keys, where they go.
             let (dir, _) = Catalog.active()
-            for hit in Libraries.find(Catalog.games(in: dir), extra: []).hits {
+            for hit in Libraries.find(Catalog.games(in: dir), extra: Libraries.extraFolders).hits {
                 var parts = [hit.game.name, hit.game.requirementNote ?? "no special requirement"]
                 if hit.game.byHand != nil { parts.append("installed from the window only") }
                 // Where it is played (Libraries.Placement): said for a game not simply NotProton's.
