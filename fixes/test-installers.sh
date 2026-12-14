@@ -255,6 +255,36 @@ rvars="$(HOME="$rh" /usr/bin/perl "$rfix/steam-launch-options.pl" vars 1174180 9
 printf '%s\n' "$rvars" | /usr/bin/grep -qx '1174180 NOTPROTON_TCP_NOOPT=1' && printf '%s\n' "$rvars" | /usr/bin/grep -qx '1174180 NOTPROTON_ENV_WINE_TCP_NOOPT=1' \
   && ! printf '%s\n' "$rvars" | /usr/bin/grep -q '^999 ' && [ "$(cat "$rvdf")" = "$rvdf1" ] \
   && say ok "launch options vars: each game's words before its program, one a line, for many games, writing nothing" || say FAIL "launch options vars ($rvars)"
+# --create (2026-12-14): a game Steam has no entry for gets one holding only its LaunchOptions,
+# written as the entries beside it, so a game fix's switch goes in before the game is installed.
+ch="$W/slocreate"; cvdf="$ch/Library/Application Support/Steam/userdata/1/config/localconfig.vdf"; cj="$W/slocreate.json"
+mkdir -p "$(dirname "$cvdf")"
+printf '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n\t\t\t\t{\n\t\t\t\t\t"10"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LastPlayed"\t\t"1"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n' > "$cvdf"
+cvdf0="$(cat "$cvdf")"
+slo() { HOME="$ch" /usr/bin/perl "$rfix/steam-launch-options.pl" "$@"; }
+cout="$(slo install 2651280 "$cj" NOTPROTON_MGF_GAME_FIX=1 2>&1)"
+[ "$(cat "$cvdf")" = "$cvdf0" ] && [ ! -e "$cj" ] && case "$cout" in *"missing from Steam's user settings"*) true ;; *) false ;; esac \
+  && [ "$(slo status 2651280 "$cj" NOTPROTON_MGF_GAME_FIX=1 2>&1)" = absent ] \
+  && say ok "launch options: without --create a game Steam has no entry for is refused, nothing written, and status reads it absent" || say FAIL "launch options: refusal without --create ($cout)"
+slo preflight 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ "$(cat "$cvdf")" = "$cvdf0" ] && [ ! -e "$cj" ] \
+  && say ok "launch options: preflight with --create passes and writes nothing" || say FAIL "launch options: preflight --create"
+cwant="$(printf '%s\n\t\t\t\t\t"2651280"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LaunchOptions"\t\t"NOTPROTON_MGF_GAME_FIX=1 %%command%%"\n\t\t\t\t\t}\n%s' "$(printf '%s\n' "$cvdf0" | sed -n 1,14p)" "$(printf '%s\n' "$cvdf0" | sed -n '15,$p')")"
+slo install 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ "$(cat "$cvdf")" = "$cwant" ] \
+  && /usr/bin/grep -q '"created" : true' "$cj" && /usr/bin/grep -q '"empty" : true' "$cj" \
+  && say ok "launch options: install with --create adds an entry with only the options, indented as its siblings, and journals it as created and empty" || say FAIL "launch options: install --create ($(cat "$cvdf"))"
+[ "$(slo status 2651280 "$cj" NOTPROTON_MGF_GAME_FIX=1 2>&1)" = installed ] \
+  && say ok "launch options: status reads the created entry as installed" || say FAIL "launch options: status after --create"
+cj1="$(cat "$cj")"
+slo install 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ "$(cat "$cvdf")" = "$cwant" ] && [ "$(cat "$cj")" = "$cj1" ] \
+  && MGVF_STEAM_RUNNING=1 slo install 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 \
+  && say ok "launch options: install with --create again changes nothing, and so passes with Steam open" || say FAIL "launch options: --create twice"
+slo restore 2651280 "$cj" NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ ! -e "$cj" ] \
+  && [ "$(cat "$cvdf")" = "$(printf '%s\n' "$cwant" | /usr/bin/sed 's/"NOTPROTON_MGF_GAME_FIX=1 %command%"/""/')" ] \
+  && say ok "launch options: restore leaves the created entry's options empty, as for options that were empty" || say FAIL "launch options: restore after --create ($(cat "$cvdf"))"
+printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { } } }\n}\n' > "$cvdf"; cvdf0="$(cat "$cvdf")"
+! slo install 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ "$(cat "$cvdf")" = "$cvdf0" ] && [ ! -e "$cj" ] \
+  && printf '{\n' > "$cvdf" && ! slo install 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ "$(cat "$cvdf")" = '{' ] \
+  && say ok "launch options: --create still refuses settings with no list of games, or a malformed file" || say FAIL "launch options: --create with no list"
 rdo --restore > /dev/null 2>&1 && [ "$(rdost)" = absent ] && [ "$(cat "$rvdf")" = "$rvdf0" ] && [ ! -e "$rvar" ] && [ ! -e "$rwin" ] \
   && say ok "rdo: restore gives the launch options back as they were, and takes the variant out" || say FAIL "rdo: restore ($(rdost))"
 mv "$rw32" "$rw32.away"
