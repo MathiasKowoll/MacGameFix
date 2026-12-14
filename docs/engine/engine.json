@@ -92,8 +92,8 @@
           "modules": [
             "mmdevapi"
           ],
-          "commit": "6cb1ebf2d00af6311cf359c4df3b7ba175a29b07",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/6cb1ebf2d00af6311cf359c4df3b7ba175a29b07/engine/patches/wine-11.17/0009-mmdevapi-setupapi-endpoints.patch"
+          "commit": "335f3a07a5c101ab89339a213074435e7d166cb3",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/335f3a07a5c101ab89339a213074435e7d166cb3/engine/patches/wine-11.17/0009-mmdevapi-setupapi-endpoints.patch"
         },
         {
           "name": "0010-setupapi-base-containerid-wchar.patch",
@@ -317,8 +317,8 @@
           "modules": [
             "mmdevapi"
           ],
-          "commit": "a92dfd6395d01a24c6ff92758555d7c6b6af1fd2",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a92dfd6395d01a24c6ff92758555d7c6b6af1fd2/engine/patches/wine-11.21/0009-mmdevapi-setupapi-endpoints.patch"
+          "commit": "335f3a07a5c101ab89339a213074435e7d166cb3",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/335f3a07a5c101ab89339a213074435e7d166cb3/engine/patches/wine-11.21/0009-mmdevapi-setupapi-endpoints.patch"
         },
         {
           "name": "0010-setupapi-base-containerid-wchar.patch",
@@ -754,8 +754,8 @@
           "modules": [
             "mmdevapi"
           ],
-          "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0009-mmdevapi-setupapi-endpoints.patch"
+          "commit": "335f3a07a5c101ab89339a213074435e7d166cb3",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/335f3a07a5c101ab89339a213074435e7d166cb3/engine/patches/wine-11.23/0009-mmdevapi-setupapi-endpoints.patch"
         },
         {
           "name": "0011-xaudio2-mastering-voice-device.patch",
