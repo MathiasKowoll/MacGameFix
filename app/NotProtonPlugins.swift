@@ -7,11 +7,12 @@
 //   55-d3dmetal-notifier.conf  D3DMetal video crash fix  d3dmetal-notifier.dylib
 //   60-red-dead-online.conf    Red Dead Online           tcp-noopt.dylib, RDR2 and RDO only
 //
-// and three of MacGameFix's own, kept the same way:
+// and four of MacGameFix's own, kept the same way:
 //
 //   mgf-controls.conf          DualSense controllers     mgf-controls.dylib (fixes/controls)
 //   mgf-shaders.conf           Shader cache              mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
 //   45-opus-vp9.conf           Video codecs              libgstopus.dylib, libgstvpx.dylib, libgstlibav.dylib
+//   mgf-utawarerumono.conf     Utawarerumono             patches the i386 imm32.dll in memory, three games only
 //
 // A CATALOG OF THEIR OWN. What each row says is data, fixes/notproton-plugins.json, and it
 // travels with every file a row brings in the plugins catalog (CatalogKind.plugins: plugins.zip,
@@ -27,7 +28,7 @@
 //
 // The libraries need NotProton's plugin host (plugin-host.dylib, in its support folder;
 // NotProton has it from 1.3.0, released 2026-12-07): without it a library loads and does
-// nothing, so its row is not offered. The Unreal row needs a NotProton that reads "patch". Where a row cannot work, the
+// nothing, so its row is not offered. The Unreal and Utawarerumono rows need a NotProton that reads "patch". Where a row cannot work, the
 // one MacGameFix wrote is taken out; a file MacGameFix did not write is never touched.
 //
 // INSTALLED BY THE PLAYER, KEPT BY THE AGENT. Nothing goes into NotProton's folder until the
@@ -300,6 +301,29 @@ enum NotProtonPlugins {
     ///   after a game closes, for every game; the row is for a game that should not wait for that,
     ///   or a Mac without the agent. It names Ori and Phantom Blade Zero to NotProton (improves),
     ///   whose starts are the ones the split cache costs most.
+    /// - Utawarerumono (2026-12-14, Cuteshy, issue 363): Mask of Deception (1149550), Mask of
+    ///   Truth (1151440) and Prelude to the Fallen (1151450) are 32-bit games whose WinMain sends
+    ///   WM_IME_CONTROL with IMC_GETSTATUSWINDOWPOS to the default IME window and stops with its
+    ///   own "SendMessage() error." unless the answer is 0. Since CrossOver 25 Wine's builtin IME
+    ///   answers 1 to every WM_IME_CONTROL (ime_ui_window_proc, dlls/imm32/ime.c:464-467 in the
+    ///   41428 sources: a FIXME and return 1); __wine_ime_wnd_proc only passes that answer on.
+    ///   The patch is the reporter's: in the i386 imm32.dll, cmp ebx,0x283 / jne / mov ebx,1,
+    ///   whose mov becomes xor ebx,ebx and three nops (RVA 0x3caa), so the function returns 0
+    ///   for WM_IME_CONTROL whether the FIXME channel is on or off. Read against the files on
+    ///   2026-12-14: Preview 41428's and 41303's imm32.dll (same .text) each have it once, in an
+    ///   executable section, with no relocation inside it. The reporter started all three games
+    ///   with it on Preview 41428's FEX runner: each closed with status 0, where without it each
+    ///   showed the error. Not run here, where the games are not installed.
+    ///   It returns 0 for every WM_IME_CONTROL, not only IMC_GETSTATUSWINDOWPOS. Windows answers
+    ///   that one with the status window's position. In Wine that is 0,0 until something sets it
+    ///   (ptStatusWndPos, written only by ImmSetStatusWindowPos), so 0 is the faithful answer.
+    ///   For the other subcommands 0 means success without the work done, and a GET that fills
+    ///   a buffer would leave it unfilled. That is accepted for these three games only: the row
+    ///   names them (apps), the call at start is the one they stop on, and all three closed with
+    ///   status 0 with it. Whether they send another subcommand later is not known. The
+    ///   faithful fix is in Wine: an answer for that subcommand from the input context.
+    ///   The reporter's second form, for CrossOver 26.3's imm32.dll, is left out: 26.3 is no
+    ///   longer supported, and the reporter's runs were on 41428.
     /// The definitions are data, fixes/notproton-plugins.json, carried in the plugins catalog: a
     /// row's text, its files and its own version. They were this array, compiled in, until
     /// 2026-12-08, so a changed row or a new plugin needed a new MacGameFix (the user,

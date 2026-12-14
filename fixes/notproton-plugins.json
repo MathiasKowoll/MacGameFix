@@ -164,6 +164,37 @@
           "libgstlibav.dylib"
         ]
       }
+    },
+    {
+      "id": "NOTPROTON_MGF_UTAWARERUMONO",
+      "name": "Utawarerumono",
+      "version": "1.0.0",
+      "worksWith": {
+        "crossover": [
+          "27.0.0.41303",
+          "27.0.0.41428"
+        ]
+      },
+      "file": "mgf-utawarerumono.conf",
+      "group": "MacGameFix / Game fixes",
+      "label": "Utawarerumono",
+      "description": "The game stops at start with a SendMessage() error.",
+      "fields": [
+        "patch",
+        "apps"
+      ],
+      "rest": [
+        "on = 1",
+        "apps = 1149550",
+        "apps = 1151440",
+        "apps = 1151450",
+        "patch = imm32.dll/i386: 81 fb 83 02 00 00 75 ?? bb=31 01=db 00=90 00=90 00=90"
+      ],
+      "neededFor": [
+        "1149550 The game stops at start with a SendMessage() error.",
+        "1151440 The game stops at start with a SendMessage() error.",
+        "1151450 The game stops at start with a SendMessage() error."
+      ]
     }
   ]
 }

@@ -310,6 +310,24 @@ One brings decoders instead of a library of its own:
   match and how to add one, and `fixes/gst-codecs-LICENCES.md` holds the
   sources, hashes and licences.
 
+One patches Wine for three games alone:
+
+- **Utawarerumono** (`mgf-utawarerumono.conf`, on the pages of Utawarerumono:
+  Mask of Deception, Mask of Truth and Prelude to the Fallen only): the three
+  games are 32-bit, and at start they ask Wine's default IME window for the
+  position of its status window (`WM_IME_CONTROL`, `IMC_GETSTATUSWINDOWPOS`).
+  They stop with their own "SendMessage() error." unless the answer is 0, and
+  since CrossOver 25 Wine's builtin IME answers 1 to every `WM_IME_CONTROL`
+  (`ime_ui_window_proc` in `dlls/imm32/ime.c`). The row patches the i386
+  `imm32.dll` in memory, one instruction, so that the answer is 0. That is 0
+  for every `WM_IME_CONTROL`, not only for the one the games ask; it is why
+  the row is for these three games and no other. The patch is found once in
+  Preview 41428's and 41303's `imm32.dll`. Cuteshy found the cause and made
+  the row (issue 363), and started all three games with it on Preview 41428's
+  FEX runner; they were not run here. NotProton applies a patch only where
+  its plugin host is installed, and this one only where it reads a patch's
+  architecture (1.3.0 and later).
+
 And one is for every game:
 
 - **Engine fixes** (`mgf-shared.conf`, `mgf-engine.dylib`, the Rosetta tools):
@@ -489,6 +507,7 @@ this repository names the game by its Steam app:
 | Ray tracing off | Forza Horizon 6 | `improves` | With ray tracing turned on, the game no longer closes with FHE21 at every start. |
 | NVIDIA driver version | EA SPORTS FC 27 | `improves` | The game stops asking for a driver update at every start. |
 | Red Dead Online fix | Red Dead Redemption 2, Red Dead Online | `improves` | Red Dead Online connects to its servers. |
+| Utawarerumono | Utawarerumono: Mask of Deception, Mask of Truth, Prelude to the Fallen | `needed_for` | The game stops at start with a SendMessage() error. |
 
 The other rows name no game. NotProton allows neither field on a row with a
 type, which **Processors the game sees**, **Frame rate cap**, **Play opens**

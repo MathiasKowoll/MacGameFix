@@ -3,4 +3,4 @@
 # as "notes"; the app shows them with the update and the agent in its notification. Rewrite
 # them with every change to a plugin: what stays here is said again with the next catalog.
 # Lines that start with # are not carried.
-Video codecs: also plays videos in Windows Media (VC-1, WMV, WMA), and goes on for every game.
+Utawarerumono: a new plugin for Mask of Deception, Mask of Truth and Prelude to the Fallen, which stopped at start with a SendMessage() error. Turn its row on in the game's NotProton options. Cuteshy found the cause and the fix (issue 363).
