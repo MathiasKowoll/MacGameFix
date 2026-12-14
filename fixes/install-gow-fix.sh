@@ -148,6 +148,8 @@ esac
 if [ "$WAY" = plugin ]; then
   gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
                echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
+  # Files only, with Steam open (the agent, MGVF_FILES_ONLY): refused here if a switch is missing.
+  np_files_only_gate
   # The settings someone chose go along: the DLL reads them beside itself.
   kept_ini=""; if [ -f "$INI" ]; then kept_ini="$(cat "$INI")"; fi
   # One way at a time: the proxy beside the game goes first, or the fix would load twice.

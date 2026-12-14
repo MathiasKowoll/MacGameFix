@@ -185,9 +185,12 @@ gfr_rosetta() {
 # "tool: <name>" for the app, which offers the plugins for a game D3DMetal 4.0b3 fixes by itself
 # only under a tool whose D3DMetal is older (NotProton's CrossOver 26 tool). Nothing when Steam's
 # file does not say.
+# Said by every --status of a Game fix row installer: the tool, and whether the row's switches are
+# in the game's launch options (np_switches_said, 2026-12-14). Ahead there are no launch options.
 gfr_say_tool() {
   local tool; tool="$(GFR_APP="$GFR_APPID" gfr_tool)"
   [ -z "$tool" ] || echo "tool: $tool"
+  gfr_ahead || np_switches_said
 }
 
 # What the game runs under, for what an install says.
@@ -370,6 +373,7 @@ gfr_install() {
   local f
   gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2; echo "       Nothing was changed." >&2; return 1; }
   [ -f "$GFR_DLL" ] || { echo "error: $(basename "$GFR_DLL") is not beside the installer" >&2; return 1; }
+  np_files_only_gate
   # The record of what was switched on is kept beside the prefix: for a game never started,
   # the folder Steam will make for it.
   /bin/mkdir -p "$(dirname "$GFR_PFX")" || return 1
@@ -505,6 +509,8 @@ gfr_main() {
   fi
   gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
                echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
+  # Files only, with Steam open (the agent, MGVF_FILES_ONLY): refused here if a switch is missing.
+  np_files_only_gate
   # One way at a time: what is beside the game goes first.
   folder="$(gfr_folder_word "$script" "$@")"
   if [ -n "$folder" ] && [ "$folder" != absent ]; then
@@ -615,7 +621,17 @@ gfs_install() {
   # Again, now that the template is there: it is what says the game has a record of its own.
   np_plugins_setup "$GFR_APPID" "$GFS_PFX" "$GFR_DIR/row.template"
   # Refused here, a folder this install made goes again, so the fix does not read as half in place
-  # (until 2026-12-08 it stayed, with only the template in it).
+  # (until 2026-12-08 it stayed, with only the template in it). Files only with a switch missing
+  # (np_files_only_gate) too, with its own status.
+  local rc=0
+  ( np_files_only_gate ) || rc=$?
+  if [ "$rc" != 0 ]; then
+    if [ "$made" = 1 ]; then
+      /bin/rm -rf "$GFR_DIR"
+      /bin/rmdir "$NP_PLUGINS/mgf-game-fixes" 2>/dev/null || true
+    fi
+    exit "$rc"
+  fi
   if ! np_plugins_preflight; then
     if [ "$made" = 1 ]; then
       /bin/rm -rf "$GFR_DIR"

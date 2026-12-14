@@ -14,6 +14,8 @@
 #   np_plugins_preflight  what an install would refuse, before anything changes
 #   np_plugins_install    the game's descriptor, the libraries, and each row on the first time
 #   np_plugins_status     installed, half or absent: the files only
+#   np_switches_said      "switches: on" or "switches: off": whether every row variable of the
+#                         game's is in its launch options (reads only)
 #   np_plugins_restore    our switches out, the descriptor gone, and a library no descriptor names
 #
 # Each template is a plugin record beside the installer (np-plugin-<name>.conf) with an id
@@ -514,8 +516,28 @@ np_options() {
   /usr/bin/perl "$NP_OPTIONS" "$1" "$NP_APPID" "$NP_JOURNAL" ${w[@]+"${w[@]}"} "${@:2}"
 }
 
+# FILES ONLY (MGVF_FILES_ONLY=1, the menu-bar agent while Steam or NotProton's app is open; the
+# user, 2026-12-14): a fix's files may go in with Steam and NotProton open, but its switches in
+# the game's launch options only with Steam closed, since Steam writes those back when it quits.
+# So where a switch the install would write is missing and Steam is open, the install is refused
+# with status 75 before anything is written, and the agent waits for Steam to close, rather than
+# putting the files in with the rows off (NP_SWITCH=steam), which reads as installed. Called by
+# np_plugins_preflight, and by a Game fix row installer before anything of its install (the way
+# beside the game taken out, Spider-Man 2's shaders rebuilt). Without the variable, nothing.
+np_files_only_gate() {
+  local new
+  [ "${MGVF_FILES_ONLY:-0}" = 1 ] && [ "${MGVF_FIX_AHEAD:-0}" != 1 ] || return 0
+  new="$(np_new_switches 2>/dev/null)"
+  [ -n "$new" ] || return 0
+  np_options preflight $new >/dev/null 2>&1 && return 0
+  np_steam_running || return 0
+  echo "error: Steam is open: the game's launch options need it closed. Nothing was changed." >&2
+  exit 75
+}
+
 np_plugins_preflight() {
   local id taken mine
+  np_files_only_gate
   [ -f "$NP_OPTIONS" ] || { echo "error: steam-launch-options.pl is not beside the installer" >&2; return 1; }
   # A game whose rows are not in NotProton yet: its NotProton has to be one the plugins are for.
   if [ ! -f "$NP_CONF" ] && [ ! -f "$NP_CONF_OTHER" ] && np_too_old; then return 1; fi
@@ -638,6 +660,23 @@ np_plugins_status() {
     echo "Why: a row new to this fix is not switched on yet" >&2; echo half; return
   fi
   echo installed
+}
+
+# "switches: on" when every row variable of the game's (np_switches) is in its launch options in
+# every Steam account that has the game, "switches: off" when one is not or Steam has no entry for
+# the game; nothing for a game whose fix has no switch. Reads only, so it may run with Steam open.
+# For the menu-bar agent (the user, 2026-12-14): a fix whose switches are there goes in with
+# Steam and NotProton's app open, files only (MGVF_FILES_ONLY, np_plugins_preflight), since
+# nothing is left to write into the launch options. Said by every Game fix row installer's
+# --status (game-fix-row.sh, gfr_say_tool) rather than by np_plugins_status, whose word every
+# caller reads as the last line, and which a fix not in place never gets to.
+np_switches_said() {
+  local s
+  [ -n "$NP_APPID" ] && [ -f "$NP_OPTIONS" ] || return 0
+  # Read only: a fix not in place yet may have no template where this looks (a row of the game's own).
+  s="$(np_switches 2>/dev/null)"
+  [ -n "$s" ] || return 0
+  if np_options status $s >/dev/null 2>&1; then echo "switches: on"; else echo "switches: off"; fi
 }
 
 # Is a library named by any descriptor still in the folder.

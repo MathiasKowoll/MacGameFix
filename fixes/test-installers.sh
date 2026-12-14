@@ -788,7 +788,7 @@ npw() { HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEA
 npwst() { npw --status 2>/dev/null | tr '\n' '|'; }
 npown() { [ "$(cat "$npsys/msmpeg2vdec.dll" 2>/dev/null)" = "CrossOver's own msmpeg2vdec" ]; }
 npw > "$W/pbzway.1.log" 2>&1
-case "$(npwst)" in "plugin: yes|way: folder|installed|") true ;; *) false ;; esac && [ -f "$nplug/mgf-4115450.uses" ] && [ ! -e "$nprow/row.template" ] \
+case "$(npwst)" in "plugin: yes|switches: on|way: folder|installed|") true ;; *) false ;; esac && [ -f "$nplug/mgf-4115450.uses" ] && [ ! -e "$nprow/row.template" ] \
   && [ "$(ls "$nprow" | tr '\n' ' ')" = 'fix.txt mgf-rawinput-fix.dll ' ] && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX' "$nplug/mgf-4115450.uses" \
   && say ok "pbz by its row: an install played the registry way, with the raw-input fix, reads installed and in that way, where the row could go in" \
   || say FAIL "pbz by its row: the registry way's status ($(npwst), $(tail -2 "$W/pbzway.1.log" | tr '\n' '|'))"
@@ -801,7 +801,7 @@ npw > /dev/null 2>&1; case "$(npwst)" in *"way: folder|installed|") true ;; *) f
 # fix moves to the row: the registry values go, CrossOver's decoder is back in system32 and kept in
 # the row's stock/ for a removal.
 cp "$npsys/msmpeg2vdec.dll.mgvf-stock" "$npsys/msmpeg2vdec.dll"
-case "$(npwst)" in "plugin: yes|way: folder|half|") true ;; *) false ;; esac \
+case "$(npwst)" in "plugin: yes|switches: on|way: folder|half|") true ;; *) false ;; esac \
   && say ok "pbz by its row: the registry way with CrossOver's decoder put back by a prefix update reads half, and the row can go in" \
   || say FAIL "pbz by its row: registry way half ($(npwst))"
 MGVF_FIX_WAY=plugin npw > "$W/pbzway.2.log" 2>&1
@@ -2802,6 +2802,27 @@ cp "$FIX/amd_ags_x64-rayman.dll" "$gg/amd_ags_x64.dll.x" && mv "$gg/amd_ags_x64.
 gfr --restore > "$W/gfr6.log" 2>&1 && [ "$(gfrst)" = absent ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ ! -e "$gg/amd_ags_x64_real.dll" ] \
   && [ ! -e "$gplug/mgf-game-fixes" ] && [ ! -e "$gplug/mgf-shared.conf" ] && [ ! -e "$gplug/mgf-game-fixes.dll" ] && [ ! -e "$gplug/mgf-engine.dylib" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
   && say ok "game fix row: restore takes both ways out and gives the launch options back" || say FAIL "game fix row: restore ($(gfrst), $(tail -2 "$W/gfr6.log"))"
+# The row's switches as --status says them (np_switches_said, 2026-12-14), and an install of the
+# files only while Steam is open (MGVF_FILES_ONLY, the menu-bar agent): refused with status 75 and
+# nothing written while a switch is missing; with them all there, the files go in.
+gfro() { HOME="$gh" MGVF_STEAM_RUNNING=1 MGVF_NOTPROTON_RUNNING=1 MGVF_NOTPROTON_VERSION=1.3.1 MGVF_FILES_ONLY="${gfrfiles:-0}" /bin/bash "$gfix/install-rayman-retold-fix.sh" "$gg" "$@"; }
+gfrsw() { gfr --status 2>/dev/null | /usr/bin/sed -n 's/^switches: //p'; }
+[ "$(gfrsw)" = off ] && say ok "game fix row: --status says the switches are off where the launch options lack them" || say FAIL "game fix row: switches off ($(gfrsw))"
+gfrtree="$(cd "$gnp" && find . | sort)"
+gfrfiles=1 gfro --install --plugin > "$W/gfr15.log" 2>&1; gfrrc=$?
+[ "$gfrrc" = 75 ] && /usr/bin/grep -qx "error: Steam is open: the game's launch options need it closed. Nothing was changed." "$W/gfr15.log" \
+  && [ "$(cd "$gnp" && find . | sort)" = "$gfrtree" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ "$(gfrst)" = absent ] \
+  && say ok "game fix row: files only with Steam open and a switch missing is refused with status 75, nothing written" || say FAIL "game fix row: files only refused ($gfrrc, $(tail -2 "$W/gfr15.log"))"
+gfro --install --plugin > "$W/gfr16.log" 2>&1 && [ -f "$gplug/mgf-game-fixes/4084710/fix.txt" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
+  && /usr/bin/grep -q 'Steam is open, so the rows are off' "$W/gfr16.log" \
+  && say ok "game fix row: without files only, Steam open puts the files in with the rows off, as before" || say FAIL "game fix row: Steam open ($(tail -2 "$W/gfr16.log"))"
+gfr --restore > /dev/null 2>&1
+printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"4084710"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 MTL_HUD_ENABLED=1 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$gvdf"
+gvdf2="$(cat "$gvdf")"
+[ "$(gfrsw)" = on ] && gfrfiles=1 gfro --install --plugin > "$W/gfr17.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrsw)" = on ] \
+  && [ -f "$gplug/mgf-game-fixes/4084710/fix.txt" ] && [ "$(cat "$gvdf")" = "$gvdf2" ] \
+  && say ok "game fix row: with every switch there, --status says so, and files only goes in with Steam and NotProton open" || say FAIL "game fix row: files only ($(gfrsw), $(gfrst), $(tail -2 "$W/gfr17.log"))"
+gfr --restore > /dev/null 2>&1; printf '%s\n' "$gvdf0" > "$gvdf"
 # An install from before the Engine fixes row came with the fix: the game's note names the Game fix row
 # alone, and that row's switch is the only one an install put in. It reads half, and the next install
 # brings the row and switches it on, once.

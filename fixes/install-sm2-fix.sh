@@ -221,6 +221,8 @@ kept_fog="$(ini_of "$GFR_DIR/sm2fix.ini" mgvf_fog_barrier)"
 if [ "$WAY" = plugin ]; then
   gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
                echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
+  # Files only, with Steam open (the agent, MGVF_FILES_ONLY): refused here if a switch is missing.
+  np_files_only_gate
 fi
 
 [ "$(uname -m)" = arm64 ] || {

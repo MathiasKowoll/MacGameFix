@@ -1098,6 +1098,9 @@ enum Fixer {
         var look = Look(state: state, build: (same.first ?? looks.first)?.build,
                         note: same.lazy.compactMap(\.note).first)
         look.error = same.first { !$0.error.isEmpty }?.error ?? []
+        // The launch options are the game's, not a prefix's: off where any prefix reads them off.
+        let switches = looks.compactMap(\.switchesOn)
+        look.switchesOn = switches.isEmpty ? nil : !switches.contains(false)
         return look
     }
 
@@ -1134,14 +1137,20 @@ enum Fixer {
         var rowWhy: String? = nil
         /// The tool Steam maps the game to, from a "tool:" line.
         var tool: String? = nil
+        /// Whether every row switch of the fix is in the game's launch options, from a
+        /// "switches: on" or "switches: off" line (a Game fix row installer's, 2026-12-14); nil
+        /// where the installer says neither, as an older catalog's do. With them on, the agent
+        /// puts the fix's files in with Steam and NotProton's app open (Agent.adoptFound).
+        var switchesOn: Bool? = nil
         /// The installer's first "error:" line and the indented lines under it, as it wrote them:
         /// why --status gave no word (a prefix whose runner it cannot find, for one). For a report,
         /// not for the person: they name variables and paths, and some end on the line after.
         var error: [String] = []
-        /// Only the word and the error of a look: what the agent keeps of several prefixes.
+        /// Only the word, the error and the switches of a look: what the agent keeps of several prefixes.
         static func wordAndError(_ other: Look) -> Look {
             var look = Look(state: other.state)
             look.error = other.error
+            look.switchesOn = other.switchesOn
             return look
         }
     }
@@ -1173,6 +1182,11 @@ enum Fixer {
         var look = Look(state: .noCarrier, build: after("Game build: "), note: after("Why: "))
         look.way = after("way: ")
         look.tool = after("tool: ")
+        switch after("switches: ") {
+        case "on": look.switchesOn = true
+        case "off": look.switchesOn = false
+        default: break
+        }
         if let start = output.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("error: ") }) {
             let rest = output[(start + 1)...].prefix { $0.first == " " || $0.first == "\t" }
             look.error = [lines[start]] + rest.map { $0.trimmingCharacters(in: .whitespaces) }
