@@ -844,6 +844,12 @@ enum Agent {
                     // Refused with Steam found closed: Steam opened meanwhile, and is named.
                     if !filesOnly { open = openSaid(NotProtonHost.open()) }
                     waits(hit, steam, changed: changed, promised: true)
+                    // The games after it are not run this pass: they would go as if Steam were
+                    // closed, and one whose installer lays more than files (Forza Horizon 5 and 6,
+                    // Phantom Blade Zero) and finds its switches there would go in whole with
+                    // Steam open (the review of 2026-12-14). They are looked at again at the next
+                    // pass, by the --status way above while Steam stays open.
+                    if !filesOnly { break }
                     continue
                 }
                 after = await Fixer.status(game, folder: hit.folder, prefixes: prefixes, catalog: dir)

@@ -286,7 +286,8 @@ enum RowsByGame {
             // a game Steam installed and never started has no apps/<id> entry either, and was refused
             // as "missing from Steam's user settings" at every pass with Steam closed (the review of
             // 2026-12-14). A test with the real Steam that day showed it keeps an entry made for a
-            // game never on the Mac, so one made for a game it has is kept as well.
+            // game never on the Mac; that it keeps one made for a game it has and never started is
+            // inferred from that, not tested.
             let (status, output) = options("install", want.appid, want.id, create: want.why == "ahead")
             let key = "\(want.appid) \(want.id)"
             if status == 0 {
@@ -301,8 +302,9 @@ enum RowsByGame {
                 done[key] = "refused the launch options start with a program"
                 said.append("\(key): not switched on, the game's launch options start with a program")
             }
-            // Anything else (a game Steam has not started yet has no launch options) is tried again at
-            // the next pass, without a word each time: the report says what waits.
+            // Anything else (a row that is not ahead, of a game Steam has not started yet, has no entry
+            // to write into) is tried again at the next pass, without a word each time: the report
+            // says what waits.
         }
         save(done)
         return said
