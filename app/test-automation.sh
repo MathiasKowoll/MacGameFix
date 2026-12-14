@@ -1182,7 +1182,10 @@ echo "== a NotProton game Steam installs after the Game fixes entry"
 # install was asked for into "runs" and the way it went in by into row.marker; a file NOROW holds
 # why the row cannot be used here, FAIL makes the install fail, WINDOW is a script it runs
 # while it installs, standing for the window saving the settings meanwhile, and OLD makes a fix
-# in place an older build's, and HALF one in place but not whole.
+# in place an older build's, and HALF one in place but not whole. SWITCHES holds what --status says
+# of the row's switches in the game's launch options, on or off (none said without it, as an older
+# catalog's installers say none); each install writes its MGVF_FILES_ONLY into "filesonly", and
+# REFUSE makes an install of the files only refuse with 75, as one that finds a switch missing.
 mkdir -p "$T/res4"; cp "$T/res3"/* "$T/res4/"
 cat > "$T/res4/install-fakerow.sh" <<'SH'
 #!/bin/bash
@@ -1190,6 +1193,7 @@ dir="$1"
 case "${2:-}" in
   --status)
     if [ -f "$dir/NOROW" ]; then echo "plugin: no: $(cat "$dir/NOROW")"; else echo "plugin: yes"; fi
+    if [ -f "$dir/SWITCHES" ]; then echo "switches: $(cat "$dir/SWITCHES")"; fi
     if [ -f "$dir/row.marker" ]; then
       echo "way: $(cat "$dir/row.marker")"
       if [ -f "$dir/HALF" ]; then echo half; elif [ -f "$dir/OLD" ]; then echo outdated; else echo installed; fi
@@ -1198,6 +1202,8 @@ case "${2:-}" in
   --restore) rm -f "$dir/row.marker"; exit 0 ;;
 esac
 echo "${MGVF_FIX_WAY:-none}" >> "$dir/runs"
+echo "${MGVF_FILES_ONLY:-0}" >> "$dir/filesonly"
+if [ "${MGVF_FILES_ONLY:-0}" = 1 ] && [ -f "$dir/REFUSE" ]; then echo "error: Steam is open: the game's launch options need it closed. Nothing was changed." >&2; exit 75; fi
 if [ -f "$dir/WINDOW" ]; then /bin/bash "$dir/WINDOW"; fi
 if [ -f "$dir/FAIL" ]; then echo "cannot write the row"; exit 1; fi
 echo "${MGVF_FIX_WAY:-folder}" > "$dir/row.marker"
@@ -1322,6 +1328,35 @@ rm -f "$FR4/row.marker"; rowsteam 6 4
 printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 OUT="$(rowagent)"
 check 'has "$OUT" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(rowruns)" = 5 ] && [ "$(tail -1 "$FR4/runs")" = plugin ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "and a game the agent never kept is installed by the row and kept in that same pass"
+# With the game's switches already in its launch options (written ahead with Steam closed,
+# RowsByGame), its fix's files go in with Steam and NotProton's app open (the user, 2026-12-14):
+# MGVF_FILES_ONLY tells the installer to refuse rather than leave a switch off.
+rowfiles() { tail -1 "$FR4/filesonly" 2>/dev/null; }
+# Builds 107 to 111: the CrossOver tests below go on from build 11.
+rowdrop() { # Fake Row neither kept nor remembered, as a game Steam has just installed
+  printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
+  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["games"] = {k: v for k, v in d.get("games", {}).items() if not k.endswith("|Fake Row")}; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
+}
+rm -f "$FR4/row.marker"; rowsteam 107 4; echo on > "$FR4/SWITCHES"
+OUT="$(ROWSTEAM=1 ROWNP=1 rowagent)"
+check 'has "$OUT" "ok Fake Row: Steam changed the game; the fix is back in place." && [ "$(cat "$FR4/row.marker")" = plugin ] && [ "$(rowruns)" = 6 ] && [ "$(rowfiles)" = 1 ]' "a kept game Steam updated, whose switches are on, gets its fix back by the row with Steam and NotProton open, its files only"
+rm -f "$FR4/row.marker"; rowsteam 108 4; echo off > "$FR4/SWITCHES"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 6 ] && [ ! -e "$FR4/row.marker" ]' "with its switches off it waits while Steam is open"
+check 'has "$(rowagent)" "ok Fake Row: Steam changed the game; the fix is back in place." && [ "$(rowruns)" = 7 ] && [ "$(rowfiles)" = 0 ]' "and goes in whole once Steam and NotProton are closed"
+rowdrop; rm -f "$FR4/row.marker"; rowsteam 109 4
+OUT="$(ROWSTEAM=1 rowagent)"
+check 'has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 7 ] && [ "$(rowsettings)" = "||True|raccoon" ]' "a game Steam installed whose switches are off waits for Steam to close, and that is said"
+rowsteam 110 4; echo on > "$FR4/SWITCHES"
+OUT="$(ROWSTEAM=1 ROWNP=1 rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && ! has "$OUT" "goes in by itself" && [ "$(rowruns)" = 8 ] && [ "$(tail -1 "$FR4/runs")" = plugin ] && [ "$(rowfiles)" = 1 ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "one whose switches are on is installed by the row at once, with Steam and NotProton open, its files only, and kept"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 8 ]' "and the next pass runs nothing"
+rowdrop; rm -f "$FR4/row.marker"; rowsteam 111 4; touch "$FR4/REFUSE"
+OUT="$(ROWSTEAM=1 rowagent)"
+check '! has "$OUT" "FAILED" && has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 9 ] && [ "$(rowsettings)" = "||True|raccoon" ]' "an install of the files only refused with 75 is no failure: the game waits for Steam, and that is said"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 9 ]' "said once, and not run again while nothing changes"
+rm -f "$FR4/REFUSE"
+check 'has "$(rowagent)" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(rowruns)" = 10 ] && [ "$(rowfiles)" = 0 ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "with Steam closed it goes in at the next pass, whole"
+rm -f "$FR4/SWITCHES"
 rm -f "$AHEAD"
 rm -rf "$FR4" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
 # A fix that needs the game's prefix, as Forza Horizon 6's does: nothing before the game's first

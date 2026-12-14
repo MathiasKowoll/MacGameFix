@@ -334,9 +334,12 @@ And one is the place every NotProton game's fix is installed from:
   install reads the fix as in place. Nothing goes into a prefix or into
   Steam's launch options before then: NotProton applies a row only with its
   variable in the game's launch options (a row's `default` is only what the
-  game's page shows), so the app switches the game's rows on the first time it
-  finds the game in a Steam library with Steam closed (`RowsByGame`, the
-  "ahead" source): the Game fix row, a row the fix brings with it (Engine
+  game's page shows), so the app switches the game's rows on with Steam
+  closed, whether Steam has the game or not (`RowsByGame`, the "ahead"
+  source; until 2026-12-14 the first time it found the game in a Steam
+  library). A game Steam's settings have no entry for gets one holding only
+  its launch options (`steam-launch-options.pl --create`), on the tool Steam
+  gives a game it has no mapping for. The rows are the Game fix row, a row the fix brings with it (Engine
   fixes for Rayman Legends Retold and Phantom Blade Zero, which do not start
   without it), or the game's own row (the DLLs of NINJA GAIDEN 3 and of
   Phantom Blade Zero, which NotProton copies into the prefix at each start,
@@ -371,10 +374,23 @@ And one is the place every NotProton game's fix is installed from:
   codecs row plays where the Game fix row is offered, Marvel's Spider-Man 2
   (it rebuilds its shaders from the game's own executable) and Forza Horizon 6
   (it needs the game's prefix and launch options, made at its first start).
+  Spider-Man 2's switch, its Game fix row, still goes in ahead
+  (`fixes/game-switches-ahead.txt`, which `--list` names beside the games
+  laid down).
   A game Steam installs later gets its fix from the menu-bar agent while Game
-  fixes is installed: once Steam and NotProton are closed, the agent installs
-  the fix by the Game fix row and marks the game Keep (while either is open
-  it says once that the fix goes in when they close) (Forza Horizon 5 and 6
+  fixes is installed: the agent installs the fix by the Game fix row and
+  marks the game Keep. The user's rule of 2026-11-28, nothing into
+  NotProton's folder or Steam's launch options while either is open, is
+  narrowed on 2026-12-14: writing the launch options still needs Steam
+  closed, since Steam writes them back when it quits, but a fix's files go in
+  with Steam and NotProton open once its switches are there. So a game whose
+  installer's `--status` says `switches: on` gets its fix at once, its files
+  only (`MGVF_FILES_ONLY=1`; an installer that finds a switch missing after
+  all refuses with status 75 and changes nothing), and a kept game Steam
+  updates gets it back at once the same way. A game whose switches are not
+  there yet (one a newer catalog brings) waits for Steam and NotProton to
+  close, and the agent says once that the fix goes in when they close
+  (Forza Horizon 5 and 6
   after their first start, as both installers look at the game's prefix;
   Forza Horizon 5's fix, laid down ahead, then reads installed once its DLL
   has written the sign-in values, and is kept with nothing run). Turning Keep
