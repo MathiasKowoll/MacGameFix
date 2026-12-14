@@ -1,16 +1,18 @@
 --- a/dlls/mmdevapi/devenum.c
 +++ b/dlls/mmdevapi/devenum.c
-@@ -449,6 +449,72 @@
+@@ -449,6 +449,75 @@
   * If GUID is null, a random guid will be assigned
   * and the device will be created
   */
 +/* SetupAPI lists an endpoint as Windows does: a software device SWD\MMDEVAPI\<endpoint id>
 + * of the AudioEndpoint class, with the audio render or capture interface, linked while the
-+ * endpoint is active. A game that looks for a pad's audio output through SetupAPI, matching
-+ * its container (SPDRP_BASE_CONTAINERID) against the pad's HID device, finds it there; Nioh 3
-+ * does, and stops at the first endpoint without one. The container is the driver's, as the
-+ * property store gives it, or the computer's, which Windows gives a device that is part of no
-+ * other, as it gives every endpoint one. The interface's path,
++ * endpoint is active. The class is both values Windows writes: ClassGUID, and Class, the name
++ * SPDRP_CLASS reads; Ghost of Tsushima keeps only a pad's devices whose Class is AudioEndpoint.
++ * A game that looks for a pad's audio output through SetupAPI, matching its container
++ * (SPDRP_BASE_CONTAINERID) against the pad's HID device, finds it there; Nioh 3 does, and stops
++ * at the first endpoint without one. The container is the driver's, as the property store
++ * gives it, or the computer's, which Windows gives a device that is part of no other, as it
++ * gives every endpoint one. The interface's path,
 + * \\?\SWD#MMDEVAPI#<endpoint id>#<interface class>, is one ActivateAudioInterfaceAsync takes. */
 +static void set_setupapi_endpoint(MMDevice *dev)
 +{
@@ -33,6 +35,7 @@
 +    if (!RegCreateKeyExW(HKEY_LOCAL_MACHINE, path, 0, NULL, 0, KEY_WRITE, NULL, &key, NULL))
 +    {
 +        RegSetValueExW(key, L"ClassGUID", 0, REG_SZ, (const BYTE *)endpoint_class, sizeof(endpoint_class));
++        RegSetValueExW(key, L"Class", 0, REG_SZ, (const BYTE *)L"AudioEndpoint", sizeof(L"AudioEndpoint"));
 +        if (linked)
 +        {
 +            PropVariantInit(&pv);
@@ -73,7 +76,7 @@
  static MMDevice *MMDevice_Create(const WCHAR *name, GUID *id, EDataFlow flow, DWORD state, BOOL setdefault)
  {
      HKEY key, root;
-@@ -573,6 +639,8 @@
+@@ -573,6 +642,8 @@
          RegCloseKey(key);
      }
  
