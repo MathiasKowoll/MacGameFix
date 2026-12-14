@@ -1569,10 +1569,10 @@
           "symbol": null,
           "note": "The four DLLs go into the prefix's system32, its own copies kept aside, and Wine is told to load them for this game's executable only; each override is read back rather than assumed.",
           "language": "bash",
-          "startLine": 515,
-          "endLine": 535,
-          "commit": "7ce8ddb9ab5f693d831fa18b133ab69fd8a76a9f",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/7ce8ddb9ab5f693d831fa18b133ab69fd8a76a9f/fixes/install-ng3-fix.sh#L515-L535",
+          "startLine": 518,
+          "endLine": 538,
+          "commit": "d4b2b30896e21dbb94ed9d7477b930db2f80c14d",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d4b2b30896e21dbb94ed9d7477b930db2f80c14d/fixes/install-ng3-fix.sh#L518-L538",
           "code": "for d in $DLLS; do\n  s=\"$(src_for \"$d\")\" || { echo \"error: $d is not beside this script\" >&2; exit 1; }\n  # Only the prefix's own file is kept aside: ours, from an earlier install,\n  # is not an original to put back.\n  if [ -f \"$SYS/$d\" ] && [ ! -f \"$SYS/$d.mgvf-stock\" ] && ! cmp -s \"$SYS/$d\" \"$s\"; then\n    mv \"$SYS/$d\" \"$SYS/$d.mgvf-stock\"\n  fi\n  cp \"$s\" \"$SYS/$d\"\n  echo \"  $d  <- ${s#$HOME/}\"\ndone\n\nif [ -n \"$PFX\" ]; then\n  for n in d3d9 qasf quartz winegstreamer; do\n    # Written and then read back, as below for a bottle.\n    if ! user_reg_edit \"$PFX\" set \"$REG_KEY\" \"*$n\" \"native,builtin\" \\\n       || ! user_reg_has_value \"$PFX\" \"$REG_KEY\" \"*$n\"; then\n      echo \"error: could not write the override for $n into $PFX/user.reg\" >&2\n      exit 1\n    fi\n  done\n  echo \"  overrides written for this executable only, into the prefix's user.reg\""
         }
       ],
@@ -2361,10 +2361,10 @@
           "symbol": null,
           "note": "The one value in the bottle or prefix, for this executable alone: Wine loads the d3d11.dll beside the game first.",
           "language": "bash",
-          "startLine": 171,
-          "endLine": 173,
-          "commit": "b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251/fixes/install-wolf-fix.sh#L171-L173",
+          "startLine": 174,
+          "endLine": 176,
+          "commit": "d4b2b30896e21dbb94ed9d7477b930db2f80c14d",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d4b2b30896e21dbb94ed9d7477b930db2f80c14d/fixes/install-wolf-fix.sh#L174-L176",
           "code": "echo \"[2/2] telling Wine to load it, for this game only\"\nuser_reg_edit \"$PLACE\" set \"$KEY\" d3d11 \"native,builtin\" || {\n  echo \"error: could not write the override into $PLACE/user.reg\" >&2; exit 1; }"
         }
       ],
