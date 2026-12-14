@@ -26,10 +26,13 @@
 // the same files rather than a second copy: NotProton refuses an id two files declare, and
 // neither row would show. A row another file already declares is left alone, with its library.
 //
-// The libraries need NotProton's plugin host (plugin-host.dylib, in its support folder;
-// NotProton has it from 1.3.0, released 2026-12-07): without it a library loads and does
-// nothing, so its row is not offered. The Unreal and Utawarerumono rows need a NotProton that reads "patch". Where a row cannot work, the
-// one MacGameFix wrote is taken out; a file MacGameFix did not write is never touched.
+// The libraries and the patches need NotProton's plugin host (plugin-host.dylib, in its support
+// folder; NotProton has it from 1.3.0, released 2026-12-07): without it a library loads and does
+// nothing, and NotProton skips every patch, so the row is not offered. That holds for the Unreal
+// and Utawarerumono rows too, which bring patches alone (2026-12-14). They also need a NotProton
+// that reads "patch", and the Utawarerumono row one that reads a patch's architecture: its one
+// patch is for i386, and an older NotProton gets the x86_64 patches alone. Where a row cannot
+// work, the one MacGameFix wrote is taken out; a file MacGameFix did not write is never touched.
 //
 // INSTALLED BY THE PLAYER, KEPT BY THE AGENT. Nothing goes into NotProton's folder until the
 // player installs the plugins (Improvements, NotProton plugins; or --plugins-install), and an
@@ -311,9 +314,9 @@ enum NotProtonPlugins {
     ///   whose mov becomes xor ebx,ebx and three nops (RVA 0x3caa), so the function returns 0
     ///   for WM_IME_CONTROL whether the FIXME channel is on or off. Read against the files on
     ///   2026-12-14: Preview 41428's and 41303's imm32.dll (same .text) each have it once, in an
-    ///   executable section, with no relocation inside it. The reporter started all three games
-    ///   with it on Preview 41428's FEX runner: each closed with status 0, where without it each
-    ///   showed the error. Not run here, where the games are not installed.
+    ///   executable section, with no relocation inside it. All three games were started with
+    ///   it on the reporter's runner for CrossOver Preview 41428: each closed with status 0,
+    ///   where without it each showed the error. Not run here, where the games are not installed.
     ///   It returns 0 for every WM_IME_CONTROL, not only IMC_GETSTATUSWINDOWPOS. Windows answers
     ///   that one with the status window's position. In Wine that is 0,0 until something sets it
     ///   (ptStatusWndPos, written only by ImmSetStatusWindowPos), so 0 is the faithful answer.
@@ -489,7 +492,16 @@ enum NotProtonPlugins {
         if let field = (p.fields + (p.library == nil ? [] : ["inject"])).first(where: { !NotProtonRow.knows($0) }) {
             return "the NotProton in Steam does not read \(field)"
         }
-        if p.library != nil && !FileManager.default.fileExists(atPath: host.path) {
+        // A patch is the plugin host's work as much as a library is: NotProton 1.3.1 skips every
+        // patch where plugin-host.dylib is missing ("plugin patches and Windows DLLs are skipped",
+        // compat_run.sh), so a row of patches alone would show, be on and do nothing (2026-12-14).
+        let patches = p.rest.contains { $0.hasPrefix("patch = ") }
+        // A NotProton that reads no patch's architecture gets the x86_64 patches alone (untagged);
+        // a row whose patches are all for another architecture would have none left.
+        if patches && !NotProtonRow.readsPatchArchitectures() && !untagged(p.rest).contains(where: { $0.hasPrefix("patch = ") }) {
+            return "the NotProton in Steam does not read a patch's architecture"
+        }
+        if (p.library != nil || patches) && !FileManager.default.fileExists(atPath: host.path) {
             return "NotProton's plugin host is not installed"
         }
         return nil

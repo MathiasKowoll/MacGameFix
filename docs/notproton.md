@@ -230,7 +230,10 @@ The libraries are built and signed in `fixes/`
 (`fixes/build-plugins.sh`, `tools/sign-payload.sh`), and
 `fixes/check-builds.sh` builds them again
 and compares their code, so a source changed without them does not pass. They
-need NotProton's plugin host, which NotProton has from 1.3.0, and the Unreal row a NotProton that reads `patch`. Where one cannot
+need NotProton's plugin host, which NotProton has from 1.3.0. So do the rows
+that patch Wine in memory, Unreal and Utawarerumono: without the host
+NotProton skips every patch, and the row would be on and do nothing. Those
+two also need a NotProton that reads `patch`. Where one cannot
 work its row is taken out again. A row another plugin file already declares is
 left alone, with its library, so a NotProton that ships the same plugins keeps
 its own.
@@ -323,10 +326,11 @@ One patches Wine for three games alone:
   for every `WM_IME_CONTROL`, not only for the one the games ask; it is why
   the row is for these three games and no other. The patch is found once in
   Preview 41428's and 41303's `imm32.dll`. Cuteshy found the cause and made
-  the row (issue 363), and started all three games with it on Preview 41428's
-  FEX runner; they were not run here. NotProton applies a patch only where
-  its plugin host is installed, and this one only where it reads a patch's
-  architecture (1.3.0 and later).
+  the row (issue 363), and started all three games with it on the
+  reporter's runner for CrossOver Preview 41428; they were not run here.
+  NotProton applies a patch only where its plugin host is installed, and this
+  one only where it reads a patch's architecture (1.3.0 and later). Where
+  either is missing, the row is not offered.
 
 And one is for every game:
 
