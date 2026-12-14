@@ -175,6 +175,7 @@ static int rdpid(ucontext_t *uc, const unsigned char *b, unsigned len) {
 #define CONTEXT_CONTROL_FLAGS (CONTEXT_AMD64 | 0x1u)
 #define CONTEXT_DEBUG_FLAGS (CONTEXT_AMD64 | 0x10u)
 #define CTX_FLAGS 0x30   // CONTEXT, x86-64: ContextFlags
+#define CTX_DR0 0x48
 #define CTX_DR6 0x68
 #define CTX_DR7 0x70
 #define CTX_RIP 0xf8
@@ -443,12 +444,10 @@ static long set_context_hook(void *thread, void *context) {
             sync(resume_of(context), 0);
         } else if (query_thread) {
             struct { int32_t status; uint32_t pad; uintptr_t teb; uintptr_t rest[4]; } tbi = {0};
-            if (!query_thread(thread, 0, &tbi, sizeof(tbi), NULL) && tbi.teb) {
-                struct dr_data *d = dr_of(tbi.teb);
-                memcpy(d->dr, (const unsigned char *)context + 0x48, sizeof(d->dr));
-                memcpy(&d->dr6, (const unsigned char *)context + 0x68, sizeof(d->dr6));
-                memcpy(&d->dr7, (const unsigned char *)context + 0x70, sizeof(d->dr7));
-                sync_teb(tbi.teb, resume_of(context), 0);
+            if (!query_thread(thread, 0, &tbi, sizeof(tbi), NULL) && tbi.teb &&
+                tbi.rest[0] == *(uintptr_t *)(current_teb() + 0x40)) {  // ClientId.UniqueProcess: ours
+                memcpy(dr_of(tbi.teb), (const unsigned char *)context + CTX_DR0, sizeof(struct dr_data));
+                sync_teb(tbi.teb, resume_of(context), 1);
             }
         }
     }
