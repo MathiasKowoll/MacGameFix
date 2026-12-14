@@ -350,6 +350,9 @@ override_ok() {
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
+# Its install by the row lays down files alone once the switches are in the launch options, so
+# the agent may run it with Steam open (np_files_only_gate; opted in, 2026-12-14).
+NP_FILES_WITH_STEAM_OPEN=1
 gfr_setup "$GAME" "KINGDOM HEARTS Dream Drop Distance.exe,KINGDOM HEARTS HD 2.8 Launcher.exe,KINGDOM HEARTS FINAL MIX.exe,KINGDOM HEARTS Re_Chain of Memories.exe,KINGDOM HEARTS II FINAL MIX.exe,KINGDOM HEARTS Birth by Sleep FINAL MIX.exe,KINGDOM HEARTS Theater.exe,KINGDOM HEARTS HD 1.5+2.5 Launcher.exe" "$PROXY"
 gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 

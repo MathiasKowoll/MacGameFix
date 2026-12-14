@@ -7,11 +7,12 @@
 //   55-d3dmetal-notifier.conf  D3DMetal video crash fix  d3dmetal-notifier.dylib
 //   60-red-dead-online.conf    Red Dead Online           tcp-noopt.dylib, RDR2 and RDO only
 //
-// and three of MacGameFix's own, kept the same way:
+// and four of MacGameFix's own, kept the same way:
 //
 //   mgf-controls.conf          DualSense controllers     mgf-controls.dylib (fixes/controls)
 //   mgf-shaders.conf           Shader cache              mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
 //   45-opus-vp9.conf           Video codecs              libgstopus.dylib, libgstvpx.dylib, libgstlibav.dylib
+//   mgf-utawarerumono.conf     Utawarerumono             patches the i386 imm32.dll in memory, three games only
 //
 // A CATALOG OF THEIR OWN. What each row says is data, fixes/notproton-plugins.json, and it
 // travels with every file a row brings in the plugins catalog (CatalogKind.plugins: plugins.zip,
@@ -25,10 +26,13 @@
 // the same files rather than a second copy: NotProton refuses an id two files declare, and
 // neither row would show. A row another file already declares is left alone, with its library.
 //
-// The libraries need NotProton's plugin host (plugin-host.dylib, in its support folder;
-// NotProton has it from 1.3.0, released 2026-12-07): without it a library loads and does
-// nothing, so its row is not offered. The Unreal row needs a NotProton that reads "patch". Where a row cannot work, the
-// one MacGameFix wrote is taken out; a file MacGameFix did not write is never touched.
+// The libraries and the patches need NotProton's plugin host (plugin-host.dylib, in its support
+// folder; NotProton has it from 1.3.0, released 2026-12-07): without it a library loads and does
+// nothing, and NotProton skips every patch, so the row is not offered. That holds for the Unreal
+// and Utawarerumono rows too, which bring patches alone (2026-12-14). They also need a NotProton
+// that reads "patch", and the Utawarerumono row one that reads a patch's architecture: its one
+// patch is for i386, and an older NotProton gets the x86_64 patches alone. Where a row cannot
+// work, the one MacGameFix wrote is taken out; a file MacGameFix did not write is never touched.
 //
 // INSTALLED BY THE PLAYER, KEPT BY THE AGENT. Nothing goes into NotProton's folder until the
 // player installs the plugins (Improvements, NotProton plugins; or --plugins-install), and an
@@ -300,6 +304,29 @@ enum NotProtonPlugins {
     ///   after a game closes, for every game; the row is for a game that should not wait for that,
     ///   or a Mac without the agent. It names Ori and Phantom Blade Zero to NotProton (improves),
     ///   whose starts are the ones the split cache costs most.
+    /// - Utawarerumono (2026-12-14, Cuteshy, issue 363): Mask of Deception (1149550), Mask of
+    ///   Truth (1151440) and Prelude to the Fallen (1151450) are 32-bit games whose WinMain sends
+    ///   WM_IME_CONTROL with IMC_GETSTATUSWINDOWPOS to the default IME window and stops with its
+    ///   own "SendMessage() error." unless the answer is 0. Since CrossOver 25 Wine's builtin IME
+    ///   answers 1 to every WM_IME_CONTROL (ime_ui_window_proc, dlls/imm32/ime.c:464-467 in the
+    ///   41428 sources: a FIXME and return 1); __wine_ime_wnd_proc only passes that answer on.
+    ///   The patch is the reporter's: in the i386 imm32.dll, cmp ebx,0x283 / jne / mov ebx,1,
+    ///   whose mov becomes xor ebx,ebx and three nops (RVA 0x3caa), so the function returns 0
+    ///   for WM_IME_CONTROL whether the FIXME channel is on or off. Read against the files on
+    ///   2026-12-14: Preview 41428's and 41303's imm32.dll (same .text) each have it once, in an
+    ///   executable section, with no relocation inside it. All three games were started with
+    ///   it on the reporter's runner for CrossOver Preview 41428: each closed with status 0,
+    ///   where without it each showed the error. Not run here, where the games are not installed.
+    ///   It returns 0 for every WM_IME_CONTROL, not only IMC_GETSTATUSWINDOWPOS. Windows answers
+    ///   that one with the status window's position. In Wine that is 0,0 until something sets it
+    ///   (ptStatusWndPos, written only by ImmSetStatusWindowPos), so 0 is the faithful answer.
+    ///   For the other subcommands 0 means success without the work done, and a GET that fills
+    ///   a buffer would leave it unfilled. That is accepted for these three games only: the row
+    ///   names them (apps), the call at start is the one they stop on, and all three closed with
+    ///   status 0 with it. Whether they send another subcommand later is not known. The
+    ///   faithful fix is in Wine: an answer for that subcommand from the input context.
+    ///   The reporter's second form, for CrossOver 26.3's imm32.dll, is left out: 26.3 is no
+    ///   longer supported, and the reporter's runs were on 41428.
     /// The definitions are data, fixes/notproton-plugins.json, carried in the plugins catalog: a
     /// row's text, its files and its own version. They were this array, compiled in, until
     /// 2026-12-08, so a changed row or a new plugin needed a new MacGameFix (the user,
@@ -465,7 +492,16 @@ enum NotProtonPlugins {
         if let field = (p.fields + (p.library == nil ? [] : ["inject"])).first(where: { !NotProtonRow.knows($0) }) {
             return "the NotProton in Steam does not read \(field)"
         }
-        if p.library != nil && !FileManager.default.fileExists(atPath: host.path) {
+        // A patch is the plugin host's work as much as a library is: NotProton 1.3.1 skips every
+        // patch where plugin-host.dylib is missing ("plugin patches and Windows DLLs are skipped",
+        // compat_run.sh), so a row of patches alone would show, be on and do nothing (2026-12-14).
+        let patches = p.rest.contains { $0.hasPrefix("patch = ") }
+        // A NotProton that reads no patch's architecture gets the x86_64 patches alone (untagged);
+        // a row whose patches are all for another architecture would have none left.
+        if patches && !NotProtonRow.readsPatchArchitectures() && !untagged(p.rest).contains(where: { $0.hasPrefix("patch = ") }) {
+            return "the NotProton in Steam does not read a patch's architecture"
+        }
+        if (p.library != nil || patches) && !FileManager.default.fileExists(atPath: host.path) {
             return "NotProton's plugin host is not installed"
         }
         return nil
@@ -628,7 +664,7 @@ enum NotProtonPlugins {
     /// One line per plugin, for --plugins-report and the tests.
     static func report() -> String {
         guard let states = states() else { return "plugins: no NotProton" }
-        // How the installed NotProton stands to the versions MacGameFix was tested with, first.
+        // How the installed NotProton stands to the first one the plugins are for, first.
         return (NotProtonVersion.line().map { $0.text + "\n" } ?? "") + states.map { _, label, state in
             switch state {
             case .inPlace: return "\(label): in place"
@@ -949,7 +985,10 @@ enum EveryGameRows {
 /// its own install, as before; its row is switched on by RowsByGame once Steam has it.
 enum GameFixesAhead {
     static let id = "MGF_GAME_FIXES_AHEAD"
-    static let label = "Game fixes, ready before the game"
+    /// "Game fixes": one place to install every NotProton game's fix (the user, 2026-12-08).
+    /// The script lays down those of the games Steam does not have; the window installs those of
+    /// the games it found (Model.installPlugins).
+    static let label = "Game fixes"
 
     static var script: URL { Catalog.active(.fixes).dir.appendingPathComponent("notproton-game-fixes-ahead.sh") }
 
@@ -973,15 +1012,38 @@ enum GameFixesAhead {
         }
     }
 
-    /// "<app id> <row>" for each game whose fix is laid down: the row RowsByGame switches on once
-    /// Steam has the game.
+    /// "<app id> <row>" for each game whose fix is laid down and each row it uses: the rows
+    /// RowsByGame switches on once Steam has the game. The script says which rows those are: the
+    /// Game fix row, a row a fix brings with it (Rayman Legends Retold's Engine fixes, without
+    /// which it does not start) and a row of the game's own (NINJA GAIDEN 3's DLLs). Until
+    /// 2026-12-08 only the Game fix rows were taken.
     static func rows() -> [(appid: String, id: String)] {
         guard FileManager.default.fileExists(atPath: script.path) else { return [] }
         return script(["--list"]).1.split(separator: "\n").compactMap { line in
             let words = line.split(separator: " ").map(String.init)
-            guard words.count == 2, words[0].allSatisfy(\.isNumber), words[1].hasPrefix("NOTPROTON_MGF_GAME_FIX") else { return nil }
+            guard words.count == 2, words[0].allSatisfy(\.isNumber), words[1].hasPrefix("NOTPROTON_MGF_") else { return nil }
             return (words[0], words[1])
         }
+    }
+
+    /// The game each app id of the script's two tables is, by the title its installer's MGVF-GAME
+    /// line gives (the catalog's game name): "<app id>|<installer>|<title>[|<files>]" in
+    /// game-fixes-ahead.txt, "<app id>|<row>|<title>" in game-switches-ahead.txt. For RowsByGame,
+    /// which writes an ahead row's switch only for a game the agent would take up (2026-12-14).
+    static func titles() -> [String: String] {
+        var out: [String: String] = [:]
+        for file in ["game-fixes-ahead.txt", "game-switches-ahead.txt"] {
+            let url = script.deletingLastPathComponent().appendingPathComponent(file)
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            for line in text.split(separator: "\n") {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { continue }
+                let fields = trimmed.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                guard fields.count >= 3, !fields[0].isEmpty, fields[0].allSatisfy(\.isNumber) else { continue }
+                if out[fields[0]] == nil { out[fields[0]] = fields[2] }
+            }
+        }
+        return out
     }
 
     /// The script's install, or its removal with ["--restore"]: what it said, each line named.

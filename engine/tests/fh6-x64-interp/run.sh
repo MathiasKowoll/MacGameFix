@@ -9,7 +9,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41303-fex/CrossOver}"
+RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41428-fex/CrossOver}"
 CC="${MGVF_MINGW_CC:-}"
 if [ -z "$CC" ]; then
   for c in "$HOME/.local/cxge/toolchains/llvm-mingw/bin/x86_64-w64-mingw32-clang" x86_64-w64-mingw32-clang x86_64-w64-mingw32-gcc; do
@@ -41,8 +41,10 @@ trap 'WINEPREFIX="$WORK/pfx" "$SERVER" -k 2>/dev/null || true; rm -rf "$WORK"' E
 "$WINE" "$WORK/diff_test.exe"
 "$SERVER" -w
 
-# 2. End-to-end Phase 2C test through the real exception_chain.h hook patched into stock 41303 ntdll.dll.
-STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/CrossOver Preview.app-27.0.0.41303}"
+# 2. End-to-end Phase 2C test through the real exception_chain.h hook patched into stock 41428 ntdll.dll.
+# CodeWeavers' own files: MacGameFix's backup of them where the Improvements tab replaced the app's, else the app's.
+STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/CrossOver Preview.app-27.0.0.41428}"
+[ -n "${MGVF_CHECK_STOCK:-}" ] || [ -f "$STOCK/x86_64-windows/ntdll.dll" ] || STOCK="/Applications/CrossOver Preview.app/Contents/SharedSupport/CrossOver/lib/wine"
 if [ -f "$STOCK/x86_64-windows/ntdll.dll" ] && [ -f "$STOCK/x86_64-unix/ntdll.so" ]; then
   echo "==> Phase 2C end-to-end ntdll.dll hook check (off vs MGF env vs the default)"
   cp -cR "$RUNNER" "$WORK/runner"
@@ -87,4 +89,8 @@ if [ -f "$STOCK/x86_64-windows/ntdll.dll" ] && [ -f "$STOCK/x86_64-unix/ntdll.so
     echo "FAIL: E2E checksum mismatch ($SUM_OFF vs $SUM_ENV vs $SUM_NP)" >&2; exit 1;
   }
   echo "PASS [Suite 4]: real ntdll.dll hook E2E bit-identical ($SUM_OFF) across off, MGF env and the default (on)"
+else
+  # Until 2026-12-08 the suite was skipped here without a word and the run passed.
+  echo "error: no CodeWeavers ntdll.dll and ntdll.so in $STOCK (MGVF_CHECK_STOCK): the end-to-end hook check cannot run" >&2
+  exit 1
 fi

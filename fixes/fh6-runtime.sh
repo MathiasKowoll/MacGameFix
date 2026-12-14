@@ -13,11 +13,15 @@ fh6_game_ok() { local s; s="$(fh6sha "$GAME/forzahorizon6.exe")"; [ -n "$s" ] &&
 case "$RUNNER" in
   */runners/crossover-27.0.0.41073/CrossOver|*/runners/crossover-27.0.0.41073-fex/CrossOver) FH6_BUILD=27.0.0.41073 ;;
   */runners/crossover-27.0.0.41303/CrossOver|*/runners/crossover-27.0.0.41303-fex/CrossOver) FH6_BUILD=27.0.0.41303 ;;
+  */runners/crossover-27.0.0.41428/CrossOver|*/runners/crossover-27.0.0.41428-fex/CrossOver) FH6_BUILD=27.0.0.41428 ;;
   *) FH6_BUILD="" ;;
 esac
 NT_DLL="$MODULES/engine-${FH6_BUILD:-none}-x86_64-windows-ntdll.dll"
 NT_UNIX="$MODULES/engine-${FH6_BUILD:-none}-x86_64-unix-ntdll.so"
-BASELINE_PE="$(fh6sha "$NT_DLL")"
+# Empty when the modules catalog has no ntdll.dll for the build: on 41303 and 41428 the fix uses
+# none (FH6_OWN_PE below), and under set -o pipefail a missing file ended the script with no word
+# (the 41428 runner before its modules catalog, 2026-12-12).
+BASELINE_PE="$(fh6sha "$NT_DLL" || true)"
 BASELINE_UNIX=""
 [ "$FH6_BUILD" = 27.0.0.41073 ] && BASELINE_UNIX=dd6ef76ff8d51da5e2d246bdb7432a6c0b110668d742b1937e82ffcbb05d3ea0
 fh6_pe_ok() { [ -f "$1" ] && [ -n "$BASELINE_PE" ] && [ "$(fh6sha "$1")" = "$BASELINE_PE" ]; }
@@ -27,13 +31,15 @@ fh6_pe_ok() { [ -f "$1" ] && [ -n "$BASELINE_PE" ] && [ "$(fh6sha "$1")" = "$BAS
 # copies an earlier install put in the game's runner copy and its prefix are taken out again. On 41073
 # the pair stays as it was.
 FH6_OWN_PE=1
-[ "$FH6_BUILD" = 27.0.0.41303 ] && FH6_OWN_PE=0
+# 41428 is as 41303 here: the chain from the proxy (exception_chain.h knows its ntdll.dll), and
+# NotProton's own ntdll pair. MacGameFix never shipped an ntdll.dll for 41428.
+case "$FH6_BUILD" in 27.0.0.41303|27.0.0.41428) FH6_OWN_PE=0 ;; esac
 # On 41303 the ntdll.so is NotProton's (CodeWeavers') as well: what MacGameFix's brought FH6 (0021,
 # 0026 to 0029) comes from NotProton's Engine fixes row, which this fix switches on, and FH6 was
 # played that way online (2026-11-25). The Wine modules leave the runner's to CodeWeavers', and one
 # an earlier install put in the game's runner copy goes, the kept one back in its place.
 FH6_OWN_UNIX=1
-[ "$FH6_BUILD" = 27.0.0.41303 ] && FH6_OWN_UNIX=0
+case "$FH6_BUILD" in 27.0.0.41303|27.0.0.41428) FH6_OWN_UNIX=0 ;; esac
 # ntdll.dll builds MacGameFix shipped before for 41303, which an update may replace like its own:
 # 6664770a is 0023 + 0024, before 0025 put the chain's switches in the DLL; 0e5f9579 is 0025, before
 # 0031 took the diagnostics' 40 MB out of the file for 2XKO (#117); fe379ae0 is that one, with 0031
@@ -104,7 +110,7 @@ fh6_dxr_off() {
 fh6_options() { MGF_FH6_CHAIN_IN_NTDLL="$(fh6_chain_in_ntdll)" MGF_FH6_GPU_IDENTITY="$(fh6_gpu_identity)" MGF_FH6_DXR_OFF="$(fh6_dxr_off)" /usr/bin/perl "$HERE/fh6-launch-options.pl" "$1" "$PFX"; }
 fh6_preflight() {
   [ -n "$FH6_BUILD" ] || {
-    echo 'error: FH6 requires the standard NotProton runner for CrossOver Preview 27.0.0.41073 or 27.0.0.41303, using Rosetta.' >&2; return 1; }
+    echo 'error: FH6 requires the standard NotProton runner for CrossOver Preview 27.0.0.41073, 27.0.0.41303 or 27.0.0.41428, using Rosetta.' >&2; return 1; }
   fh6_game_ok || { echo 'error: this FH6 executable has not been validated for this runtime. Nothing changed.' >&2; return 1; }
   { [ "$FH6_OWN_UNIX" = 0 ] || [ -f "$NT_UNIX" ]; } && { [ "$FH6_OWN_PE" = 0 ] || fh6_pe_ok "$NT_DLL"; } || { echo 'error: download this prerelease’s Wine modules in Improvements first.' >&2; return 1; }
   # All runtime copies must be backed up before an update. Unknown copies are not overwritten.
@@ -157,7 +163,7 @@ fh6_install_runtime() {
   # on the runner's Intel side (--retire) and puts nothing in, the FEX side's modules included. A runner
   # whose Rosetta part is all left to NotProton and CodeWeavers has nothing to install: nomodules, not a failure.
   local retire=""
-  [ "$FH6_BUILD" = 27.0.0.41303 ] && retire=--retire
+  case "$FH6_BUILD" in 27.0.0.41303|27.0.0.41428) retire=--retire ;; esac
   if [ -f "$MODULES/engine-modules.sh" ]; then
     /bin/bash "$MODULES/engine-modules.sh" "$RUNNER" --part=rosetta ${retire:+"$retire"} \
       || [ "$(/bin/bash "$MODULES/engine-modules.sh" "$RUNNER" --status --part=rosetta 2>/dev/null | tail -1)" = nomodules ] || return 1

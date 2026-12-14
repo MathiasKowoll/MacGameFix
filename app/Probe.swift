@@ -415,7 +415,7 @@ enum Probe {
     static func report(_ game: ProbeGame, symptom: String?, findings f: ProbeFindings, fix: String?,
                        engines: [(name: String, build: String, state: String)], padLines: [String],
                        title: String = "game report", given: [Prefix] = [], section: String = "",
-                       now: Date = Date()) -> String {
+                       rows: [String]? = nil, now: Date = Date()) -> String {
         func shell(_ args: [String]) -> String {
             let p = Process(), pipe = Pipe()
             p.executableURL = URL(fileURLWithPath: args[0])
@@ -445,6 +445,9 @@ enum Probe {
         if let others = others(found.others.count) { prefixes.append(others) }
         out += "- Runs in: " + (prefixes.isEmpty ? "no prefix or bottle found beside its library" : prefixes.joined(separator: "; ")) + "\n"
         out += "- MacGameFix: " + (fix.map { "has a fix for it (\($0))" } ?? "has no fix for it") + "\n"
+        // MacGameFix's rows switched on for the game in Steam (LaunchRows), the improvements chosen.
+        let on = rows ?? LaunchRows.on([game.appid])[game.appid] ?? []
+        out += "- MacGameFix's rows on in NotProton: " + (on.isEmpty ? "none" : on.joined(separator: ", ")) + "\n"
         out += section
 
         out += "\n## What the game is made of\n\n"
@@ -599,6 +602,8 @@ enum FixReport {
         let name: String
         /// Where it was found, from the game folder.
         let path: String
+        /// The file itself, to open it from Games.
+        var url: URL?
         var modified: Date?
         /// Its last lines, logLines at most, of `total`; nil when only its end was read.
         var lines: [String] = []
@@ -628,6 +633,9 @@ enum FixReport {
         /// The game's build, as an installer made for each build of the game names it.
         var build: String?
         var steamBuild: String?
+        /// Where Games lists the game (Hit.crossOver): played in CrossOver, or with NotProton. Nil
+        /// for a report not made from a game of Games.
+        var crossOver: Bool?
         var matches: [(file: String, catalog: String)] = []
         var catalogVersion = 0
         /// The prefixes and bottles the fix was given, or else those the game can run in
@@ -666,6 +674,7 @@ enum FixReport {
     /// the catalog, where the game runs, the fix's own logs and this Mac.
     static func facts(_ hit: Hit, kind: Kind, catalog: URL, session: [String]) async -> Facts {
         var f = Facts(kind: kind, game: hit.game, folder: hit.folder)
+        f.crossOver = hit.crossOver
         let steam = SteamApp.of(folder: hit.folder)
         f.appid = steam?.appid ?? ""
         f.steamBuild = steam.flatMap { $0.buildid.isEmpty ? nil : $0.buildid }
@@ -802,6 +811,7 @@ enum FixReport {
     /// as it is.
     static func ownLog(_ url: URL, name: String, path: String, lines: Int) -> OwnLog {
         var log = OwnLog(name: name, path: path)
+        log.url = url
         let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey])
         log.modified = values?.contentModificationDate
         guard values?.isRegularFile == true else { log.error = "it is not a file"; return log }
@@ -879,10 +889,20 @@ enum FixReport {
         return nil
     }
 
-    /// The kinds of place the game runs in: those the report names, or, when it
-    /// names none, the bottles it only counts.
+    /// The kinds of place the game runs in: where Games lists it, a bottle for a game played in
+    /// CrossOver and a Steam Play prefix for any other (the user, 2026-12-08: one rule, so a report
+    /// never says "A NotProton runner" of a game the CrossOver tab lists); for a report made
+    /// otherwise, those it names, or, when it names none, the bottles it only counts.
     static func kinds(_ f: Facts) -> Set<Prefix.Kind> {
-        f.places.isEmpty && f.otherBottles > 0 ? [.bottle] : Set(f.places.map(\.kind))
+        if let crossOver = f.crossOver {
+            if crossOver { return [.bottle] }
+            // Nothing says a Wine runs it (no prefix yet, no bottle): the player says where it runs.
+            if f.places.isEmpty && f.otherBottles == 0 { return [] }
+            // A Steam game is NotProton's even when only a bottle's Steam has made a place for it; a
+            // folder that is no Steam game names the prefixes it was given.
+            return f.appid.isEmpty ? Set(f.places.map(\.kind)).filter { $0 == .steamPlay } : [.steamPlay]
+        }
+        return f.places.isEmpty && f.otherBottles > 0 ? [.bottle] : Set(f.places.map(\.kind))
     }
 
     /// "Graphics backend", one of the form's options exactly, for a macOS game

@@ -59,8 +59,9 @@ final class LineBuffer: @unchecked Sendable {
 
 /// Runs a command, delivering each output line as it arrives, and returns the
 /// exit status (-1 when it could not be started).
+/// `control`, when given, can stop the run (RunControl.stop): the process gets a TERM.
 func runStreaming(_ executable: String, _ arguments: [String],
-                          environment extra: [String: String],
+                          environment extra: [String: String], control: RunControl? = nil,
                           onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
     await withCheckedContinuation { (cont: CheckedContinuation<Int32, Never>) in
         let proc = Process()
@@ -105,12 +106,39 @@ func runStreaming(_ executable: String, _ arguments: [String],
         }
         do {
             try proc.run()
+            control?.started(proc)
         } catch {
             pipe.fileHandleForReading.readabilityHandler = nil
             proc.terminationHandler = nil
             onLine("could not start \(executable): \(error.localizedDescription)")
             cont.resume(returning: -1)
         }
+    }
+}
+
+/// What the window holds of an installer it runs: a way to stop it, and whether it waits for another
+/// install to finish (InstallLock), which it says in the game's row. Stop sends the installer a TERM
+/// once it runs, and one asked for before then is sent as it starts; the window's own flag, not the
+/// exit code, says the run was stopped.
+final class RunControl: @unchecked Sendable {
+    private let lock = NSLock()
+    private var proc: Process?
+    private var stopAsked = false
+    /// Called with true while the install waits for another one to finish, and false once it goes on.
+    let onWaiting: @Sendable (Bool) -> Void
+
+    init(onWaiting: @escaping @Sendable (Bool) -> Void = { _ in }) { self.onWaiting = onWaiting }
+
+    var stopped: Bool { lock.lock(); defer { lock.unlock() }; return stopAsked }
+
+    func stop() {
+        lock.lock(); stopAsked = true; let p = proc; lock.unlock()
+        if let p, p.isRunning { p.terminate() }
+    }
+
+    func started(_ p: Process) {
+        lock.lock(); proc = p; let stop = stopAsked; lock.unlock()
+        if stop, p.isRunning { p.terminate() }
     }
 }
 
@@ -141,6 +169,48 @@ final class Collected: @unchecked Sendable {
 }
 
 // MARK: - Model
+
+/// A folder of the person's that a fix installed from the window only takes (MGVF-BY-HAND-FOLDER):
+/// the variable the installer reads it from, what the folder panel says, and the files that make it
+/// the right one. The window checks it as the installer would (FC 27's is_editor and editor_in), so
+/// a wrong folder is said before anything runs.
+struct ByHandFolder: Decodable, Hashable {
+    let variable: String
+    let prompt: String
+    let files: [String]
+    /// What the alert says of a folder that is not the one (an optional fourth field): FC 27's
+    /// "That folder has no Live Editor in it. …"; without it, the files it lacks.
+    let wrong: String?
+
+    /// The folder itself when it holds every file, non-empty; else the one folder inside it that
+    /// does, when exactly one does; else nil. The download unpacks to a folder of its own, and either
+    /// is a fair thing to point at.
+    func find(in folder: URL) -> URL? {
+        // As bash's -s: there, through a link too, and not empty.
+        func holds(_ dir: URL) -> Bool {
+            files.allSatisfy { name in
+                let size = (try? FileManager.default.attributesOfItem(
+                    atPath: dir.appendingPathComponent(name).resolvingSymlinksInPath().path))?[.size] as? NSNumber
+                return (size?.intValue ?? 0) > 0
+            }
+        }
+        if holds(folder) { return folder }
+        // As bash's "$d"/*/: the folders inside, through a link too, not the hidden ones.
+        let inside = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
+                                                                    options: [.skipsHiddenFiles])) ?? [])
+            .filter { (try? $0.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            .filter(holds)
+        // Named under the folder as the person gave it, not as the listing resolves it (/private/var).
+        return inside.count == 1 ? folder.appendingPathComponent(inside[0].lastPathComponent, isDirectory: true) : nil
+    }
+}
+
+/// The free space a fix installed from the window only needs, in a folder under the home
+/// (MGVF-BY-HAND-SPACE): Ori's shaders, about 3 GB in ~/Library/Caches.
+struct ByHandSpace: Decodable, Hashable {
+    let gb: Double
+    let under: String
+}
 
 /// One title, as build-app.sh wrote it into games.json.
 struct Game: Decodable, Identifiable, Hashable {
@@ -208,6 +278,40 @@ struct Game: Decodable, Identifiable, Hashable {
     /// MGVF-BY-HAND line): one that works for minutes. Only in games.json's "byHand" table,
     /// which apps older than the field never read.
     var byHand: String? = nil
+    /// What taking such a fix out does, said before Remove Fix… does it (the installer's
+    /// MGVF-BY-HAND-REMOVE line): each one leaves something behind. Absent from catalogs older
+    /// than the field.
+    var byHandRemove: String? = nil
+    /// The word its row shows for "broken", where the fix must be done again by hand (the
+    /// installer's MGVF-BY-HAND-BROKEN line): "Compile again", "Needs a new Live Editor". The
+    /// global "Needs repair" says nothing of what to do. Absent from catalogs older than the field.
+    var byHandBroken: String? = nil
+    /// What its row says under that word, in place of the installer's reason (MGVF-BY-HAND-BROKEN-LINE):
+    /// FC 27's "The game updated. Live Editor works only with the version it was made for…".
+    var byHandBrokenLine: String? = nil
+    /// A page the person needs to do it again, as a button beside the row's own (MGVF-BY-HAND-PAGE):
+    /// its title and its address, FC 27's Live Editor's Page. Absent from catalogs older than the field.
+    var byHandPage: [String]? = nil
+    /// What the window asks before installing such a fix (the installer's MGVF-BY-HAND-ASK line):
+    /// the alert's title, its text and its first button. Absent from catalogs older than the field.
+    var byHandAsk: [String]? = nil
+    /// Its row's button, by what is in place (MGVF-BY-HAND-BUTTONS): not installed, installed, and,
+    /// when it differs, to do again ("Compile Shaders…", "Compile Again…").
+    var byHandButtons: [String]? = nil
+    /// The grey line under such a fix not installed yet (MGVF-BY-HAND-LINE): what it does for the
+    /// person, how long it takes, what it needs.
+    var byHandLine: String? = nil
+    /// A folder of the person's the window asks for with its own panel before the installer runs
+    /// (MGVF-BY-HAND-FOLDER): FC 27's Live Editor.
+    var byHandFolder: ByHandFolder? = nil
+    /// The last step a Stop ends with nothing changed (MGVF-BY-HAND-STOP); nil: no Stop.
+    var byHandStop: Int? = nil
+    /// The free space the install needs, looked at before the window asks (MGVF-BY-HAND-SPACE).
+    var byHandSpace: ByHandSpace? = nil
+    /// The title of the sheet that shows, after an install that worked, what the installer wrote
+    /// after "installed" (MGVF-BY-HAND-AFTER): FC 27's and F1 25's "Before you play". Any fix may
+    /// have it; the agent's installs in the background show nothing.
+    var byHandAfter: String? = nil
 
     var id: String { name }
 
@@ -218,14 +322,24 @@ struct Game: Decodable, Identifiable, Hashable {
     var notProtonOnly: Bool { only == "notproton" }
     var hasRows: Bool { rows == true }
 
-    /// Of the places found for the game, those its fix is offered: for a fix that puts rows
-    /// into NotProton, the prefixes NotProton keeps alone where there is one, since that is
-    /// how the game runs there and its fix goes by the plugins; a CrossOver bottle only for
-    /// a game with no such prefix, and never for a fix for NotProton alone.
-    func places(among found: [Prefix]) -> [Prefix] {
-        let kept = found.filter { $0.kind == .steamPlay }
-        if notProtonOnly { return kept }
-        return hasRows && !kept.isEmpty ? kept : found
+    /// Of the places found for the game, those its fix is offered: where the game is played
+    /// (Hit.crossOver), its bottles for a game of CrossOver's and the prefix NotProton keeps for
+    /// any other. Until 2026-12-08 a NotProton game with no such prefix was offered the bottles
+    /// whose Steam lists its library; it is played with NotProton, so it waits for its prefix.
+    func places(among found: [Prefix], crossOver: Bool) -> [Prefix] {
+        found.filter { $0.kind == (crossOver ? .bottle : .steamPlay) }
+    }
+
+    /// Whether the fix can go beside the game alone, which is all MacGameFix still does for a
+    /// game played in CrossOver (the user, 2026-12-08: "the future is NotProton, for simplicity
+    /// and maintenance"): its installer has the folder's way (MGVF-WAYS, or one way into the
+    /// game's folder), and it writes nothing into a prefix or bottle, needs no improvement
+    /// MacGameFix no longer puts into a CrossOver app, and changes no macOS app. Only such a game
+    /// can be moved to CrossOver; any other in the CrossOver tab works only with NotProton.
+    var besideTheGame: Bool {
+        !inPrefix && !inApp && !needsPrefix && !notProtonOnly
+            && (ways?.contains("folder") ?? true)
+            && neededParts.allSatisfy(EnginePart.offered.contains)
     }
     var inPrefix: Bool { scope == "prefix" }
 
@@ -366,6 +480,8 @@ struct Hit: Identifiable {
     /// Why, in the installer's words, when it says so on a "Why:" line: what a
     /// fix for a macOS game's app gives for a row it cannot install.
     var note: String?
+    /// Whether --status stopped on an "error:" line instead of giving a word (Fixer.Look.error).
+    var stopped = false
     /// The way the fix is in place, as its installer's --status says on a "way:" line:
     /// "plugin" (loaded by NotProton's row) or "folder" (beside the game); nil when it is not
     /// installed or its installer has one way.
@@ -377,33 +493,72 @@ struct Hit: Identifiable {
     /// The Steam Play tool Steam maps the game to, as the installer's "tool:" line says; nil
     /// when it does not say.
     var tool: String?
+    /// Whether the game is played in CrossOver, by where it is (Libraries.Placement, the user,
+    /// 2026-12-08): a game the Steam of macOS cannot see, in a bottle or in a library only a
+    /// bottle's Steam lists, or one in a library both Steams list that the person moved to
+    /// CrossOver (AutoSettings.crossOverGames). Every other game is NotProton's and gets its fix
+    /// from NotProton's plugins alone; CrossOver's games are listed in the CrossOver tab, which
+    /// Settings shows, and their fixes go beside the game.
+    var crossOver = false
+    /// Whether the game's library is one both Steams list, macOS's and a bottle's: the game can
+    /// be played either way, and one whose fix goes beside the game (Game.besideTheGame) can be
+    /// moved between Games and the CrossOver tab.
+    var shared = false
 
-    /// Whether the choice of NotProton's plugins is offered for this game here. A game that a
-    /// Game Porting Toolkit fixes by itself (Game.notNeededFrom) needs its fix only under a
-    /// runner whose D3DMetal is older: of NotProton's tools that is the one for CrossOver 26
-    /// (D3DMetal 3.0), so only there, where the fix is needed, is the choice offered. A fix
-    /// already in by the plugins keeps the choice, so that it can be moved.
-    var offersRowWay: Bool {
-        guard game.hasRowWay else { return false }
-        if game.notNeededFrom.isEmpty { return true }
-        return tool?.hasPrefix("notproton-26") == true || way == "plugin"
-    }
+    /// A game in the CrossOver tab whose fix needs more than files beside the game: that is
+    /// done for NotProton alone (the user, 2026-12-08). Listed, greyed, with no Install or Keep.
+    var onlyNotProton: Bool { crossOver && !game.besideTheGame }
+
+    /// Such a game with something of its fix still in place, as an earlier MacGameFix put it into
+    /// the game's bottle or folder: Remove Selected takes it out, and nothing else can.
+    var leftover: Bool { onlyNotProton && [.installed, .outdated, .half, .broken].contains(state) }
+
+    /// A game played in CrossOver whose fix is in NotProton's plugins, where it was while the game
+    /// was played with NotProton: a bottle never loads them, so the game is not fixed until Install
+    /// puts the fix beside it. Not shown as Installed, nor under Fixed.
+    var notBesideYet: Bool { crossOver && game.hasRowWay && way == "plugin" && state == .installed }
+
+    /// Whether the person can move the game between NotProton and CrossOver here: one in a
+    /// library both Steams list whose fix can go beside the game, and not one installed from the
+    /// window only.
+    var movable: Bool { shared && game.besideTheGame && game.byHand == nil }
     var selected = false
-    /// What went wrong the last time this game's fix was installed or removed.
+    /// What went wrong the last time this game's fix was installed or removed, in the
+    /// installer's words (GameRowWords.failure).
     var outcome: String?
+    /// Every line that run wrote, for What happened (Show Details…); nil when it went well.
+    var outcomeLines: [String]?
+    /// The outcome is a Stop the person asked for ("Stopped. Nothing was changed."): grey, not orange.
+    var outcomeStopped = false
     var key: String { gameKey(folder, game.name) }
 
     var id: String { folder.path + "|" + game.name }
 
     /// Why no button may touch this row, in the user's terms.
     var blocker: String? {
+        if onlyNotProton {
+            // Every such game is one the Steam of macOS cannot see (Libraries.Placement): a game it
+            // sees is never CrossOver's unless its fix goes beside the game.
+            return leftover
+                ? "MacGameFix put part of its fix in place before; Remove Selected takes it out. To fix the game, "
+                    + "install it with Steam for macOS and play it with NotProton."
+                : "Its fix needs more than files beside the game. To fix it, install the game with Steam for macOS "
+                    + "and play it with NotProton."
+        }
         if state == .noCarrier {
-            return "The installer found nothing in this folder for the fix to ride on."
+            return note ?? (stopped ? "The installer stopped before it could check the fix here."
+                                    : "The installer found nothing in this folder for the fix to ride on.")
         }
         if state == .notNeeded {
             return note ?? "The installer says the fix is not needed where the game runs now."
         }
+        // The installer's reason first, when it gives one: "norecipe" with a "Why:" says, in the
+        // person's words, which recipe a catalog brings (FH6's Xbox sign-in fix for another
+        // CrossOver). A plain missing recipe for the game's build gives no "Why:" (Cyberpunk 2077,
+        // Need for Speed Unbound, FH6), so this says the build and that a catalog brings it. What no
+        // catalog ends (a runner, a bottle, no prefix) is "blocked" (FC 27, F1 25, Red Dead).
         if state == .noRecipe {
+            if let note, !note.isEmpty { return note }
             return "MacGameFix waits for a recipe for " + (build.map { "the game's build \($0)" } ?? "the game's new build")
                 + "; a catalog update brings it."
         }
@@ -417,12 +572,40 @@ struct Hit: Identifiable {
             return note ?? "The executable was patched outside MacGameFix; nothing can be installed or removed here."
         }
         if game.needsPrefix && prefixes.isEmpty {
-            return "No prefix for this game was found. Run it once with NotProton or CrossOver, then Scan again."
+            // Only a NotProton game gets here (a CrossOver game whose fix needs this is onlyNotProton),
+            // and NotProton makes the place its fix goes into at the game's first start.
+            return Hit.firstStart
         }
         if game.needsPrefix && chosen.isEmpty {
             return game.prefixDLLs ? "Choose at least one place for its DLLs." : "Choose at least one place for its registry keys."
         }
+        // Under NotProton a fix goes in by NotProton's plugins alone (the user, 2026-12-08: no
+        // second way beside the game): where they cannot load it here, nothing is put in.
+        if !crossOver && game.hasRowWay && !rowCan && state == .absent {
+            return "NotProton's plugins cannot load this fix here" + (rowWhy.map { ": " + $0 } ?? "") + "."
+        }
         return nil
+    }
+
+    /// The blocker of a NotProton game whose fix needs the prefix NotProton makes at the game's
+    /// first start. Orange, not red: the person ends it by playing the game once (the user,
+    /// 2026-12-09), and the window looks again when it comes back to the front.
+    static let firstStart = "Start the game once from Steam for macOS with NotProton, then Scan again."
+    var needsFirstStart: Bool { blocker == Hit.firstStart }
+
+    /// A NotProton game that needs nothing of its own where it runs, with nothing of its fix in
+    /// place: it plays as it is. Two kinds:
+    /// - its installer says "notneeded": a fix that was only a decoder for the game's videos,
+    ///   where the Video codecs plugin plays them (RESIDENT EVIL 2 and 3, Devil May Cry 5);
+    /// - its fix is one the D3DMetal of its NotProton tool makes unneeded (Game.notNeededFrom:
+    ///   only the CrossOver 26 tool still needs it).
+    /// A fix still in place reads outdated, and is not this. Games lists such a game under All fixes
+    /// alone, greyed (the user, 2026-12-09: someone looking for RESIDENT EVIL 2 finds it there).
+    var notNeededHere: Bool {
+        guard !crossOver else { return false }
+        if state == .notNeeded { return true }
+        guard !game.notNeededFrom.isEmpty, let tool, !tool.hasPrefix("notproton-26") else { return false }
+        return state == .absent
     }
 
     /// Whether Keep can be turned on: not for a row that is blocked, but for
@@ -430,12 +613,16 @@ struct Hit: Identifiable {
     /// not needed where the game runs now, which it puts back if that changes. A
     /// kept row can always be turned off.
     /// A fix installed only from the window (Game.byHand) is never kept.
-    var keepable: Bool { game.byHand == nil && (blocker == nil || state == .noRecipe || state == .notNeeded) }
+    var keepable: Bool {
+        game.byHand == nil && !onlyNotProton && (blocker == nil || state == .noRecipe || state == .notNeeded)
+    }
 
-    /// Whether the row can be selected: one that is not blocked, and one
+    /// Whether the row can be selected: one that is not blocked, one
     /// waiting for a recipe, which Remove Selected may still clear of the
-    /// copies kept for the game's earlier builds. Install skips it.
-    var selectable: Bool { blocker == nil || state == .noRecipe }
+    /// copies kept for the game's earlier builds, and a game that works only with
+    /// NotProton with something of its fix left in place (leftover), which Remove
+    /// Selected takes out. Install skips both: they have a blocker.
+    var selectable: Bool { onlyNotProton ? leftover : blocker == nil || state == .noRecipe }
 }
 
 // MARK: - Finding libraries and prefixes
@@ -447,12 +634,34 @@ enum Libraries {
     /// Steam Play tool installs Windows games there), the libraries of the Steam
     /// inside each CrossOver bottle, and the folders the user added.
     static func all(extra: [URL]) -> [URL] {
+        all(searching: LibraryFolder.mapping(extra).map(\.searched))
+    }
+
+    /// The same, with the folders the user added already as they are searched
+    /// (LibraryFolder.mapping): the window's scan makes that mapping once, for this list and
+    /// for its Remove buttons alike (2026-12-14).
+    static func all(searching added: [URL]) -> [URL] {
         var found: [URL] = []
         var seen = Set<String>()
         func add(_ common: URL) {
             let key = common.standardizedFileURL.path.lowercased()
             guard seen.insert(key).inserted else { return }
             found.append(common)
+        }
+        for common in macLibraries() { add(common) }
+        for common in bottleLibraries() { add(common) }
+        // A library or its steamapps chosen by hand is searched at its steamapps/common.
+        for u in added { add(u) }
+        return found
+    }
+
+    /// The steamapps/common of each library the Steam of macOS lists: its own, and those its
+    /// libraryfolders.vdf names. A game there is one macOS's Steam can start with NotProton.
+    static func macLibraries() -> [URL] {
+        var found: [URL] = []
+        var seen = Set<String>()
+        func add(_ common: URL) {
+            if seen.insert(common.standardizedFileURL.path.lowercased()).inserted { found.append(common) }
         }
         let steam = home.appendingPathComponent("Library/Application Support/Steam")
         add(steam.appendingPathComponent("steamapps/common"))
@@ -463,10 +672,15 @@ enum Libraries {
                 add(URL(fileURLWithPath: p).appendingPathComponent("steamapps/common"))
             }
         }
-        for common in bottleLibraries() { add(common) }
-        // A library or its steamapps chosen by hand is searched at its steamapps/common.
-        for u in extra { add(LibraryFolder.common(for: u)) }
         return found
+    }
+
+    /// A path as every comparison of places here makes it: symlinks resolved (the bottles' root
+    /// is often a link to another disk, and /var is /private/var), and lower case, as the Mac's
+    /// disks compare names. One way for all of them: libraries were compared in lower case and
+    /// a game's folder against the bottles as written, until 2026-12-08.
+    static func norm(_ url: URL) -> String {
+        url.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
     }
 
     /// The steamapps/common of the Steam inside each CrossOver bottle, wherever its
@@ -598,11 +812,19 @@ func gameKey(_ folder: URL, _ name: String) -> String {
 // MARK: - Finding the games
 
 extension Libraries {
-    /// Every supported game in these libraries, with the prefixes a fix that
-    /// writes registry keys could use and what the game runs on.
-    static func find(_ games: [Game], extra: [URL]) -> (libraries: [URL], hits: [Hit]) {
-        let fm = FileManager.default
+    /// Every supported game in these libraries, with the prefixes a fix that writes registry keys
+    /// could use and where the game is played (Placement). `crossOver` is the games the person
+    /// moved to CrossOver (AutoSettings.crossOverGames), read from the settings file when not given.
+    static func find(_ games: [Game], extra: [URL], crossOver chosen: Set<String>? = nil)
+        -> (libraries: [URL], hits: [Hit]) {
         let libs = all(extra: extra)
+        return (libs, find(games, in: libs, crossOver: chosen))
+    }
+
+    /// The same, in these folders as Libraries.all lists them.
+    static func find(_ games: [Game], in libs: [URL], crossOver chosen: Set<String>? = nil) -> [Hit] {
+        let fm = FileManager.default
+        let placement = Placement(chosen: chosen ?? Set(AutoSettings.load().crossOverGames))
         var hits: [Hit] = []
         var seen = Set<String>()
         for lib in libs {
@@ -615,8 +837,15 @@ extension Libraries {
                     let key = folder.standardizedFileURL.path + "|" + g.name
                     guard seen.insert(key).inserted else { continue }
                     var h = Hit(game: g, folder: folder)
+                    (h.crossOver, h.shared) = placement.of(folder, g)
                     if g.needsPrefix {
-                        h.prefixes = g.places(among: prefixes(for: folder))
+                        var found = prefixes(for: folder)
+                        // A game inside a bottle that no Steam library holds (a folder added by hand
+                        // from an Epic or Battle.net bottle): that bottle.
+                        if let bottle = placement.bottle(holding: folder), !found.contains(where: { norm($0.path) == norm(bottle) }) {
+                            found.append(Prefix(kind: .bottle, path: bottle))
+                        }
+                        h.prefixes = g.places(among: found, crossOver: h.crossOver)
                         h.chosen = Array(h.prefixes.prefix(1))
                     }
                     hits.append(h)
@@ -624,7 +853,72 @@ extension Libraries {
             }
         }
         hits.sort { $0.game.name.lowercased() < $1.game.name.lowercased() }
-        return (libs, hits)
+        return hits
+    }
+
+    /// Where a game is played, which decides which tab lists it and how its fix goes in (the user,
+    /// 2026-12-08). A game's folder no longer decides it: one Steam library is often listed by both
+    /// the Steam of macOS and the Steam inside a CrossOver bottle (SteamLibraryCross, on the user's
+    /// external disk), and until that day every game there counted as CrossOver's.
+    /// - A game the Steam of macOS can see is NotProton's: its library is one macOS's Steam lists,
+    ///   or, for a folder added by hand outside every library, macOS's Steam has an appmanifest for
+    ///   its app id. In a library a bottle's Steam lists too (shared), the person may move one
+    ///   whose fix can go beside the game (Game.besideTheGame) to CrossOver, game by game.
+    /// - A game macOS's Steam cannot see, in a bottle or in a library only a bottle's Steam lists,
+    ///   is CrossOver's.
+    /// - Any other folder added by hand, outside every bottle and with no app id macOS's Steam
+    ///   knows, is NotProton's, as it was before this rule.
+    /// The agent asks the same of a kept game (Agent.pass), so the window and the agent agree.
+    struct Placement {
+        let mac: Set<String>
+        let macAppids: Set<String>
+        let bottleLibraries: Set<String>
+        /// Each bottle, with its path as norm() gives it.
+        let bottles: [(url: URL, path: String)]
+        let chosen: Set<String>
+
+        init(chosen: Set<String>) {
+            let macCommons = Libraries.macLibraries()
+            mac = Set(macCommons.map(Libraries.norm))
+            // The app ids of macOS's Steam, from its appmanifests' names: nothing is read inside them.
+            var ids = Set<String>()
+            for common in macCommons {
+                let steamapps = common.deletingLastPathComponent()
+                for file in (try? FileManager.default.contentsOfDirectory(atPath: steamapps.path)) ?? []
+                where file.hasPrefix("appmanifest_") && file.hasSuffix(".acf") {
+                    ids.insert(String(file.dropFirst("appmanifest_".count).dropLast(".acf".count)))
+                }
+            }
+            macAppids = ids
+            bottleLibraries = Set(Libraries.bottleLibraries().map(Libraries.norm))
+            bottles = Libraries.bottles().map { ($0, Libraries.norm($0)) }
+            self.chosen = chosen
+        }
+
+        /// The bottle a folder is inside, if any.
+        func bottle(holding folder: URL) -> URL? {
+            let path = Libraries.norm(folder)
+            return bottles.first { path == $0.path || path.hasPrefix($0.path + "/") }?.url
+        }
+
+        /// Whether the game in this folder is played in CrossOver, and whether its library is one
+        /// both Steams list.
+        func of(_ folder: URL, _ game: Game) -> (crossOver: Bool, shared: Bool) {
+            let common = Libraries.norm(folder.deletingLastPathComponent())
+            let inLibrary = mac.contains(common) || bottleLibraries.contains(common)
+            let macSees = mac.contains(common)
+                || (!inLibrary && SteamApp.of(folder: folder).map { !$0.appid.isEmpty && macAppids.contains($0.appid) } == true)
+            let crossOverSees = bottleLibraries.contains(common) || bottle(holding: folder) != nil
+            if macSees {
+                let shared = crossOverSees
+                // A choice is kept only where the game can move: a library a bottle stops listing,
+                // or a fix that no longer goes beside the game, brings it back to NotProton.
+                let moved = shared && game.besideTheGame && game.byHand == nil
+                    && chosen.contains(gameKey(folder, game.name))
+                return (moved, shared)
+            }
+            return (crossOverSees, false)
+        }
     }
 
     /// Where the window keeps the folders the user added, in the app's defaults.
@@ -806,12 +1100,27 @@ enum Fixer {
     /// it will not install here and says why; noCarrier when it found nothing
     /// there for the fix to ride on.
     static func status(_ game: Game, folder: URL, prefixes: [String], catalog: URL) async -> FixState {
+        await look(game, folder: folder, prefixes: prefixes, catalog: catalog).state
+    }
+
+    /// What the installer says for each prefix, as one: the combined word, and the game's build and
+    /// reason from a prefix that gave that word. A fix in a prefix keeps its "Why:" so: FC 27's
+    /// half install says what is missing, and a runner it is not for says which one it needs.
+    static func look(_ game: Game, folder: URL, prefixes: [String], catalog: URL) async -> Look {
         guard game.needsPrefix, !prefixes.isEmpty else {
-            return await status(game, folder: folder, prefix: nil, catalog: catalog)
+            return await look(game, folder: folder, prefix: nil, catalog: catalog)
         }
-        var states: [FixState] = []
-        for p in prefixes { states.append(await status(game, folder: folder, prefix: p, catalog: catalog)) }
-        return combined(states)
+        var looks: [Look] = []
+        for p in prefixes { looks.append(await look(game, folder: folder, prefix: p, catalog: catalog)) }
+        let state = combined(looks.map(\.state))
+        let same = looks.filter { $0.state == state }
+        var look = Look(state: state, build: (same.first ?? looks.first)?.build,
+                        note: same.lazy.compactMap(\.note).first)
+        look.error = same.first { !$0.error.isEmpty }?.error ?? []
+        // The launch options are the game's, not a prefix's: off where any prefix reads them off.
+        let switches = looks.compactMap(\.switchesOn)
+        look.switchesOn = switches.isEmpty ? nil : !switches.contains(false)
+        return look
     }
 
     /// One word for several prefixes: theirs when they agree; else a fix the
@@ -847,6 +1156,22 @@ enum Fixer {
         var rowWhy: String? = nil
         /// The tool Steam maps the game to, from a "tool:" line.
         var tool: String? = nil
+        /// Whether every row switch of the fix is in the game's launch options, from a
+        /// "switches: on" or "switches: off" line (a Game fix row installer's, 2026-12-14); nil
+        /// where the installer says neither, as an older catalog's do. With them on, the agent
+        /// puts the fix's files in with Steam and NotProton's app open (Agent.adoptFound).
+        var switchesOn: Bool? = nil
+        /// The installer's first "error:" line and the indented lines under it, as it wrote them:
+        /// why --status gave no word (a prefix whose runner it cannot find, for one). For a report,
+        /// not for the person: they name variables and paths, and some end on the line after.
+        var error: [String] = []
+        /// Only the word, the error and the switches of a look: what the agent keeps of several prefixes.
+        static func wordAndError(_ other: Look) -> Look {
+            var look = Look(state: other.state)
+            look.error = other.error
+            look.switchesOn = other.switchesOn
+            return look
+        }
     }
 
     static func look(_ game: Game, folder: URL, prefix: String?, catalog: URL) async -> Look {
@@ -854,10 +1179,13 @@ enum Fixer {
     }
 
     /// --status as it ran, every line it wrote, and what look makes of them: for
-    /// a fix's report, which carries the installer's whole answer.
-    static func statusRun(_ game: Game, folder: URL, prefix: String?, catalog: URL) async -> (lines: [String], look: Look) {
+    /// a fix's report, which carries the installer's whole answer. `env`: more for the installer's
+    /// environment (MGVF_STATUS_ONLY=1 from the agent for a fix installed from the window only: an
+    /// installer that knows it answers --status whatever else it is given).
+    static func statusRun(_ game: Game, folder: URL, prefix: String?, catalog: URL,
+                          env more: [String: String] = [:]) async -> (lines: [String], look: Look) {
         let out = Collected()
-        let code = await run(game, folder: folder, prefix: prefix, catalog: catalog, ["--status"]) { out.add($0) }
+        let code = await run(game, folder: folder, prefix: prefix, catalog: catalog, ["--status"], env: more) { out.add($0) }
         return (out.all, look(of: out.all, code: code))
     }
 
@@ -873,6 +1201,15 @@ enum Fixer {
         var look = Look(state: .noCarrier, build: after("Game build: "), note: after("Why: "))
         look.way = after("way: ")
         look.tool = after("tool: ")
+        switch after("switches: ") {
+        case "on": look.switchesOn = true
+        case "off": look.switchesOn = false
+        default: break
+        }
+        if let start = output.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("error: ") }) {
+            let rest = output[(start + 1)...].prefix { $0.first == " " || $0.first == "\t" }
+            look.error = [lines[start]] + rest.map { $0.trimmingCharacters(in: .whitespaces) }
+        }
         if let row = after("plugin: ") {
             look.rowCan = row == "yes"
             if row.hasPrefix("no: ") { look.rowWhy = String(row.dropFirst(4)) }
@@ -899,22 +1236,38 @@ enum Fixer {
     /// lines of "MGVF-PROGRESS <done> <total>". They go to `onProgress` as a fraction and never
     /// to `onLine`: whoever passes none simply does not see them.
     /// `way` names how a fix with two ways goes in ("plugin" or "folder", MGVF_FIX_WAY); with
-    /// none, the installer keeps the way that is in place, which is what the agent wants.
+    /// none, the installer keeps the way that is in place, and with none in place goes beside the
+    /// game: the agent names the row's way for a NotProton game whose fix the row can load.
+    /// `env`: more for the installer's environment (MGVF_UPDATE=1 for a fix installed from the
+    /// window only whose row says Update: MacGameFix's newer parts go in, what the person chose stays).
+    /// `control`: the window's Stop, and its row's "Waiting for another install to finish…".
+    /// `unlessRunning`: the game is asked again once the lock is held, and with the game running
+    /// no installer is started and `gameRunning` is returned (an install with Steam open, below).
     static func run(_ game: Game, folder: URL, prefixes: [String], catalog: URL, _ extra: [String], way: String? = nil,
+                    env more: [String: String] = [:], control: RunControl? = nil, unlessRunning: Bool = false,
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
         guard game.needsPrefix, !prefixes.isEmpty else {
-            return await run(game, folder: folder, prefix: nil, catalog: catalog, extra, way: way, onProgress: onProgress, onLine: onLine)
+            return await run(game, folder: folder, prefix: nil, catalog: catalog, extra, way: way, env: more,
+                             control: control, unlessRunning: unlessRunning, onProgress: onProgress, onLine: onLine)
         }
         for p in prefixes {
+            // A stopped run goes into no other prefix.
+            if control?.stopped == true { return 2 }
             // The way goes with each prefix too. Without it the installer keeps the way in place,
             // and with nothing in place that is the game's folder: NieR, chosen for NotProton's
             // plugins in the window, went in beside the game (2026-12-05).
-            let code = await run(game, folder: folder, prefix: p, catalog: catalog, extra, way: way, onProgress: onProgress, onLine: onLine)
+            let code = await run(game, folder: folder, prefix: p, catalog: catalog, extra, way: way, env: more,
+                                 control: control, unlessRunning: unlessRunning, onProgress: onProgress, onLine: onLine)
             if code != 0 { return code }
         }
         return 0
     }
+
+    /// What `run` returns when asked `unlessRunning` and the game was running once the lock was
+    /// held: no installer was started. Not an installer's status (those are 0 to 255; -1 is one
+    /// that could not be started).
+    static let gameRunning: Int32 = -2
 
     /// "MGVF-PROGRESS <done> <total>" as a fraction from 0 to 1; nil for any other line.
     static func progress(_ line: String) -> Double? {
@@ -925,35 +1278,58 @@ enum Fixer {
     }
 
     static func run(_ game: Game, folder: URL, prefix: String?, catalog: URL, _ extra: [String], way: String? = nil,
+                    env more: [String: String] = [:], control: RunControl? = nil, unlessRunning: Bool = false,
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
-        let lock = InstallLock()
+        let lock = InstallLock(onWaiting: control?.onWaiting)
         defer { lock.release() }
+        // The lock can be held for minutes (the window compiling Ori's shaders): with Steam open the
+        // game may have been started meanwhile, and its fix's files are not changed under it (the
+        // review of 2026-12-14: the agent asked only before it waited).
+        if unlessRunning && isRunning(game) { return gameRunning }
         let script = catalog.appendingPathComponent(game.script).path
         var env: [String: String] = ["MGVF_MODULES": Catalog.active(.modules).dir.path, "MGVF_PROGRESS": "1"]
+        env.merge(more) { _, new in new }
         if game.needsPrefix, let prefix { env["MGVF_BOTTLE"] = prefix }
         // Where a fix that changes a game's app keeps its original.
         if game.inApp { env["MGVF_APP_BACKUP"] = Paths.appBackup.path }
         if game.hasRowWay, let way { env["MGVF_FIX_WAY"] = way }
-        return await runStreaming("/bin/bash", [script, folder.path] + extra, environment: env) { line in
+        return await runStreaming("/bin/bash", [script, folder.path] + extra, environment: env, control: control) { line in
             if let fraction = progress(line) { onProgress?(fraction) } else { onLine(line) }
         }
     }
 }
 
 /// An exclusive lock on a file in MacGameFix's support folder, held for one
-/// installer run. Blocks until the other holder is done.
+/// installer run. Blocks until the other holder is done; `onWaiting` hears true when it has to
+/// wait (the agent or another window is installing) and false once the lock is taken.
 final class InstallLock: @unchecked Sendable {
     private var fd: Int32 = -1
-    init() {
+    init(onWaiting: (@Sendable (Bool) -> Void)? = nil) {
         try? FileManager.default.createDirectory(at: Paths.support, withIntermediateDirectories: true)
         fd = open(Paths.installLock.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        if fd >= 0 { flock(fd, LOCK_EX) }
+        guard fd >= 0 else { return }
+        if flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            onWaiting?(true)
+            flock(fd, LOCK_EX)
+            onWaiting?(false)
+        }
     }
     func release() {
         if fd >= 0 { flock(fd, LOCK_UN); close(fd); fd = -1 }
     }
     deinit { release() }
+
+    /// Whether an installer holds the lock now (the window compiling Ori's shaders for half an hour):
+    /// asked without waiting, and let go at once.
+    static func held() -> Bool {
+        let fd = open(Paths.installLock.path, O_RDWR | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        if flock(fd, LOCK_EX | LOCK_NB) != 0 { return true }
+        flock(fd, LOCK_UN)
+        return false
+    }
 }
 
 // MARK: - What Steam says about a game folder

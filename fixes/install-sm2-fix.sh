@@ -110,7 +110,8 @@ is_current() {
     && cmp -s "$LIVE" "$PROXY"
 }
 
-[ -f "$EXE" ] || {
+# Ahead of the game there is no executable to look for: see below.
+[ -f "$EXE" ] || [ "${MGVF_FIX_AHEAD:-0}" = 1 ] || {
   echo "error: no Spider-Man2.exe in $GAME" >&2
   echo "       Pick the folder Marvel's Spider-Man 2 is installed in." >&2
   exit 1
@@ -120,7 +121,24 @@ is_current() {
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
+# Its install by the row lays down files alone once the switches are in the launch options, so
+# the agent may run it with Steam open (np_files_only_gate; opted in, 2026-12-14).
+NP_FILES_WITH_STEAM_OPEN=1
 gfr_setup "$GAME" "Spider-Man2.exe" "$PROXY"
+# AHEAD OF THE GAME (MGVF_FIX_AHEAD=1, game-fix-row.sh) this fix cannot go in: its shaders are
+# rebuilt from the game's own Spider-Man2.exe and checked against the verified ones, and the
+# settings file the DLL reads names the build read from that executable's header. So it is not in
+# game-fixes-ahead.txt, and an install ahead is refused with nothing fetched or written; the
+# menu-bar agent installs it once Steam has the game (Agent.adoptFound). Status and restore are
+# those of every fix laid down ahead: the row's part alone.
+if gfr_ahead; then
+  case "$MODE" in
+  --install|install)
+    echo "error: this fix rebuilds its shaders from the game's own Spider-Man2.exe, so it cannot be laid down before the game. Nothing was changed." >&2
+    exit 1 ;;
+  esac
+  gfr_main_ahead "$MODE"; exit $?
+fi
 if [ -z "$WAY" ]; then if gfr_present; then WAY=plugin; else WAY=folder; fi; fi
 
 # The settings file's values, from the one beside the game or the one in NotProton's plugins.
@@ -157,7 +175,7 @@ row_status() {
     echo "the game or this fix changed since it was installed; install again" >&2; echo broken; return
   fi
   for id in $SHADER_LIST; do
-    [ -f "$GFR_DIR/sm2fix-pool-$id.dxil" ] || { echo "Why: a shader of the fix is missing from NotProton's plugins folder; install again" >&2; echo broken; return; }
+    [ -f "$GFR_DIR/sm2fix-pool-$id.dxil" ] || { echo "Why: a shader of the fix is missing from NotProton's plugins folder" >&2; echo broken; return; }
   done
   echo installed
 }
@@ -184,7 +202,7 @@ case "$MODE" in
   gfr_say_tool
   folder="$(folder_status)"; row="$(row_status)"
   if [ "$row" != absent ] && [ "$folder" != absent ]; then
-    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
+    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder" >&2
     echo half
   elif [ "$row" != absent ]; then echo "way: plugin"; echo "$row"
   elif [ "$folder" != absent ]; then echo "way: folder"; echo "$folder"
@@ -206,6 +224,8 @@ kept_fog="$(ini_of "$GFR_DIR/sm2fix.ini" mgvf_fog_barrier)"
 if [ "$WAY" = plugin ]; then
   gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
                echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
+  # Files only, with Steam open (the agent, MGVF_FILES_ONLY): refused here if a switch is missing.
+  np_files_only_gate
 fi
 
 [ "$(uname -m)" = arm64 ] || {
@@ -327,9 +347,20 @@ fog_barrier="$kept_fog"
 if [ "$WAY" = plugin ]; then
   # One way at a time: the proxy beside the game goes first, with its shaders and settings.
   if [ "$(folder_status 2>/dev/null)" != absent ]; then folder_restore; fi
+  # The shaders and the settings file go in before fix.txt names the DLL (gfr_files): with Steam
+  # open the game can start during the install (2026-12-14), and it finds the fix whole or not at all.
+  # Each is written beside its place and renamed into it: on an update, a copy over a file of the
+  # fix in place could be read half written by a game starting meanwhile (the review of 2026-12-14).
+  gfr_files() {
+    local f name
+    for f in "$WORK"/shaders/sm2fix-pool-*.dxil; do
+      name="$(basename "$f")"
+      cp "$f" "$GFR_DIR/$name.mgf-new" && mv -f "$GFR_DIR/$name.mgf-new" "$GFR_DIR/$name" || { /bin/rm -f "$GFR_DIR/$name.mgf-new"; return 1; }
+    done
+    sm2_ini "$build" "$fog_barrier" > "$GFR_DIR/sm2fix.ini.mgf-new" && mv -f "$GFR_DIR/sm2fix.ini.mgf-new" "$GFR_DIR/sm2fix.ini" \
+      || { /bin/rm -f "$GFR_DIR/sm2fix.ini.mgf-new"; return 1; }
+  }
   gfr_install || exit 1
-  for f in "$WORK"/shaders/sm2fix-pool-*.dxil; do cp "$f" "$GFR_DIR/"; done
-  sm2_ini "$build" "$fog_barrier" > "$GFR_DIR/sm2fix.ini.new" && mv -f "$GFR_DIR/sm2fix.ini.new" "$GFR_DIR/sm2fix.ini"
   echo
   echo "installed"
   echo "  NotProton loads the fix into the game; its shaders and settings are beside it in NotProton's plugins folder"

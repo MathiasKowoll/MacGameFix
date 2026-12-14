@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "note": "The NotProton versions MacGameFix was tested with (app/NotProtonVersion.swift). oldest is the first NotProton MacGameFix's plugins are for: a plugin is not put into an older one (the installers read this line too, notproton-plugins.sh). newest is the last one tested, raised here when a NotProton release was tried: 1.3.1 since 2026-12-12 (FH6 played on its CrossOver Preview 41428 runner). notes holds, for the versions from..to (to left out: every later one), a sentence the window shows instead, for a version known to break something.",
-  "oldest": "1.3.0",
+  "note": "The NotProton versions MacGameFix was tested with (app/NotProtonVersion.swift). oldest is the first NotProton MacGameFix's plugins are for: a plugin is not put into an older one (the installers read this line too, notproton-plugins.sh). oldest is a minimum, 1.3.1 since 2026-12-12 (the user: MacGameFix 2.1.0's plugins need it; it names up to 128 games a row where 1.3.0 named 16, and it brings the CrossOver Preview 41428 runner): every later NotProton is one the plugins are for, and MacGameFix 2.1.0 and later say so plainly (the user, 2026-12-12). newest is the last one tested, raised here when a NotProton release was tried: 1.3.1 since 2026-12-12 (FH6 played on its CrossOver Preview 41428 runner); only MacGameFix 2.0.3 and earlier read it, to call a later NotProton untested, and need it here. notes holds, for the versions from..to (to left out: every later one), a sentence the window shows instead, for a version known to break something.",
+  "oldest": "1.3.1",
   "newest": "1.3.1",
   "notes": []
 }

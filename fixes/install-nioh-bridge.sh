@@ -103,6 +103,9 @@ done
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl" "$HERE/setcursorpos.dll")
 . "$HERE/game-fix-row.sh"
+# Its install by the row lays down files alone once the switches are in the launch options, so
+# the agent may run it with Steam open (np_files_only_gate; opted in, 2026-12-14).
+NP_FILES_WITH_STEAM_OPEN=1
 # The cursor's fix, loaded beside the bridge with the game's import of SetCursorPos pointed at it,
 # under the executable of the game in this folder.
 GFR_MORE=("$HERE/setcursorpos.dll|$GAME_EXE|user32.dll:SetCursorPos")

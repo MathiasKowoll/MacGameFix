@@ -115,6 +115,12 @@ elif is_bottle "${MGVF_BOTTLE:-}"; then
   BOTTLE="${MGVF_BOTTLE%/}"
 elif is_prefix "${MGVF_BOTTLE:-}"; then
   PFX="${MGVF_BOTTLE%/}"
+elif [ "${MGVF_FIX_AHEAD:-0}" = 1 ] && [ -n "${MGVF_BOTTLE:-}" ] && [ "$(basename "${MGVF_BOTTLE%/}")" = pfx ]; then
+  # Ahead of the game (game-fix-row.sh, "AHEAD OF THE GAME"; 2026-12-08): the prefix NotProton
+  # will make, which has no registry yet. Only the row's way goes in ahead, and it writes
+  # nothing into the prefix: its DLLs go into NotProton's plugins folder, and gfr_main below
+  # ends the run before anything here would read the prefix.
+  PFX="${MGVF_BOTTLE%/}"
 else
   echo "error: no bottle or Steam Play prefix to work on." >&2
   echo "       Pass one, e.g. ~/Library/Application Support/CrossOver/Bottles/Steam," >&2
@@ -431,6 +437,9 @@ export MGVF_EXE="$EXE"
 if [ -n "$PFX" ]; then
   GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/steam-launch-options.pl")
   . "$HERE/game-fix-row.sh"
+  # Its install by the row lays down files alone once the switches are in the launch options, so
+  # the agent may run it with Steam open (np_files_only_gate; opted in, 2026-12-14).
+  NP_FILES_WITH_STEAM_OPEN=1
   gfs_setup "$PFX" NOTPROTON_MGF_NG3_DLLS "Direct3D 9 and video DLLs" \
     "Starts the game on d9vk and plays its videos. Leave it on" "d3d9,qasf,quartz,winegstreamer=n,b" \
     "$NG3_D3D9|d3d9.dll" "$NG3_QASF|qasf.dll" "$NG3_QUARTZ|quartz.dll" "$NG3_WINEGST|winegstreamer.dll"

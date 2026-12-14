@@ -106,10 +106,23 @@ LLVM_MINGW="${LLVM_MINGW:-$HOME/.local/cxge/toolchains/llvm-mingw}"
 #   - checks/xaudio2.c names the stand-in's output to an XAudio2 mastering voice and counts the
 #     voice's channels (the stand-in's has four, the Mac's own two): the default output's with
 #     the xaudio2 part left out (exit 3), the named one's with it.
-RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41303-fex/CrossOver}"
-STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/crossover-27.0.0.41303-fex}"
+RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41428-fex/CrossOver}"
+# CodeWeavers' files: MacGameFix's backup of them where the Improvements tab ever replaced the
+# runner's, else the runner's own (as check-controls-runners.sh picks them).
+STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/crossover-27.0.0.41428-fex}"
+[ -n "${MGVF_CHECK_STOCK:-}" ] || [ -f "$STOCK/x86_64-windows/setupapi.dll" ] || STOCK="$RUNNER/lib/wine"
 if ! command -v x86_64-w64-mingw32-gcc >/dev/null; then echo "note: no x86_64-w64-mingw32-gcc, the checks are skipped"; exit 0; fi
 if [ ! -x "$RUNNER/lib/wine/x86_64-unix/wine" ]; then echo "note: no runner at $RUNNER (MGVF_CHECK_RUNNER), the checks are skipped"; exit 0; fi
+# Without MacGameFix's backup of the runner's controls (a runner the Improvements tab never changed,
+# which since 2026-11-27 the modules leave to CodeWeavers), the runner's own files are CodeWeavers',
+# as check-controls-runners.sh takes them; until 2026-12-08 the checks were skipped then, and the
+# build ended well. A runner that still holds MacGameFix's own modules is refused instead.
+if [ -z "${MGVF_CHECK_STOCK:-}" ] && [ ! -f "$STOCK/x86_64-windows/setupapi.dll" ]; then
+  if LC_ALL=C /usr/bin/grep -qa '/tmp/macgamefix-' "$RUNNER/lib/wine/x86_64-unix/winebus.so" 2>/dev/null; then
+    echo "error: $RUNNER holds MacGameFix's own modules and there is no backup of CodeWeavers' files (MGVF_CHECK_STOCK)" >&2; exit 1
+  fi
+  STOCK="$RUNNER/lib/wine"
+fi
 if [ ! -f "$STOCK/x86_64-windows/setupapi.dll" ]; then echo "note: no CodeWeavers setupapi.dll in $STOCK (MGVF_CHECK_STOCK), the checks are skipped"; exit 0; fi
 WORK="$(mktemp -d)"
 cp -cR "$RUNNER" "$WORK/runner"
@@ -123,6 +136,12 @@ trap '"$SERVER" -k 2>/dev/null || true; rm -rf "$WORK"' EXIT
 "$WINE" wineboot -i >/dev/null 2>&1
 "$SERVER" -w
 failed=0
+# Checks whose fix a newer Wine carries itself: there CodeWeavers' file passes without the library,
+# and the library has to leave its answer as it is. setupapi: Wine 11.23 (CrossOver Preview 41428)
+# returns the base container id as WCHAR from the ANSI function too, as engine patch 0010 and
+# controls/setupapi.c do.
+WINE_HAS_IT="setupapi"
+wine_has_it() { case " $WINE_HAS_IT " in *" $1 "*) return 0 ;; esac; return 1; }
 check() {  # <CodeWeavers' files to put, or -> <check> <the exit code without the library> [libraries the check links]
   local files="$1" name="$2" without="$3" rc file; shift 3
   if [ "$files" != - ]; then
@@ -131,10 +150,13 @@ check() {  # <CodeWeavers' files to put, or -> <check> <the exit code without th
   x86_64-w64-mingw32-gcc -O1 -Wall -Werror -o "$WORK/$name.exe" "$SRC/checks/$name.c" "$@"
   rc=0; "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
   "$SERVER" -w
-  if [ "$rc" != "$without" ]; then echo "  FAIL  $name without the library: exit $rc, not $without"; failed=1; fi
+  local has=""; [ "$rc" = 0 ] && wine_has_it "$name" && has=1
+  if [ -z "$has" ] && [ "$rc" != "$without" ]; then echo "  FAIL  $name without the library: exit $rc, not $without"; failed=1; fi
   rc=0; DYLD_INSERT_LIBRARIES="$OUT/mgf-controls.dylib" "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
   "$SERVER" -k 2>/dev/null || true; "$SERVER" -w 2>/dev/null || true
-  if [ "$rc" != 0 ]; then echo "  FAIL  $name with the library: exit $rc"; failed=1; else echo "  ok    $name: fails without the library ($without), passes with it"; fi
+  if [ "$rc" != 0 ]; then echo "  FAIL  $name with the library: exit $rc"; failed=1
+  elif [ -n "$has" ]; then echo "  ok    $name: CodeWeavers' Wine answers so itself, and with the library too"
+  else echo "  ok    $name: fails without the library ($without), passes with it"; fi
 }
 # A check that the rest of the library lets pass half way: it has to fail with its own part
 # left out (MGF_CONTROLS_WITHOUT), with the exit code given.
@@ -245,10 +267,12 @@ fex() {  # <check, built above> <the exit code without the library>
   local name="$1" without="$2" rc=0
   "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
   "$SERVER" -w
-  if [ "$rc" != "$without" ]; then echo "  FAIL  $name (FEX) without the library: exit $rc, not $without"; failed=1; fi
+  local has=""; [ "$rc" = 0 ] && wine_has_it "$name" && has=1
+  if [ -z "$has" ] && [ "$rc" != "$without" ]; then echo "  FAIL  $name (FEX) without the library: exit $rc, not $without"; failed=1; fi
   rc=0; NOTPROTON_PLUGIN_LIBS="$OUT/mgf-controls.dylib" "$WINE" "$WORK/$name.exe" >/dev/null 2>&1 || rc=$?
   "$SERVER" -k 2>/dev/null || true; "$SERVER" -w 2>/dev/null || true
   if [ "$rc" != 0 ]; then echo "  FAIL  $name (FEX) with the library: exit $rc"; failed=1
+  elif [ -n "$has" ]; then echo "  ok    $name (FEX): CodeWeavers' Wine answers so itself, and with the library too"
   else echo "  ok    $name (FEX): fails without the library ($without), passes with it"; fi
 }
 fex_left_out() {  # <check> <the part> <the exit code without the part>

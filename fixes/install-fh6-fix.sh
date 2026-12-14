@@ -42,6 +42,7 @@ usage() { sed -n '3,11p' "$0" >&2; exit 1; }
 }
 
 . "$HERE/bottles.sh"
+. "$HERE/np-prefix-build.sh"
 
 PFX="${MGVF_BOTTLE:-}"
 PFX="${PFX%/}"
@@ -57,11 +58,9 @@ find_runner() {
     printf '%s\n' "${MGVF_CX%/}"
     return 0
   fi
-  local record build candidate
-  record="$(dirname "$PFX")/notproton-build"
-  if [ -f "$record" ]; then
-    IFS= read -r build < "$record"
-    [ -n "$build" ] || return 1
+  local build candidate
+  # The runner Steam's tool for the game names, else the one notproton-build says (np-prefix-build.sh).
+  if build="$(np_prefix_build "$PFX" | /usr/bin/head -1)" && [ -n "$build" ]; then
     candidate="$HOME/Library/Application Support/notproton/runners/crossover-$build/CrossOver"
     [ -x "$candidate/bin/wine" ] || return 1
     printf '%s\n' "$candidate"
@@ -99,20 +98,21 @@ stopped() {
 
 . "$HERE/fh6-signin.sh"
 # Bundled dependencies used by fh6-signin.sh:
-# $HERE/advapi32-fh6-26.3.0.39832.dll $HERE/advapi32-fh6-27.0.0.41073.dll $HERE/advapi32-fh6-27.0.0.41303.dll
+# $HERE/advapi32-fh6-26.3.0.39832.dll $HERE/advapi32-fh6-27.0.0.41073.dll $HERE/advapi32-fh6-27.0.0.41303.dll $HERE/advapi32-fh6-27.0.0.41428.dll
 
-# The whole improvement needs NotProton's runner for CrossOver Preview 41073 or 41303. In any
+# The whole improvement needs NotProton's runner for CrossOver Preview 41073, 41303 or 41428. In any
 # other bottle or prefix (CrossOver's own, or another runner) only the Xbox sign-in fix goes in.
 case "$RUNNER" in
   */runners/crossover-27.0.0.41073/CrossOver|*/runners/crossover-27.0.0.41073-fex/CrossOver) ;;
   */runners/crossover-27.0.0.41303/CrossOver|*/runners/crossover-27.0.0.41303-fex/CrossOver) ;;
+  */runners/crossover-27.0.0.41428/CrossOver|*/runners/crossover-27.0.0.41428-fex/CrossOver) ;;
   *)
     case "$MODE" in
       --status)
         read -r sp st < <(signin_parts)
         echo "looking at $PFX and $RUNNER"
         if [ "$st" = 0 ]; then
-          echo "Why: this bottle's advapi32.dll is not one the Xbox sign-in fix was built for"
+          echo "Why: MacGameFix has no Xbox sign-in fix yet for this version of CrossOver; a catalog update brings it."
           echo norecipe
         elif [ "$sp" = "$st" ]; then echo installed
         elif [ "$sp" -gt 0 ]; then
@@ -283,9 +283,9 @@ fh6_np_knows_groups() {
 }
 fh6_rows_folder
 ROWS_ON=0; ROWS_NO_HOST=0
-# notproton-build's second line says what the runner runs on ("... - Rosetta" or "... - FEX").
-fh6_rosetta() { /usr/bin/sed -n 2p "$(dirname "$PFX")/notproton-build" 2>/dev/null | /usr/bin/grep -q Rosetta; }
-if [ "$FH6_BUILD" = 27.0.0.41303 ] && np_plugins_ready && fh6_rosetta \
+# The second line of what np_prefix_build says (as notproton-build's) is what the runner runs on ("... - Rosetta" or "... - FEX").
+fh6_rosetta() { np_prefix_build "$PFX" 2>/dev/null | /usr/bin/sed -n 2p | /usr/bin/grep -q Rosetta; }
+if { [ "$FH6_BUILD" = 27.0.0.41303 ] || [ "$FH6_BUILD" = 27.0.0.41428 ]; } && np_plugins_ready && fh6_rosetta \
    && [ -f "$NP_SHARED_LIBRARY" ] && [ -f "$NP_SHARED_TEMPLATE" ]; then
   # Without the plugin host the row's library loads and arms nothing, and nothing else carries those fixes
   # on this runner: no online sessions, the timer thread spinning, and freezes that end in
@@ -333,7 +333,7 @@ own_here() {
 fh6_plugin_can() {
   fh6_rows_plugin
   if [ "$ROWS_ON" != 1 ]; then
-    GFR_WHY="this way is for NotProton's CrossOver Preview 41303 tool on Rosetta, with its plugin host"
+    GFR_WHY="this way is for NotProton's CrossOver Preview 41303 or 41428 tool on Rosetta, with its plugin host"
     return 1
   fi
   gfr_can
@@ -382,13 +382,14 @@ status() {
   gfr_say_tool
   fh6_rows_folder
   if ! fh6_game_ok; then
-    echo "Why: this game update has not been validated for the FH6 runtime"
+    # No "Why:": the window says that MacGameFix waits for a recipe and a catalog update brings it.
+    echo "this game update has not been validated for the FH6 runtime"
     echo norecipe; return
   fi
   local pieces total
   echo "looking at $PFX and $RUNNER"
   if fh6_plugin_here && [ "$(own_here)" -gt 0 ]; then
-    echo "Why: the fix is in place both ways, in the prefix and in NotProton's plugins folder: install again to keep one" >&2
+    echo "Why: the fix is in place both ways, in the prefix and in NotProton's plugins folder" >&2
     echo half; return
   fi
   read -r pieces total < <(parts)

@@ -8,23 +8,27 @@
     "version": "1.0.0"
   },
   "NOTPROTON_MGF_CONTROLS@any": {
-    "digest": "48af342582b21fdf26f70714e9fcc927571ea3df564599189843fe1c7880bc5d",
-    "version": "1.0.0"
+    "digest": "1db81d47e0039e0b881fb1489f65b7860190fc75e96f4202778d497c284b816c",
+    "version": "1.0.2"
   },
   "NOTPROTON_MGF_SHADERS@any": {
     "digest": "af3b28cb4ad75e1f723a71156a8790bca8cda03ea2418dd8968196e503caba00",
     "version": "1.0.0"
   },
+  "NOTPROTON_MGF_UTAWARERUMONO@any": {
+    "digest": "ee721214824b71bbf90dddcbbe7e471b6e01696c80414010f9a78cfde35390bc",
+    "version": "1.0.0"
+  },
   "NOTPROTON_OPUS_VP9@any": {
-    "digest": "ba430704e4a73be940e6cb28580e58858bbd3d36dc4e0bb38c43e29c4137bc05",
-    "version": "1.1.0"
+    "digest": "f775ee97be011bffa8ffbad7923de1f456285c16e512c31785922683e9cf472e",
+    "version": "1.1.1"
   },
   "NOTPROTON_TCP_NOOPT@any": {
     "digest": "3c153d8dab4a3c5de8f50937639a41559a583b65f8287d8ed17f41f7d22d4e9b",
     "version": "1.0.0"
   },
   "NOTPROTON_UNREAL_VIDEO@any": {
-    "digest": "6ca2d87645377f55c64678957c0f004c49735a6336d77bae59033214d21da448",
-    "version": "1.0.0"
+    "digest": "a7c1277503f6011bfebea5c5ebdf820a563b352827f9eef0fe5aea909d2bcb21",
+    "version": "1.0.1"
   }
 }

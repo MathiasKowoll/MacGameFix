@@ -81,7 +81,22 @@ default_ini() {
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
+# Its install by the row lays down files alone once the switches are in the launch options, so
+# the agent may run it with Steam open (np_files_only_gate; opted in, 2026-12-14).
+NP_FILES_WITH_STEAM_OPEN=1
 gfr_setup "$GAME" "GoW.exe" "$PROXY"
+# AHEAD OF THE GAME (game-fix-row.sh, notproton-game-fixes-ahead.sh; 2026-12-08): only the row's
+# part, in NotProton's plugins folder, as gfr_main_ahead does it for the installers that call
+# gfr_main, and the settings file the DLL reads beside itself. One a later install finds there
+# is kept, with the value someone chose. There is no game folder to touch.
+if gfr_ahead; then
+  if [ "$MODE" = --install ]; then
+    out="$(gfr_main_ahead --install)" || { printf '%s\n' "$out"; exit 1; }
+    [ -f "$GFR_DIR/gow-depth-fix.ini" ] || default_ini > "$GFR_DIR/gow-depth-fix.ini" || exit 1
+    printf '%s\n' "$out"; exit 0
+  fi
+  gfr_main_ahead "$MODE"; exit $?
+fi
 # With no way named, an install keeps the way that is in place: the agent installs again after a
 # new catalog, and must not move a fix from NotProton's plugins folder into the game's. With
 # neither in place, beside the game.
@@ -117,7 +132,7 @@ case "$MODE" in
   gfr_say_tool
   folder="$(folder_status | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | head -1)"; row="$(gfr_status)"
   if [ "$row" != absent ] && [ "$folder" != absent ]; then
-    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
+    echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder" >&2
     echo half
   elif [ "$row" != absent ]; then echo "way: plugin"; echo "$row"
   elif [ "$folder" != absent ]; then echo "way: folder"; folder_status
@@ -136,15 +151,25 @@ esac
 if [ "$WAY" = plugin ]; then
   gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
                echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
+  # Files only, with Steam open (the agent, MGVF_FILES_ONLY): refused here if a switch is missing.
+  np_files_only_gate
   # The settings someone chose go along: the DLL reads them beside itself.
   kept_ini=""; if [ -f "$INI" ]; then kept_ini="$(cat "$INI")"; fi
   # One way at a time: the proxy beside the game goes first, or the fix would load twice.
   if [ "$(folder_status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | head -1)" != absent ]; then folder_restore || exit 1; fi
+  # The file beside the fix wins, unless it is still the default one: a fix laid down ahead
+  # (notproton-game-fixes-ahead.sh) writes that before anyone chose anything, and a library Steam
+  # could not see then may hold a copy beside the game with a setting someone chose (2026-12-08).
+  # Written before fix.txt names the DLL, and renamed into place (gfr_files): with Steam open the
+  # game can start while its fix goes in (2026-12-14), and finds the settings chosen for it.
+  gfr_files() {
+    local ini="$GFR_DIR/gow-depth-fix.ini"
+    if [ ! -f "$ini" ] || { [ -n "$kept_ini" ] && [ "$(cat "$ini")" = "$(default_ini)" ]; }; then
+      if [ -n "$kept_ini" ]; then printf '%s\n' "$kept_ini" > "$ini.mgf-new"; else default_ini > "$ini.mgf-new"; fi \
+        && mv -f "$ini.mgf-new" "$ini" || { /bin/rm -f "$ini.mgf-new"; return 1; }
+    fi
+  }
   gfr_install || exit 1
-  if [ ! -f "$GFR_DIR/gow-depth-fix.ini" ]; then
-    if [ -n "$kept_ini" ]; then printf '%s\n' "$kept_ini" > "$GFR_DIR/gow-depth-fix.ini"
-    else default_ini > "$GFR_DIR/gow-depth-fix.ini"; fi
-  fi
   echo "  $(/usr/bin/sed -n 's/^equal_depth[[:space:]]*=[[:space:]]*/equal_depth = /p' "$GFR_DIR/gow-depth-fix.ini" | head -1), in gow-depth-fix.ini beside the fix in NotProton's plugins folder"
   echo
   echo "installed"

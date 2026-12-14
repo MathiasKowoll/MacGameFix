@@ -407,15 +407,15 @@ struct NativePortSection: View {
             if port.building {
                 HStack {
                     ProgressView(value: port.progress ?? 0).frame(width: 160)
-                    Text(port.step).font(.caption).foregroundStyle(.secondary)
+                    Text(port.step).font(.appNote).foregroundStyle(.secondary)
                 }
             }
             if !port.note.isEmpty && port.failure.isEmpty {
-                Text(port.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(port.note).font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if !port.failure.isEmpty {
                 Label(port.failure, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    .font(.appNote).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
             HStack {
@@ -424,7 +424,7 @@ struct NativePortSection: View {
                     // needs nothing set. A launch option left from another runner breaks it:
                     // Steam for Mac runs its first word as the program (OS Error 260).
                     Text(port.config.launcherNote)
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.appNote).foregroundStyle(.secondary)
                         .help("The build puts a small launcher where the game's program was and keeps the original beside it. Verify Integrity in Steam puts the original back: build again after it.")
                 }
                 Spacer()
@@ -448,7 +448,7 @@ struct NativePortSection: View {
                               count: port.state)
         } footer: {
             Text(port.config.footer)
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { if !port.building { port.look(extra: extra) } }
     }
@@ -466,7 +466,7 @@ struct NativeBuildsView: View {
                 HStack {
                     Text("Games built for Apple silicon on this Mac, from the copy you own. They run without CrossOver. "
                          + "MacGameFix carries nothing of any game: it gets the port's sources, builds, and starts what it built.")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.appCallout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     // The tab looked when it appeared; what was built or installed since shows with this.
                     Button("Look Again") {

@@ -100,6 +100,7 @@
 # MGVF-INSTRUCTIONS: f125-instructions.md
 # MGVF-WHY: F1 25 only starts on a Mac through Swofty Launcher, a mod launcher you download yourself, and on NotProton it crashed half a minute in and Swofty could not find Steam. This asks you where your Swofty download is and copies it, keeps the game's memory where it does not crash, for this game alone, prepares the game's prefix and makes Steam's Play start the game through it. Offline, without EA AntiCheat or multiplayer. NotProton with CrossOver Preview 41303 (Rosetta) only. AT YOUR OWN RISK: MacGameFix does not answer for failures in the game, its saves or its mods.
 # MGVF-CREDIT: Swofty Launcher, the mod launcher and offline play this starts and does not include | https://f1.swofty.net
+# MGVF-BY-HAND-AFTER: Before you play
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -110,6 +111,7 @@ usage() { sed -n '3,7p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/bottles.sh"
+. "$HERE/np-prefix-build.sh"
 . "$HERE/notproton-plugins.sh"
 
 GAME="${1%/}"
@@ -137,14 +139,16 @@ OVERRIDE_KEY='Software\Wine\AppDefaults\F1_25.exe\DllOverrides'
 ACTIVE_KEY='Software\Valve\Steam\ActiveProcess'
 
 PFX="${MGVF_BOTTLE:-}"; PFX="${PFX%/}"
-norecipe() { echo "Why: $1" >&2; echo norecipe; exit 0; }
+# What stops the install here, with what to do, for the window to show before a click. None of
+# it is a recipe a catalog brings, so none is "norecipe" (install-fc27-live-editor.sh says the same).
+blocked() { echo "Why: $1" >&2; echo blocked; exit 0; }
 refuse() { echo "error: $1" >&2; echo "       Nothing was changed." >&2; exit 1; }
 if [ -z "$PFX" ] || [ ! -f "$PFX/system.reg" ] || [ ! -d "$PFX/drive_c" ]; then
-  [ "$MODE" = --status ] && norecipe "no prefix to look at (MGVF_BOTTLE); start the game once from Steam so NotProton makes it"
+  [ "$MODE" = --status ] && blocked "Start the game once from Steam for macOS with NotProton, then Scan again."
   refuse "no prefix to work on: start the game once from Steam so NotProton makes its prefix, then install again."
 fi
 if [ -f "$PFX/cxbottle.conf" ] || [ ! -f "$(dirname "$PFX")/notproton-build" ]; then
-  [ "$MODE" = --status ] && norecipe "this game runs in a CrossOver bottle; this is for NotProton only"
+  [ "$MODE" = --status ] && blocked "The game runs in a CrossOver bottle, and this works only with NotProton."
   refuse "$PFX is not a prefix NotProton keeps; this is for NotProton only."
 fi
 
@@ -152,11 +156,11 @@ fi
 # what it runs on ("... - Rosetta" or "... - FEX"). MGVF_CX, when the app passes it, is that
 # runner's CrossOver folder.
 BUILD=""; SIDE=""
-{ IFS= read -r BUILD || true; IFS= read -r SIDE || true; } < "$(dirname "$PFX")/notproton-build"
+{ IFS= read -r BUILD || true; IFS= read -r SIDE || true; } < <(np_prefix_build "$PFX" || true)
 RUNNER="${MGVF_CX:-$HOME/Library/Application Support/notproton/runners/crossover-$BUILD/CrossOver}"
 RUNNER="${RUNNER%/}"
 right_runner() {
-  case "$BUILD" in 27.0.0.41303|27.0.0.41303-fex) ;; *) return 1 ;; esac
+  case "$BUILD" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex) ;; *) return 1 ;; esac
   case "$SIDE" in *Rosetta*) return 0 ;; esac
   return 1
 }
@@ -204,11 +208,13 @@ MODULES="${MGVF_MODULES:-$HERE}"
 WINDOW="$STORE/window"
 WINDOW_DLLS="dwrite.dll directmanipulation.dll"
 VARIANT="$NP_SUPPORT/variants/mgf-f125-swofty.conf"
-window_src() { printf '%s/engine-27.0.0.41303-x86_64-windows-%s' "$MODULES" "$1"; }
+# The two modules are the ones built for the game's runner's CrossOver (41303 or 41428), and the
+# variant is for that build alone: a game moved to the other runner reads half until installed again.
+window_src() { printf '%s/engine-%s-x86_64-windows-%s' "$MODULES" "${BUILD%-fex}" "$1"; }
 window_conf() {
   printf '# MacGameFix writes this file for app %s and removes it with the fix; edits do not last.\n' "$APPID"
   printf '[mgf-f125-swofty-window]\nlabel = Swofty Launcher window (MacGameFix)\nvariant = Swofty Launcher window\n'
-  printf 'src = %s\ndst = lib/wine\nbuild = 27.0.0.41303-fex\nbuild = 27.0.0.41303\napps = %s\n' "$WINDOW" "$APPID"
+  printf 'src = %s\ndst = lib/wine\nbuild = %s-fex\nbuild = %s\napps = %s\n' "$WINDOW" "${BUILD%-fex}" "${BUILD%-fex}" "$APPID"
 }
 window_have() { local d; for d in $WINDOW_DLLS; do [ -f "$(window_src "$d")" ] || return 1; done; }
 window_ok() {
@@ -359,11 +365,11 @@ take_launcher() {  # <launcher folder>
 
 case "$MODE" in
 --status)
-  right_runner || norecipe "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41303's, on Rosetta"
+  right_runner || blocked "Needs NotProton's runner for CrossOver Preview 41428 or 41303 on Rosetta; the game runs on the one for CrossOver ${BUILD%-fex}${SIDE:+ (${SIDE##* - })}. Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."
   echo "looking at $PFX, $STORE and Steam's launch options"
   have=0; of=9; why=""
   miss() { why="${why:+$why; }$1"; }
-  launcher_ok && have=$((have+1)) || miss "Swofty Launcher is not in $LAUNCHER: install again and choose your Swofty download"
+  launcher_ok && have=$((have+1)) || miss "Swofty Launcher is not in $LAUNCHER"
   scripts_ok && have=$((have+1)) || { scripts_any && old_scripts=1; miss "the play script is not in place"; }
   window_ok && have=$((have+1)) || miss "Swofty Launcher's window lacks MacGameFix's dwrite.dll and directmanipulation.dll (NotProton's runner variant)"
   o=0; reg_has "$OVERRIDE_KEY" version || o=$?
@@ -409,12 +415,12 @@ case "$MODE" in
   exit 0 ;;
 esac
 
-right_runner || refuse "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41303's, on Rosetta."
+right_runner || refuse "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41428's or 41303's, on Rosetta."
 ACCOUNT="$(steam_account)" || refuse "cannot tell which account Steam is signed in with ($STEAM_LOGIN): open Steam, sign in, quit it, and install again."
 np_plugins_ready || refuse "NotProton's support folder ($NP_SUPPORT) is not there: open NotProton once, then install again."
 host_ok || refuse "NotProton's plugin host ($NP_SUPPORT/plugin-host.dylib) is not there, and the row that keeps the game's memory low needs it: $NP_HOST_NEEDED. Install such a NotProton, then install again."
 [ -f "$ENGINE" ] && [ -f "$SHARED_ROWS" ] || refuse "mgf-engine.dylib and np-plugin-shared.conf are not beside the installer."
-window_have || refuse "the Wine modules catalog ($MODULES) has no dwrite.dll and directmanipulation.dll for CrossOver 27.0.0.41303, which Swofty Launcher's window needs: update MacGameFix, then install again."
+window_have || refuse "the Wine modules catalog ($MODULES) has no dwrite.dll and directmanipulation.dll for CrossOver ${BUILD%-fex}, which Swofty Launcher's window needs: update MacGameFix, then install again."
 stopped || exit 1
 # Everything that can refuse does so before anything is written.
 mkdir -p "$STORE"
@@ -482,16 +488,23 @@ np_plugins_install || exit 1
 options install >/dev/null || exit 1
 
 echo "installed"
-echo
-echo "  ****************************************************************************"
-echo "  *  WARNING: AT YOUR OWN RISK                                               *"
-echo "  *  MacGameFix takes no responsibility for failures in the game.            *"
-echo "  *  F1 25 now starts without EA AntiCheat, through Swofty Launcher, a       *"
-echo "  *  third-party mod launcher that changes the game's files while it runs.   *"
-echo "  *  A game that stops working, or a save or career that is lost, is not     *"
-echo "  *  MacGameFix's to answer for. Removing the fix gives Steam's Play back.   *"
-echo "  ****************************************************************************"
-echo
+# What the player needs before the first Play. Installed from the window, the window shows these
+# lines in "Before you play" (MGVF-BY-HAND-AFTER), each line a paragraph and the "WARNING: " one in
+# orange, as for EA SPORTS FC 27 (the user, 2026-12-12); a terminal gets the warning in a box.
+if [ "${MGVF_FRONTEND:-}" = app ]; then
+  echo "  WARNING: AT YOUR OWN RISK. MacGameFix takes no responsibility for failures in the game. F1 25 now starts without EA AntiCheat, through Swofty Launcher, a third-party mod launcher that changes the game's files while it runs, that you downloaded and MacGameFix neither made nor distributes. Offline only. A game that stops working, or a save or career that is lost, is not MacGameFix's to answer for. Removing the fix gives Steam's Play back."
+else
+  echo
+  echo "  ****************************************************************************"
+  echo "  *  WARNING: AT YOUR OWN RISK                                               *"
+  echo "  *  MacGameFix takes no responsibility for failures in the game.            *"
+  echo "  *  F1 25 now starts without EA AntiCheat, through Swofty Launcher, a       *"
+  echo "  *  third-party mod launcher that changes the game's files while it runs.   *"
+  echo "  *  A game that stops working, or a save or career that is lost, is not     *"
+  echo "  *  MacGameFix's to answer for. Removing the fix gives Steam's Play back.   *"
+  echo "  ****************************************************************************"
+  echo
+fi
 echo "  Steam's Play now starts F1 25 through Swofty Launcher, with Swofty's active profile."
 echo "  On the game's Compatibility page in NotProton, \"Mod profile\" chooses vanilla or one of your Swofty profiles, and \"Play opens\" Swofty Launcher's window."
 echo "  The first Play shows Swofty's offline play terms in a console window and waits for your answer."

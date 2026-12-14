@@ -6,7 +6,8 @@
 #   . "$HERE/game-fix-row.sh"
 #   gfr_setup <game folder> <exe>[,<exe>...] <fix DLL> [<file that goes beside it>...]
 #   gfr_can        true when the fix can go in this way here; GFR_WHY says why not
-#   gfr_status     installed, half or absent, with "Why:" lines on stderr
+#   gfr_status     installed, outdated (a file of the fix is another build), half or absent,
+#                  with "Why:" lines on stderr
 #   gfr_install    the DLL, its files and fix.txt, the row, and its switch the first time
 #   gfr_restore    all of that out again
 #   GFR_REDIRECT="<library>:<function>[,<function>...]"   set before gfr_setup for a fix built
@@ -19,11 +20,25 @@
 #                  for (the redirect may be left empty). A game has one folder there and one
 #                  installer, so a game with two fixes names both in that installer.
 #   GFR_DIR        where the fix goes: the installer of a fix that makes files for the DLL
-#                  (shaders, a settings file) writes them there
+#                  (shaders, a settings file) writes them there, in gfr_files
+#   gfr_files      a function such an installer defines: it writes those files into GFR_DIR,
+#                  and gfr_install runs it after the DLL is in and before fix.txt names the DLL.
+#                  With Steam open a game can start while its fix goes in (MGVF_FILES_ONLY,
+#                  2026-12-14), and the loader reads fix.txt: so fix.txt is written last, once
+#                  everything it loads with is there (Marvel's Spider-Man 2's shaders and settings)
 #   gfr_also_install, gfr_also_restore, gfr_also_status   functions an installer may define
 #                  before gfr_main for what its fix needs beside the row, whichever way it is in
 #                  (a file of the game's that has to be renamed): run after the row's install and
-#                  restore, and asked for the word once the row itself reads installed
+#                  restore, and asked for the word once the row itself reads installed. A fix
+#                  with gfr_also_install cannot be laid down before the game (gfr_main_ahead)
+#                  unless it defines gfr_also_ahead as well. Since 2026-12-08, when NINJA GAIDEN
+#                  4's DLL began turning DirectStorage off itself, only Phantom Blade Zero's
+#                  installer defines gfr_also_install and gfr_also_status (its pipeline cache, with
+#                  gfr_also_ahead); NINJA GAIDEN 4's gfr_also_restore stays, for the rename an
+#                  older install made
+#   gfr_also_ahead install|restore|status   the part of that which can go into NotProton's
+#                  plugins folder before the game (AHEAD OF THE GAME, below); without it such a
+#                  fix is refused ahead
 #   gfr_main <this script> <mode> <way, or empty> <the installer's own arguments>...
 #                  the whole of it for an installer with nothing of its own to carry between
 #                  the ways: called once the game, its executables and the fix's DLL are known
@@ -175,10 +190,32 @@ gfr_rosetta() {
 # "tool: <name>" for the app, which offers the plugins for a game D3DMetal 4.0b3 fixes by itself
 # only under a tool whose D3DMetal is older (NotProton's CrossOver 26 tool). Nothing when Steam's
 # file does not say.
+# Said by every --status of a Game fix row installer: the tool, and, for an installer that set
+# NP_FILES_WITH_STEAM_OPEN=1, whether the row's switches are in the game's launch options
+# (np_switches_said, 2026-12-14). That line is what lets the agent run the install with Steam
+# open, so it is said only where the install by the row lays files and nothing else: since the
+# review of 2026-12-14 an installer opts in, rather than every caller of this saying it (Forza
+# Horizon 5's and 6's say none, nor Phantom Blade Zero's, whose own preflight needs Steam closed).
+# Ahead there are no launch options.
 gfr_say_tool() {
   local tool; tool="$(GFR_APP="$GFR_APPID" gfr_tool)"
   [ -z "$tool" ] || echo "tool: $tool"
+  if [ "${NP_FILES_WITH_STEAM_OPEN:-0}" = 1 ] && ! gfr_ahead; then gfr_switches_said; fi
 }
+gfr_switches_said() { np_switches_said; }
+
+# Files only (MGVF_FILES_ONLY, the agent with Steam or NotProton open): a step that does more than
+# lay the row's files, such as taking the row out (its switches leave the launch options), is
+# refused with 75 before it changes anything, and the agent waits for both to close.
+gfr_files_only_refuse() {
+  [ "${MGVF_FILES_ONLY:-0}" = 1 ] && ! gfr_ahead || return 0
+  echo "error: $1 needs Steam and NotProton closed. Nothing was changed." >&2
+  exit 75
+}
+
+# The gate of an install by the row, before anything of it is written (np_files_only_gate). A row
+# of the game's own (gfs_setup) has its own gate: its switch is in a template not written yet.
+gfr_files_only_gate() { np_files_only_gate; }
 
 # What the game runs under, for what an install says.
 gfr_tool_said() {
@@ -259,15 +296,17 @@ gfr_codecs_cover() {
   local why="MacGameFix's Video codecs row plays this game's videos, so the fix is not needed"
   case "$mode" in
   --status|status)
-    gfr_say_tool
+    # Its install takes the fix out, switches and all: never one of the files only.
+    NP_FILES_WITH_STEAM_OPEN=0 gfr_say_tool
     folder="$(gfr_folder_word "$script" "$@")"
     if gfr_present || { [ -n "$folder" ] && [ "$folder" != absent ]; }; then
-      echo "Why: $why; installing again takes it out" >&2; echo outdated
+      echo "Why: MacGameFix's Video codecs row plays this game's videos, so the fix is no longer needed" >&2; echo outdated
     else
       echo "Why: $why" >&2; echo notneeded
     fi
     exit 0 ;;
   --install|install)
+    gfr_files_only_refuse "taking a fix out that is no longer needed"
     gfr_restore || exit 1
     folder="$(gfr_folder_word "$script" "$@")"
     if [ -n "$folder" ] && [ "$folder" != absent ]; then
@@ -333,27 +372,34 @@ gfr_present() {
   [ -e "$GFR_DIR" ] || [ -f "$NP_CONF" ] || [ -f "$NP_CONF_OTHER" ] || [ -f "$NP_SWITCHED" ]
 }
 
+# A file of the fix that is there and differs from the one beside the installer is an older
+# build of ours (or a newer one, from another catalog): the fix reads "outdated", which the app
+# offers as an update and the agent puts in by itself for a game marked Keep, once the rest of
+# the fix is whole. Until 2026-12-08 it read "half", like a missing file, and a fix whose DLL
+# a later catalog had changed stayed in place as it was, shown as half installed.
 gfr_status() {
-  local f rows
+  local f rows stale=""
   if ! gfr_present; then echo absent; return; fi
   while IFS='|' read -r f rows; do
-    cmp -s "$f" "$GFR_DIR/$rows" || { echo "Why: $rows in NotProton's plugins folder is missing or another build" >&2; echo half; return; }
+    [ -f "$GFR_DIR/$rows" ] || { echo "Why: $rows in NotProton's plugins folder is missing" >&2; echo half; return; }
+    cmp -s "$f" "$GFR_DIR/$rows" || { echo "Why: $rows in NotProton's plugins folder is another build: install to update" >&2; stale=1; }
   done < <(gfr_payload)
   while IFS='|' read -r rows f; do
-    [ "$(cat "$GFR_DIR/$rows" 2>/dev/null)" = "$f" ] || { echo "Why: $rows in NotProton's plugins folder is missing; install again" >&2; echo half; return; }
+    [ "$(cat "$GFR_DIR/$rows" 2>/dev/null)" = "$f" ] || { echo "Why: $rows is missing from NotProton's plugins folder" >&2; echo half; return; }
   done < <(gfr_notes)
   [ "$(cat "$GFR_DIR/fix.txt" 2>/dev/null)" = "$(gfr_manifest)" ] || { echo "Why: fix.txt in NotProton's plugins folder is not what this fix writes" >&2; echo half; return; }
   if ! np_knows_dll_rows; then echo "Why: the NotProton in Steam does not load a Windows DLL from a row: update NotProton, or put the fix beside the game" >&2; echo half; return; fi
   if ! gfr_ahead && ! gfr_rosetta; then echo "Why: the game runs $(gfr_tool_said) now, where the Game fix row is not offered and the fix is not loaded: choose one of NotProton's Rosetta tools or its CrossOver 26 tool for the game in Steam, or install the fix beside the game" >&2; echo half; return; fi
   rows="$(np_plugins_status | tail -1)"
   [ "$rows" = installed ] || { echo half; return; }
-  echo installed
+  if [ -n "$stale" ]; then echo outdated; else echo installed; fi
 }
 
 gfr_install() {
   local f
   gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2; echo "       Nothing was changed." >&2; return 1; }
   [ -f "$GFR_DLL" ] || { echo "error: $(basename "$GFR_DLL") is not beside the installer" >&2; return 1; }
+  gfr_files_only_gate
   # The record of what was switched on is kept beside the prefix: for a game never started,
   # the folder Steam will make for it.
   /bin/mkdir -p "$(dirname "$GFR_PFX")" || return 1
@@ -376,6 +422,8 @@ gfr_install() {
     [ -f "$old" ] || continue
     case "$named" in *"|$(basename "$old")"*) ;; *) /bin/rm -f "$old" ;; esac
   done
+  # What the DLL reads beside itself, before fix.txt names it (gfr_files).
+  if declare -F gfr_files >/dev/null; then gfr_files || return 1; fi
   gfr_manifest > "$GFR_DIR/fix.txt.mgf-new" && mv -f "$GFR_DIR/fix.txt.mgf-new" "$GFR_DIR/fix.txt" || return 1
   echo "  NotProton: the fix is in its plugins folder (mgf-game-fixes/$GFR_APPID), loaded into $(printf '%s' "$GFR_EXES" | /usr/bin/sed 's/,/ and /g')"
   np_plugins_install
@@ -383,6 +431,7 @@ gfr_install() {
 
 gfr_restore() {
   gfr_present || return 0
+  gfr_files_only_refuse "taking the fix out of NotProton's plugins"
   np_plugins_restore || return 1
   [ -z "$GFR_DIR" ] || /bin/rm -rf "$GFR_DIR"
   # The loader's log goes with the last game's fix.
@@ -400,22 +449,37 @@ gfr_folder_word() {
 # AHEAD OF THE GAME. MGVF_FIX_AHEAD=1 (notproton-game-fixes-ahead.sh): the fix is laid down in
 # NotProton's plugins folder for a game Steam does not have yet, so that a game installed or
 # bought later finds it there. Only what goes into that folder: the fix's own folder, fix.txt,
-# the game's note of the row it uses and the shared rows' file with the game in it. Nothing
+# the game's note of the row it uses and the shared rows' file with the game in it (for a fix
+# that is a row of the game's own, gfs_setup below: its DLLs and the game's record). Nothing
 # goes into a prefix or Steam's launch options, which the game does not have yet: the row is
 # switched on once the game is in a Steam library, by the app (RowsByGame), and the tool the
 # game will run under is not asked. Status, install and restore of this part alone; the
 # installer's own way is not asked either, since there is no game folder.
 gfr_ahead() { [ "${MGVF_FIX_AHEAD:-0}" = 1 ]; }
 
+# A fix that needs something beside the row (gfr_also_install) is refused ahead, as NINJA GAIDEN
+# 4's renaming of the game's own files was until 2026-12-08, unless its installer also defines
+# gfr_also_ahead: what of that part goes into NotProton's plugins folder alone, called as
+# "gfr_also_ahead install", "restore" or "status" (which prints the word) after the row's own.
+# Phantom Blade Zero's pipeline cache lays its library and descriptor that way; its switch, a
+# launch option, waits for the game (2026-12-08).
 gfr_main_ahead() {
+  local word
   case "$1" in
-  --status|status) gfr_status ;;
-  --restore|restore|--remove|remove) gfr_restore || return 1; echo "restored" ;;
+  --status|status)
+    word="$(gfr_status)"
+    if [ "$word" = installed ] && declare -F gfr_also_ahead >/dev/null; then word="$(gfr_also_ahead status)"; fi
+    echo "$word" ;;
+  --restore|restore|--remove|remove)
+    gfr_restore || return 1
+    if declare -F gfr_also_ahead >/dev/null; then gfr_also_ahead restore || return 1; fi
+    echo "restored" ;;
   --install|install)
-    if declare -F gfr_also_install >/dev/null; then
+    if declare -F gfr_also_install >/dev/null && ! declare -F gfr_also_ahead >/dev/null; then
       echo "error: this fix needs the game's own files as well, so it cannot be laid down before the game" >&2; return 1
     fi
     gfr_install || return 1
+    if declare -F gfr_also_ahead >/dev/null; then gfr_also_ahead install || return 1; fi
     echo "installed" ;;
   *) echo "error: unknown mode $1" >&2; return 1 ;;
   esac
@@ -438,7 +502,7 @@ gfr_main() {
     # whole (installed or an older build) beside the row is both ways.
     if [ "${GFR_KIND:-load}" = stage ] && [ "$row" != absent ] && [ "$folder" != installed ] && [ "$folder" != outdated ]; then folder=absent; fi
     if [ "$row" != absent ] && [ -n "$folder" ] && [ "$folder" != absent ]; then
-      echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder: install again to keep one" >&2
+      echo "Why: the fix is in place both ways, beside the game and in NotProton's plugins folder" >&2
       echo half
     elif [ "$row" != absent ]; then
       # What the installer itself needs beside the row (a file of the game's renamed): its word.
@@ -468,12 +532,15 @@ gfr_main() {
   # new catalog, and must not move a fix from NotProton's plugins folder into the game's.
   if [ -z "$way" ]; then if gfr_present; then way=plugin; else way=folder; fi; fi
   if [ "$way" = folder ]; then
+    gfr_files_only_refuse "an install beside the game"
     # Beside the game: the row's way goes first, or the fix would load twice.
     gfr_restore || exit 1
     return 0
   fi
   gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
                echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
+  # Files only, with Steam open (the agent, MGVF_FILES_ONLY): refused here if a switch is missing.
+  gfr_files_only_gate
   # One way at a time: what is beside the game goes first.
   folder="$(gfr_folder_word "$script" "$@")"
   if [ -n "$folder" ] && [ "$folder" != absent ]; then
@@ -526,6 +593,8 @@ gfs_setup() {
     np_plugins_setup "$GFR_APPID" "$GFS_PFX" "$GFR_DIR/row.template"
   fi
   GFR_KIND=stage
+  gfr_files_only_gate() { gfs_files_only_gate; }
+  gfr_switches_said() { gfs_with_template np_switches_said; }
   gfr_can() { gfs_can; }
   gfr_present() { gfs_present; }
   gfr_status() { gfs_status; }
@@ -542,7 +611,9 @@ gfs_template() {
 gfs_can() {
   GFR_WHY=""
   if [ -z "$GFR_APPID" ]; then GFR_WHY="the prefix is not one a Steam Play tool keeps, so NotProton has no page for the game"
-  elif [ ! -f "$(dirname "$GFS_PFX")/notproton-build" ]; then GFR_WHY="NotProton does not keep this game's prefix: run the game once with a NotProton tool"
+  # Ahead of the game (MGVF_FIX_AHEAD) there is no prefix yet: the row's DLLs go only into
+  # NotProton's plugins folder, and NotProton copies them into the prefix it makes (2026-12-08).
+  elif ! gfr_ahead && [ ! -f "$(dirname "$GFS_PFX")/notproton-build" ]; then GFR_WHY="NotProton does not keep this game's prefix: run the game once with a NotProton tool"
   elif [ ! -d "$NP_SUPPORT" ]; then GFR_WHY="NotProton's support folder is not there: open NotProton once"
   elif ! np_knows_field stage || ! np_knows_field overrides; then GFR_WHY="the NotProton in Steam does not copy a row's DLLs into a prefix: update NotProton"
   else
@@ -560,25 +631,61 @@ gfs_present() {
 }
 
 gfs_status() {
-  local pair rows
+  local pair rows stale=""
   if ! gfs_present; then echo absent; return; fi
   for pair in ${GFS_FILES[@]+"${GFS_FILES[@]}"}; do
-    cmp -s "${pair%%|*}" "$GFR_DIR/system32/${pair##*|}" || { echo "Why: ${pair##*|} in NotProton's plugins folder is missing or another build" >&2; echo half; return; }
+    [ -f "$GFR_DIR/system32/${pair##*|}" ] || { echo "Why: ${pair##*|} in NotProton's plugins folder is missing" >&2; echo half; return; }
+    cmp -s "${pair%%|*}" "$GFR_DIR/system32/${pair##*|}" || { echo "Why: ${pair##*|} in NotProton's plugins folder is another build: install to update" >&2; stale=1; }
   done
   [ "$(cat "$GFR_DIR/row.template" 2>/dev/null)" = "$(gfs_template)" ] || { echo "Why: the row's template in NotProton's plugins folder is not what this fix writes" >&2; echo half; return; }
   rows="$(np_plugins_status | tail -1)"
   [ "$rows" = installed ] || { echo half; return; }
-  echo installed
+  if [ -n "$stale" ]; then echo outdated; else echo installed; fi
+}
+
+# The files-only gate of a row of the game's own. Its switch is in the template, which the first
+# install writes into the plugins folder; so the gate reads the template from a file of its own,
+# outside that folder, and the install writes nothing before it (until the review of 2026-12-14
+# the template went in first, and a refusal that said "Nothing was changed" had changed it).
+gfs_files_only_gate() {
+  # The agent's Steam-closed install (MGVF_HOST_MUST_BE_CLOSED) goes through the same gate.
+  { [ "${MGVF_FILES_ONLY:-0}" = 1 ] || [ "${MGVF_HOST_MUST_BE_CLOSED:-0}" = 1 ]; } && ! gfr_ahead || return 0
+  local rc=0
+  gfs_with_template np_files_only_gate || rc=$?
+  [ "$rc" = 0 ] || exit "$rc"
+}
+
+# <command> run, in a subshell, with the template this install writes standing for the one in
+# the plugins folder: for the gate, and for --status's switches line before a first install.
+gfs_with_template() {
+  local t rc=0
+  t="$(/usr/bin/mktemp "${TMPDIR:-/tmp}/mgf-row-template.XXXXXX")" || return 1
+  gfs_template > "$t" || { /bin/rm -f "$t"; return 1; }
+  ( np_plugins_setup "$GFR_APPID" "$GFS_PFX" "$t"; "$@" ) || rc=$?
+  /bin/rm -f "$t"
+  return "$rc"
 }
 
 gfs_install() {
   local pair src name sys="$GFS_PFX/drive_c/windows/system32"
   gfs_can || { echo "error: the fix cannot go in by a NotProton row here: $GFR_WHY." >&2; echo "       Nothing was changed." >&2; return 1; }
+  # Files only with a switch missing: refused with 75 before anything is written.
+  gfs_files_only_gate
+  local made=0
+  [ -d "$GFR_DIR" ] || made=1
   /bin/mkdir -p "$GFR_DIR/system32" "$GFR_DIR/stock" || return 1
   gfs_template > "$GFR_DIR/row.template.mgf-new" && mv -f "$GFR_DIR/row.template.mgf-new" "$GFR_DIR/row.template" || return 1
   # Again, now that the template is there: it is what says the game has a record of its own.
   np_plugins_setup "$GFR_APPID" "$GFS_PFX" "$GFR_DIR/row.template"
-  np_plugins_preflight || return 1
+  # Refused here, a folder this install made goes again, so the fix does not read as half in place
+  # (until 2026-12-08 it stayed, with only the template in it).
+  if ! np_plugins_preflight; then
+    if [ "$made" = 1 ]; then
+      /bin/rm -rf "$GFR_DIR"
+      /bin/rmdir "$NP_PLUGINS/mgf-game-fixes" 2>/dev/null || true
+    fi
+    return 1
+  fi
   for pair in ${GFS_FILES[@]+"${GFS_FILES[@]}"}; do
     src="${pair%%|*}"; name="${pair##*|}"
     [ -f "$src" ] || { echo "error: $(basename "$src") is not beside the installer" >&2; return 1; }
@@ -594,6 +701,7 @@ gfs_install() {
 gfs_restore() {
   local pair name sys="$GFS_PFX/drive_c/windows/system32"
   gfs_present || return 0
+  gfr_files_only_refuse "taking the fix out of NotProton's plugins"
   np_plugins_restore || return 1
   # What NotProton copied into the prefix goes with the row: the prefix's own file back where
   # one was kept, else ours out, and Wine loads its builtin again.

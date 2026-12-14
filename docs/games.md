@@ -140,6 +140,32 @@ is not changed, and the one file serves CrossOver 26.3 and Preview 27, whose
 decoder code is the same there. CrossOver's file stays beside it as
 `msmpeg2vdec.dll.mgvf-stock`.
 
+Under NotProton, from 2026-12-08, the runtime and the decoder go in by a
+NotProton row of the game's own instead (`NOTPROTON_MGF_PBZ_DLLS_4115450`, as
+NINJA GAIDEN 3's; the app names this way for every NotProton game): the
+decoder waits in NotProton's plugins folder
+(`mgf-game-fixes/4115450/system32`), NotProton copies it into the prefix's
+`system32` at each start and loads it and the Visual C++ runtime before
+Wine's, and on NotProton's 41303 tool on Rosetta, with the plugin host, the
+Engine fixes row shows the game the CPU, so nothing of the fix is in the
+prefix's registry. Wherever the Engine fixes row does not show the game the
+CPU (any other runner, the FEX side, or 41303 without the plugin host), the
+row's way still writes the CPUID value for `PBZ.exe` into the prefix's
+registry, and reads half until it is there. MacGameFix lays this row, Engine
+fixes and the pipeline cache down before Steam has the game
+(`fixes/game-fixes-ahead.txt`), and switches the rows on once the game is
+installed; the cache's switch follows with the agent's install after the
+first start, except on NotProton's 41428 runner, where the game fell over
+twice while compiling with the cache (2026-12-12) and an install takes the
+switch out. An install made the registry way, as the one played on
+2026-11-25, reads installed and is left as it is while it does. Once it reads
+half (a prefix update puts CrossOver's decoder back, or a catalog brings
+another build of the Engine fixes library), the agent's repair, or an install
+from the window, moves it to the row's way: the registry values go,
+CrossOver's decoder is put back in `system32` and kept in the row's `stock`
+folder for a removal. The row's way has not been played yet; until it has,
+`install-pbz-fix.sh <prefix> install --folder` puts the registry way back.
+
 TSR is the recommended upscaler: played on an M4 Max, it ran better than DLSS
 (as felt in play, not measured). Either way one D3DMetal variable is needed.
 With DLSS available (D3DMetal's default) PBZ turns on NVIDIA's opacity
@@ -197,12 +223,14 @@ On NotProton's 41303 runner on Rosetta, where NotProton loads a Windows DLL
 from a row, the fix has one more part: `rawinput-fix.dll`, loaded by the Game
 fix row (`NOTPROTON_MGF_GAME_FIX=1`) through the line
 `PBZ.exe|mgf-rawinput-fix.dll|user32.dll:GetRawInputDeviceList` of
-`plugins/mgf-game-fixes/4115450/fix.txt`. The game asks
-`GetRawInputDeviceList` twice every 0.25 s from its game thread, and Wine 11.21
-scans every raw input device again inside a call made more than 2,000 ms after
-the last scan. The DLL passes the game's calls on unchanged and makes the same
-size query from a thread of its own every 2 ms, so the scan falls there; it
-rests 1,850 ms after a slow call and stops 3 s after the game's last.
+`plugins/mgf-game-fixes/4115450/fix.txt`. It goes in by either way, the
+registry way or the game's own row, and with the rest of the fix ahead of the
+game, into that same folder. The game asks `GetRawInputDeviceList` twice every
+0.25 s from its game thread, and Wine 11.21 scans every raw input device again
+inside a call made more than 2,000 ms after the last scan. The DLL passes the
+game's calls on unchanged and makes the same size query from a thread of its
+own every 2 ms, so the scan falls there; it rests 1,850 ms after a slow call
+and stops 3 s after the game's last.
 
 Measured on 2026-12-10: without it 588 of 10,066 calls took 1 ms or longer in
 1,357 s (26 a minute, the longest 24.3 ms). With it, three runs, each played
@@ -234,18 +262,23 @@ every call, is not touched. `MGF_RAWINPUT_FIX=0` in the launch options keeps
 the thread from calling.
 
 The DLL writes `rawinput-fix.log` beside itself, in NotProton's
-`plugins/mgf-game-fixes/4115450/`, new at every start. The app's report looks
-for a fix's own log there only for a fix with the row's way, which this one is
-not here: it says the log is not in the game's folder, and the file has to be
-read by hand. The Game fix row is a row new to this fix, so quit Steam before
-installing over an earlier install: with Steam open the install puts the files
-in and leaves the new row off, and the fix reads half until it is installed
-again with Steam closed. Wine has the cause fixed from 11.22 (`c63da7c412`); a
-runner built from that needs no DLL. In a CrossOver bottle, under another
-runner or tool, with a NotProton that loads no DLL from a row, or where
-NotProton's plugins folder has a Game fix loader or record that MacGameFix did
-not put there, this part is left out, the install says so, and the fix reads
-installed without it.
+`plugins/mgf-game-fixes/4115450/`, new at every start. The Game fix row is a
+row new to this fix, so quit Steam before installing over an earlier install:
+with Steam open the install puts the files in and leaves the new row off, and
+the fix reads half until it is installed again with Steam closed. The menu-bar
+agent waits for Steam and NotProton to be closed before it installs. Wine has
+the cause fixed from 11.22 (`c63da7c412`); a runner built from that needs no
+DLL.
+
+In a CrossOver bottle, anywhere but NotProton's 41303 runner on Rosetta with
+its plugin host, with a NotProton in Steam that loads no Windows DLL from a
+row, or with a Game fix loader or record in NotProton's plugins folder that
+MacGameFix did not put there, this part is left out, the install says so, and
+the fix reads installed without it. The install does not ask which tool Steam
+runs the game under. NotProton offers the Engine fixes row only on its Rosetta
+tools, but the Game fix row also under its CrossOver 26 tool: a game mapped to
+that tool after the install loads the raw-input DLL there, untested, without
+the Engine fixes row.
 
 ## Beast of Reincarnation needs CrossOver Preview
 
@@ -283,11 +316,30 @@ the game reaches its menu with every video missing; MacGameVideoFix staged the
 codec for it, which this app does not do. CrossOver Preview 27 ships what it
 needs: its own GStreamer opens the WebM and VideoToolbox decodes the VP9.
 
-The fix itself does three things, all in the game folder. It answers the game's
-question about a VP9 decoder, which a Windows install answers with a codec pack.
-It renames `dstoragecore.dll`, so DirectStorage is off, and removing the fix
-renames it back. And it repairs two faults in how D3DMetal 4 handles D3D12
+The fix itself does three things. It answers the game's question about a VP9
+decoder, which a Windows install answers with a codec pack. It turns
+DirectStorage off. And it repairs two faults in how D3DMetal 4 handles D3D12
 fences, without which the game runs with sound and never draws a frame.
+
+From 2026-12-08 the fix's DLL turns DirectStorage off itself, whichever way it
+is in: it answers the game's DirectStorage calls with `E_NOTIMPL` and no factory,
+which is what DirectStorage answered in every run logged so far, all of them
+made with its core, `DirectStorage/dstoragecore.dll`, disabled. On NotProton the
+fix goes in by the Game fix row and nothing is put in or renamed in the game
+folder, so a file verification in Steam cannot undo it and the fix can be laid
+down before Steam has the game. The game has not yet been played with the core
+in place.
+
+Beside the game, on CrossOver, the fix is a `dstorage.dll` in the game folder,
+and the installer also renames `DirectStorage/dstoragecore.dll`; removing the
+fix renames it back. Until 2026-12-08 it looked for `dstoragecore.dll` in the
+game folder itself, where Steam's copy of the game has none, so it never renamed
+anything there.
+
+A file named `ng4-keep-dstorage.txt` beside the fix's DLL passes the game's
+calls on to DirectStorage. That turns DirectStorage on only where its core is in
+place: not beside the game once the installer has renamed it. By the row the
+DLL is in `~/Library/Application Support/notproton/plugins/mgf-game-fixes/2627260/`.
 
 Measured on 2026-10-14: on CrossOver Preview 27 through NotProton, with D3DMetal
 4.0b3 and Metal 4 on, the intro video played and the menu came up. The same
@@ -353,11 +405,18 @@ Measured on 2026-11-18 on an M4 Max, from Metal's own record of the game:
 1,123 shaders compiled in 222 seconds of play before, 70 of those seconds with
 a frame more than 50 ms late; 6 compiled and 1,092 taken from the cache in 158
 seconds after, 21 seconds with a frame that late. Compiling took 272 seconds.
-The games row reads **Needs repair** once macOS, the runner or the game is
-not what the shaders were compiled with: install again. It cannot be marked
+The games row reads **Compile again** once macOS, the game, NotProton's
+runner, D3DMetal or MacGameFix's list is not what the shaders were compiled
+with, says which under it, and has *Compile Again…*. Before the game was
+started once with NotProton, or with a runner that has no D3DMetal, the row says
+so instead, with no button. The CrossOver tab lists the game as *Works only with
+NotProton*. It cannot be marked
 Keep, so the agent never starts those minutes of compiling by itself while you
-may be about to play. While it compiles, the
-window shows a bar with the percentage, and a notification says when the game
+may be about to play. *Compile Shaders…* asks first, with how long it takes,
+and says so at once when the game is open or less than about 3 GB is free in
+~/Library/Caches. While it compiles, the game's row shows the step and a bar
+with the percentage, and *Stop* until the shaders are put in place, which
+leaves everything the game reads as it was; a notification says when the game
 is ready (see [A fix that takes minutes](app.md#a-fix-that-takes-minutes)).
 
 ## God of War: the specks without the solid grass
@@ -476,7 +535,8 @@ nothing goes beside the app.
   it applied* on, the agent says it once for that build, with no failure and
   no report, and the menu bar counts the game to review. Steam's verify should
   put CD PROJEKT's executable back (not tried), and the fix installs from there.
-- **Asked first.** *Install Selected* asks before it changes the app, as
+- **Asked first.** Installing it, with Game fixes in Improvements or the
+  notice's *Install*, asks before it changes the app, as
   turning on the Wine modules in a CrossOver app does, and so does turning on
   *Keep it applied*, since the agent then changes the app in the background. macOS may ask you to
   allow MacGameFix under System Settings › Privacy & Security › App

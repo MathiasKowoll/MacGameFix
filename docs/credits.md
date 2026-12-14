@@ -94,6 +94,10 @@ Whose work each part of MacGameFix stands on, in detail. The short list is in th
   play F1 25's fix starts and does not include.
 - **[BUKOWSKIREAL](https://github.com/BUKOWSKIREAL)** reported that an
   improvement never installed read as outdated (#50).
+- **[Cuteshy](https://github.com/Cuteshy)** ([issue 363](https://github.com/MathiasKowoll/MacGameFix/issues/363))
+  found why the three Utawarerumono games stop at start on CrossOver 25 and
+  later (Wine's IME answers 1 where they need 0), and made the NotProton row
+  that patches it, with which all three started.
 - **Everyone who opened an issue**: a report of a game that does not work, of
   one that does, of settings that felt right, is what the lists here are made
   from.

@@ -3,9 +3,9 @@
  * build-controls.sh runs it with a stand-in for a Bluetooth DualSense at location 00c0ffee, as it
  * runs mmdevapi.c. It has mmdevapi list the outputs, as a game's audio does before the game looks
  * for its pad's, then asks SetupAPI for the present audio render interfaces and each one's base
- * container id, as Nioh 3 does.
- * 0: one interface has {00C0FFEE-27F2-4948-9654-152804AF6378}, every interface has a container
- *    and a path \\?\SWD#MMDEVAPI#...
+ * container id, as Nioh 3 does, and each one's class, as Ghost of Tsushima does (issue 380).
+ * 0: one interface has {00C0FFEE-27F2-4948-9654-152804AF6378}, every interface has a container,
+ *    the class AudioEndpoint and a path \\?\SWD#MMDEVAPI#...
  * 2: no interface has that container (CodeWeavers' files with nothing done: SetupAPI lists no
  *    audio endpoint at all).
  * 1: something else went wrong; the line it prints says what.
@@ -20,6 +20,9 @@
 #include <setupapi.h>
 #include <stdio.h>
 
+#ifndef SPDRP_CLASS
+#define SPDRP_CLASS 0x07
+#endif
 #ifndef SPDRP_BASE_CONTAINERID
 #define SPDRP_BASE_CONTAINERID 0x24
 #endif
@@ -47,7 +50,7 @@ int main(void)
     {
         union { SP_DEVICE_INTERFACE_DETAIL_DATA_W detail; BYTE bytes[1024]; } path;
         SP_DEVINFO_DATA device = {sizeof(device)};
-        WCHAR container[64] = {0};
+        WCHAR container[64] = {0}, class[64] = {0};
 
         path.detail.cbSize = sizeof(path.detail);
         if (!SetupDiGetDeviceInterfaceDetailW(set, &iface, &path.detail, sizeof(path), NULL, &device))
@@ -57,6 +60,9 @@ int main(void)
         if (!SetupDiGetDeviceRegistryPropertyW(set, &device, SPDRP_BASE_CONTAINERID, NULL, (BYTE *)container,
                                                sizeof(container), NULL) || container[0] != '{')
             return printf("interface %lu has no container: %lu\n", i, GetLastError()), 1;
+        if (!SetupDiGetDeviceRegistryPropertyW(set, &device, SPDRP_CLASS, NULL, (BYTE *)class, sizeof(class), NULL)
+                || lstrcmpW(class, L"AudioEndpoint"))
+            return printf("interface %lu has the class \"%ls\": %lu\n", i, class, GetLastError()), 1;
         if (!lstrcmpiW(container, wanted)) found++;
         listed++;
     }

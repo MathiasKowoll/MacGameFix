@@ -11,9 +11,9 @@ It is a fix being tested, played on one Mac. If that is not acceptable to you, d
 # Before you install
 
 - Start EA SPORTS FC 27 once from Steam, so NotProton makes the game's prefix and the EA app installs in it. No game starts yet; stop it from Steam and go on.
-- The game must be on NotProton's runner for CrossOver Preview 41303, on Rosetta. The fix loads its libraries through NotProton's plugin host, which NotProton has from 1.3.0: update NotProton if yours is older; without the plugin host the install stops.
+- The game must be on NotProton's runner for CrossOver Preview 41428 (or 41303), on Rosetta. The fix loads its libraries through NotProton's plugin host, which NotProton has from 1.3.0: update NotProton if yours is older; without the plugin host the install stops.
 - Download **FC 27 Live Editor** from its author (xAranaktu), the version made for your version of the game, and unpack it. MacGameFix does not download it or look for it: the install **asks you for that folder**, the one that holds `Launcher.exe` and `FCLiveEditor.DLL`, and copies it.
-- Quit Steam before you install: it writes the launch options when it quits.
+- Steam has to be closed for the first install, since it writes the launch options when it quits: MacGameFix offers to quit it, and after the install **Before you play** has **Open Steam Again**.
 
 # The first start
 
@@ -61,11 +61,13 @@ Choose **The mod tool's window** to look at the launcher's settings before a ses
 Updating it is by hand, as installing it was. When the game updates, Live Editor needs its matching version:
 
 1. Download the new version from its author and unpack it.
-2. Quit the game and Steam, and install this fix again from MacGameFix. It asks for the folder again: choose the new one. Cancel keeps the Live Editor in use.
+2. Quit the game, and in MacGameFix's Games press **Install Again…** (or **Choose New Live Editor…**) on the game's row. It asks for the folder again: choose the new one. Cancel changes nothing, and the Live Editor in use stays.
 
 The copy that was in use is kept once, as `LiveEditor.previous` beside the new one, in `~/Library/Application Support/MacGameFix/fc27-live-editor`: Lua scripts or anything else you kept inside the old folder are there.
 
-Because it asks you for a folder, MacGameFix never installs this fix again by itself after a game update, as it does with other fixes: it is yours to do.
+Because it asks you for a folder, MacGameFix never installs this fix again by itself after a game update, as it does with other fixes: it is yours to do. It tells you when: after a game update the row reads **Needs a new Live Editor**, with **Live Editor's Page** beside **Choose New Live Editor…**; with the menu bar on, MacGameFix posts a notification once and its menu says **Needs you: EA SPORTS FC 27…**; and at Play the window that opens with the game says that the game updated after Live Editor was installed, and says it again when the game ends. Choosing the folder already in use again does not end it: only a new Live Editor does.
+
+This starts with the first Live Editor folder you choose from MacGameFix's window from this version on: an install from before has no note of the game's version.
 
 Until Live Editor has a version for a new game update, the game does not start with it. Steam's game properties let you choose when the game updates.
 

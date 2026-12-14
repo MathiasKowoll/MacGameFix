@@ -10,9 +10,10 @@
 // SetupAPI reads all of this from the registry, so it is written there, with ntdll.so's own
 // registry calls, when mmdevapi asks the driver about an endpoint (audio.c: it asks one question
 // of each endpoint every time it lists them):
-//   Enum\SWD\MMDEVAPI\<id>: ClassGUID, and ContainerId: the USB output's (audio.c), or the
-//     computer's, {00000000-0000-0000-FFFF-FFFFFFFFFFFF}, which Windows gives an endpoint that is
-//     part of no other device;
+//   Enum\SWD\MMDEVAPI\<id>: ClassGUID; Class, AudioEndpoint, which SPDRP_CLASS reads; and
+//     ContainerId: the USB output's (audio.c), or the computer's,
+//     {00000000-0000-0000-FFFF-FFFFFFFFFFFF}, which Windows gives an endpoint that is part of no
+//     other device;
 //   Control\DeviceClasses\<interface>\##?#SWD#MMDEVAPI#<id>#<interface>: DeviceInstance; under
 //     "#", SymbolicLink, \\?\SWD#MMDEVAPI#<id>#<interface> (a path ActivateAudioInterfaceAsync
 //     takes); under "#\Control", Linked = 1.
@@ -172,6 +173,9 @@ void mgf_endpoint_listed(const wine_guid *guid, int flow, const wine_guid *conta
         else
             snprintf(text, sizeof(text), "{00000000-0000-0000-FFFF-FFFFFFFFFFFF}");
         set_text(key, "ClassGUID", endpoint_class);
+        // SPDRP_CLASS reads the class's name from here, not from ClassGUID: Ghost of Tsushima keeps
+        // only the devices of the pad's container whose class is AudioEndpoint (issue 380).
+        set_text(key, "Class", "AudioEndpoint");
         set_text(key, "ContainerId", text);
         close_handle(key);
     }

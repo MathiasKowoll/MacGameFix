@@ -29,6 +29,11 @@
 #
 # Anything else Steam runs through the tool goes through unchanged.
 #
+# Each Live Editor is made for one version of the game. The install writes installed-for.txt beside
+# this script when a Live Editor folder is chosen, with FC27.exe's size and time; when FC27.exe is
+# not that file any more, Steam updated the game since, and fc27-le-run.cmd says so in its window at
+# this Play, when the player is looking (FC27_UPDATED). No dialog, and the start goes on as ever.
+#
 # Each start with Live Editor also asks EA's content server for the newest squads, in the
 # background so the game is not held up: fc27-squads.pl adds them to the game's saved squads
 # when EA has new ones, and leaves its notes in fc27-squads.log beside this script.
@@ -65,6 +70,17 @@ fi
 config="${STEAM_COMPAT_DATA_PATH:-}/pfx/drive_c/FC 27 Live Editor/le_config.json"
 if [ -f "$config" ] && [ "$opens" != window ]; then
   /usr/bin/perl -0pi -e 's/("dll_inject_delay"\s*:\s*)(\d+)/$1 . ($2 < 1000 ? 1000 : $2)/e; s/("auto_inject"\s*:\s*)false/${1}true/' "$config"
+fi
+
+# The game updated after this Live Editor was chosen: FC27.exe in Steam's folder for the game, or in
+# the one the install saw, is not the file installed-for.txt names.
+marker="$here/installed-for.txt"
+if [ -r "$marker" ]; then
+  was="$(sed -n 's/^exe = //p' "$marker" | head -1)"
+  folder="${STEAM_COMPAT_INSTALL_PATH:-}"
+  [ -f "$folder/FC27.exe" ] || folder="$(sed -n 's/^folder = //p' "$marker" | head -1)"
+  now="$(stat -L -f '%z %m' "$folder/FC27.exe" 2>/dev/null)"
+  if [ -n "$was" ] && [ -n "$now" ] && [ "$was" != "$now" ]; then export NOTPROTON_ENV_FC27_UPDATED=1; fi
 fi
 
 # A path as the prefix sees it: anything outside it is under Z:.

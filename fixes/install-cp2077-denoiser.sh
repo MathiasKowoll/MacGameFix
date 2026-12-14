@@ -148,7 +148,7 @@ decide() {
       STATE=installed; WHY=""
     else
       STATE=broken
-      WHY="The executable is patched and its signature does not verify; installing again starts from the original MacGameFix kept."
+      WHY="The executable is patched and its signature does not verify."
     fi
   elif [ "$BY" = hand ]; then
     STATE=half
@@ -181,7 +181,9 @@ case "$MODE" in
     case "$STATE" in absent|norecipe) answer=blocked; WHY="$UNDER" ;; esac
   fi
   # The app shows the reason beside a row it cannot install; never a state word.
-  [ -z "$WHY" ] || echo "Why: $WHY"
+  # Not for a plain missing recipe: the window says that, with the build and that a catalog
+  # update brings it. The install's refusal still says $WHY.
+  [ -z "$WHY" ] || [ "$answer" = norecipe ] || echo "Why: $WHY"
   echo "$answer"
   exit 0
   ;;

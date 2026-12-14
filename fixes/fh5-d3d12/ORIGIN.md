@@ -31,3 +31,9 @@ of a `d3d12.dll` beside it: it hooks D3DMetal's `D3D12CreateDevice` and
 `setsockopt` for the Xbox UDP socket (the two answers `../fh5-netfix.c` gives by
 standing in for the file). `build-fh5-plugin.sh` builds `fh5-plugin.dll` that way.
 Without the switch the proxy's code is what it was.
+
+MacGameFix's own addition to that build (2026-12-08): `fh5_signin_values` in
+`d3d12.c` writes the two WebView2 values the Xbox sign-in page needs into the
+user's registry at the game's start, where they are absent, with ntdll alone, so
+a fix laid down before its game (`../notproton-game-fixes-ahead.sh`) needs nothing
+of the prefix. The proxy build does not carry it: its installer writes them.

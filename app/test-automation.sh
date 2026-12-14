@@ -54,14 +54,14 @@ has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 # a fake NotProton runner of a build the catalog carries, with both sides, and
 # one of a build it does not.
 echo "== the Wine modules"
-RUNNER="$SUPPORT/notproton/runners/crossover-27.0.0.41069-fex/CrossOver"
+RUNNER="$SUPPORT/notproton/runners/crossover-27.0.0.41073-fex/CrossOver"
 OTHER="$SUPPORT/notproton/runners/crossover-27.0.0.1-fex/CrossOver"
 for side in x86_64 aarch64; do mkdir -p "$RUNNER/lib/wine/$side-unix" "$RUNNER/lib/wine/$side-windows"; done
 mkdir -p "$OTHER/lib/wine/x86_64-unix"
 printf 'x wine-11.17-8909 x' > "$RUNNER/lib/wine/x86_64-unix/ntdll.so"
 printf 'x wine-11.17-8909 x' > "$OTHER/lib/wine/x86_64-unix/ntdll.so"
 mkdir -p "$RUNNER/etc" "$OTHER/etc"
-printf '"BuildTag" = "cxpreview-20261006-rc2"\n' > "$RUNNER/etc/CrossOver.conf"
+printf '"BuildTag" = "cxpreview-20261015-rc1"\n' > "$RUNNER/etc/CrossOver.conf"
 printf '"BuildTag" = "cxpreview-20261099-rc1"\n' > "$OTHER/etc/CrossOver.conf"
 ENGINE_FILES="x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-windows/hidclass.sys x86_64-unix/winecoreaudio.so
   x86_64-unix/winebus.so aarch64-windows/winebus.sys aarch64-windows/mmdevapi.dll aarch64-windows/hidclass.sys
@@ -71,52 +71,75 @@ ENGINE_FILES="x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-wind
   aarch64-windows/xinput1_3.dll aarch64-windows/xinput1_4.dll aarch64-windows/xinput9_1_0.dll aarch64-windows/xinputuap.dll"
 for f in $ENGINE_FILES; do echo "CodeWeavers' $f" > "$RUNNER/lib/wine/$f"; done
 engine() { "$BIN" --engine-report 2>&1 | grep -F "runner · CrossOver Preview $1 |" || true; }
-check 'has "$(engine 20261006)" "| fex | absent"' "a runner of a carried build, both sides, is absent, named by its Preview's date"
+check 'has "$(engine 20261015)" "| fex | absent"' "a runner of a carried build, both sides, is absent, named by its Preview's date"
 check 'has "$(engine 20261099)" "noModules"' "a runner of a build with no modules says so"
-# 20261006 is an older Preview: its modules are kept (engine/support.json), not maintained.
-check 'has "$(engine 20261006)" "| kept" && ! has "$(engine 20261099)" "| kept"' "a runner of a Preview that is only kept says so, and one with no modules does not"
-# 20261111 (41303): NotProton's runner and the CrossOver Preview app are both maintained
-# (2026-11-28: the latest Preview's app is maintained like the stable one's; it was only
-# kept, under engine/support.json's appsKept, from 2026-11-26).
-KR="$SUPPORT/notproton/runners/crossover-27.0.0.41303-fex/CrossOver"
+# 20261015 (41073) is an older Preview: its modules are kept (engine/support.json) for its NotProton
+# runner alone, not maintained.
+check 'has "$(engine 20261015)" "| kept" && ! has "$(engine 20261099)" "| kept"' "a runner of a Preview that is only kept says so, and one with no modules does not"
+# 20261211 (41428): NotProton's runner and the CrossOver Preview app are both maintained (the latest
+# Preview's app since 2026-11-28; from 2026-12-08 the only CrossOver app that is). 20261111 (41303),
+# the Preview before it, is kept from 2026-12-12: its runner says so.
+KR="$SUPPORT/notproton/runners/crossover-27.0.0.41428-fex/CrossOver"
+OR="$SUPPORT/notproton/runners/crossover-27.0.0.41303-fex/CrossOver"
 KA="$MACGAMEFIX_HOME/Applications/CrossOver Preview Latest.app"; KX="$KA/Contents/SharedSupport/CrossOver"
-for root in "$KR" "$KX"; do
+for root in "$KR" "$KX" "$OR"; do
   mkdir -p "$root/lib/wine/x86_64-unix" "$root/etc"
-  printf 'x wine-11.21-1 x' > "$root/lib/wine/x86_64-unix/ntdll.so"
-  printf '"BuildTag" = "cxpreview-20261111-rc1"\n' > "$root/etc/CrossOver.conf"
+  printf 'x wine-11.23-1 x' > "$root/lib/wine/x86_64-unix/ntdll.so"
+  printf '"BuildTag" = "cxpreview-20261211-rc1"\n' > "$root/etc/CrossOver.conf"
 done
-/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 27.0.0.41303' "$KA/Contents/Info.plist" >/dev/null
+printf 'x wine-11.21-1 x' > "$OR/lib/wine/x86_64-unix/ntdll.so"
+printf '"BuildTag" = "cxpreview-20261111-rc1"\n' > "$OR/etc/CrossOver.conf"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 27.0.0.41428' "$KA/Contents/Info.plist" >/dev/null
 KREP="$("$BIN" --engine-report 2>&1)"
-krunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261111 |" || true)"
-kapp="$(printf '%s\n' "$KREP" | grep -F "CrossOver Preview 20261111" | grep -v -F "runner ·" || true)"
-check '[ -n "$krunner" ] && ! has "$krunner" "| kept" && [ -n "$kapp" ] && ! has "$kapp" "| kept"' "41303: NotProton's runner and the CrossOver Preview app are both maintained"
-rm -rf "$KA" "$SUPPORT/notproton/runners/crossover-27.0.0.41303-fex"
+krunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261211 |" || true)"
+kapp="$(printf '%s\n' "$KREP" | grep -F "CrossOver Preview 20261211" | grep -v -F "runner ·" || true)"
+orunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261111 |" || true)"
+check '[ -n "$krunner" ] && ! has "$krunner" "| kept" && [ -n "$kapp" ] && ! has "$kapp" "| kept"' "41428: NotProton's runner and the CrossOver Preview app are both maintained"
+check '! has "$kapp" "not kept up"' "and the CrossOver Preview app is kept up"
+check 'has "$orunner" "| kept"' "41303, the Preview before it, is kept"
+# MacGameFix keeps up the latest CrossOver Preview alone (the user, 2026-12-08): the bundle has no
+# modules for the stable CrossOver 26.3, and 41073's are for its NotProton runner, not its app. Each
+# such app says so, with nothing to install.
+K26="$MACGAMEFIX_HOME/Applications/CrossOver.app"; K73="$MACGAMEFIX_HOME/Applications/CrossOver Preview Old.app"
+for app in "$K26" "$K73"; do mkdir -p "$app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix" "$app/Contents/SharedSupport/CrossOver/etc"; done
+printf 'x wine-11.0-1 x' > "$K26/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/ntdll.so"
+printf 'x wine-11.17-8909 x' > "$K73/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/ntdll.so"
+printf '"BuildTag" = "cxpreview-20261015-rc1"\n' > "$K73/Contents/SharedSupport/CrossOver/etc/CrossOver.conf"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 26.3.0.39832' "$K26/Contents/Info.plist" >/dev/null
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 27.0.0.41073' "$K73/Contents/Info.plist" >/dev/null
+KREP="$("$BIN" --engine-report 2>&1)"
+k26="$(printf '%s\n' "$KREP" | grep -F "CrossOver 26.3 |" | grep -v -F "runner ·" || true)"
+k73="$(printf '%s\n' "$KREP" | grep -F "CrossOver Preview 20261015 |" | grep -v -F "runner ·" || true)"
+check '[ -n "$k26" ] && has "$k26" "| not kept up" && has "$k26" "| controls noModules"' "the bundle keeps nothing up for a CrossOver 26.3 app: not kept up, nothing to install"
+check '[ -n "$k73" ] && has "$k73" "| not kept up" && has "$k73" "| controls noModules"' "nor for an app of the older Preview whose runner it keeps"
+rm -rf "$KA" "$K26" "$K73" "$SUPPORT/notproton/runners/crossover-27.0.0.41428-fex" "$SUPPORT/notproton/runners/crossover-27.0.0.41303-fex"
 "$BIN" --engine-install "$RUNNER" >/dev/null 2>&1 || true
 same=1
 for f in $ENGINE_FILES; do
-  cmp -s "$RUNNER/lib/wine/$f" "$HERE/MacGameFix.app/Contents/Resources/engine-27.0.0.41069-$(printf '%s' "$f" | tr / -)" || same=0
+  cmp -s "$RUNNER/lib/wine/$f" "$HERE/MacGameFix.app/Contents/Resources/engine-27.0.0.41073-$(printf '%s' "$f" | tr / -)" || same=0
 done
-check '[ "$same" = 1 ] && has "$(engine 20261006)" "installed"' "installing puts both sides' modules in"
-check '[ "$(cat "$SUPPORT/MacGameFix/engine-backup/crossover-27.0.0.41069-fex/x86_64-windows/winebus.sys")" = "CodeWeavers'"'"' x86_64-windows/winebus.sys" ]' "and keeps CrossOver's own"
+check '[ "$same" = 1 ] && has "$(engine 20261015)" "installed"' "installing puts both sides' modules in"
+check '[ "$(cat "$SUPPORT/MacGameFix/engine-backup/crossover-27.0.0.41073-fex/x86_64-windows/winebus.sys")" = "CodeWeavers'"'"' x86_64-windows/winebus.sys" ]' "and keeps CrossOver's own"
 printf 'x wine-11.0-1 x' > "$RUNNER/lib/wine/x86_64-unix/ntdll.so"
-check 'has "$(engine 20261006)" "noModules"' "a runner whose Wine is not the build's is refused"
+check 'has "$(engine 20261015)" "noModules"' "a runner whose Wine is not the build's is refused"
 printf 'x wine-11.17-8909 x' > "$RUNNER/lib/wine/x86_64-unix/ntdll.so"
 # A development build left in a runner is neither CrossOver's nor ours: installing
 # again replaces it and keeps CrossOver's own as it was.
 echo "a development build" > "$RUNNER/lib/wine/x86_64-unix/winebus.so"
 "$BIN" --engine-install "$RUNNER" >/dev/null 2>&1 || true
-check '[ "$(cat "$SUPPORT/MacGameFix/engine-backup/crossover-27.0.0.41069-fex/x86_64-unix/winebus.so")" = "CodeWeavers'"'"' x86_64-unix/winebus.so" ] && has "$(engine 20261006)" "installed"' "a development build in a module's place does not replace CrossOver's own kept file"
+check '[ "$(cat "$SUPPORT/MacGameFix/engine-backup/crossover-27.0.0.41073-fex/x86_64-unix/winebus.so")" = "CodeWeavers'"'"' x86_64-unix/winebus.so" ] && has "$(engine 20261015)" "installed"' "a development build in a module's place does not replace CrossOver's own kept file"
 "$BIN" --engine-remove "$RUNNER" >/dev/null 2>&1 || true
-check '[ "$(cat "$RUNNER/lib/wine/aarch64-unix/winecoreaudio.so")" = "CodeWeavers'"'"' aarch64-unix/winecoreaudio.so" ] && [ "$(cat "$RUNNER/lib/wine/x86_64-unix/winebus.so")" = "CodeWeavers'"'"' x86_64-unix/winebus.so" ] && has "$(engine 20261006)" "absent"' "removing puts CrossOver's own back"
+check '[ "$(cat "$RUNNER/lib/wine/aarch64-unix/winecoreaudio.so")" = "CodeWeavers'"'"' aarch64-unix/winecoreaudio.so" ] && [ "$(cat "$RUNNER/lib/wine/x86_64-unix/winebus.so")" = "CodeWeavers'"'"' x86_64-unix/winebus.so" ] && has "$(engine 20261015)" "absent"' "removing puts CrossOver's own back"
 # A CrossOver without one of the files: removing takes ours out again.
 rm -f "$RUNNER/lib/wine/aarch64-unix/winebus.so"
 "$BIN" --engine-install "$RUNNER" >/dev/null 2>&1 || true
 "$BIN" --engine-remove "$RUNNER" >/dev/null 2>&1 || true
-check '[ ! -e "$RUNNER/lib/wine/aarch64-unix/winebus.so" ] && has "$(engine 20261006)" "absent"' "a file CrossOver did not have is taken out again"
+check '[ ! -e "$RUNNER/lib/wine/aarch64-unix/winebus.so" ] && has "$(engine 20261015)" "absent"' "a file CrossOver did not have is taken out again"
 rm -rf "$SUPPORT/notproton"
 
 # A catalog with one fake fix: a marker in the game folder, or a failure when
-# the folder holds FAIL.
+# the folder holds FAIL; with NOCARRIER, --status gives no word, and says why with
+# what the file holds, on an "error:" line as the installers do, when it holds anything.
 RES="$T/res"
 mkdir -p "$RES"
 cat > "$RES/install-fake.sh" <<'SH'
@@ -125,6 +148,13 @@ cat > "$RES/install-fake.sh" <<'SH'
 dir="$1"
 case "${2:-}" in
   --status)
+    if [ -f "$dir/NOCARRIER" ]; then
+      if [ -s "$dir/NOCARRIER" ]; then
+        echo "error: $(cat "$dir/NOCARRIER")" >&2
+        echo "       Set MGVF_CX to its CrossOver folder. Nothing was changed." >&2
+      fi
+      exit 1
+    fi
     if [ ! -f "$dir/fixed.marker" ]; then echo absent
     elif [ "$(cat "$dir/fixed.marker")" = 2 ]; then echo installed
     else echo outdated; fi
@@ -310,6 +340,20 @@ echo "== an older build of a fix"
 printf '{"kept":[{"name":"Fake Game","folder":"%s"}],"updates":false}' "$GAME" > "$SUPPORT/MacGameFix/automatic.json"
 echo 1 > "$GAME/fixed.marker"; steam 7 4
 check 'has "$(agent)" "ok Fake Game: The fix is updated to the newer build." && [ "$(cat "$GAME/fixed.marker")" = 2 ]' "an older build in the game folder is replaced with the catalog's"
+
+echo "== an installer that gives no word"
+# As FH6's did on 2026-12-12, when its prefix named a runner NotProton had replaced: the reason is
+# the installer's own, not that nothing was found in the game folder.
+printf 'could not identify the CrossOver/NotProton runner for this prefix' > "$GAME/NOCARRIER"; steam 8 4
+OUT="$(agent)"
+check 'has "$OUT" "FAILED Fake Game: The installer stopped before it could check the fix; the report has its reason." && ! has "$(echo "$OUT" | sed -n "/^FAILED/p")" "MGVF_CX"' "the agent says the installer stopped, not that nothing was found, and keeps its words for the report"
+REPORT="$(echo "$OUT" | sed -n 's/^report //p' | /usr/bin/python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.stdin.read()))')"
+check 'has "$REPORT" "error: could not identify the CrossOver/NotProton runner" && has "$REPORT" "Set MGVF_CX to its CrossOver folder."' "and its report holds the installer's error with the line under it"
+check 'has "$("$BIN" --games-rows 2>&1)" "The installer stopped before it could check the fix here." && ! has "$("$BIN" --games-rows 2>&1)" "ride on"' "and the window says so beside the game"
+: > "$GAME/NOCARRIER"; steam 9 4
+check 'has "$(agent)" "FAILED Fake Game: The installer found nothing in the game folder for the fix to ride on."' "one that says nothing keeps the general reason"
+rm -f "$GAME/NOCARRIER"; steam 10 4
+check 'has "$(agent)" "ok Fake Game: The fix is in place."' "and once it answers again, the fix in place is said"
 
 echo "== a fix that writes registry keys, into more than one prefix"
 KEYS="$SUPPORT/Steam/steamapps/common/Fake Keys"; KEYS2="$T/elsewhere/Fake Keys"
@@ -749,6 +793,12 @@ FXB="$(cat "$T/fix-bottle.md" 2>/dev/null || true)"
 OUT="$(fixform --fix-works-url "Fake Fixed")"
 check 'has "$FXB" "- Runs in: a Steam Play prefix (~/Library/Application Support/Steam/steamapps/compatdata/5151/pfx); another CrossOver bottle whose Steam lists its library, not named here" && has "$FXB" "- In: Steam Play prefix (5151), another CrossOver bottle whose Steam lists its library, not named here" && ! has "$FXB" "Other Title"' "a bottle whose Steam lists the game's library, and holds another game, is counted in the report and not named"
 check '! has "$OUT" "Other Title" && has "$OUT" "runs: A NotProton runner" && has "$OUT" ", catalog 4000000002; NotProton runner · CrossOver Preview 20261006 (27.0.0.41069, D3DMetal 4.0b3); macOS "' "and it changes neither where the form says the game runs nor the versions"
+# With no prefix of its own yet, the game is still the Steam of macOS's, played with NotProton (the user,
+# 2026-12-08): the form says so, as Games lists it, and not "A CrossOver bottle" from the bottle alone.
+mv "$SUPPORT/Steam/steamapps/compatdata/5151" "$T/compat-5151"
+OUT="$(fixform --fix-works-url "Fake Fixed")"
+mv "$T/compat-5151" "$SUPPORT/Steam/steamapps/compatdata/5151"
+check 'has "$OUT" "runs: A NotProton runner" && ! has "$OUT" "A CrossOver bottle" && ! has "$OUT" "BAD"' "a game the Steam of macOS has, with no prefix yet and a bottle whose Steam lists its library, runs in a NotProton runner"
 rm -rf "$OB"
 fixlog "a fix log line long enough that two hundred of them are more than an issue link carries"
 OUT="$(fixform --fix-works-url "Fake Fixed")"
@@ -855,7 +905,12 @@ json.dump({"version": 4000000010, "minimumApp": "1.5.0",
            "files": {n: hashlib.sha256(open(os.path.join(res, n), "rb").read()).hexdigest() for n in names}},
           open(os.path.join(res, "modules.json"), "w"))
 PY
+# A module with an extended attribute of its own, which --make-catalog copies with the file: without
+# ditto's --noextattr it would go into modules.zip as an AppleDouble "._" entry beside the file.
+xattr -w com.macgamefix.test 1 "$RESM/engine-27.0.0.41069-x86_64-windows-winebus.sys"
 "$BIN" --make-catalog "$T/mrelease" --key "$T/test.key" --from "$RESM" >/dev/null
+# No AppleDouble "._" entry beside each file (the released modules.zip of 2.0.2 carried 118).
+check '[ -f "$T/mrelease/modules.zip" ] && /usr/bin/unzip -Z1 "$T/mrelease/modules.zip" | grep -q "x86_64-windows-winebus.sys" && ! /usr/bin/unzip -Z1 "$T/mrelease/modules.zip" | grep -q "\._"' "modules.zip carries no AppleDouble entries, even for a file with an extended attribute"
 cp "$T/release2/"catalog.* "$T/mrelease/"
 modagent() { MACGAMEFIX_CATALOG_SOURCE="$T/mrelease" MACGAMEFIX_CATALOG_PUBKEY="$PUB" "$BIN" --agent-once 2>&1; }
 mdue() { /usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" <<'PY'
@@ -907,6 +962,54 @@ for f in $MODS; do echo "CodeWeavers' $f" > "$APPDIR/Contents/SharedSupport/Cros
 settings false "[\"$R1\", \"$APPDIR/Contents/SharedSupport/CrossOver\"]" "[]"
 OUT="$(modagent)"
 check 'has "$OUT" "needs the DualSense controllers improvement again" && ! ours "$APPDIR/Contents/SharedSupport/CrossOver"' "a CrossOver app is only reported, even on automatic"
+# A CrossOver app MacGameFix no longer keeps up (the stable CrossOver 26.3, which the catalog has no
+# modules for from 2026-12-08), as an earlier install left it: the controls kept there, ours in place.
+# The agent says so once, with what to install instead, and changes nothing in it; the report names
+# what of ours is left, and Take Out (--engine-remove) puts CrossOver's own back.
+STABLE="$MACGAMEFIX_HOME/Applications/CrossOver.app"; SX="$STABLE/Contents/SharedSupport/CrossOver"
+SB="$SUPPORT/MacGameFix/engine-backup/CrossOver.app-26.3.0.39832"
+mkdir -p "$SX/lib/wine/x86_64-unix" "$SX/lib/wine/x86_64-windows"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 26.3.0.39832' "$STABLE/Contents/Info.plist" >/dev/null
+printf 'x wine-11.0-8726 x' > "$SX/lib/wine/x86_64-unix/ntdll.so"
+for f in $MODS; do
+  mkdir -p "$SB/$(dirname "$f")"; echo "CodeWeavers' $f" > "$SB/$f"; echo "module $f" > "$SX/lib/wine/$f"
+  printf '%s  %s\n' "$(shasum -a 256 "$SX/lib/wine/$f" | cut -d' ' -f1)" "$f" >> "$SB/installed.list"
+done
+settings false "[\"$R1\", \"$SX\"]" "[]"
+OUT="$(modagent)"
+check 'has "$OUT" "MacGameFix no longer keeps up CrossOver 26.3. Install CrossOver Preview to keep using MacGameFix with CrossOver." && has "$OUT" "Take Out on its row" && ! has "$OUT" "CrossOver 26.3 needs" && ours "$SX"' "a CrossOver 26.3 app the controls were kept in: the agent says MacGameFix no longer keeps it up, to install CrossOver Preview and that Take Out takes ours out, and leaves it as it is"
+check '! has "$(modagent)" "no longer keeps up CrossOver 26.3"' "and says it once"
+s26="$("$BIN" --engine-report 2>&1 | grep -F "CrossOver 26.3 |" || true)"
+check 'has "$s26" "| not kept up" && has "$s26" "| controls noModules left"' "the report says it is not kept up and what of ours is left in it"
+"$BIN" --engine-remove "$SX" --part controls >/dev/null 2>&1 || true
+check '[ "$(cat "$SX/lib/wine/x86_64-windows/winebus.sys")" = "CodeWeavers'"'"' x86_64-windows/winebus.sys" ] && ! [ -d "$SB" ] && ! has "$("$BIN" --engine-report 2>&1 | grep -F "CrossOver 26.3 |")" "left"' "taking it out by hand puts CrossOver's own back from the backup"
+# Nothing of ours in it any more, the controls still kept there, and a CrossOver Preview app that
+# MacGameFix keeps up beside it: the agent says to play with that one, not to install it, says nothing
+# of MacGameFix's is left in CrossOver 26.3, and no longer counts the controls as kept there.
+PV="$MACGAMEFIX_HOME/Applications/CrossOver Preview.app"; PX="$PV/Contents/SharedSupport/CrossOver"
+mkdir -p "$PX/lib/wine/x86_64-unix" "$PX/lib/wine/x86_64-windows" "$PX/etc"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 27.0.0.41069' "$PV/Contents/Info.plist" >/dev/null
+printf '"BuildTag" = "cxpreview-20261006-rc1"\n' > "$PX/etc/CrossOver.conf"
+printf 'x wine-11.17-8909 x' > "$PX/lib/wine/x86_64-unix/ntdll.so"
+for f in $MODS; do echo "CodeWeavers' $f" > "$PX/lib/wine/$f"; done
+settings false "[\"$R1\", \"$SX\"]" "[]"
+OUT="$(modagent)"
+check 'has "$OUT" "It keeps up CrossOver Preview 20261006, which you have" && has "$OUT" "Nothing of MacGameFix'"'"'s is in CrossOver 26.3 any more" && ! has "$OUT" "Install CrossOver Preview" && ! grep -q "Applications/CrossOver.app" "$SUPPORT/MacGameFix/automatic.json"' "with a kept-up CrossOver Preview beside it and nothing of ours left: use that one, nothing is left, and it is no longer kept"
+rm -rf "$STABLE" "$PV"
+# NotProton's runner for 26.3, which the catalog has no build for any more, with the controls an
+# earlier install put there and kept: the agent still takes them out, as it did while the catalog had
+# 26.3 (engine-modules.sh, LEAVE), and the runner is no longer counted as kept.
+R26="$SUPPORT/notproton/runners/crossover-26.3.0.39832/CrossOver"; S26="$SUPPORT/MacGameFix/engine-backup/crossover-26.3.0.39832"
+mkdir -p "$R26/lib/wine/x86_64-unix" "$R26/lib/wine/x86_64-windows"
+printf 'x wine-11.0-8726 x' > "$R26/lib/wine/x86_64-unix/ntdll.so"
+for f in $MODS; do
+  mkdir -p "$S26/$(dirname "$f")"; echo "CodeWeavers' $f" > "$S26/$f"; echo "module $f" > "$R26/lib/wine/$f"
+  printf '%s  %s\n' "$(shasum -a 256 "$R26/lib/wine/$f" | cut -d' ' -f1)" "$f" >> "$S26/installed.list"
+done
+settings false "[\"$R1\", \"$R26\"]" "[]"
+OUT="$(modagent)"
+check 'has "$OUT" "DualSense controllers taken out of NotProton runner · CrossOver 26.3" && [ "$(cat "$R26/lib/wine/x86_64-windows/winebus.sys")" = "CodeWeavers'"'"' x86_64-windows/winebus.sys" ] && ! grep -q "crossover-26.3" "$SUPPORT/MacGameFix/automatic.json"' "NotProton's 26.3 runner with an earlier install's controls: the agent puts CodeWeavers' back and forgets it"
+rm -rf "$SUPPORT/notproton/runners/crossover-26.3.0.39832"
 for f in $MODS; do echo "CodeWeavers' $f" > "$R1/lib/wine/$f"; done
 settings true "[\"$R1\"]" "[]"
 OUT="$(modagent)"
@@ -1033,11 +1136,16 @@ out="$(thirdagent)"
 check 'has "$out" "New fixes are ready (catalog 4000000007)" && ! has "$out" "A newer fix is ready" && ! has "$out" "now has a fix"' "asked first, the catalog that waits is not looked into: no game is named yet"
 printf '{"kept":[],"updates":true,"askFirst":false}' > "$SUPPORT/MacGameFix/automatic.json"; due
 out="$(thirdagent)"
-check '[ "$(readlink "$SUPPORT/MacGameFix/catalog/current")" = 4000000007 ] && has "$out" "ok : A newer fix is ready for: Fake Game. Install it from MacGameFix'"'"'s Games tab; a game marked Keep gets it by itself."' "once the catalog is taken, a game here whose fix has a newer build is named"
+check '[ "$(readlink "$SUPPORT/MacGameFix/catalog/current")" = 4000000007 ] && has "$out" "ok : A newer fix is ready for: Fake Game. Game fixes, in MacGameFix'"'"'s Improvements › NotProton plugins, installs it; a game marked Keep gets it by itself."' "once the catalog is taken, a game here whose fix has a newer build is named, with Game fixes as where a NotProton game's fix is installed from"
 check 'has "$out" "ok : MacGameFix now has a fix for: Fake New, on this Mac."' "and so is a game here that got its first fix"
 check '[ "$(cat "$GAME/fixed.marker")" = 2 ] && [ ! -e "$NEWGAME/fixed.marker" ]' "nothing is installed in a game that is not marked Keep"
 check 'has "$(menu)" "news | yes"' "and the menu bar shows its dot"
 check 'has "$("$BIN" --updates-report 2>&1)" "games | A newer fix is ready for: Fake Game."' "the window's second notice names the game"
+# A fix installed from the window only is not in that notice: its row's Install Again… offers it.
+HANDGAME="$SUPPORT/Steam/steamapps/common/Fake Hand"
+mkdir -p "$HANDGAME"; touch "$HANDGAME/FakeHand.exe"; echo 2 > "$HANDGAME/fixed.marker"
+check 'out="$("$BIN" --updates-report 2>&1)"; has "$out" "games | A newer fix is ready for: Fake Game." && ! has "$out" "Fake Hand"' "an older build of a fix installed by hand is not in the notice"
+rm -rf "$HANDGAME"
 due
 check '[ -z "$(thirdagent)" ]' "said once for a catalog"
 # A fix being tested is named only while the testing switch is on: Fake Trial is the same folder's.
@@ -1066,6 +1174,804 @@ echo 2 > "$GAME/fixed.marker"
 printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 check '[ -z "$(thirdagent)" ] && [ "$(learned)" = "4000000007 7" ]' "the first look only learns: a fix that was already behind is not announced"
 echo 3 > "$GAME/fixed.marker"; rm -rf "$NEWGAME"
+
+echo "== a NotProton game Steam installs after the Game fixes entry"
+# A fix NotProton's Game fix row can load (its "ways" have "plugin"), which puts rows into NotProton
+# ("rows", as every such fix of the catalog does). With the Game fixes entry
+# installed (automatic.json's gameFixes), the agent installs it by the row once Steam and NotProton
+# are closed and marks the game Keep (Agent.adoptFound). The fake installer writes the way each
+# install was asked for into "runs" and the way it went in by into row.marker; a file NOROW holds
+# why the row cannot be used here, FAIL makes the install fail, WINDOW is a script it runs
+# while it installs, standing for the window saving the settings meanwhile, and OLD makes a fix
+# in place an older build's, and HALF one in place but not whole. SWITCHES holds what --status says
+# of the row's switches in the game's launch options, on or off (none said without it, as an older
+# catalog's installers say none); each install writes its MGVF_FILES_ONLY into "filesonly", and
+# REFUSE makes an install of the files only refuse with 75, as one that finds a switch missing.
+# Each install writes its MGVF_HOST_MUST_BE_CLOSED into "hostclosed", and OPENED stands for Steam
+# opened after the agent found it closed: with that variable the install refuses with 75, as
+# notproton-plugins.sh's gate does; without it the files go in, as with the rows left off.
+# Each --status adds a line to "looks", so a test can tell the agent did not ask.
+mkdir -p "$T/res4"; cp "$T/res3"/* "$T/res4/"
+cat > "$T/res4/install-fakerow.sh" <<'SH'
+#!/bin/bash
+dir="$1"
+case "${2:-}" in
+  --status)
+    echo x >> "$dir/looks"
+    if [ -f "$dir/NOROW" ]; then echo "plugin: no: $(cat "$dir/NOROW")"; else echo "plugin: yes"; fi
+    if [ -f "$dir/SWITCHES" ]; then echo "switches: $(cat "$dir/SWITCHES")"; fi
+    if [ -f "$dir/row.marker" ]; then
+      echo "way: $(cat "$dir/row.marker")"
+      if [ -f "$dir/HALF" ]; then echo half; elif [ -f "$dir/OLD" ]; then echo outdated; else echo installed; fi
+    else echo absent; fi
+    exit 0 ;;
+  --restore) rm -f "$dir/row.marker"; exit 0 ;;
+esac
+echo "${MGVF_FIX_WAY:-none}" >> "$dir/runs"
+echo "${MGVF_FILES_ONLY:-0}" >> "$dir/filesonly"
+if [ "${MGVF_FILES_ONLY:-0}" = 1 ] && [ -f "$dir/REFUSE" ]; then echo "error: Steam is open: the game's launch options need it closed. Nothing was changed." >&2; exit 75; fi
+echo "${MGVF_HOST_MUST_BE_CLOSED:-0}" >> "$dir/hostclosed"
+if [ "${MGVF_HOST_MUST_BE_CLOSED:-0}" = 1 ] && [ -f "$dir/OPENED" ]; then echo "error: Steam is open: the game's launch options need it closed. Nothing was changed." >&2; exit 75; fi
+if [ -f "$dir/WINDOW" ]; then /bin/bash "$dir/WINDOW"; fi
+if [ -f "$dir/FAIL" ]; then echo "cannot write the row"; exit 1; fi
+echo "${MGVF_FIX_WAY:-folder}" > "$dir/row.marker"
+SH
+# The same for a fix that needs the game's prefix, as Forza Horizon 6's does: the prefix it is
+# given is written into "runs" with the way, and the fix goes into that prefix.
+cat > "$T/res4/install-fakerowpfx.sh" <<'SH'
+#!/bin/bash
+dir="$1"; pfx="${MGVF_BOTTLE:?no prefix given}"
+case "${2:-}" in
+  --status)
+    echo "plugin: yes"
+    if [ -f "$pfx/row.marker" ]; then echo "way: $(cat "$pfx/row.marker")"; echo installed; else echo absent; fi
+    exit 0 ;;
+  --restore) rm -f "$pfx/row.marker"; exit 0 ;;
+esac
+echo "${MGVF_FIX_WAY:-none} $pfx" >> "$dir/runs"
+echo "${MGVF_FIX_WAY:-folder}" > "$pfx/row.marker"
+SH
+/usr/bin/python3 - "$T/res4" <<'PY'
+import hashlib, json, pathlib, sys
+res = pathlib.Path(sys.argv[1])
+table = json.load(open(res / "games.json"))
+row = dict(table["games"][0]); row.update(name="Fake Row", exe="FakeRow.exe", script="install-fakerow.sh", ways=["folder", "plugin"], rows=True)
+table["games"].append(row)
+row = dict(table["games"][0]); row.update(name="Fake Row Prefix", exe="FakeRowPrefix.exe", script="install-fakerowpfx.sh", needsPrefix=True, ways=["folder", "plugin"])
+table["games"].append(row)
+json.dump(table, open(res / "games.json", "w"))
+d = json.load(open(res / "catalog.json")); d["version"] = 4000000008; d.pop("notes", None)
+d["files"]["install-fakerow.sh"] = ""; d["files"]["install-fakerowpfx.sh"] = ""
+d["files"] = {n: hashlib.sha256((res / n).read_bytes()).hexdigest() for n in d["files"]}
+json.dump(d, open(res / "catalog.json", "w"))
+PY
+"$BIN" --make-catalog "$T/release4" --key "$T/test.key" --from "$T/res4" >/dev/null
+check 'has "$(update "$T/release4" --pubkey "$PUB")" "catalog 4000000008"' "a catalog with a fix NotProton's Game fix row loads is taken"
+FR4="$SUPPORT/Steam/steamapps/common/Fake Row"; mkdir -p "$FR4" "$SUPPORT/notproton"; touch "$FR4/FakeRow.exe"
+rowsteam() { # buildid, StateFlags
+  printf '"AppState"\n{\n\t"appid"\t\t"4646"\n\t"name"\t\t"Fake Row"\n\t"StateFlags"\t\t"%s"\n\t"installdir"\t\t"Fake Row"\n\t"buildid"\t\t"%s"\n}\n' "$2" "$1" > "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
+}
+rowagent() { MACGAMEFIX_CATALOG_SOURCE="$T/release4" MACGAMEFIX_CATALOG_PUBKEY="$PUB" MGVF_STEAM_RUNNING="${ROWSTEAM:-0}" \
+  MGVF_NOTPROTON_RUNNING="${ROWNP:-0}" "$BIN" --agent-once 2>&1; }
+rowsettings() { # what automatic.json says: the games kept | those declined | gameFixes | batteryIcon
+  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(",".join(k["name"] for k in d.get("kept", [])) + "|" + ",".join(d.get("keepDeclined", [])) + "|" + str(d.get("gameFixes")) + "|" + d.get("batteryIcon", "raccoon"))' "$SUPPORT/MacGameFix/automatic.json"
+}
+rowruns() { [ -f "$FR4/runs" ] && /usr/bin/grep -c . "$FR4/runs" || echo 0; }
+rownew() { # the agent takes the catalog as new again, and Fake Row as a fix it did not have
+  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["gamesCatalog"] = 4000000007; d["fixesKnown"] = [n for n in d.get("fixesKnown") or [] if n != "Fake Row"]; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
+}
+# The Steam inside a CrossOver bottle lists this library too, as the user's bottle lists the library
+# on his external disk (SteamLibraryCross): the games here are still NotProton's, for everything in
+# this section (the user, 2026-12-08: one library both Steams share; until then they were CrossOver's).
+SB="$SUPPORT/CrossOver/Bottles/Shared Steam"
+mkdir -p "$SB/drive_c/Program Files (x86)/Steam/config" "$SB/dosdevices"
+ln -s / "$SB/dosdevices/z:"
+printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"Z:%s"\n\t}\n\t"1"\n\t{\n\t\t"path"\t\t"Z:%s"\n\t}\n}\n' \
+  "$(printf '%s' "$SUPPORT/Steam" | sed 's#/#\\\\#g')" "$(printf '%s' "$T/cxlib" | sed 's#/#\\\\#g')" \
+  > "$SB/drive_c/Program Files (x86)/Steam/config/libraryfolders.vdf"
+rowsteam 1 4
+printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+OUT="$(rowagent)"
+check '! has "$OUT" "Fake Row:" && [ "$(rowruns)" = 0 ] && [ "$(rowsettings)" = "||False|raccoon" ]' "with no Game fixes entry recorded, the agent reads it once from the entry, which this catalog has no installer for, records it as not installed, and installs nothing"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":false}' > "$SUPPORT/MacGameFix/automatic.json"
+check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 0 ] && [ "$(rowsettings)" = "||False|raccoon" ]' "with the entry removed, nothing either"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
+rownew
+check 'OUT="$(ROWSTEAM=1 rowagent)"; ! has "$OUT" "now has a fix for: Fake Row" && has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 0 ]' "with the entry installed, a catalog with a fix for a NotProton game here does not send the user to the Games tab: the agent installs it, and says it waits for Steam to close"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ -z "$(ROWNP=1 rowagent)" ] && [ "$(rowruns)" = 0 ] && [ "$(rowsettings)" = "||True|raccoon" ]' "with the entry installed, nothing is run while Steam or NotProton is open, and the wait is said once"
+rowforget() { # the agent forgets what it said of Fake Row while it waited
+  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["games"] = {k: v for k, v in d.get("games", {}).items() if not (k.startswith("wait:") and k.endswith("|Fake Row"))}; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
+}
+rowforget
+check 'has "$(ROWNP=1 rowagent)" "ok Fake Row: Its fix goes in by itself once NotProton is closed." && [ "$(rowruns)" = 0 ]' "the wait names NotProton when it alone is open"
+rowforget
+check 'has "$(ROWSTEAM=1 ROWNP=1 rowagent)" "ok Fake Row: Its fix goes in by itself once Steam and NotProton are closed." && [ "$(rowruns)" = 0 ]' "and both when both are open"
+rowforget; echo plugin > "$FR4/row.marker"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 0 ]' "a fix already in place (laid down ahead), which the agent keeps with nothing run, is not promised"
+rm -f "$FR4/row.marker"; rowforget; echo "the game runs a FEX tool" > "$FR4/NOROW"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 0 ]' "nor one the row cannot load, which the agent refuses"
+rm -f "$FR4/NOROW"; rowforget
+touch "$FR4/FAIL"
+OUT="$(rowagent)"
+check 'has "$OUT" "FAILED Fake Row: The installer failed (status 1)." && [ "$(cat "$FR4/runs")" = plugin ] && [ "$(rowsettings)" = "||True|raccoon" ]' "a failing install by the row is reported, and the game is not kept"
+check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 1 ]' "and said once: nothing is run or said again while nothing changes"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 1 ]' "nor that it waits for Steam: what failed is not promised to go in"
+# The game's key as the app writes it (gameKey), from what the agent remembers of the game.
+ROWKEY="$(/usr/bin/python3 -c 'import json,sys; print(next(iter([k[6:] for k in json.load(open(sys.argv[1])).get("games", {}) if k.startswith("adopt:") and k.endswith("|Fake Row")]), ""))' "$SUPPORT/MacGameFix/agent-state.json" || true)"
+check '[ -n "$ROWKEY" ]' "the agent remembers the game it could not install, by its key"
+rowsteam 2 4
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true,"keepDeclined":["%s"]}' "$ROWKEY" > "$SUPPORT/MacGameFix/automatic.json"
+check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 1 ] && [ "$(rowsettings)" = "|$ROWKEY|True|raccoon" ]' "a game whose Keep the user turned off is left alone, a new build of it too"
+rownew
+check 'OUT="$(rowagent)"; has "$OUT" "now has a fix for: Fake Row, on this Mac. Turn Keep on for the game in MacGameFix'"'"'s Games tab, and MacGameFix installs it." && [ "$(rowruns)" = 1 ]' "and a catalog with a fix for it says to turn its Keep on in Games, where nothing else installs it"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
+check 'has "$(rowagent)" "FAILED Fake Row: The installer failed (status 1)." && [ "$(rowruns)" = 2 ]' "otherwise a new build of the game is tried again, and a failure said again"
+# While it installs, the window saves the settings: another game kept, another icon.
+rm -f "$FR4/FAIL"; rowsteam 3 4
+printf '/usr/bin/python3 -c '"'"'import json,sys; d=json.load(open(sys.argv[1])); d["kept"].append({"name": "Window Game", "folder": "/nonexistent"}); d["batteryIcon"] = "none"; json.dump(d, open(sys.argv[1], "w"))'"'"' "%s"\n' "$SUPPORT/MacGameFix/automatic.json" > "$FR4/WINDOW"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(cat "$FR4/row.marker")" = plugin ] && [ "$(rowruns)" = 3 ] && [ "$(tail -1 "$FR4/runs")" = plugin ]' "with the install working, the fix goes in by the row, and that is said"
+check '[ "$(rowsettings)" = "Window Game,Fake Row||True|none" ]' "the game is kept, and what the window saved meanwhile is kept too"
+rm -f "$FR4/WINDOW"
+check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 3 ] && [ "$(rowsettings)" = "Window Game,Fake Row||True|none" ]' "the next pass says nothing, and runs nothing"
+# Kept from then on: after a Steam update that took the fix away, the agent puts it back by the row,
+# not beside the game, which is where an install that names no way puts a fix that is not in.
+rm -f "$FR4/row.marker"; rowsteam 4 4
+check 'has "$(rowagent)" "ok Fake Row: Steam changed the game; the fix is back in place." && [ "$(cat "$FR4/row.marker")" = plugin ] && [ "$(tail -1 "$FR4/runs")" = plugin ]' "a kept NotProton game's fix is put back by the row"
+rm -f "$FR4/row.marker"; echo "the game runs a FEX tool" > "$FR4/NOROW"; rowsteam 5 4
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: NotProton'"'"'s plugins cannot load this fix here: the game runs a FEX tool." && [ ! -e "$FR4/row.marker" ] && [ "$(rowruns)" = 4 ]' "where the row cannot load it, nothing is put beside the game instead, and the reason is said"
+# A Mac from before the setting, whose Game fixes entry is installed: the catalog's script for it
+# says so, for these two passes alone. The agent remembers Fake Row as a game it kept, which is
+# not kept now: its Keep was lost when the fixes moved to the plugins, and it is taken up again
+# (the user, 2026-12-08). Its fix is in place, so nothing is run and nothing is said.
+rm -f "$FR4/NOROW"; echo plugin > "$FR4/row.marker"
+AHEAD="$SUPPORT/MacGameFix/catalog/current/notproton-game-fixes-ahead.sh"
+printf '#!/bin/bash\ncase "${1:-}" in --status) echo installed ;; esac\nexit 0\n' > "$AHEAD"
+printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 4 ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "with no Game fixes entry recorded and the entry installed, it is recorded installed, and a game the agent once kept, whose Keep was lost, is kept again, nothing declined"
+# A game the agent never kept, as one Steam installed after the entry: taken up in that same pass.
+/usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["games"] = {k: v for k, v in d.get("games", {}).items() if not k.endswith("|Fake Row")}; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
+rm -f "$FR4/row.marker"; rowsteam 6 4
+printf '{"kept":[],"updates":false,"modulesUpdates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(rowruns)" = 5 ] && [ "$(tail -1 "$FR4/runs")" = plugin ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "and a game the agent never kept is installed by the row and kept in that same pass"
+# With the game's switches already in its launch options (written ahead with Steam closed,
+# RowsByGame), its fix's files go in with Steam and NotProton's app open (the user, 2026-12-14):
+# MGVF_FILES_ONLY tells the installer to refuse rather than leave a switch off.
+rowfiles() { tail -1 "$FR4/filesonly" 2>/dev/null; }
+# Builds 107 to 111: the CrossOver tests below go on from build 11.
+rowdrop() { # Fake Row neither kept nor remembered, as a game Steam has just installed
+  printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
+  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["games"] = {k: v for k, v in d.get("games", {}).items() if not k.endswith("|Fake Row")}; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
+}
+rm -f "$FR4/row.marker"; rowsteam 107 4; echo on > "$FR4/SWITCHES"
+OUT="$(ROWSTEAM=1 ROWNP=1 rowagent)"
+check 'has "$OUT" "ok Fake Row: Steam changed the game; the fix is back in place." && [ "$(cat "$FR4/row.marker")" = plugin ] && [ "$(rowruns)" = 6 ] && [ "$(rowfiles)" = 1 ]' "a kept game Steam updated, whose switches are on, gets its fix back by the row with Steam and NotProton open, its files only"
+rowlooks() { [ -f "$FR4/looks" ] && /usr/bin/grep -c . "$FR4/looks" || echo 0; }
+rm -f "$FR4/row.marker"; rowsteam 108 4; echo off > "$FR4/SWITCHES"
+OUT="$(ROWSTEAM=1 rowagent)"
+check 'has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 6 ] && [ ! -e "$FR4/row.marker" ]' "with its switches off it waits while Steam is open, and that is said"
+ROWL="$(rowlooks)"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 6 ] && [ "$(rowlooks)" = "$ROWL" ]' "said once, and while Steam stays open its --status is not asked again (its wait: memory)"
+check 'has "$(rowagent)" "ok Fake Row: Steam changed the game; the fix is back in place." && [ "$(rowruns)" = 7 ] && [ "$(rowfiles)" = 0 ]' "and goes in whole once Steam and NotProton are closed"
+rowdrop; rm -f "$FR4/row.marker"; rowsteam 109 4
+OUT="$(ROWSTEAM=1 rowagent)"
+check 'has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 7 ] && [ "$(rowsettings)" = "||True|raccoon" ]' "a game Steam installed whose switches are off waits for Steam to close, and that is said"
+rowsteam 110 4; echo on > "$FR4/SWITCHES"
+OUT="$(ROWSTEAM=1 ROWNP=1 rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && ! has "$OUT" "goes in by itself" && [ "$(rowruns)" = 8 ] && [ "$(tail -1 "$FR4/runs")" = plugin ] && [ "$(rowfiles)" = 1 ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "one whose switches are on is installed by the row at once, with Steam and NotProton open, its files only, and kept"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 8 ]' "and the next pass runs nothing"
+rowdrop; rm -f "$FR4/row.marker"; rowsteam 111 4; touch "$FR4/REFUSE"
+OUT="$(ROWSTEAM=1 rowagent)"
+check '! has "$OUT" "FAILED" && has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 9 ] && [ "$(rowsettings)" = "||True|raccoon" ]' "an install of the files only refused with 75 is no failure: the game waits for Steam, and that is said"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 9 ]' "said once, and not run again while nothing changes"
+rm -f "$FR4/REFUSE"
+check 'has "$(rowagent)" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(rowruns)" = 10 ] && [ "$(rowfiles)" = 0 ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "with Steam closed it goes in at the next pass, whole"
+# The kept games' loop, refused with 75 (the review of 2026-12-14): it waits as adoptFound's games
+# do, said once, and is not asked again, nor its installer run, while Steam stays open.
+rowwaitkey() { /usr/bin/python3 -c 'import json,sys; print(sum(1 for k in json.load(open(sys.argv[1])).get("games", {}) if k.startswith("wait:") and k.endswith("|Fake Row")))' "$SUPPORT/MacGameFix/agent-state.json"; }
+rm -f "$FR4/row.marker"; rowsteam 112 4; echo on > "$FR4/SWITCHES"; touch "$FR4/REFUSE"
+OUT="$(ROWSTEAM=1 rowagent)"
+check '! has "$OUT" "FAILED" && has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 11 ] && [ "$(rowfiles)" = 1 ] && [ "$(rowwaitkey)" = 1 ]' "a kept game whose install of the files only is refused with 75 waits, no failure, and that is said"
+ROWL="$(rowlooks)"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 11 ] && [ "$(rowlooks)" = "$ROWL" ]' "and while Steam stays open neither its --status nor its installer is run again"
+rm -f "$FR4/REFUSE"
+check 'has "$(rowagent)" "ok Fake Row: Steam changed the game; the fix is back in place." && [ "$(rowruns)" = 12 ] && [ "$(rowfiles)" = 0 ] && [ "$(rowwaitkey)" = 0 ]' "with Steam closed it goes back in whole, and its wait is forgotten"
+# A game started while its install waits for another (Fixer.run, unlessRunning): the agent asks again
+# once it holds the lock, and with the game running starts no installer and reports nothing. Here a
+# helper holds the lock until the agent has looked at the game, then starts the game and lets go. The
+# game's path is in the helper's environment, not its command line, which the agent reads.
+mkdir -p "$T/run"; printf '#!/bin/bash\nsleep 60\n' > "$T/run/FakeRow.exe"; chmod +x "$T/run/FakeRow.exe"
+rowlocked() { # starts the helper and waits until it holds the lock
+  rm -f "$T/rowgame.pid" "$T/rowlock.held"
+  ROWGAME="$T/run/FakeRow.exe" /usr/bin/python3 - "$SUPPORT/MacGameFix/installer.lock" "$FR4/looks" "$T/rowgame.pid" "$T/rowlock.held" <<'PY' &
+import fcntl, os, subprocess, sys, time
+lock, looks, pidfile, held = sys.argv[1:5]
+def count():
+    try:
+        return sum(1 for _ in open(looks))
+    except OSError:
+        return 0
+fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
+fcntl.flock(fd, fcntl.LOCK_EX)
+start = count()
+open(held, "w").close()
+end = time.time() + 30
+while count() == start and time.time() < end:
+    time.sleep(0.05)
+time.sleep(1.5)
+game = subprocess.Popen([os.environ["ROWGAME"], "60"], start_new_session=True)
+open(pidfile, "w").write(str(game.pid))
+time.sleep(0.5)
+fcntl.flock(fd, fcntl.LOCK_UN)
+PY
+  ROWLOCK_PID=$!
+  while [ ! -e "$T/rowlock.held" ]; do sleep 0.05; done
+}
+rowgameoff() { if [ -f "$T/rowgame.pid" ]; then kill "$(cat "$T/rowgame.pid")" 2>/dev/null || true; rm -f "$T/rowgame.pid"; fi; GAME_PID=0; }
+rm -f "$FR4/row.marker"; rowsteam 113 4
+rowlocked
+OUT="$(ROWSTEAM=1 rowagent)"; wait "$ROWLOCK_PID" 2>/dev/null || true; GAME_PID="$(cat "$T/rowgame.pid" 2>/dev/null || echo 0)"
+check '[ -z "$OUT" ] && [ "$(rowruns)" = 12 ] && [ ! -e "$FR4/row.marker" ] && [ "$GAME_PID" -gt 0 ]' "a kept game started while its install waited for the lock gets no installer run with Steam open, and no failure"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 12 ]' "nor at the next pass while it runs"
+rowgameoff
+check 'has "$(ROWSTEAM=1 rowagent)" "ok Fake Row: Steam changed the game; the fix is back in place." && [ "$(rowruns)" = 13 ] && [ "$(rowfiles)" = 1 ]' "once it is closed its files go in, with Steam open"
+# The same in adoptFound's loop for Steam open: a game found running is not asked its --status at
+# every pass, and one started while its install waited for the lock gets no installer.
+rowdrop; rm -f "$FR4/row.marker"; rowsteam 114 4
+"$T/run/FakeRow.exe" 60 & GAME_PID=$!
+ROWL="$(rowlooks)"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 13 ] && [ "$(rowlooks)" = "$ROWL" ] && [ "$(rowsettings)" = "||True|raccoon" ]' "a game Steam installed that is running is not asked its --status while Steam is open, pass after pass"
+kill "$GAME_PID" 2>/dev/null; wait "$GAME_PID" 2>/dev/null || true; GAME_PID=0
+rowlocked
+OUT="$(ROWSTEAM=1 rowagent)"; wait "$ROWLOCK_PID" 2>/dev/null || true; GAME_PID="$(cat "$T/rowgame.pid" 2>/dev/null || echo 0)"
+check '! has "$OUT" "FAILED" && ! has "$OUT" "installed by NotProton" && [ "$(rowruns)" = 13 ] && [ "$(rowsettings)" = "||True|raccoon" ]' "one started while its install waited for the lock gets no installer, and is not kept"
+rowgameoff
+check 'has "$(ROWSTEAM=1 rowagent)" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(rowruns)" = 14 ] && [ "$(rowfiles)" = 1 ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "once it is closed its files go in with Steam open, and it is kept"
+rowhost() { tail -1 "$FR4/hostclosed" 2>/dev/null; }
+check '[ "$(rowhost)" = 0 ]' "an install of the files only is not one told Steam is closed"
+# A kept game whose fix is in place but not whole, where the row cannot load it (a tool the Game fix
+# row is not offered on): the pass with Steam closed would not put it in by the row, so while Steam
+# is open it is promised nothing, as adoptFound promises nothing to such a game (the review of
+# 2026-12-14; until then it was told its fix goes in by itself).
+rowsteam 115 4; touch "$FR4/HALF"; echo "the game runs a FEX tool" > "$FR4/NOROW"
+OUT="$(ROWSTEAM=1 rowagent)"
+check '! has "$OUT" "goes in by itself" && ! has "$OUT" "FAILED" && [ "$(rowruns)" = 14 ]' "a kept game whose fix the row cannot load is not promised to go in by itself while Steam is open"
+rm -f "$FR4/HALF" "$FR4/NOROW"
+# Steam opened between the agent's look, which found it closed, and the install it started: the
+# install is told Steam was found closed (MGVF_HOST_MUST_BE_CLOSED), refuses with 75 with nothing
+# written, and the game waits, no failure, in both loops (the review of 2026-12-14). Until then it
+# put the files in with the rows off, which a first install read as installed.
+rm -f "$FR4/row.marker"; rowsteam 116 4; touch "$FR4/OPENED"
+OUT="$(rowagent)"
+check '! has "$OUT" "FAILED" && has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 15 ] && [ "$(rowhost)" = 1 ] && [ ! -e "$FR4/row.marker" ] && [ "$(rowwaitkey)" = 1 ]' "a kept game whose install, started with Steam found closed, finds Steam open waits, no failure, and that is said"
+rm -f "$FR4/OPENED"
+check 'has "$(rowagent)" "ok Fake Row: Steam changed the game; the fix is back in place." && [ "$(rowruns)" = 16 ] && [ "$(rowhost)" = 1 ] && [ "$(rowfiles)" = 0 ] && [ "$(rowwaitkey)" = 0 ]' "and goes in at the next pass with Steam closed, its wait forgotten"
+rowdrop; rm -f "$FR4/row.marker"; rowsteam 117 4; touch "$FR4/OPENED"
+OUT="$(rowagent)"
+check '! has "$OUT" "FAILED" && has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 17 ] && [ "$(rowhost)" = 1 ] && [ ! -e "$FR4/row.marker" ] && [ "$(rowsettings)" = "||True|raccoon" ]' "a game Steam installed whose install, started with Steam found closed, finds Steam open waits, no failure, and is not kept"
+rm -f "$FR4/OPENED"
+check 'has "$(rowagent)" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(rowruns)" = 18 ] && [ "$(rowhost)" = 1 ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "and is installed and kept at the next pass with Steam closed"
+rm -f "$FR4/SWITCHES"
+rm -f "$AHEAD"
+rm -rf "$FR4" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
+# A fix that needs the game's prefix, as Forza Horizon 6's does: nothing before the game's first
+# start makes its prefix; then the fix goes into that prefix by the row, and is put back there.
+FRP="$SUPPORT/Steam/steamapps/common/Fake Row Prefix"; FRPX="$SUPPORT/Steam/steamapps/compatdata/4848/pfx"
+mkdir -p "$FRP"; touch "$FRP/FakeRowPrefix.exe"
+rowpsteam() { # buildid
+  printf '"AppState"\n{\n\t"appid"\t\t"4848"\n\t"name"\t\t"Fake Row Prefix"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Row Prefix"\n\t"buildid"\t\t"%s"\n}\n' "$1" > "$SUPPORT/Steam/steamapps/appmanifest_4848.acf"
+}
+rowpruns() { [ -f "$FRP/runs" ] && /usr/bin/grep -c . "$FRP/runs" || echo 0; }
+rowpkept() { /usr/bin/python3 -c 'import json,sys; print(" ".join(k["name"] + ":" + ",".join(k.get("prefixes", [])) for k in json.load(open(sys.argv[1])).get("kept", [])))' "$SUPPORT/MacGameFix/automatic.json"; }
+rowpsteam 1
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
+check '! has "$(rowagent)" "Fake Row Prefix" && [ "$(rowpruns)" = 0 ] && [ -z "$(rowpkept)" ]' "a game whose fix needs its prefix waits for its first start to make one"
+mkdir -p "$FRPX"; touch "$FRPX/user.reg"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row Prefix: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(rowpruns)" = 1 ] && has "$(cat "$FRP/runs")" "plugin " && has "$(cat "$FRP/runs")" "/compatdata/4848/pfx" && [ "$(cat "$FRPX/row.marker")" = plugin ]' "then its fix goes into the game's Steam Play prefix by the row"
+check 'has "$(rowpkept)" "Fake Row Prefix:" && has "$(rowpkept)" "/compatdata/4848/pfx"' "and the game is kept with that prefix"
+rm -f "$FRPX/row.marker"; rowpsteam 2
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row Prefix: Steam changed the game; the fix is back in place." && [ "$(rowpruns)" = 2 ] && has "$(tail -1 "$FRP/runs")" "plugin " && [ "$(cat "$FRPX/row.marker")" = plugin ]' "after a Steam update the agent puts it back into the prefix by the row"
+rm -rf "$FRP" "$SUPPORT/Steam/steamapps/compatdata/4848" "$SUPPORT/Steam/steamapps/appmanifest_4848.acf"
+
+echo "== where a game is played: NotProton, or CrossOver as an option"
+# The bottle above lists macOS Steam's own library, shared, and one only it lists ($T/cxlib). A game
+# macOS's Steam can see is NotProton's; one whose fix goes beside the game can be moved to CrossOver
+# (automatic.json's crossOverGames); one only a bottle's Steam sees is CrossOver's, and there a fix
+# that needs more than files beside the game works only with NotProton (the user, 2026-12-08).
+mkdir -p "$FR4"; touch "$FR4/FakeRow.exe"; rm -f "$FR4/runs" "$FR4/row.marker"; rowsteam 10 4
+CXP="$T/cxlib/steamapps/common/Fake Row Prefix"; mkdir -p "$CXP"; touch "$CXP/FakeRowPrefix.exe"
+printf '"AppState"\n{\n\t"appid"\t\t"4848"\n\t"name"\t\t"Fake Row Prefix"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Row Prefix"\n\t"buildid"\t\t"1"\n}\n' > "$T/cxlib/steamapps/appmanifest_4848.acf"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":false}' > "$SUPPORT/MacGameFix/automatic.json"
+OUT="$(games)"
+check 'L="$(printf "%s\n" "$OUT" | grep -F "Fake Row |")"; has "$L" "| library shared with CrossOver, can move there" && ! has "$L" "played in CrossOver"' "a game in a library both Steams list is NotProton's, and can move to CrossOver"
+check 'has "$(printf "%s\n" "$OUT" | grep -F "Fake Row Prefix |")" "played in CrossOver, works only with NotProton"' "a game only a bottle's Steam sees is CrossOver's, and its fix in a prefix works only with NotProton"
+# A game's key as the app makes it (gameKey): its folder with symlinks resolved, which Foundation
+# writes without /private when that is the same place.
+fkey() { local p; p="$(cd "$1" && pwd -P)"; case "$p" in /private/*) [ -e "${p#/private}" ] && p="${p#/private}" ;; esac; printf '%s|%s' "$p" "$2"; }
+CXKEY="$(fkey "$FR4" "Fake Row")"
+cxsettings() { # kept games (JSON), the games moved to CrossOver, more settings (",..." JSON)
+  printf '{"kept":%s,"updates":false,"modulesUpdates":false,"gameFixes":true,"crossOverGames":%s%s}' "$1" "$2" "${3:-}" > "$SUPPORT/MacGameFix/automatic.json"
+}
+cxnew() { # the agent takes the catalog as new again, and the game named as a fix it did not have ("" for none)
+  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["gamesCatalog"] = 4000000007; d["fixesKnown"] = [n for n in d.get("fixesKnown") or [] if n != sys.argv[2]]; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json" "$1"
+}
+cxsettings '[]' "[\"$CXKEY\"]"
+check 'has "$(games | grep -F "Fake Row |")" "| played in CrossOver"' "moved by the person, it is played in CrossOver"
+# Moved to CrossOver with Game fixes installed: the agent does not take it up, and a catalog that
+# brings its fix sends the person to the CrossOver tab.
+rownew
+OUT="$(rowagent)"
+check 'has "$OUT" "now has a fix for: Fake Row, on this Mac. Install it from MacGameFix'"'"'s CrossOver tab." && [ "$(rowruns)" = 0 ] && [ ! -e "$FR4/row.marker" ]' "a game moved to CrossOver is not installed by the agent, and its notice points to the CrossOver tab"
+# Kept in CrossOver, with its fix still in NotProton's plugins from when it was NotProton's: the
+# agent moves it beside the game, the one way a bottle loads.
+echo plugin > "$FR4/row.marker"; rowsteam 11 4
+cxsettings "[{\"name\":\"Fake Row\",\"folder\":\"$FR4\"}]" "[\"$CXKEY\"]"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix moved from NotProton'"'"'s plugins to beside the game, for CrossOver." && [ "$(cat "$FR4/row.marker")" = folder ] && [ "$(tail -1 "$FR4/runs")" = folder ]' "a kept CrossOver game's fix in NotProton's plugins is moved beside the game"
+# Not kept, with a newer build of its fix in the catalog: the notice points to the CrossOver tab, and
+# says how to show it unless the person turned it on (Settings › CrossOver).
+touch "$FR4/OLD"; cxsettings '[]' "[\"$CXKEY\"]"; cxnew ""
+check 'has "$(rowagent)" "ok : A newer fix is ready for: Fake Row. Install it from MacGameFix'"'"'s CrossOver tab; a game marked Keep gets it by itself. If MacGameFix has no CrossOver tab, turn on Show CrossOver Tab in its Settings."' "a CrossOver game's newer fix is said with the CrossOver tab, and how to show that tab"
+cxsettings '[]' "[\"$CXKEY\"]" ',"crossOver":true'; cxnew ""
+check 'OUT="$(rowagent)"; has "$OUT" "A newer fix is ready for: Fake Row. Install it from MacGameFix'"'"'s CrossOver tab" && ! has "$OUT" "Show CrossOver Tab"' "with the tab turned on, the notice does not say how to show it"
+rm -f "$FR4/OLD"
+# Back to NotProton, still kept: the fix beside the game moves into the plugins (decision 4: under
+# NotProton nothing beside the game, where it would load beside the plugin).
+rowsteam 12 4
+cxsettings "[{\"name\":\"Fake Row\",\"folder\":\"$FR4\"}]" '[]'
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix moved from beside the game into NotProton'"'"'s plugins." && [ "$(cat "$FR4/row.marker")" = plugin ] && [ "$(tail -1 "$FR4/runs")" = plugin ]' "back with NotProton, a kept game's fix beside the game is moved into the plugins"
+# Not kept, with its fix beside the game, as an earlier MacGameFix left the games of a shared library,
+# where NotProton's plugins cannot load it: not taken up, since kept it would stay beside the game
+# (decision 4), and the fix is left where it is; the reason is said.
+echo folder > "$FR4/row.marker"; echo "the game runs a FEX tool" > "$FR4/NOROW"; rowsteam 13 4
+cxsettings '[]' '[]'
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: NotProton'"'"'s plugins cannot load this fix here: the game runs a FEX tool. The fix beside the game stays there, and MacGameFix does not keep it." && [ "$(cat "$FR4/row.marker")" = folder ] && [ "$(rowsettings)" = "||True|raccoon" ]' "a shared game's fix found beside the game, where the plugins cannot load it, is not taken up, and that is said"
+# Where they can: with Game fixes installed the agent installs it by the row, which takes it from
+# beside the game.
+rm -f "$FR4/NOROW"; rowsteam 14 4
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(cat "$FR4/row.marker")" = plugin ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "a shared game's fix found beside the game is taken up by Game fixes and moved into the plugins"
+# Kept in CrossOver from an earlier MacGameFix, with a fix that needs its prefix, here the bottle: never
+# run (a run would write "runs" beside the game), said once.
+cxsettings "[{\"name\":\"Fake Row Prefix\",\"folder\":\"$CXP\",\"prefixes\":[\"$SB\"]}]" '[]'
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row Prefix: Its fix works only with NotProton, and the game is played in CrossOver: nothing was installed." && [ ! -e "$CXP/runs" ] && [ ! -e "$SB/row.marker" ]' "a kept CrossOver game whose fix is NotProton's alone is not run, and that is said"
+check '! has "$(rowagent)" "Fake Row Prefix" && [ ! -e "$CXP/runs" ]' "and said once a build"
+# Not kept, in a bottle that can take a prefix fix (its Steam lists the library, and it has the DLL a
+# bottle's fixes ride on): a catalog with a fix for it names nothing, since nothing can be installed.
+mkdir -p "$SB/drive_c/windows/system32"; touch "$SB/drive_c/windows/system32/dinput8.dll"
+cxsettings '[]' '[]'; cxnew "Fake Row Prefix"
+check 'OUT="$(rowagent)"; ! has "$OUT" "Fake Row Prefix" && [ ! -e "$CXP/runs" ]' "a catalog's fix for a CrossOver game that works only with NotProton is not announced"
+# A folder outside every Steam library (one added by hand): inside a bottle, CrossOver's, and its kept
+# fix moves beside the game...
+FRB="$SB/drive_c/Games/Fake Row"; mkdir -p "$FRB"; touch "$FRB/FakeRow.exe"; echo plugin > "$FRB/row.marker"
+printf '{"kept":[{"name":"Fake Row","folder":"%s"}],"updates":false,"modulesUpdates":false,"gameFixes":false}' "$FRB" > "$SUPPORT/MacGameFix/automatic.json"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix moved from NotProton'"'"'s plugins to beside the game, for CrossOver." && [ "$(cat "$FRB/row.marker")" = folder ] && [ "$(tail -1 "$FRB/runs")" = folder ]' "a kept game in a folder inside a bottle, outside every library, is CrossOver's: its fix goes beside the game"
+# ...but one whose Steam app id the Steam of macOS has is NotProton's, inside a bottle too.
+FRC="$SB/drive_c/Lib/steamapps/common/Fake Row"; mkdir -p "$FRC"; touch "$FRC/FakeRow.exe"; echo folder > "$FRC/row.marker"
+cp "$SUPPORT/Steam/steamapps/appmanifest_4646.acf" "$SB/drive_c/Lib/steamapps/"
+printf '{"kept":[{"name":"Fake Row","folder":"%s"}],"updates":false,"modulesUpdates":false,"gameFixes":false}' "$FRC" > "$SUPPORT/MacGameFix/automatic.json"
+OUT="$(rowagent)"
+check 'has "$OUT" "ok Fake Row: The fix moved from beside the game into NotProton'"'"'s plugins." && [ "$(cat "$FRC/row.marker")" = plugin ] && [ "$(tail -1 "$FRC/runs")" = plugin ]' "a kept game outside every library whose app id the Steam of macOS has is NotProton's, even inside a bottle"
+# In the shared library, a game whose fix does not go beside the game cannot be moved: a choice
+# for it is not kept, and it stays NotProton's.
+rm -rf "$T/cxlib"
+SRP="$SUPPORT/Steam/steamapps/common/Fake Row Prefix"; mkdir -p "$SRP"; touch "$SRP/FakeRowPrefix.exe"
+cxsettings '[]' "[\"$(fkey "$SRP" "Fake Row Prefix")\"]"
+check 'L="$(games | grep -F "Fake Row Prefix |")"; has "$L" "| library shared with CrossOver" && ! has "$L" "can move there" && ! has "$L" "played in CrossOver"' "a shared game whose fix needs its prefix stays NotProton's, whatever is chosen"
+rm -rf "$FR4" "$SRP" "$SB" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
+printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+
+echo "== what each row of Games says"
+# Games for someone without technical knowledge (the user, 2026-12-09): a NotProton game whose fix
+# goes in by itself says what happens next, aware of the Game fixes entry, the agent and Keep; one
+# installed from the window only has its own button, Install Again… once it is in, a hand in Keep
+# and Remove Fix…; a game that plays without its fix is under All fixes alone. --games-rows prints
+# what the window shows (GameRowWords). A catalog with a fix the installer says is not needed, and
+# what removing the fix installed from the window only leaves behind (MGVF-BY-HAND-REMOVE).
+mkdir -p "$T/res5"; cp "$T/res4"/* "$T/res5/"
+cat > "$T/res5/install-fakenn.sh" <<'NN'
+#!/bin/bash
+case "${2:-}" in --status) echo "Why: NotProton's Video codecs plugin plays its videos"; echo notneeded; exit 0 ;; esac
+exit 0
+NN
+/usr/bin/python3 - "$T/res5" <<'PY'
+import hashlib, json, pathlib, sys
+res = pathlib.Path(sys.argv[1])
+table = json.load(open(res / "games.json"))
+row = dict(table["games"][0]); row.update(name="Fake Needless", exe="FakeNeedless.exe", script="install-fakenn.sh")
+table["games"].append(row)
+table["byHand"][0]["byHandRemove"] = "The test's own folder stays."
+json.dump(table, open(res / "games.json", "w"))
+d = json.load(open(res / "catalog.json")); d["version"] = 4000000009; d.pop("notes", None)
+d["files"]["install-fakenn.sh"] = ""
+d["files"] = {n: hashlib.sha256((res / n).read_bytes()).hexdigest() for n in d["files"]}
+json.dump(d, open(res / "catalog.json", "w"))
+PY
+"$BIN" --make-catalog "$T/release5" --key "$T/test.key" --from "$T/res5" >/dev/null
+check 'has "$(update "$T/release5" --pubkey "$PUB")" "catalog 4000000009"' "a catalog with a fix that is not needed, and with what removing a fix installed by hand leaves, is taken"
+LIB="$SUPPORT/Steam/steamapps/common"
+GR="$LIB/Fake Row"; GH="$LIB/Fake Hand"; GN="$LIB/Fake Needless"; GP="$LIB/Fake Row Prefix"
+mkdir -p "$GR" "$GH" "$GN" "$GP"; touch "$GR/FakeRow.exe" "$GH/FakeHand.exe" "$GN/FakeNeedless.exe" "$GP/FakeRowPrefix.exe"
+rowsteam 20 4
+AGENTPLIST="$MACGAMEFIX_HOME/Library/LaunchAgents/io.github.macgamefix.agent.plist"
+rm -f "$AGENTPLIST"
+grows() { "$BIN" --games-rows 2>&1; }
+grow() { grows | grep -F "$1 |" | head -1; }
+rowset() { # kept games (JSON), declined keys (JSON), gameFixes
+  printf '{"kept":%s,"keepDeclined":%s,"updates":false,"modulesUpdates":false,"gameFixes":%s}' "$1" "$2" "$3" > "$SUPPORT/MacGameFix/automatic.json"
+}
+GRKEY="$(fkey "$GR" "Fake Row")"
+rowset '[]' '[]' false
+echo plugin > "$GR/row.marker"; touch "$GR/HALF"
+check 'has "$(grow "Fake Row")" "Fake Row | Half installed | Or install Game fixes, in Improvements, to have it put right by itself. [Open Improvements] | button Install Again |"' "without the Game fixes entry, a half fix has its own Install Again, and the entry is the other way, in grey"
+rm -f "$GR/HALF" "$GR/row.marker"
+OUT="$(grows)"
+check 'has "$OUT" "bar | orange: Install Game fixes, in Improvements, and most fixes go in by themselves. [Open Improvements]"' "without the Game fixes entry, the bar sends the person to Improvements"
+# The CrossOver tab is off until the person turns it on, for everyone (the user, 2026-12-09): the
+# controllers kept in a CrossOver app no longer show it by themselves.
+check 'has "$OUT" "crossover tab | hidden"' "the CrossOver tab is hidden by default"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"modulesKept":["/Applications/CrossOver Preview.app/Contents/SharedSupport/CrossOver"]}' > "$SUPPORT/MacGameFix/automatic.json"
+check 'has "$(grows)" "crossover tab | hidden"' "and stays hidden where MacGameFix keeps the controllers in a CrossOver app"
+printf '{"kept":[],"updates":false,"modulesUpdates":false,"crossOver":true}' > "$SUPPORT/MacGameFix/automatic.json"
+check 'has "$(grows)" "crossover tab | shown"' "it shows once the person turned it on"
+rowset '[]' '[]' false
+check '[ "$(grow "Fake Row")" = "Fake Row | Not installed | orange: Install Game fixes, in Improvements, to fix it. [Open Improvements] | no button | Keep off | in All, Not fixed, All fixes" ]' "and a game whose fix goes in by itself says to install Game fixes, with no button of its own"
+check '[ "$(grow "Fake Hand")" = "Fake Hand | Not installed | no line | button Install… | hand: You install this one yourself: It works for minutes. | in All, Not fixed, All fixes" ]' "a fix installed from the window only has its own Install… and a hand in Keep, with its reason"
+check '[ "$(grow "Fake Needless")" = "Fake Needless | Not needed here | Plays without a fix here. | no button | Keep off | in All fixes" ]' "a game that plays without its fix is listed under All fixes alone, greyed, and says so"
+check 'has "$(grow "Fake Row Prefix")" "Fake Row Prefix | Not installed | orange: Start the game once from Steam for macOS with NotProton, then Scan again. | no line | no button"' "a game waiting for its first start says so in orange, with nothing more"
+rowset '[]' '[]' true
+OUT="$(grows)"
+check 'has "$OUT" "bar | orange: Turn on Run from the menu bar, in Settings, and most fixes go in by themselves. [Open Settings]" && has "$(grow "Fake Row")" "| orange: Turn on Run from the menu bar, in Settings, and MacGameFix puts it in by itself. [Open Settings] |"' "with the entry and the agent off, the bar and the row send the person to Settings"
+# Keep is decided before the agent: turning the agent on does nothing for a game whose Keep is off.
+rowset '[]' "[\"$GRKEY\"]" true
+check 'has "$(grow "Fake Row")" "| Turn Keep on to have it installed. |"' "with the agent off and its Keep turned off, the row says to turn Keep on, not the agent"
+rowset '[]' '[]' true
+echo plugin > "$GR/row.marker"; touch "$GR/OLD"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | Or turn on Run from the menu bar, in Settings, to have it put right by itself. [Open Settings] | button Update |"' "with the agent off, an older build has its own Update, and the agent is the other way, in grey"
+rm -f "$GR/OLD" "$GR/row.marker"
+mkdir -p "$(dirname "$AGENTPLIST")"; touch "$AGENTPLIST"
+OUT="$(grows)"
+check 'has "$OUT" "bar | Most fixes go in by themselves. The few that need you have their own button." && has "$(grow "Fake Row")" "| Goes in by itself once Steam and NotProton are closed. |"' "with the entry and the agent on, a game not kept yet goes in by itself once Steam and NotProton are closed"
+rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
+check 'has "$(grow "Fake Row")" "| MacGameFix puts it in by itself, with the game closed. | no button | Keep on |"' "kept, the agent puts it in with the game closed"
+# Where NotProton's row cannot load the fix, the agent does not take the game up (Agent.adoptFound):
+# an older build says why, and a fix beside the game is not followed after an update.
+rowset '[]' '[]' true
+echo "the game runs a FEX tool" > "$GR/NOROW"; echo plugin > "$GR/row.marker"; touch "$GR/OLD"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | orange: NotProton'"'"'s plugins cannot load this fix here: the game runs a FEX tool. | no button |"' "where the row cannot load it, an older build says why instead of a promise the agent does not keep, with no Update its installer would refuse"
+rm -f "$GR/OLD"; echo folder > "$GR/row.marker"
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |" && has "$(grow "Fake Row")" "| menu Install Again |"' "and a fix beside the game there is not followed after an update, and goes in again beside it from the menu"
+echo plugin > "$GR/row.marker"
+check '! has "$(grow "Fake Row")" "menu Install Again"' "one in NotProton's plugins where they cannot load it has no Install Again in the menu"
+rm -f "$GR/NOROW" "$GR/row.marker"
+rowset '[]' "[\"$GRKEY\"]" true
+check 'has "$(grow "Fake Row")" "| Turn Keep on to have it installed. |"' "with its Keep turned off, the row says to turn it on, in grey: the person chose it"
+# Remove Fix… takes a fix that goes in by itself out and turns its Keep off; Install Now puts it
+# back now (the user, 2026-12-13: Games had no way to take PBZ's fix out).
+check 'has "$(grow "Fake Row")" "| menu Install Now |" && ! has "$(grow "Fake Row")" "menu Remove Fix"' "out, with its Keep turned off: Install Now in the menu, and nothing to remove"
+echo plugin > "$GR/row.marker"
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |"' "installed with its Keep turned off, the row says an update is not followed"
+check 'has "$(grow "Fake Row")" "| menu Remove Fix… |" && ! has "$(grow "Fake Row")" "menu Install Now"' "in place, with its Keep turned off: Remove Fix… in the menu, and no Install Now"
+# A fix that goes in by itself and is in place but not right has its own button, whatever its Keep
+# (the user, 2026-12-09: Red Dead Redemption 2 read "Half installed" with nothing to click).
+touch "$GR/HALF"
+check 'has "$(grow "Fake Row")" "| Or turn Keep on to have it put right by itself. | button Install Again | Keep off |"' "half installed with its Keep turned off: Install Again, and Keep as the other way, not in orange"
+rm -f "$GR/HALF"; touch "$GR/OLD"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | Or turn Keep on to have it put right by itself. | button Update | Keep off |" && ! has "$(grow "Fake Row")" "menu Install Again"' "an older build with its Keep turned off: Update, and no Install Again in the menu"
+rm -f "$GR/OLD"
+rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
+check 'has "$(grow "Fake Row")" "Fake Row | Installed | no line | no button | Keep on | menu Install Again | menu Remove Fix… | in All, Fixed, All fixes"' "installed and kept, nothing more is said, and the context menu puts it in again or takes it out"
+touch "$GR/OLD"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | MacGameFix puts the newer fix in by itself, with the game closed. |"' "an older build of a fix that goes in by itself reads Newer fix ready, not install to update"
+rm -f "$GR/OLD" "$GR/row.marker"
+/bin/bash "$SUPPORT/MacGameFix/catalog/current/install-fake.sh" "$GH" >/dev/null 2>&1
+check '[ "$(grow "Fake Hand")" = "Fake Hand | Installed | no line | button Install Again… | hand: You install this one yourself: It works for minutes. | Remove Fix…: The test'"'"'s own folder stays. | in All, Fixed, All fixes" ]' "installed by hand, it can be installed again and removed, and the removal says what stays"
+rm -f "$GH/fixed.marker"
+# What an install or a removal asks about Steam (GameRowWords.steamAsk): a fix installed from the
+# window only is never offered "Install with Steam Open", which its installer refuses.
+sask() { "$BIN" --steam-ask "$@" 2>&1; }
+check '[ "$(sask hand absent install steam-open no-game -)" = "quitOrCancel | Quit Steam and Install | Cancel" ]' "a first install by hand with Steam open quits Steam or does nothing"
+check '[ "$(sask hand installed install steam-open no-game -)" = none ] && [ "$(sask hand broken install steam-open no-game -)" = none ] && [ "$(sask hand half install steam-open no-game "the play script is not in place")" = none ]' "installed again, its launch options in place, it goes in with Steam open"
+check '[ "$(sask hand half install steam-open no-game "Steam'"'"'s launch options do not start the play script")" = "quitOrCancel | Quit Steam and Install | Cancel" ] && [ "$(sask hand half install steam-open no-game -)" = "quitOrCancel | Quit Steam and Install | Cancel" ]' "half in place for its launch options, or for no reason known, Steam quits first"
+check '[ "$(sask hand installed install steam-closed game-running -)" = "gameRunning | OK | Quit it, then Steam, and install again." ] && [ "$(sask hand absent install steam-open game-running -)" = "gameRunning | OK | Quit it, then Steam, and install again." ]' "with a game running, a fix by hand gets only A game is running"
+check '[ "$(sask hand installed remove steam-closed game-running -)" = "gameRunning | OK | Quit it, then Steam, and remove the fix again." ]' "and from Remove Fix… it says to remove it again, not to install"
+check '[ "$(sask hand installed remove steam-open no-game -)" = "quitOrCancel | Quit Steam and Remove | Cancel" ]' "removing it with Steam open quits Steam first"
+check '[ "$(sask auto absent install steam-open no-game -)" = "three | Quit Steam and Install | Install with Steam Open | Cancel" ] && [ "$(sask auto absent install steam-open game-running -)" = "runningInstall | Install | Cancel" ]' "a fix that goes in by itself keeps its three answers"
+rm -rf "$GR" "$GH" "$GN" "$GP" "$AGENTPLIST" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
+printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+
+echo "== a row's reasons, and what went wrong"
+# Reasons instead of bare words (the user, 2026-12-09): the installer's "Why:" under a fix half in
+# place, one to do again and an older build, kept for a fix in a prefix too, and said once; a fix
+# installed from the window only reads its catalog's word for broken (MGVF-BY-HAND-BROKEN), "Update
+# ready" with Update for an older build, and what stops it in orange; a row waiting for a recipe
+# says the installer's reason. Fake Hand Word's installer answers the word in its folder's WORD and
+# the reason in WHY; Fake Prefix Why's, those in its prefix.
+mkdir -p "$T/res6"; cp "$T/res5"/* "$T/res6/"
+cat > "$T/res6/install-fakehand.sh" <<'SH'
+#!/bin/bash
+dir="$1"
+# Each run, with what it was asked and MGVF_STATUS_ONLY: the agent only ever asks --status.
+echo "${2:-install} ${MGVF_STATUS_ONLY:-}" >> "$dir/RUNS"
+case "${2:-}" in
+  --status)
+    if [ -f "$dir/WHY" ]; then echo "Why: $(cat "$dir/WHY")" >&2; fi
+    if [ -f "$dir/WORD" ]; then cat "$dir/WORD"; else echo absent; fi
+    exit 0 ;;
+  --restore) rm -f "$dir/WORD"; exit 0 ;;
+esac
+echo installed > "$dir/WORD"
+SH
+cat > "$T/res6/install-fakepfxwhy.sh" <<'SH'
+#!/bin/bash
+pfx="${MGVF_BOTTLE:?no prefix given}"
+case "${2:-}" in
+  --status)
+    if [ -f "$pfx/WHY" ]; then echo "Why: $(cat "$pfx/WHY")" >&2; fi
+    if [ -f "$pfx/WORD" ]; then cat "$pfx/WORD"; else echo absent; fi
+    exit 0 ;;
+  --restore) rm -f "$pfx/WORD"; exit 0 ;;
+esac
+echo installed > "$pfx/WORD"
+SH
+# Fake Hand Word works with what Ori's shaders work with in the app's own catalog (MGVF-ONLY).
+/usr/bin/python3 - "$T/res6" "$HERE/MacGameFix.app/Contents/Resources/games.json" <<'PY2'
+import hashlib, json, pathlib, sys
+res = pathlib.Path(sys.argv[1])
+table = json.load(open(res / "games.json"))
+ori = [r for r in json.load(open(sys.argv[2])).get("byHand", []) if r["name"] == "Ori and the Will of the Wisps"]
+row = dict(table["byHand"][0]); row.update(name="Fake Hand Word", exe="FakeHandWord.exe", script="install-fakehand.sh",
+    byHand="It asks you something.", byHandRemove="Your own copy stays.", byHandBroken="Do it again",
+    only=ori[0].get("only", "") if ori else "")
+table["byHand"].append(row)
+# One whose catalog says what to do when it must be done again, with a page for it
+# (MGVF-BY-HAND-BROKEN-LINE, MGVF-BY-HAND-PAGE), as FC 27's does.
+row = dict(table["byHand"][0]); row.update(name="Fake Hand Page", exe="FakeHandPage.exe", script="install-fakehand.sh",
+    byHand="It asks you for a folder.", byHandBroken="Needs a new one", byHandBrokenLine="The game updated. Choose a new one.",
+    byHandPage=["Its Page", "https://example.invalid/page"], byHandButtons=["Choose…", "Install Again…", "Choose New…"])
+table["byHand"].append(row)
+row = dict(table["games"][0]); row.update(name="Fake Prefix Why", exe="FakePrefixWhy.exe", script="install-fakepfxwhy.sh",
+    needsPrefix=True, scope="prefix")
+table["games"].append(row)
+json.dump(table, open(res / "games.json", "w"))
+d = json.load(open(res / "catalog.json")); d["version"] = 4000000010; d.pop("notes", None)
+d["files"]["install-fakehand.sh"] = ""; d["files"]["install-fakepfxwhy.sh"] = ""
+d["files"] = {n: hashlib.sha256((res / n).read_bytes()).hexdigest() for n in d["files"]}
+json.dump(d, open(res / "catalog.json", "w"))
+PY2
+"$BIN" --make-catalog "$T/release6" --key "$T/test.key" --from "$T/res6" >/dev/null
+check 'has "$(update "$T/release6" --pubkey "$PUB")" "catalog 4000000010"' "a catalog whose installers give their reasons is taken"
+HW="$LIB/Fake Hand Word"; PW="$LIB/Fake Prefix Why"; PWX="$SUPPORT/Steam/steamapps/compatdata/5353/pfx"
+mkdir -p "$HW" "$PW" "$PWX/drive_c"; touch "$HW/FakeHandWord.exe" "$PW/FakePrefixWhy.exe" "$PWX/user.reg"
+printf '"AppState"\n{\n\t"appid"\t\t"5353"\n\t"name"\t\t"Fake Prefix Why"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Prefix Why"\n\t"buildid"\t\t"1"\n}\n' \
+  > "$SUPPORT/Steam/steamapps/appmanifest_5353.acf"
+rowset '[]' '[]' true
+mkdir -p "$(dirname "$AGENTPLIST")"; touch "$AGENTPLIST"
+hand() { printf '%s\n' "$1" > "$HW/WORD"; if [ -n "${2:-}" ]; then printf '%s\n' "$2" > "$HW/WHY"; else rm -f "$HW/WHY"; fi; }
+hand broken "the game changed since it was done."
+check '[ "$(grow "Fake Hand Word")" = "Fake Hand Word | Do it again | why: orange: The game changed since it was done. | no line | button Install Again… | hand: You install this one yourself: It asks you something. | Remove Fix…: Your own copy stays. | in All, Fixed, All fixes" ]' "a fix installed by hand that must be done again reads its catalog's word, with the installer's reason in orange under it"
+hand outdated "MacGameFix has a newer part for the game."
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Update ready | why: MacGameFix has a newer part for the game. | no line | button Update |"' "an older build of it reads Update ready, with its reason in grey and an Update button"
+hand half "the second part is not in place"
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Half installed | why: orange: The second part is not in place | no line | button Install Again… |"' "half in place, it says what is missing"
+hand blocked "start the game once, then Scan again."
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Cannot be installed here | orange: Start the game once, then Scan again. | no line | no button |" && ! has "$(grow "Fake Hand Word")" "why:"' "what stops it is said once, in orange, with no button"
+hand blocked "Start the game once from Steam for macOS with NotProton, then Scan again."
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Not installed | orange: Start the game once from Steam for macOS with NotProton, then Scan again. | no line | no button |"' "one waiting for the game's first start reads Not installed, as the window's own first-start rows do"
+hand broken
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Do it again | no line | button Install Again… |"' "with no reason from its installer, only its word"
+# A catalog line for it to do again (MGVF-BY-HAND-BROKEN-LINE) says what to do in place of the
+# installer's reason, and its page (MGVF-BY-HAND-PAGE) is a button beside the row's own (step 4).
+HP="$LIB/Fake Hand Page"; mkdir -p "$HP"; touch "$HP/FakeHandPage.exe"
+printf 'broken\n' > "$HP/WORD"; printf 'the game updated since it was installed\n' > "$HP/WHY"
+check 'has "$(grow "Fake Hand Page")" "Fake Hand Page | Needs a new one | why: orange: The game updated. Choose a new one. | no line | button Choose New… | page Its Page https://example.invalid/page |"' "a fix installed by hand to do again says its catalog's line and has its page beside its button"
+printf 'installed\n' > "$HP/WORD"
+check 'L="$(grow "Fake Hand Page")"; has "$L" "Fake Hand Page | Installed |" && ! has "$L" "page " && ! has "$L" "Choose a new one"' "in place, neither the line nor the page"
+rm -rf "$HP"
+# The agent and a fix installed from the window only (step 4, the user 2026-12-09): recorded after an
+# install that worked (AutoSettings.byHandInstalled), it is never installed by the agent, only asked
+# --status with MGVF_STATUS_ONLY=1, when Steam's build, macOS or the catalog changed, at each recheck,
+# and at each pass while it needs the person. Going from in place to needing installing again is said
+# once, with the installer's reason, and the menu says "Needs you: <game>…" until it is in place again.
+handsteam() { printf '"AppState"\n{\n\t"appid"\t\t"5455"\n\t"name"\t\t"Fake Hand Word"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Hand Word"\n\t"buildid"\t\t"%s"\n}\n' "$1" > "$SUPPORT/Steam/steamapps/appmanifest_5455.acf"; }
+handset() { printf '{"kept":[],"byHandInstalled":%s,"updates":false,"modulesUpdates":false}' "$1" > "$SUPPORT/MacGameFix/automatic.json"; }
+handruns() { sort -u "$HW/RUNS" 2>/dev/null | tr '\n' ';'; }
+handsteam 1; handset "[{\"name\":\"Fake Hand Word\",\"folder\":\"$HW\"}]"
+hand installed; rm -f "$HW/RUNS"
+OUT="$(agent)"
+check '! has "$OUT" "Fake Hand Word" && [ "$(handruns)" = "--status 1;" ] && ! has "$(menu)" "Needs you"' "the agent asks a fix installed by hand --status alone, with MGVF_STATUS_ONLY=1, and says nothing while it is in place"
+hand broken "the game changed since it was done."; rm -f "$HW/RUNS"
+check '! has "$(agent)" "Fake Hand Word" && [ ! -e "$HW/RUNS" ]' "with nothing changed it is not asked again"
+handsteam 2
+OUT="$(agent)"
+check 'has "$OUT" "ok Fake Hand Word: Its fix needs installing again: the game changed since it was done." && [ "$(handruns)" = "--status 1;" ] && [ "$(cat "$HW/WORD")" = broken ]' "a new build of the game: asked again, read-only, and that it needs installing again is said with the installer's reason"
+M="$(menu)"
+check 'has "$M" "needs you | Needs you: Fake Hand Word… | Its fix needs installing again: the game changed since it was done." && ! has "$M" "summary |"' "the menu bar says Needs you for it, apart from the games kept"
+check '! has "$(agent)" "Fake Hand Word" && has "$(menu)" "Needs you: Fake Hand Word…"' "it is said once, and the menu keeps saying it"
+check 'has "$(menu)" "look now | on" && has "$(handset "[]"; menu)" "look now | off"' "Look at the Games Now is there for a fix installed by hand alone, with no game kept"
+handset "[{\"name\":\"Fake Hand Word\",\"folder\":\"$HW\"}]"
+check '[ "$("$BIN" --games-rows --review 2>&1 | grep "^review |")" = "review | Only the games that need you (1) | on | Fake Hand Word" ]' "opened from Needs you, the window lists that game alone, with the toggle on"
+# Its folder gone (the game uninstalled, or its disk away): the menu leaves it out, and says it
+# again, with no second notification, once the folder is back.
+mv "$HW" "$HW.away"
+check '! has "$(agent)" "Fake Hand Word" && ! has "$(menu)" "Needs you"' "its folder gone, the menu stops saying Needs you for it"
+mv "$HW.away" "$HW"
+check '! has "$(agent)" "Fake Hand Word" && has "$(menu)" "Needs you: Fake Hand Word…"' "back again, it is said in the menu, and not notified twice"
+hand installed
+check '[ "$("$BIN" --games-rows --review 2>&1 | grep "^review |")" = "review | no toggle | off" ]' "installed again in that window, the toggle goes off by itself and every game is listed, before the agent's next pass"
+check '! has "$(agent)" "Fake Hand Word" && ! has "$(menu)" "Needs you"' "installed again from the window, the menu stops saying it at the agent's next pass"
+# A folder that is there without the game: Steam uninstalled it. Its memory goes, and the menu has
+# nothing to say of it even when the game comes back needing installing again; a new look does.
+hand broken "the game changed since it was done."; handsteam 4
+check 'has "$(agent)" "ok Fake Hand Word: Its fix needs installing again" && has "$(menu)" "Needs you: Fake Hand Word…"' "a new build needing it again is said again"
+mv "$HW/FakeHandWord.exe" "$HW/FakeHandWord.away"
+check '! has "$(agent)" "Fake Hand Word" && ! has "$(menu)" "Needs you"' "its game uninstalled with the folder left, the menu stops saying it and its memory goes"
+mv "$HW/FakeHandWord.away" "$HW/FakeHandWord.exe"; hand installed
+check '! has "$(agent)" "Fake Hand Word" && ! has "$(menu)" "Needs you"' "the game back and in place, nothing is said"
+hand outdated "MacGameFix has a newer part for the game."; handsteam 3
+check 'has "$(agent)" "ok Fake Hand Word: Its fix needs installing again: MacGameFix has a newer part for the game."' "an older build of it is said too, a name's capital kept"
+handset '[]'; rm -f "$HW/RUNS"
+check '! has "$(agent)" "Fake Hand Word" && [ ! -e "$HW/RUNS" ] && ! has "$(menu)" "Needs you"' "removed from the window, it is no longer asked or said"
+# A fix installed by hand before the agent watched such fixes (before step 4) is not recorded: a
+# look records it when it is in place, and only then.
+handrec() { /usr/bin/python3 -c 'import json,sys; print(";".join(g["name"] + " " + g["folder"] for g in json.load(open(sys.argv[1])).get("byHandInstalled", [])))' "$SUPPORT/MacGameFix/automatic.json"; }
+hand half "the second part is not in place"
+check '[ -z "$("$BIN" --by-hand-watch 2>&1)" ] && [ -z "$(handrec)" ]' "a fix installed by hand that is not in place is not recorded for the agent"
+hand installed
+check '[ "$("$BIN" --by-hand-watch 2>&1)" = "watched | Fake Hand Word" ] && [ "$(handrec)" = "Fake Hand Word $(cd "$HW" && pwd -P)" ] && [ -z "$("$BIN" --by-hand-watch 2>&1)" ] && [ "$(handrec)" = "Fake Hand Word $(cd "$HW" && pwd -P)" ]' "one in place from before is recorded at a look, once"
+handset '[]'
+rm -f "$SUPPORT/Steam/steamapps/appmanifest_5455.acf"; rowset '[]' '[]' true
+rm -f "$HW/WORD" "$HW/WHY"
+printf 'half\n' > "$PWX/WORD"; printf 'the second key is missing\n' > "$PWX/WHY"
+check 'has "$(grow "Fake Prefix Why")" "Fake Prefix Why | Half installed | why: orange: The second key is missing |"' "a fix in a prefix keeps its installer's reason: half in place, it says what is missing"
+printf 'norecipe\n' > "$PWX/WORD"; printf 'it needs another runner; choose it in NotProton\n' > "$PWX/WHY"
+check 'has "$(grow "Fake Prefix Why")" "Fake Prefix Why | No recipe for this build yet | grey: It needs another runner; choose it in NotProton |" && ! has "$(grow "Fake Prefix Why")" "why:" && ! has "$(grow "Fake Prefix Why")" "a catalog update brings it"' "a row with no recipe says its installer's reason, once, not that a catalog brings one"
+rm -f "$PWX/WHY"
+check 'has "$(grow "Fake Prefix Why")" "grey: MacGameFix waits for a recipe for the game'"'"'s new build; a catalog update brings it."' "and with no reason from its installer, that a catalog brings one"
+# A fix for NotProton alone (MGVF-ONLY: notproton, as Ori's shaders are), installed from the window only,
+# in a library only a bottle's Steam lists: the CrossOver tab says it works only with NotProton.
+SB2="$SUPPORT/CrossOver/Bottles/Other Steam"; CXL2="$T/cxlib2"
+mkdir -p "$SB2/drive_c/Program Files (x86)/Steam/config" "$SB2/dosdevices" "$CXL2/steamapps/common/Fake Hand Word"
+ln -s / "$SB2/dosdevices/z:"
+printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"Z:%s"\n\t}\n}\n' "$(printf '%s' "$CXL2" | sed 's#/#\\\\#g')" \
+  > "$SB2/drive_c/Program Files (x86)/Steam/config/libraryfolders.vdf"
+touch "$CXL2/steamapps/common/Fake Hand Word/FakeHandWord.exe"
+printf '"AppState"\n{\n\t"appid"\t\t"5454"\n\t"name"\t\t"Fake Hand Word"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Hand Word"\n}\n' > "$CXL2/steamapps/appmanifest_5454.acf"
+check 'L="$(games | grep -F "Fake Hand Word |" | grep -F "played in CrossOver")"; has "$L" "installed from the window only | played in CrossOver, works only with NotProton"' "a fix installed from the window only that works only with NotProton, as Ori's shaders do, is listed so in the CrossOver tab"
+rm -rf "$SB2" "$CXL2"
+# The app's own catalog: Ori's shaders work only with NotProton, and each fix installed by hand has
+# its word for a fix to do again.
+BUNDLED="$HERE/MacGameFix.app/Contents/Resources/games.json"
+bundled() { /usr/bin/python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); g=[r for r in t.get("byHand", []) if r["name"] == sys.argv[2]]; print(("%s|%s" % (g[0].get("only", ""), g[0].get("byHandBroken", ""))) if g else "missing")' "$BUNDLED" "$1"; }
+check '[ "$(bundled "Ori and the Will of the Wisps")" = "notproton|Compile again" ] && [ "$(bundled "EA SPORTS FC 27")" = "notproton|Needs a new Live Editor" ]' "the app's catalog has Ori's shaders for NotProton alone, and the words Compile again and Needs a new Live Editor"
+# The line a row shows after an install or a removal that went wrong (GameRowWords.failure): no "see
+# the log", but the installer's own words.
+outcome() { printf "$1" | "$BIN" --install-outcome "$2" "$3" "$4" 2>&1; }
+check '[ "$(outcome "[1/4] tools\n  kept\nerror: NotProton has not started the game on this Mac.\n       Start the game once with NotProton, close it, and install again.\n       Under CrossOver, its own app does it:\n       https://example.invalid\n       one more\n" 1 no install)" = "NotProton has not started the game on this Mac. Start the game once with NotProton, close it, and install again. Under CrossOver, its own app does it: https://example.invalid" ]' "a failure reads the installer's first error line and up to three indented lines after it"
+check '[ "$(outcome "error: the shaders are being compiled already.\nerror: a second one\n" 1 no install)" = "The shaders are being compiled already." ]' "and stops at the next error line"
+check '[ "$(outcome "looking at the game\nQuit Steam first: it rewrites the launch options when it quits. Nothing was changed.\n  at line 144\n" 2 no install)" = "Quit Steam first: it rewrites the launch options when it quits. Nothing was changed." ]' "with no error line, the last line that is not indented"
+check '[ "$(outcome "" 1 no install)" = "It stopped without saying why." ]' "with no line at all, that it said nothing"
+check '[ "$(outcome "installed\n" 0 no install)" = "It ran, but the fix is not in place." ] && [ "$(outcome "restored\n" 0 no remove)" = "It ran, but the fix is still in place." ]' "a run that ended well with the fix not as asked says so"
+check '[ "$(outcome "installed\n" 0 yes install)" = none ]' "and a run that went well says nothing"
+# What happened's Report on GitHub… files that line as the issue's title and its "What happened": the
+# home folder in it is written as ~ there too, as in the lines.
+OUTR="$(printf 'error: something is running in %s/Library/pfx.\n' "$MACGAMEFIX_HOME" | "$BIN" --install-outcome 1 no install report "Fake Game" 2>&1)"
+issue() { printf '%s\n' "$OUTR" | sed -n 's/^report //p' | /usr/bin/python3 -c 'import sys, urllib.parse; q = urllib.parse.parse_qs(urllib.parse.urlsplit(sys.stdin.read().strip()).query); print(q[sys.argv[1]][0])' "$1"; }
+check '[ "$(printf "%s\n" "$OUTR" | head -1)" = "Something is running in $MACGAMEFIX_HOME/Library/pfx." ] && [ "$(issue title)" = "Fake Game: Something is running in ~/Library/pfx." ] && has "$(issue body)" "**What happened:** Something is running in ~/Library/pfx." && ! has "$(issue title)$(issue body)" "$MACGAMEFIX_HOME"' "the report of a failure has the home folder as ~ in its title and its What happened, not only in its lines"
+rm -rf "$HW" "$PW" "$SUPPORT/Steam/steamapps/compatdata/5353" "$SUPPORT/Steam/steamapps/appmanifest_5353.acf" "$AGENTPLIST"
+printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
+
+echo "== before and during an install by hand"
+# Step 3 of the Games redesign (the user, 2026-12-09): before a fix installed from the window only,
+# its catalog's alert (MGVF-BY-HAND-ASK) after what would refuse at once (the game running, free
+# space); the person's folder from the window's own panel, checked as the installer checks it
+# (MGVF-BY-HAND-FOLDER); the step and progress in the row, "Still working…", Stop (MGVF-BY-HAND-STOP)
+# and "Waiting for another install to finish…"; quitting while it runs; and "Before you play"
+# (MGVF-BY-HAND-AFTER). The app's own catalog first.
+APPRES="$HERE/MacGameFix.app/Contents/Resources"
+ORI="Ori and the Will of the Wisps"; FC="EA SPORTS FC 27"
+check '[ "$("$BIN" --by-hand-ask "$APPRES" "$ORI" stays 2>&1)" = "Compile the shaders now? | It takes 5 to 30 minutes and the Mac works hard meanwhile. Keep the game closed until it is done. Do it again after an update to macOS, NotProton or the game. | Compile | Cancel" ]' "Ori's shaders are asked about first: how long, the Mac working hard, the game closed"
+check '[ "$("$BIN" --by-hand-ask "$APPRES" "$FC" quits 2>&1)" = "Install your Live Editor? | Next you choose the Live Editor folder you downloaded and unpacked, the version for this game update. Live Editor is not part of MacGameFix: you use it at your own risk, offline only. Do it again after each game update. Steam quits first: it rewrites the game'"'"'s launch options. | Quit Steam and Choose Folder… | Special Instructions | Cancel" ]' "FC 27's alert says what comes next and the risk; with Steam open it says Steam quits first, and offers the special instructions"
+check '[ "$("$BIN" --by-hand-ask "$APPRES" "$FC" stays 2>&1 | cut -d"|" -f3)" = " Choose Folder… " ]' "with Steam closed its first button is Choose Folder…"
+# Install Again… on FC 27 half in place for its rows or launch options: the copy in use can stay, as
+# the installer's own chooser let Cancel do; not when --status says the copy is gone, nor for a new one.
+check '[ "$("$BIN" --by-hand-ask "$APPRES" "$FC" stays half "the game'"'"'s rows or the library are not in NotProton'"'"'s plugins folder" 2>&1)" = "Install your Live Editor? | MacGameFix has a copy of the folder you chose before. Keep it, or choose a new one. | Keep the One in Use | Choose Folder… | Special Instructions | Cancel" ] && has "$("$BIN" --by-hand-ask "$APPRES" "$FC" quits installed - 2>&1)" "Keep it, or choose a new one. Steam quits first: it rewrites the game'"'"'s launch options. | Keep the One in Use |"' "installing FC 27 again, half or in place, offers to keep the Live Editor in use instead of a new download"
+check '[ "$("$BIN" --by-hand-ask "$APPRES" "$FC" stays half "MacGameFix has no copy of your Live Editor" 2>&1 | cut -d"|" -f3)" = " Choose Folder… " ] && [ "$("$BIN" --by-hand-ask "$APPRES" "$FC" stays broken - 2>&1 | cut -d"|" -f3)" = " Choose Folder… " ] && ! has "$("$BIN" --by-hand-ask "$APPRES" "$ORI" stays half - 2>&1)" "Keep the One"' "with no copy in use, one needing a new Live Editor, or a fix with no folder, there is nothing to keep"
+bundledhand() { /usr/bin/python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); g=[r for r in t.get("byHand", []) if r["name"] == sys.argv[2]][0]; print(json.dumps([g.get(k) for k in sys.argv[3:]], ensure_ascii=False))' "$APPRES/games.json" "$@"; }
+check '[ "$(bundledhand "$ORI" byHandButtons byHandLine byHandStop byHandSpace byHandFolder byHandAfter)" = "[[\"Compile Shaders…\", \"Compile Again…\"], \"Stops the hitching when something new comes on screen. Takes 5 to 30 minutes; the Mac works hard.\", 3, {\"gb\": 3.0, \"under\": \"Library/Caches\"}, null, null]" ]' "Ori's catalog row: its verbs, its line, Stop up to step 3, about 3 GB in ~/Library/Caches"
+check '[ "$(bundledhand "$FC" byHandButtons byHandLine byHandStop byHandAfter)" = "[[\"Choose Live Editor…\", \"Install Again…\", \"Choose New Live Editor…\"], \"Needs your own Live Editor folder.\", null, \"Before you play\"]" ]' "FC 27's: its verbs, its line, no Stop, and Before you play"
+# F1 25 is not installed from the window alone, and has its Before you play too (the user, 2026-12-12).
+check '[ "$(/usr/bin/python3 -c '"'"'import json,sys; t=json.load(open(sys.argv[1])); print([r.get("byHandAfter") for k in ("games", "testing", "byHand") for r in t.get(k, []) if r["name"] == "F1 25"])'"'"' "$APPRES/games.json")" = "['"'"'Before you play'"'"']" ]' "F1 25's catalog row has Before you play, though the agent may install it"
+check '[ "$(bundledhand "$FC" byHandBrokenLine byHandPage)" = "[\"The game updated. Live Editor works only with the version it was made for: when its author has one for this update, download it and choose it here. Until then the game does not start with it.\", [\"Live Editor'"'"'s Page\", \"https://github.com/xAranaktu/FC-27-Live-Editor\"]]" ] && [ "$(bundledhand "$ORI" byHandBrokenLine byHandPage)" = "[null, null]" ]' "FC 27's game update: what to do, and Live Editor's Page; Ori says its installer's reason"
+# The folder: the one chosen or the one folder inside it holding the three files, none of them empty.
+LEF="$T/le"; mkle() { mkdir -p "$1/FakeEAACLauncher"; echo l > "$1/Launcher.exe"; echo d > "$1/FCLiveEditor.DLL"; echo s > "$1/FakeEAACLauncher/EAAntiCheat.GameServiceLauncher.exe"; }
+mkle "$LEF/around/LiveEditor"; mkle "$LEF/itself"; mkle "$LEF/two/a"; mkle "$LEF/two/b"; mkle "$LEF/empty/LiveEditor"; : > "$LEF/empty/LiveEditor/FCLiveEditor.DLL"
+bhf() { "$BIN" --by-hand-folder "$APPRES" "$FC" "$1" 2>&1; }
+check '[ "$(bhf "$LEF/around")" = "MGVF_LIVE_EDITOR | $LEF/around/LiveEditor" ] && [ "$(bhf "$LEF/itself")" = "MGVF_LIVE_EDITOR | $LEF/itself" ]' "the folder chosen, or the one inside it that is a Live Editor, goes to the installer in MGVF_LIVE_EDITOR"
+check '[ "$(bhf "$LEF/two")" = "Not the right folder | That folder has no Live Editor in it. Choose the unpacked folder with Launcher.exe." ] && has "$(bhf "$LEF/empty")" "Not the right folder |"' "two Live Editors inside, or an empty file, is not the right folder, said in the catalog's words before anything runs"
+# The row while it works.
+check '[ "$("$BIN" --install-step "[3/4] compiling the shaders: this takes 5 to 30 minutes" 0.42 2>&1)" = "Step 3 of 4: compiling the shaders — 42 %" ] && [ "$("$BIN" --install-step "[1/3] copying your Live Editor" - 2>&1)" = "Step 1 of 3: copying your Live Editor" ]' "a step reads in plain words up to its colon, with the progress"
+check '[ "$("$BIN" --install-step "  kept in /x" - 2>&1)" = none ] && [ "$("$BIN" --install-step "MGVF-PROGRESS 1 2" - 2>&1)" = none ]' "and other lines are no step"
+check '[ "$("$BIN" --install-step - - 2>&1)" = "Installing…" ] && [ "$("$BIN" --install-step - - remove 2>&1)" = "Removing…" ]' "before a step, or from an installer that writes none, the row says Installing… or Removing…, not Starting…"
+check '[ "$("$BIN" --can-stop "$APPRES" "$ORI" "[3/4] compiling the shaders" 2>&1)" = Stop ] && [ "$("$BIN" --can-stop "$APPRES" "$ORI" "-" 2>&1)" = Stop ] && [ "$("$BIN" --can-stop "$APPRES" "$ORI" "[4/4] putting them where the game reads them" 2>&1)" = "Stop off: It cannot stop now: this step puts the fix in place." ] && [ "$("$BIN" --can-stop "$APPRES" "$FC" "-" 2>&1)" = "no Stop" ]' "Ori's Stop works up to step 3 and is off at step 4, with why; FC 27 has none"
+check '[ "$("$BIN" --running-lines 20 20 2>&1)" = none ] && [ "$("$BIN" --running-lines 40 10 2>&1)" = "You can close the window: MacGameFix keeps going and says when it is done. Click its Dock icon to see it again." ] && [ "$("$BIN" --running-lines 400 61 2>&1)" = "Still working: a step can go quiet for a few minutes. | You can close the window: MacGameFix keeps going and says when it is done. Click its Dock icon to see it again." ]' "after 30 seconds the row says the window can be closed, and after a minute without progress that it still works"
+check '[ "$("$BIN" --space-ask 3 1200000000 2>&1)" = "Needs about 3 GB free; this Mac has 1.2 GB." ] && [ "$("$BIN" --space-ask 3 3100000000 2>&1)" = none ] && [ "$("$BIN" --space-ask 3 3000000000 2>&1)" != none ]' "too little free space is said before anything is asked, as the installer counts it"
+check '[ "$("$BIN" --quit-ask "$ORI" stoppable "[3/4] compiling the shaders" 0.42 2>&1)" = "The fix for $ORI is still being installed | Step 3 of 4: compiling the shaders — 42 %. Stop it and quit: nothing is changed. | Stop and Quit | Keep Going" ] && [ "$("$BIN" --quit-ask "$FC" not "[2/3] the play script" - 2>&1)" = "The fix for $FC is still being installed | Step 2 of 3: the play script. MacGameFix quits once it is done. | Quit When Done | Keep Going" ]' "quitting while a fix is installed asks: Stop and Quit where it can stop, else Quit When Done"
+check '[ "$("$BIN" --quit-ask "$ORI" removing - - 2>&1)" = "The fix for $ORI is still being removed | MacGameFix quits once it is done. | Quit When Done | Keep Going" ] && [ "$("$BIN" --quit-ask "$ORI" stoppable - - 2>&1)" = "The fix for $ORI is still being installed | Stop it and quit: nothing is changed. | Stop and Quit | Keep Going" ]' "a removal is said as one and never offered Stop; with no step yet, no step is made up"
+check '[ "$(printf "  1 of 2\ninstalled\n  WARNING: Be careful.\n\n  Press Play twice.\n" | "$BIN" --after-installed 2>&1 | tr "\n" "|")" = "WARNING: Be careful.|Press Play twice.|" ]' "Before you play shows the lines after installed, one paragraph each"
+check '[ "$(printf "[3/4] compiling\nstopped; nothing the game reads was changed\n" | "$BIN" --install-outcome 2 no install stopped 2>&1)" = "Stopped. Nothing was changed." ] && [ "$(printf "installed\n" | "$BIN" --install-outcome 0 yes install stopped 2>&1)" = none ]' "a Stop reads Stopped. Nothing was changed., by the window's flag, and nothing when it ended anyway"
+# Run as the window runs it: a fake fix installed by hand, with a folder, two steps and Stop up to the
+# first; and a catalog whose Fake Hand Word has verbs and a line of its own.
+mkdir -p "$T/res7"; cp "$T/res6"/* "$T/res7/"
+cat > "$T/res7/install-fakelong.sh" <<'SH'
+#!/bin/bash
+dir="$1"
+case "${2:-}" in
+  --status) if [ -f "$dir/DONE" ]; then echo installed; else echo absent; fi; exit 0 ;;
+  --restore) rm -f "$dir/DONE"; exit 0 ;;
+esac
+trap 'echo termed > "$dir/TERMED"; echo "stopped; nothing was changed" >&2; exit 2' TERM
+printf '%s\n' "${FAKE_FOLDER:-none}" > "$dir/FOLDER"
+echo "[1/2] waiting: a while"
+if [ -f "$dir/HOLD" ]; then for _ in $(seq 1 100); do sleep 0.1; done; fi
+echo "[2/2] finishing"
+if [ -f "$dir/HOLD2" ]; then for _ in $(seq 1 10); do sleep 0.1; done; fi
+touch "$dir/DONE"
+echo installed
+SH
+/usr/bin/python3 - "$T/res7" <<'PY3'
+import hashlib, json, pathlib, sys
+res = pathlib.Path(sys.argv[1])
+table = json.load(open(res / "games.json"))
+for r in table["byHand"]:
+    if r["name"] == "Fake Hand Word":
+        r.update(byHandButtons=["Do It…", "Do It Again…", "Redo…"], byHandLine="It does a thing for you.")
+row = dict(table["byHand"][0]); row.update(name="Fake Long", exe="FakeLong.exe", script="install-fakelong.sh",
+    byHand="It takes a while.", byHandStop=1, byHandAfter="Before you play",
+    byHandFolder={"variable": "FAKE_FOLDER", "prompt": "Choose it.", "files": ["a.txt"]})
+table["byHand"].append(row)
+json.dump(table, open(res / "games.json", "w"))
+d = json.load(open(res / "catalog.json")); d["version"] = 4000000011; d.pop("notes", None)
+d["files"]["install-fakelong.sh"] = ""
+d["files"] = {n: hashlib.sha256((res / n).read_bytes()).hexdigest() for n in d["files"]}
+json.dump(d, open(res / "catalog.json", "w"))
+PY3
+"$BIN" --make-catalog "$T/release7" --key "$T/test.key" --from "$T/res7" >/dev/null
+check 'has "$(update "$T/release7" --pubkey "$PUB")" "catalog 4000000011"' "a catalog with a fix installed by hand that takes a folder and can stop is taken"
+LG="$T/fakelong"; mkdir -p "$LG"
+irun() { "$BIN" --install-run "Fake Long" "$LG" "$@" 2>&1; }
+OUT="$(irun)"
+check '[ "$OUT" = "$(printf "step | Step 1 of 2: waiting\nstep | Step 2 of 2: finishing\noutcome | none\ncode | 0")" ] && [ "$(cat "$LG/FOLDER")" = keep ]' "run as the window runs it, each step is said, and a fix that takes a folder and was given none gets keep, never a chooser of its own"
+rm -f "$LG/DONE"; touch "$LG/HOLD"
+OUT="$(irun stop-at 1)"
+check 'has "$OUT" "step | Step 1 of 2: waiting" && has "$OUT" "outcome | Stopped. Nothing was changed." && ! has "$OUT" "Step 2 of 2" && [ -f "$LG/TERMED" ] && [ ! -f "$LG/DONE" ]' "Stop sends the installer a TERM, and the row says Stopped. Nothing was changed."
+rm -f "$LG/HOLD" "$LG/TERMED"; touch "$LG/HOLD2"
+OUT="$(irun stop-at 2)"
+check 'has "$OUT" "outcome | none" && [ ! -f "$LG/TERMED" ] && [ -f "$LG/DONE" ]' "past the last step that can stop, Stop does nothing and it finishes"
+rm -f "$LG/HOLD2" "$LG/DONE"
+/usr/bin/perl -e 'use Fcntl qw(:flock); open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; open(my $r, ">", $ARGV[1]); close($r); sleep 2' "$SUPPORT/MacGameFix/installer.lock" "$T/locked" &
+LOCKER=$!; while [ ! -e "$T/locked" ]; do sleep 0.1; done
+OUT="$(irun)"; wait "$LOCKER" 2>/dev/null || true
+check '[ "$(printf "%s\n" "$OUT" | head -2 | tr "\n" "|")" = "waiting|going on|" ] && has "$OUT" "outcome | none"' "while another install holds the lock, the row says it waits, then goes on"
+rm -rf "$LG" "$LEF" "$T/locked"
+HW="$LIB/Fake Hand Word"; mkdir -p "$HW"; touch "$HW/FakeHandWord.exe"
+rowset '[]' '[]' true
+mkdir -p "$(dirname "$AGENTPLIST")"; touch "$AGENTPLIST"
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Not installed | It does a thing for you. | button Do It… |"' "a fix installed by hand not in yet has its catalog's verb, and its line under it"
+printf 'broken\n' > "$HW/WORD"
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Do it again | no line | button Redo… |"' "one to do again, its verb for that"
+printf 'installed\n' > "$HW/WORD"
+check 'has "$(grow "Fake Hand Word")" "Fake Hand Word | Installed | no line | button Do It Again… |"' "and one in place, its verb for installing again"
+rm -rf "$HW" "$AGENTPLIST"
+printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 
 echo "== each game's compiled shaders, kept whole"
 # Metal's cache of one NotProton game: four files a process takes one of, with a list beside each.
@@ -1294,7 +2200,7 @@ check 'has "$(MACGAMEFIX_CPUS=16,12 "$BIN" --cpu-row-keep)" "another plugin file
 rm -f "$NPP/someone-else.conf" "$NPR"
 for i in $(seq 1 32); do printf '[NOTPROTON_FULL_%s]\nlabel = Row %s\n' "$i" "$i"; done > "$NPP/full.conf"
 check 'has "$(MGVF_NOTPROTON_VERSION=1.2.9 MACGAMEFIX_CPUS=16,12 "$BIN" --cpu-row-keep)" "32 rows are taken" && [ ! -e "$NPR" ]' "with the 32 rows of a NotProton before 1.3.0 taken, it adds none"
-check 'MGVF_NOTPROTON_VERSION=1.3.0 MACGAMEFIX_CPUS=16,12 "$BIN" --cpu-row-keep >/dev/null && [ -f "$NPR" ]' "NotProton 1.3.0 reads 512 rows: with 32 there, the row is added"
+check 'MGVF_NOTPROTON_VERSION=1.3.1 MACGAMEFIX_CPUS=16,12 "$BIN" --cpu-row-keep >/dev/null && [ -f "$NPR" ]' "NotProton 1.3.0 reads 512 rows: with 32 there, the row is added"
 rm -f "$NPR"
 rm -f "$NPP/full.conf"
 echo "== NotProton's frame rate cap, ray tracing and NVIDIA driver rows"
@@ -1361,8 +2267,9 @@ echo "== The NotProton plugins MacGameFix carries"
 NPU="$NPP/40-unreal-video.conf"; NPZ="$NPP/50-d3dmetal-freeze.conf"; NPN="$NPP/55-d3dmetal-notifier.conf"; NPT="$NPP/60-red-dead-online.conf"; NPC="$NPP/mgf-controls.conf"; NPH="$NPP/mgf-shaders.conf"
 NPLIB="$HERE/MacGameFix.app/Contents/Resources"; NPHOST="$SUPPORT/notproton/plugin-host.dylib"
 NPO="$NPP/45-opus-vp9.conf"; NPG="$NPP/mgf-gstreamer"; rm -rf "$NPO" "$NPG"
+NPW="$NPP/mgf-utawarerumono.conf"
 export MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240
-rm -f "$NPU" "$NPZ" "$NPN" "$NPT" "$NPC" "$NPH" "$NPP"/d3dmetal-freeze.dylib "$NPP"/d3dmetal-notifier.dylib "$NPP"/tcp-noopt.dylib "$NPP"/mgf-controls.dylib "$NPP"/mgf-shaders.dylib
+rm -f "$NPU" "$NPZ" "$NPN" "$NPT" "$NPC" "$NPH" "$NPW" "$NPP"/d3dmetal-freeze.dylib "$NPP"/d3dmetal-notifier.dylib "$NPP"/tcp-noopt.dylib "$NPP"/mgf-controls.dylib "$NPP"/mgf-shaders.dylib
 mkdir -p "$CT/notproton-a"
 # NotProton's tools as it lays them out, a runner build and a side each: the DualSense controllers
 # row is for those whose build and side passed the controls' checks (controls-checked.json, which
@@ -1379,10 +2286,10 @@ printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs withou
 check '[ -f "$NPLIB/d3dmetal-freeze.dylib" ] && [ -f "$NPLIB/d3dmetal-notifier.dylib" ] && [ -f "$NPLIB/tcp-noopt.dylib" ] && has "$(lipo -archs "$NPLIB/tcp-noopt.dylib")" arm64 && has "$(lipo -archs "$NPLIB/tcp-noopt.dylib")" x86_64 && has "$(lipo -archs "$NPLIB/mgf-controls.dylib")" arm64 && has "$(lipo -archs "$NPLIB/mgf-controls.dylib")" x86_64 && has "$(lipo -archs "$NPLIB/mgf-shaders.dylib")" arm64 && has "$(lipo -archs "$NPLIB/mgf-shaders.dylib")" x86_64' "the app carries the five libraries, for both architectures"
 # Nothing goes into NotProton until the player installs, and an install wants Steam and NotProton
 # closed. MGVF_STEAM_RUNNING and MGVF_NOTPROTON_RUNNING answer for the Steam of the Mac the tests run on.
-export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0
+export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.1
 NPNOTE="$SUPPORT/MacGameFix/notproton-plugins.installed"; rm -f "$NPNOTE"
 "$BIN" --rows-keep >/dev/null
-check '[ ! -e "$NPU" ] && [ ! -e "$NPC" ] && has "$("$BIN" --plugins-report)" "Unreal Engine videos: not installed"' "the agent's pass puts no plugin in that the player has not installed"
+check '[ ! -e "$NPU" ] && [ ! -e "$NPC" ] && [ ! -e "$NPO" ] && has "$("$BIN" --plugins-report)" "Video codecs: not installed"' "the agent's pass puts no plugin in that the player has not installed"
 check 'has "$("$BIN" --plugins-report)" "button: Install All, Not installed yet. Quit Steam and NotProton first."' "with none installed, the one button installs them all and says what has to be closed"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --plugins-install) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "Steam is open. Quit it, then install. Nothing was changed." && [ ! -e "$NPU" ]' "with Steam open the install is refused, and nothing is written"
@@ -1390,15 +2297,15 @@ OUT=$(MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-install) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "NotProton is open. Quit it, then install." && [ ! -e "$NPU" ]' "and with NotProton's app open"
 check 'has "$(MGVF_STEAM_RUNNING=1 MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-install || true)" "Steam and NotProton are open. Quit them, then install."' "both open are both named"
 OUT=$("$BIN" --plugins-install)
-check 'has "$OUT" "Unreal video row: written" && [ -f "$NPU" ] && [ ! -e "$NPZ" ] && [ ! -e "$NPN" ] && [ ! -e "$NPT" ] && [ ! -e "$NPC" ] && [ ! -e "$NPP/tcp-noopt.dylib" ] && [ ! -e "$NPP/mgf-controls.dylib" ] && [ ! -e "$NPH" ] && [ ! -e "$NPP/mgf-shaders.dylib" ]' "without NotProton's plugin host, only the Unreal row: a library would load and do nothing"
+# A patch is the plugin host's work too: NotProton 1.3.1 skips every patch without plugin-host.dylib,
+# so the Unreal and Utawarerumono rows wait for it as the library rows do (2026-12-14).
+check '! has "$OUT" "Unreal video row: written" && [ ! -e "$NPU" ] && ! has "$OUT" "Utawarerumono row: written" && [ ! -e "$NPW" ] && [ ! -e "$NPZ" ] && [ ! -e "$NPN" ] && [ ! -e "$NPT" ] && [ ! -e "$NPC" ] && [ ! -e "$NPP/tcp-noopt.dylib" ] && [ ! -e "$NPP/mgf-controls.dylib" ] && [ ! -e "$NPH" ] && [ ! -e "$NPP/mgf-shaders.dylib" ] && [ -f "$NPO" ]' "without NotProton's plugin host, only the row that brings neither a library nor a patch, Video codecs: a library would load and do nothing, and NotProton skips every patch"
 OUT=$("$BIN" --plugins-report)
-check 'has "$OUT" "Unreal Engine videos: in place" && has "$OUT" "D3DMetal freeze fix: not offered, NotProton'"'"'s plugin host is not installed"' "the window says which plugins are in place and why one is not offered"
-U=$(cat "$NPU")
-check 'has "$U" "[NOTPROTON_UNREAL_VIDEO]" && has "$U" "group = MacGameFix / Game fixes" && has "$U" "on = 1" && [ "$(/usr/bin/grep -c "^patch = winegstreamer.dll: " "$NPU")" = 2 ] && [ "$(/usr/bin/grep -c "^patch = " "$NPU")" = 2 ] && has "$U" "label = Unreal Engine videos" && [ "$(/usr/bin/grep -c MacGameFix "$NPU")" = 1 ]' "the Unreal row is NotProton's own, with its two patches, in MacGameFix / Game fixes, and names MacGameFix there alone"
-# A NotProton that reads a patch's architecture gets the arm64 patches too, for its FEX tool.
-printf '    if (mod ~ /\\/(x86_64|arm64|i386)$/) sub(/\\/[a-z0-9_]+$/, "", mod)\n' >> "$CT/notproton-a/run"
-"$BIN" --rows-keep >/dev/null
-check '[ "$(/usr/bin/grep -c "^patch = winegstreamer.dll/x86_64: " "$NPU")" = 2 ] && [ "$(/usr/bin/grep -c "^patch = winegstreamer.dll/arm64: " "$NPU")" = 2 ] && [ "$(/usr/bin/grep -c "^patch = " "$NPU")" = 4 ] && has "$("$BIN" --plugins-report)" "Unreal Engine videos: in place"' "where NotProton reads a patch's architecture, the Unreal row names it and brings the two arm64 patches"
+check 'has "$OUT" "Video codecs: in place" && has "$OUT" "D3DMetal freeze fix: not offered, NotProton'"'"'s plugin host is not installed" && has "$OUT" "Unreal Engine videos: not offered, NotProton'"'"'s plugin host is not installed"' "the window says which plugins are in place and why one is not offered, a row of patches as well as a library"
+# The Utawarerumono row's one patch is for the i386 imm32.dll (issue 363). A NotProton that reads no
+# architecture gets the x86_64 patches alone (untagged), so this row would have none: it is not
+# offered there. The NotProton MacGameFix asks for (1.3.1) reads them; this pins an older one.
+check 'has "$OUT" "Utawarerumono: not offered, the NotProton in Steam does not read a patch'"'"'s architecture"' "where NotProton reads no patch's architecture, the Utawarerumono row is not offered: it would have no patch"
 # The decoders CrossOver does not ship: GStreamer plugins in a folder of their own, and a row
 # that points GStreamer at it. Nothing is injected, so they go in without the plugin host.
 O=$(cat "$NPO" 2>/dev/null)
@@ -1407,12 +2314,21 @@ check 'has "$O" "[NOTPROTON_OPUS_VP9]" && has "$O" "tools = notproton-fex*" && h
 printf 'an older build' > "$NPG/libgstvpx.dylib"
 check 'has "$("$BIN" --plugins-report)" "Video codecs: update available" && has "$("$BIN" --rows-keep)" "Video codecs decoders: put in place" && cmp -s "$NPLIB/libgstvpx.dylib" "$NPG/libgstvpx.dylib"' "a decoder that differs from the carried one is replaced"
 OUT=$("$BIN" --plugins-remove NOTPROTON_OPUS_VP9)
-check 'has "$OUT" "Video codecs row: removed" && has "$OUT" "Video codecs decoders: removed" && [ ! -e "$NPO" ] && [ ! -e "$NPG" ] && [ -f "$NPU" ]' "removing it takes the row, the decoders and their folder, and leaves the other plugins"
+check 'has "$OUT" "Video codecs row: removed" && has "$OUT" "Video codecs decoders: removed" && [ ! -e "$NPO" ] && [ ! -e "$NPG" ] && /usr/bin/grep -qx "NOTPROTON_UNREAL_VIDEO waiting" "$NPNOTE"' "removing it takes the row, the decoders and their folder, and leaves the other plugins"
 "$BIN" --plugins-install NOTPROTON_OPUS_VP9 >/dev/null
 check '[ -f "$NPO" ] && [ -f "$NPG/libgstopus.dylib" ]' "and installing it again brings them back"
 : > "$NPHOST"
 OUT=$("$BIN" --rows-keep)
-check 'has "$OUT" "D3DMetal freeze library: put in place" && has "$OUT" "D3DMetal freeze row: written" && has "$OUT" "D3DMetal video crash row: written" && has "$OUT" "Red Dead Online row: written" && has "$OUT" "DualSense controllers library: put in place" && has "$OUT" "DualSense controllers row: written"' "with the plugin host, the four rows and their libraries go in"
+check 'has "$OUT" "D3DMetal freeze library: put in place" && has "$OUT" "D3DMetal freeze row: written" && has "$OUT" "D3DMetal video crash row: written" && has "$OUT" "Red Dead Online row: written" && has "$OUT" "DualSense controllers library: put in place" && has "$OUT" "DualSense controllers row: written" && has "$OUT" "Unreal video row: written" && [ -f "$NPU" ]' "with the plugin host, the four rows and their libraries go in, and the Unreal row with its patches"
+U=$(cat "$NPU")
+check 'has "$U" "[NOTPROTON_UNREAL_VIDEO]" && has "$U" "group = MacGameFix / Game fixes" && has "$U" "on = 1" && [ "$(/usr/bin/grep -c "^patch = winegstreamer.dll: " "$NPU")" = 2 ] && [ "$(/usr/bin/grep -c "^patch = " "$NPU")" = 2 ] && has "$U" "label = Unreal Engine videos" && [ "$(/usr/bin/grep -c MacGameFix "$NPU")" = 1 ]' "the Unreal row is NotProton's own, with its two patches, in MacGameFix / Game fixes, and names MacGameFix there alone"
+check '[ ! -e "$NPW" ] && has "$("$BIN" --plugins-report)" "Utawarerumono: not offered, the NotProton in Steam does not read a patch'"'"'s architecture"' "with the plugin host and no patch's architecture, the Utawarerumono row still stays out"
+# A NotProton that reads a patch's architecture gets the arm64 patches too, for its FEX tool.
+printf '    if (mod ~ /\\/(x86_64|arm64|i386)$/) sub(/\\/[a-z0-9_]+$/, "", mod)\n' >> "$CT/notproton-a/run"
+"$BIN" --rows-keep >/dev/null
+check '[ "$(/usr/bin/grep -c "^patch = winegstreamer.dll/x86_64: " "$NPU")" = 2 ] && [ "$(/usr/bin/grep -c "^patch = winegstreamer.dll/arm64: " "$NPU")" = 2 ] && [ "$(/usr/bin/grep -c "^patch = " "$NPU")" = 4 ] && has "$("$BIN" --plugins-report)" "Unreal Engine videos: in place"' "where NotProton reads a patch's architecture, the Unreal row names it and brings the two arm64 patches"
+W=$(cat "$NPW")
+check 'has "$W" "[NOTPROTON_MGF_UTAWARERUMONO]" && has "$W" "label = Utawarerumono" && has "$W" "group = MacGameFix / Game fixes" && has "$W" "description = The game stops at start with a SendMessage() error." && has "$W" "on = 1" && [ "$(/usr/bin/grep -c "^patch = imm32.dll/i386: 81 fb 83 02 00 00 75 ?? bb=31 01=db 00=90 00=90 00=90$" "$NPW")" = 1 ] && [ "$(/usr/bin/grep -c "^patch = " "$NPW")" = 1 ] && [ "$(/usr/bin/grep -c "^apps = " "$NPW")" = 3 ] && /usr/bin/grep -qx "apps = 1149550" "$NPW" && /usr/bin/grep -qx "apps = 1151440" "$NPW" && /usr/bin/grep -qx "apps = 1151450" "$NPW" && [ "$(/usr/bin/grep -c "^needed_for = 11[45][0-9]* The game stops at start with a SendMessage() error.$" "$NPW")" = 3 ] && ! /usr/bin/grep -Eq "^(inject|requires|improves|tools)" "$NPW" && has "$("$BIN" --plugins-report)" "Utawarerumono: in place"' "the Utawarerumono row patches the i386 imm32.dll alone, shows for the three games alone, says each needs it, and loads no library"
 check 'cmp -s "$NPLIB/d3dmetal-freeze.dylib" "$NPP/d3dmetal-freeze.dylib" && cmp -s "$NPLIB/d3dmetal-notifier.dylib" "$NPP/d3dmetal-notifier.dylib" && cmp -s "$NPLIB/tcp-noopt.dylib" "$NPP/tcp-noopt.dylib" && [ -x "$NPP/tcp-noopt.dylib" ]' "each library is the one the app carries"
 check 'has "$(cat "$NPZ")" "requires = Library/Application Support/notproton/plugins/d3dmetal-freeze.dylib" && has "$(cat "$NPZ")" "inject = 1" && has "$(cat "$NPZ")" "group = MacGameFix / Graphics"' "a library's row injects it and requires it where it was put"
 T6=$(cat "$NPT")
@@ -1458,7 +2374,7 @@ printf 12345678901234567890 > "$SD/functions3.data"; printf abcd > "$SD/function
 printf 123456789012 > "$SD/functions2.data"; printf abc > "$SD/functions2.list"
 HOME="$T" MGF_SHADERS_CACHE_DIR="$SC" MGF_SHADERS_BUNDLE=$SB "$T/load" "$NPLIB/mgf-shaders.dylib" 2>/dev/null
 check '( for k in "" 1 3; do [ "$(cat "$SD/functions$k.data")" = 123456789012 ] && [ "$(cat "$SD/functions$k.list")" = abc ] || exit 1; done )' "and the file written last wins over a larger one written before it"
-check '[ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 7 ]' "with the plugin host, the window shows all seven in place"
+check '[ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 8 ]' "with the plugin host, the window shows all eight in place"
 check 'has "$("$BIN" --plugins-report)" "button: none, "' "with every plugin in place there is no button"
 check '[ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "plugins already right are left as they are"
 check 'has "$T6" "improves = 1174180 Red Dead Online can'"'"'t connect to Rockstar'"'"'s servers." && has "$T6" "improves = 1404210 Red Dead Online can'"'"'t connect to Rockstar'"'"'s servers." && ! has "$T6" "needed_for"' "a NotProton that reads improves is told the Red Dead Online row is for Red Dead Redemption 2 and Red Dead Online"
@@ -1470,7 +2386,7 @@ printf '      split("label description description_on section on off depends req
 printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs without one"\n' >> "$CT/notproton-a/run"
 printf '    if (mod ~ /\\/(x86_64|arm64|i386)$/) sub(/\\/[a-z0-9_]+$/, "", mod)\n' >> "$CT/notproton-a/run"
 OUT=$("$BIN" --rows-keep)
-check 'has "$OUT" "Red Dead Online row: written" && ! has "$OUT" "Unreal" && ! has "$OUT" "D3DMetal freeze" && ! has "$OUT" "video crash" && has "$OUT" "Shaders kept whole row: written" && ! /usr/bin/grep -q "^improves" "$NPH" && has "$OUT" "Video codecs row: written" && ! /usr/bin/grep -q "^improves" "$NPO" && ! has "$OUT" "decoders" && ! has "$OUT" "DualSense" && ! has "$OUT" "library" && [ "$(cat "$NPT")" = "$RDO0" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 7 ]' "a NotProton that does not read improves gets the Red Dead Online, decoders and shaders rows without the field, and no other carried plugin changes"
+check 'has "$OUT" "Red Dead Online row: written" && ! has "$OUT" "Unreal" && ! has "$OUT" "D3DMetal freeze" && ! has "$OUT" "video crash" && has "$OUT" "Shaders kept whole row: written" && ! /usr/bin/grep -q "^improves" "$NPH" && has "$OUT" "Video codecs row: written" && ! /usr/bin/grep -q "^improves" "$NPO" && ! has "$OUT" "decoders" && ! has "$OUT" "DualSense" && ! has "$OUT" "library" && [ "$(cat "$NPT")" = "$RDO0" ] && has "$OUT" "Utawarerumono row: written" && ! /usr/bin/grep -q "^needed_for" "$NPW" && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 8 ]' "a NotProton that does not read improves gets the Red Dead Online, decoders, shaders and Utawarerumono rows without the fields, and no other carried plugin changes"
 cp "$T/run-with-fields" "$CT/notproton-a/run"
 OUT=$("$BIN" --rows-keep)
 check 'has "$OUT" "Red Dead Online row: written" && [ "$(/usr/bin/grep -v "^improves = " "$NPT")" = "$RDO0" ] && [ "$(/usr/bin/grep -c "^improves = " "$NPT")" = 2 ] && [ "$(/usr/bin/grep -c "^improves = " "$NPH")" = 3 ] && [ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "and one that reads it again gets the two lines back, and nothing else"
@@ -1489,29 +2405,36 @@ check 'has "$OUT" "D3DMetal video crash row: deleted from NotProton'"'"'s plugin
 check '! MGVF_STEAM_RUNNING=1 "$BIN" --plugins-install >/dev/null && [ ! -e "$NPN" ]' "nor by an install while Steam is open"
 OUT=$("$BIN" --plugins-install)
 check 'has "$OUT" "D3DMetal video crash library: put in place" && has "$OUT" "D3DMetal video crash row: written" && [ -f "$NPN" ] && cmp -s "$NPLIB/d3dmetal-notifier.dylib" "$NPP/d3dmetal-notifier.dylib" && ! has "$OUT" "Unreal" && ! has "$OUT" "DualSense"' "installing again brings it back, and touches no other plugin"
-# The NotProton versions MacGameFix was tested with are a table of the catalog (NotProtonVersion.swift):
+# The NotProton versions are a table of the catalog (NotProtonVersion.swift), the first one a minimum:
 # the report's first line, and the window under the plugins, say how the installed one stands to it.
 npv() { MGVF_NOTPROTON_VERSION="$1" "$BIN" --plugins-report | head -1; }
 check '/usr/bin/python3 -c "
 import json, sys
 t = json.load(open(sys.argv[1]))
 n = lambda v: [int(x) for x in v.split(\".\")]
-sys.exit(0 if t[\"schema\"] == 1 and n(t[\"oldest\"]) == [1, 3, 0] and n(t[\"newest\"]) and isinstance(t[\"notes\"], list) else 1)" "$HERE/MacGameFix.app/Contents/Resources/notproton-versions.json"' "the app carries the table of NotProton versions: the first one the plugins are for (1.3.0), the last one tested, and notes"
+sys.exit(0 if t[\"schema\"] == 1 and n(t[\"oldest\"]) == [1, 3, 1] and n(t[\"newest\"]) and isinstance(t[\"notes\"], list) else 1)" "$HERE/MacGameFix.app/Contents/Resources/notproton-versions.json"' "the app carries the table of NotProton versions: the first one the plugins are for (1.3.1), the last one tested, and notes"
+# The catalogs ask for MacGameFix 2.1.0, so a 2.0.x app keeps its own, for NotProton 1.3.0 (the user, 2026-12-12).
+check '/usr/bin/python3 -c "
+import json, sys
+sys.exit(0 if all(json.load(open(sys.argv[1] + \"/\" + n))[\"minimumApp\"] == \"2.1.0\" for n in (\"catalog.json\", \"modules.json\", \"plugins.json\")) else 1)" "$HERE/MacGameFix.app/Contents/Resources"' "the fixes', modules' and plugins' catalogs ask for MacGameFix 2.1.0, with the NotProton 1.3.1 their plugins need"
 NPVT="$T/notproton-versions.json"; export MACGAMEFIX_NOTPROTON_VERSIONS="$NPVT"
 printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
-check '[ "$(npv 1.2.8)" = "NotProton 1.2.8: tested with MacGameFix." ] && [ "$(npv 1.2.7)" = "NotProton 1.2.7: tested with MacGameFix." ] && [ "$(npv 1.2.9.4)" = "NotProton 1.2.9.4: tested with MacGameFix." ]' "a NotProton from the first version to the last tested reads as tested"
-check '[ "$(npv 1.2.9.4-plugins.1)" = "NotProton 1.2.9.4-plugins.1: tested with MacGameFix." ]' "a build of one's own counts by the numbers before its suffix"
-check '[ "$(npv 1.2.10)" = "NotProton 1.2.10 is newer than 1.2.9.4, the last one MacGameFix was tested with. If a plugin stops working, look for an update of MacGameFix." ] && has "$(npv 1.3)" "is newer than 1.2.9.4"' "a newer NotProton than the last tested says so, number by number, and points at an update of MacGameFix"
+check '[ "$(npv 1.2.8)" = "NotProton 1.2.8: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.2.7)" = "NotProton 1.2.7: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.2.9.4)" = "NotProton 1.2.9.4: these plugins are for NotProton 1.2.7 and later." ]' "a NotProton at the first version or later reads as one the plugins are for"
+check '[ "$(npv 1.2.9.4-plugins.1)" = "NotProton 1.2.9.4-plugins.1: these plugins are for NotProton 1.2.7 and later." ]' "a build of one's own counts by the numbers before its suffix"
+# The first version is a minimum (the user, 2026-12-12): one later than the last tested is no warning.
+check '[ "$(npv 1.2.10)" = "NotProton 1.2.10: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.3)" = "NotProton 1.3: these plugins are for NotProton 1.2.7 and later." ] && ! has "$(npv 1.3.1-local.1)" "newer than"' "a NotProton later than the last tested is not called untested"
 check '[ "$(npv 1.2.6)" = "NotProton 1.2.6 is older than 1.2.7, the first one these plugins are for. Update NotProton." ]' "an older one than the first says to update NotProton"
 check '[ "$(MGVF_NOTPROTON_VERSION=1.2.10 "$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = "$(MGVF_NOTPROTON_VERSION=1.2.8 "$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" ]' "and no plugin is held back for it"
 printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.3.1", "notes": [{"from": "1.3.0", "to": "1.3.0", "text": "its plugins folder moved. Update MacGameFix."}, {"from": "2.0", "text": "not tried yet."}]}\n' > "$NPVT"
-check '[ "$(npv 1.3.0)" = "NotProton 1.3.0: its plugins folder moved. Update MacGameFix." ] && [ "$(npv 1.3.1)" = "NotProton 1.3.1: tested with MacGameFix." ] && [ "$(npv 2.4)" = "NotProton 2.4: not tried yet." ]' "a note of the catalog is what a version in its range reads, and one with no end covers every later version"
+check '[ "$(npv 1.3.0)" = "NotProton 1.3.0: its plugins folder moved. Update MacGameFix." ] && [ "$(npv 1.3.1)" = "NotProton 1.3.1: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 2.4)" = "NotProton 2.4: not tried yet." ]' "a note of the catalog is what a version in its range reads, and one with no end covers every later version"
+printf '{"schema": 1, "oldest": "1.2.7", "notes": []}\n' > "$NPVT"
+check '[ "$(npv 1.4)" = "NotProton 1.4: these plugins are for NotProton 1.2.7 and later." ]' "a table without newest, which this app does not read, is used"
 printf '{"schema": 2, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
 check '! has "$(npv 1.2.8)" "NotProton 1.2.8"' "a table of a newer schema than the app reads is not used"
 printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
 check '! has "$(npv "")" "NotProton " && has "$(npv "")" ": in place"' "a NotProton that says no version gets no line, and its plugins read as before"
 unset MACGAMEFIX_NOTPROTON_VERSIONS
-check '[ "$(npv 1.2.8)" = "NotProton 1.2.8 is older than 1.3.0, the first one these plugins are for. Update NotProton." ]' "without a table to stand in, the catalog's own is read"
+check '[ "$(npv 1.2.8)" = "NotProton 1.2.8 is older than 1.3.1, the first one these plugins are for. Update NotProton." ]' "without a table to stand in, the catalog's own is read"
 # The version is what NotProton's last install into Steam wrote (install-build.json), not its app's:
 # an app in Applications can be an older copy than the one that installed. The record is read
 # before any app, here before one in the home's Applications that says 1.3.5.
@@ -1520,20 +2443,20 @@ mkdir -p "$NPAPP/Contents"
 printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>1.3.5</string></dict></plist>\n' > "$NPAPP/Contents/Info.plist"
 printf '{"version":"1.2.9","builtAt":1797000000}\n' > "$NPB"
 npvr() { env -u MGVF_NOTPROTON_VERSION "$BIN" --plugins-report | head -1; }
-check '[ "$(npvr)" = "NotProton 1.2.9 is older than 1.3.0, the first one these plugins are for. Update NotProton." ]' "the version NotProton's last install wrote is read before its app's"
-printf '{"version":"1.3.0-local.2","builtAt":1797000000}\n' > "$NPB"
-check '[ "$(npvr)" = "NotProton 1.3.0-local.2: tested with MacGameFix." ]' "and a newer install than an app says 1.2.9 is not refused"
+check '[ "$(npvr)" = "NotProton 1.2.9 is older than 1.3.1, the first one these plugins are for. Update NotProton." ]' "the version NotProton's last install wrote is read before its app's"
+printf '{"version":"1.3.1-local.2","builtAt":1797000000}\n' > "$NPB"
+check '[ "$(npvr)" = "NotProton 1.3.1-local.2: these plugins are for NotProton 1.3.1 and later." ]' "and a newer install than an app says 1.2.9 is not refused"
 /bin/rm -f "$NPB"
-check '! has "$(npvr)" "1.3.0-local.2" && has "$(npvr)" "NotProton 1."' "with no record, an app's version is read"
+check '! has "$(npvr)" "1.3.1-local.2" && has "$(npvr)" "NotProton 1."' "with no record, an app's version is read"
 /bin/rm -rf "$MACGAMEFIX_HOME/Applications"
 # A plugin is not put into a NotProton older than the first one the plugins are for; the ones
 # it has are still kept up, and into that version it goes.
 "$BIN" --plugins-remove NOTPROTON_TCP_NOOPT >/dev/null
 OUT=$(MGVF_NOTPROTON_VERSION=1.2.9.4-plugins.1 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT) && RC=0 || RC=$?
-check '[ "$RC" = 1 ] && [ "$OUT" = "NotProton 1.2.9.4-plugins.1 is older than 1.3.0, the first one MacGameFix'"'"'s plugins work with. Update NotProton, then install. Nothing was changed." ] && [ ! -e "$NPT" ]' "a plugin is not installed into a NotProton older than 1.3.0, and the refusal says which version is needed"
+check '[ "$RC" = 1 ] && [ "$OUT" = "NotProton 1.2.9.4-plugins.1 is older than 1.3.1, the first one MacGameFix'"'"'s plugins work with. Update NotProton, then install. Nothing was changed." ] && [ ! -e "$NPT" ]' "a plugin is not installed into a NotProton older than 1.3.1, and the refusal says which version is needed"
 printf 'an older build' > "$NPP/d3dmetal-freeze.dylib"
 check 'has "$(MGVF_NOTPROTON_VERSION=1.2.9 "$BIN" --rows-keep)" "put in place" && cmp -s "$NPLIB/d3dmetal-freeze.dylib" "$NPP/d3dmetal-freeze.dylib" && [ ! -e "$NPT" ]' "the plugins it already has are still kept up there"
-check 'MGVF_NOTPROTON_VERSION=1.3.0 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ]' "and into 1.3.0 it goes"
+check 'MGVF_NOTPROTON_VERSION=1.3.1 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ]' "and into 1.3.1 it goes"
 # One plugin at a time: removed, it is out of NotProton and of the note, and stays out; installed by
 # its id, it alone comes back. Both want Steam and NotProton closed.
 check 'has "$("$BIN" --plugins-report | tail -1)" "rows: $(cat "$NPP"/*.conf | /usr/bin/grep -c "^\[") of 512"' "the report counts the rows in NotProton's folder, of the 512 NotProton 1.3.0 reads"
@@ -1545,7 +2468,7 @@ check '[ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] 
 "$BIN" --plugins-remove NOTPROTON_TCP_NOOPT >/dev/null
 OUT=$("$BIN" --plugins-install NOTPROTON_MGF_CONTROLS)
 check 'has "$OUT" "DualSense controllers row: written" && has "$OUT" "DualSense controllers variant: written" && [ -f "$NPC" ] && [ -f "$NPV" ] && [ -f "$NPX" ] && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib" && [ ! -e "$NPT" ] && has "$("$BIN" --plugins-report)" "Red Dead Online: not installed"' "installed by its id, that plugin alone comes back: another one removed stays out"
-check '! MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ ! -e "$NPT" ] && "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 7 ]' "one plugin's install waits for NotProton to close too, and with it back all seven are in place"
+check '! MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ ! -e "$NPT" ] && "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 8 ]' "one plugin's install waits for NotProton to close too, and with it back all eight are in place"
 OUT=$("$BIN" --plugins-remove NOTPROTON_NO_SUCH_PLUGIN) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "is no plugin of MacGameFix"' "an id that is no plugin of MacGameFix's is refused"
 cp "$NPZ" "$T/freeze-row"; printf '[NOTPROTON_D3DMETAL_NODEGUARD]\nlabel = Written by hand\non = 1\n' > "$NPZ"
@@ -1634,6 +2557,8 @@ by = {p["id"]: p for p in plugins}
 exec(edit)
 json.dump(d, open(out / "notproton-plugins.json", "w"))
 m["version"] = version
+# The built catalog asks for the release's app (2.1.0); this test app has the repository's number.
+m["minimumApp"] = "2.0.0"
 m["notes"] = "Shader cache: a test's line."
 m["files"] = {n: hashlib.sha256((out / n).read_bytes()).hexdigest() for n in m["files"]}
 json.dump(m, open(out / "plugins.json", "w"))
@@ -1644,7 +2569,7 @@ ptake() { update "$T/$1.release" --kind plugins --pubkey "$PUB"; }
 "$BIN" --plugins-install NOTPROTON_MGF_SHADERS >/dev/null; "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null; "$BIN" --rows-keep >/dev/null
 OUT=$("$BIN" --plugins-report)
 check 'has "$OUT" "plugins catalog: $PVER" && has "$OUT" "version | Shader cache | 1.0.0" && has "$OUT" "version | Red Dead Online | 1.0.0" && /usr/bin/grep -qx "NOTPROTON_MGF_SHADERS 1.0.0" "$NPNOTE"' "each plugin has a version of its own: the report says it, and the note of what is installed records the one that went in"
-check 'has "$OUT" "works with | Unreal Engine videos | NotProton 1.3.0 and later; CrossOver 26.3 and 27.0.0.41303" && has "$OUT" "works with | Video codecs | NotProton 1.3.0 and later; CrossOver 27.0.0.41303" && has "$OUT" "works with | Shader cache | NotProton 1.3.0 and later" && has "$OUT" "works with | DualSense controllers | NotProton 1.3.0 and later; CrossOver "' "and which NotProton and CrossOver each build is made for: from the first version of the table where it names no range, and the controls from their checks"
+check 'has "$OUT" "works with | Unreal Engine videos | NotProton 1.3.1 and later; CrossOver 26.3, 27.0.0.41303, and 27.0.0.41428" && has "$OUT" "works with | Video codecs | NotProton 1.3.1 and later; CrossOver 27.0.0.41303 and 27.0.0.41428" && has "$OUT" "works with | Shader cache | NotProton 1.3.1 and later" && has "$OUT" "works with | DualSense controllers | NotProton 1.3.1 and later; CrossOver "' "and which NotProton and CrossOver each build is made for: from the first version of the table where it names no range, and the controls from their checks"
 check 'has "$("$BIN" --updates-report 2>&1)" "plugins | catalog $PVER"' "Settings shows the plugins catalog in use beside the fixes' and the modules'"
 check 'has "$(update "$T/release" --kind plugins --pubkey "$PUB")" "The NotProton plugins are up to date (catalog $PVER)." && [ ! -e "$PCAT" ]' "a release from before the plugins catalog has none: that reads as up to date, not as a failure"
 pcatalog pc1 4300000001 'by["NOTPROTON_MGF_SHADERS"].update(version="1.1.0", changes="Starts faster.", description=by["NOTPROTON_MGF_SHADERS"]["description"] + " Now.")'
@@ -1684,7 +2609,7 @@ pcatalog pc4 4300000004 'by["NOTPROTON_TCP_NOOPT"].update(version="3.0.0", descr
 check 'has "$(ptake pc4)" "catalog 4300000004"' "a catalog whose build of a plugin is for a later NotProton is taken"
 cp "$NPP/60-red-dead-online.conf" "$T/rdo.before"
 OUT=$("$BIN" --plugins-report)
-check 'has "$OUT" "Red Dead Online: not offered, made for NotProton 9.0.0 and later, and this one is 1.3.0" && has "$OUT" "version | Red Dead Online | 1.0.0" && has "$OUT" "works with | Red Dead Online | NotProton 9.0.0 and later"' "a build made for another NotProton is not offered, says for which it is made, and the one in NotProton keeps its version"
+check 'has "$OUT" "Red Dead Online: not offered, made for NotProton 9.0.0 and later, and this one is 1.3.1" && has "$OUT" "version | Red Dead Online | 1.0.0" && has "$OUT" "works with | Red Dead Online | NotProton 9.0.0 and later"' "a build made for another NotProton is not offered, says for which it is made, and the one in NotProton keeps its version"
 check '! has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Red Dead Online" && cmp -s "$NPP/60-red-dead-online.conf" "$T/rdo.before" && [ -f "$NPP/tcp-noopt.dylib" ] && /usr/bin/grep -qx "NOTPROTON_TCP_NOOPT 1.0.0" "$NPNOTE"' "and the one already in NotProton stays as it is, row, library and noted version"
 "$BIN" --plugins-remove NOTPROTON_TCP_NOOPT >/dev/null
 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null || true
@@ -1726,16 +2651,20 @@ rm -f "$NPP/mgf-every-game.uses"
 rm -f "$NPNOTE"
 printf '# MacGameFix writes this file for app 4080220 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE\n' > "$NPP/mgf-4080220.uses"
 ( HOME="$MACGAMEFIX_HOME"; . "$NPRES/notproton-plugins.sh"; NP_SHARED_TEMPLATE="$NPRES/np-plugin-shared.conf"; NP_SHARED_GROUP=""; np_shared_write ); cp "$NPRES/mgf-engine.dylib" "$NPE"
-check 'has "$("$BIN" --plugins-report)" "Engine fixes: not installed" && [ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] && [ -f "$NPP/mgf-every-game.uses" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 8 ]' "on a Mac from before the notes, what is already there is taken as installed: Engine fixes a game's fix put in, and the seven plugins"
+check 'has "$("$BIN" --plugins-report)" "Engine fixes: not installed" && [ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] && [ -f "$NPP/mgf-every-game.uses" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 9 ]' "on a Mac from before the notes, what is already there is taken as installed: Engine fixes a game's fix put in, and the eight plugins"
 rm -f "$NPP/mgf-4080220.uses" "$NPP/mgf-every-game.uses" "$NPS" "$NPE"
 mv "$T/catalog-aside" "$SUPPORT/MacGameFix/catalog"
 rm -f "$NPHOST"
 OUT=$("$BIN" --rows-keep)
-check 'has "$OUT" "D3DMetal freeze row: taken out, NotProton'"'"'s plugin host is not installed" && [ ! -e "$NPZ" ] && [ ! -e "$NPN" ] && [ ! -e "$NPT" ] && [ ! -e "$NPC" ] && [ -f "$NPU" ]' "with the plugin host gone, the library rows come out and the Unreal row stays"
+check 'has "$OUT" "D3DMetal freeze row: taken out, NotProton'"'"'s plugin host is not installed" && [ ! -e "$NPZ" ] && [ ! -e "$NPN" ] && [ ! -e "$NPT" ] && [ ! -e "$NPC" ] && has "$OUT" "Unreal video row: taken out, NotProton'"'"'s plugin host is not installed" && [ ! -e "$NPU" ] && has "$OUT" "Utawarerumono row: taken out, NotProton'"'"'s plugin host is not installed" && [ ! -e "$NPW" ]' "with the plugin host gone, the library rows come out, and so do the Unreal and Utawarerumono rows, whose patches NotProton skips without it"
+: > "$NPHOST"; "$BIN" --rows-keep >/dev/null
 printf '      split("label description section on off depends requires inject env type choice default apps", f, " ")\n' > "$CT/notproton-a/run"
-printf '[NOTPROTON_D3DMETAL_NODEGUARD]\nlabel = Written by hand\non = 1\n' > "$NPZ"
 OUT=$("$BIN" --rows-keep)
-check 'has "$OUT" "Unreal video row: taken out, the NotProton in Steam does not read patch" && [ ! -e "$NPU" ] && [ -f "$NPZ" ]' "a NotProton that does not read patch loses the Unreal row; a file MacGameFix did not write stays"
+check 'has "$OUT" "Unreal video row: taken out, the NotProton in Steam does not read patch" && [ ! -e "$NPU" ] && has "$OUT" "Utawarerumono row: taken out, the NotProton in Steam does not read patch" && [ ! -e "$NPW" ]' "with the plugin host back, a NotProton that does not read patch loses the Unreal and Utawarerumono rows"
+rm -f "$NPHOST"
+printf '[NOTPROTON_D3DMETAL_NODEGUARD]\nlabel = Written by hand\non = 1\n' > "$NPZ"
+"$BIN" --rows-keep >/dev/null
+check 'has "$(cat "$NPZ")" "label = Written by hand"' "a file MacGameFix did not write stays where its plugin cannot work"
 rm -f "$NPZ" "$NPP"/*.dylib "$NPF" "$NPD" "$NPV" "$NPR" "$NPNOTE"
 rm -rf "$CT"
 unset MACGAMEFIX_CPUS MACGAMEFIX_DISPLAY MGVF_STEAM_RUNNING MGVF_NOTPROTON_RUNNING MGVF_NOTPROTON_VERSION
@@ -1765,7 +2694,7 @@ OUT=$(pk --plugin-package NOTPROTON_MGF_SHADERS "$PK/c") && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "is not empty" && [ "$(ls "$PK/c" | /usr/bin/grep -c .)" = 2 ]' "a folder with something in it is refused and left as it was"
 # The other door: a Mac where the packages were unzipped into NotProton's folder, and MacGameFix came later.
 # Its NotProton has the plugin host and reads every field, as one that loads these libraries does.
-export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0
+export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.1
 mkdir -p "$CT/notproton-a"; : > "$NPHOST"
 printf '      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for", f, " ")\n' > "$CT/notproton-a/run"
 # The catalog these tests downloaded is from before Engine fixes had an installer: the app's own stands in.
@@ -1799,7 +2728,7 @@ echo "== NotProton rows switched on per game"
 # game's launch options once, where its plugin is in place, the game is in a Steam library and
 # Steam is closed. MACGAMEFIX_LAUNCH_OPTIONS is a copy of the writer that does not look for the
 # Mac's own Steam; MACGAMEFIX_ROWS_TABLE is the table this build carries.
-export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.0
+export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.1
 mkdir -p "$CT/notproton-a"
 printf '      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for", f, " ")\n' > "$CT/notproton-a/run"
 : > "$NPHOST"
@@ -1829,7 +2758,8 @@ d["games"]["2222"] = {"name": "A game on the CrossOver 26.3 tool", "options": {"
 d["games"]["3333"] = {"name": "A game switched off in Game Feel", "options": {"xinput": "pad"}}
 json.dump(d, open(sys.argv[1], "w"))
 PYRG
-opts() { /usr/bin/perl -ne 'print "$1\n" if /"'"$1"'" \{ "LaunchOptions" "((?:\\.|[^"\\])*)"/' "$RGVDF"; }
+# An entry made for a game Steam had none for is on lines of its own (steam-launch-options.pl --create).
+opts() { /usr/bin/perl -0777 -ne 'print "$1\n" if /"'"$1"'"\s*\{\s*"LaunchOptions"\s*"((?:\\.|[^"\\])*)"/' "$RGVDF"; }
 check '[ "$(/usr/libexec/PlistBuddy -c "Print :MacGameFixRowsSchemaVersion" "$HERE/MacGameFix.app/Contents/Info.plist")" = 1 ] && [ -f "$NPRES/notproton-rows.json" ] && [ -f "$NPRES/steam-launch-options.pl" ]' "the app says which table it reads, and carries the table and the writer"
 check 'has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_SHADERS (catalog): waits for its plugin"' "a row waits for its plugin to be installed"
 OUT=$("$BIN" --plugins-install 2>&1 || true)
@@ -1844,20 +2774,89 @@ check '[ "$(opts 2222)" = "" ] && ! has "$OUT" "2222" && has "$("$BIN" --rows-by
 check '[ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 %command%" ] && [ "$("$BIN" --controls-row status 3333)" = "on, switched on here" ] && [ "$("$BIN" --controls-row off 3333)" = off ] && [ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 %command%" ] && [ -z "$("$BIN" --rows-by-game | /usr/bin/grep ": switched on (")" ] && [ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 %command%" ] && has "$("$BIN" --rows-by-game-report)" "3333 NOTPROTON_MGF_CONTROLS (Game Feel): switched off in Game Feel"' "a row the pass switched on reads in Game Feel as switched on here; turned off there, the pass does not switch it on again"
 check 'has "$("$BIN" --rows-by-game-report)" "1057090 NOTPROTON_MGF_SHADERS (catalog): the game is not installed" && ! has "$(cat "$RGVDF")" "1057090"' "a game no library has is left out"
 # A game fix laid down before its game (GameFixesAhead, notproton-game-fixes-ahead.sh --list): its
-# Game fix row waits for Steam to have the game, and goes into its launch options once it does.
-# The app's own catalog: the one these tests downloaded is from before the script.
+# rows go into its launch options with Steam closed, whether Steam has the game or not (the user,
+# 2026-12-14), a game Steam's settings have no entry for getting one; so a fix's files can go in
+# later with Steam open. The app's own catalog: the one these tests downloaded is from before the script.
 mv "$SUPPORT/MacGameFix/catalog" "$T/catalog-ahead"
-mkdir -p "$NPP/mgf-game-fixes/1382330"
+mkdir -p "$NPP/mgf-game-fixes/1382330" "$NPP/mgf-game-fixes/4084710" "$NPP/mgf-game-fixes/1369760" "$NPP/mgf-game-fixes/4115450"
 printf '# MacGameFix writes this file for app 1382330 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_GAME_FIX\n' > "$NPP/mgf-1382330.uses"
-check 'has "$("$BIN" --rows-by-game-report)" "1382330 NOTPROTON_MGF_GAME_FIX (ahead): the game is not installed" && ! has "$(cat "$RGVDF")" "1382330"' "a game fix laid down ahead waits for Steam to have its game"
-printf '"AppState"\n{\n\t"appid"\t\t"1382330"\n\t"name"\t\t"Game 1382330"\n}\n' > "$RG/steamapps/appmanifest_1382330.acf"
-/usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"1382330" { "LaunchOptions" "" }\n$1/' "$RGVDF"
-mkmap "$(for a in 387290 4115450 1174180 1057090 3333 1382330; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
+# Laid down too: The Wolf Among Us Remastered, a fix still being tested, and God of War. A switch
+# written ahead lets a fix go in with Steam open, so it goes only to a game the agent would take up
+# (the review of 2026-12-14): not a fix being tested while those are hidden, not a game whose Keep
+# the person turned off, not one played in CrossOver. Those settings name a game by folder and title.
+for a in 3884860 1593500; do
+  mkdir -p "$NPP/mgf-game-fixes/$a"
+  printf '# MacGameFix writes this file for app %s and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_GAME_FIX\n' "$a" > "$NPP/mgf-$a.uses"
+done
+rgset() { # testingFixes, keepDeclined and crossOverGames in automatic.json: true|false, then a title or "-" for each list
+  /usr/bin/python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["testingFixes"]=sys.argv[2]=="true"; d["keepDeclined"]=[] if sys.argv[3]=="-" else ["/Volumes/Games/x|"+sys.argv[3]]; d["crossOverGames"]=[] if sys.argv[4]=="-" else ["/Volumes/Games/y|"+sys.argv[4]]; json.dump(d, open(p,"w"))' "$SUPPORT/MacGameFix/automatic.json" "$@"
+}
+cp "$SUPPORT/MacGameFix/automatic.json" "$T/automatic-before-ahead.json"
+rgset false "God of War" -
+# The rows a note names are read from the shared rows' file, as an install leaves it (2026-12-08):
+# Rayman Legends Retold's fix brings Engine fixes with it, and NINJA GAIDEN 3's is a row of its own.
+printf '# MacGameFix writes this file for app 4084710 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX\n' > "$NPP/mgf-4084710.uses"
+# Engine fixes is for NotProton's Rosetta tools, as its record says; Phantom Blade Zero's own row names
+# no tool, so it is for every NotProton tool.
+printf '[NOTPROTON_MGF_ENGINE]\nlabel = Engine fixes\non = 1\ntools = notproton-fex-rosetta*\n[NOTPROTON_MGF_GAME_FIX]\nlabel = Game fix\napps = 1382330\napps = 4084710\n' > "$NPP/mgf-shared.conf"
+printf '[NOTPROTON_MGF_NG3_DLLS_1369760]\nlabel = Direct3D 9 and video DLLs\napps = 1369760\n' > "$NPP/mgf-1369760.conf"
+printf '# MacGameFix writes this file for app 4115450 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE\n[NOTPROTON_MGF_PBZ_DLLS_4115450]\nlabel = Visual C++ runtime and H.264 decoder\napps = 4115450\n' > "$NPP/mgf-4115450.conf"
+# Phantom Blade Zero mapped to the FEX tool here, which Engine fixes is not for. The others have no
+# library: Marvel's Spider-Man 2 (game-switches-ahead.txt, its switch alone ahead) has no mapping
+# either, and Steam has no default tool, so nothing says it runs on NotProton.
+mkmap "$(for a in 387290 1174180 1057090 3333 1382330 4084710 1369760 3884860 1593500; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4115450 notproton-fex-41303)"
+REPORT="$("$BIN" --rows-by-game-report)"
+check 'has "$REPORT" "1382330 NOTPROTON_MGF_GAME_FIX (ahead): to switch on while Steam is closed" && has "$REPORT" "2651280 NOTPROTON_MGF_GAME_FIX (ahead): the game does not run on a NotProton tool the row is for" && ! has "$(cat "$RGVDF")" "1382330"' "a game fix laid down ahead waits only for Steam to close, not for Steam to have its game"
+RGVDF1="$(cat "$RGVDF")"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-by-game)
+check '[ "$(cat "$RGVDF")" = "$RGVDF1" ] && ! has "$OUT" ": switched on ("' "with Steam open no ahead row is written"
 OUT=$("$BIN" --rows-by-game)
-check 'has "$OUT" "1382330 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$(opts 1382330)" "NOTPROTON_MGF_GAME_FIX=1"' "once Steam has the game, the pass switches its Game fix row on, with Steam closed"
-/usr/bin/perl -pi -e 's/\t\t"1382330" \{ "LaunchOptions" "[^"]*" \}\n//' "$RGVDF"
-rm -rf "$NPP/mgf-game-fixes" "$NPP/mgf-1382330.uses" "$RG/steamapps/appmanifest_1382330.acf" "$SUPPORT/MacGameFix/notproton-rows/1382330-"*
-/usr/bin/sed -i '' '/^1382330 /d' "$SUPPORT/MacGameFix/notproton-rows.applied"
+check 'has "$OUT" "1382330 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && [ "$(opts 1382330)" = "NOTPROTON_MGF_GAME_FIX=1 %command%" ] && /usr/bin/grep -q "\"created\" : true" "$SUPPORT/MacGameFix/notproton-rows/1382330-NOTPROTON_MGF_GAME_FIX.json"' "with Steam closed, a game Steam does not have gets its Game fix row in an entry of its own"
+check 'has "$OUT" "4084710 NOTPROTON_MGF_ENGINE: switched on (ahead)" && has "$OUT" "4084710 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$(opts 4084710)" "NOTPROTON_MGF_ENGINE=1" && has "$(opts 4084710)" "NOTPROTON_MGF_GAME_FIX=1"' "and Rayman Legends Retold's Engine fixes row with its Game fix row, which it does not start without"
+check 'has "$OUT" "1369760 NOTPROTON_MGF_NG3_DLLS_1369760: switched on (ahead)" && has "$(opts 1369760)" "NOTPROTON_MGF_NG3_DLLS_1369760=1"' "and NINJA GAIDEN 3's row of its own"
+check '! has "$OUT" "3884860 NOTPROTON_MGF_GAME_FIX" && ! has "$REPORT" "3884860 NOTPROTON_MGF_GAME_FIX" && ! has "$(cat "$RGVDF")" "\"3884860\""' "a fix still being tested gets no switch ahead while fixes being tested are hidden"
+check '! has "$OUT" "1593500 NOTPROTON_MGF_GAME_FIX" && ! has "$REPORT" "1593500 NOTPROTON_MGF_GAME_FIX" && ! has "$(cat "$RGVDF")" "\"1593500\""' "nor a game whose Keep the person turned off, in whatever folder"
+rgset true - -
+# The Wolf Among Us Remastered installed by Steam and never started: Steam has its game, and its
+# settings no entry for it yet (Steam makes one at a first start). Its entry is made as for a game
+# Steam does not have; until the review of 2026-12-14 it was refused at every pass as missing from
+# Steam's user settings.
+printf '"AppState"\n{\n\t"appid"\t\t"1593500"\n\t"name"\t\t"Game 1593500"\n}\n' > "$RG/steamapps/appmanifest_1593500.acf"
+OUT2=$("$BIN" --rows-by-game)
+check 'has "$OUT2" "3884860 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$OUT2" "1593500 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && [ "$(opts 3884860)" = "NOTPROTON_MGF_GAME_FIX=1 %command%" ]' "with fixes being tested shown and the Keep back on, both get theirs"
+check 'has "$(opts 1593500)" "NOTPROTON_MGF_GAME_FIX=1" && /usr/bin/grep -q "\"created\" : true" "$SUPPORT/MacGameFix/notproton-rows/1593500-NOTPROTON_MGF_GAME_FIX.json" && ! has "$("$BIN" --rows-by-game-report)" "1593500 NOTPROTON_MGF_GAME_FIX (ahead): to switch on"' "a game Steam installed and never started, with no entry in its settings, gets one with its switch"
+check '! has "$OUT" "2651280 NOTPROTON_MGF_GAME_FIX: " && ! has "$(cat "$RGVDF")" "2651280" && ! /usr/bin/grep -q "^2651280 " "$SUPPORT/MacGameFix/notproton-rows.applied"' "a game not installed on no NotProton tool is skipped, with nothing written or recorded"
+# A row the list of plugins does not have goes by the tools its record in NotProton's plugins folder
+# names (RowsByGame.runsOn, 2026-12-08): Engine fixes is not switched on for a game on the FEX tool,
+# a row whose record names no tool is tried there (and refused here, its options start with a program).
+REPORT="$("$BIN" --rows-by-game-report)"
+check '! has "$OUT" "4115450 NOTPROTON_MGF_ENGINE:" && has "$REPORT" "4115450 NOTPROTON_MGF_ENGINE (ahead): the game does not run on a NotProton tool the row is for" && ! has "$(opts 4115450)" "NOTPROTON_MGF_ENGINE"' "a row a fix laid down ahead brings is not switched on for a game on a tool its record does not name"
+check 'has "$OUT" "4115450 NOTPROTON_MGF_PBZ_DLLS_4115450: not switched on, the game'"'"'s launch options start with a program" && has "$REPORT" "4115450 NOTPROTON_MGF_PBZ_DLLS_4115450 (ahead): not switched on, the launch options start with a program"' "and Phantom Blade Zero's row of its own, which names no tool, is tried on any NotProton tool"
+# Steam's default tool is the one a game it has no mapping for runs on (PrefixRunner.mappedTool):
+# a NotProton one, and Spider-Man 2's switch goes in ahead; its fix's files wait for the game.
+mkmap "$(maprow 0 notproton-fex-rosetta-41303; for a in 387290 1174180 1057090 3333 1382330 4084710 1369760 3884860 1593500; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4115450 notproton-fex-41303)"
+rgset false - "Marvel's Spider-Man 2"
+OUT=$("$BIN" --rows-by-game)
+check '! has "$OUT" "2651280 NOTPROTON_MGF_GAME_FIX" && ! has "$(cat "$RGVDF")" "\"2651280\"" && ! has "$("$BIN" --rows-by-game-report)" "2651280 NOTPROTON_MGF_GAME_FIX"' "a game of the switches' table played in CrossOver gets no switch ahead"
+rgset false - -
+OUT=$("$BIN" --rows-by-game)
+check 'has "$OUT" "2651280 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && [ "$(opts 2651280)" = "NOTPROTON_MGF_GAME_FIX=1 %command%" ] && [ "$(opts 1382330)" = "NOTPROTON_MGF_GAME_FIX=1 %command%" ]' "a game of the switches' table on Steam's default NotProton tool gets its Game fix row ahead, and nothing goes in twice"
+# Once Steam has the game, nothing ahead is left to write: its entry is the one made ahead (the
+# rows for every game go into it as into any game's).
+for a in 1382330 4084710 1369760; do
+  printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"
+done
+RGVDF1="$(cat "$RGVDF")"
+OUT=$("$BIN" --rows-by-game)
+check '! has "$OUT" ": switched on (ahead)" && has "$OUT" "1382330 NOTPROTON_MGF_GAME_FIX (ahead): switched on" && [ "$(/usr/bin/grep -c "\"1382330\"" "$RGVDF")" = 1 ]' "once Steam has the game, the rows written ahead are not written again, nor is its entry made twice"
+for a in 1382330 4084710 1369760 2651280 3884860 1593500; do
+  /usr/bin/perl -0pi -e 's/\t\t"'"$a"'"\n\t\t\{\n\t\t\t"LaunchOptions"\t\t"[^"]*"\n\t\t\}\n//' "$RGVDF"
+  rm -f "$RG/steamapps/appmanifest_$a.acf" "$SUPPORT/MacGameFix/notproton-rows/$a-"*
+  /usr/bin/sed -i '' "/^$a /d" "$SUPPORT/MacGameFix/notproton-rows.applied"
+done
+/usr/bin/sed -i '' -e '/^4115450 NOTPROTON_MGF_ENGINE /d' -e '/^4115450 NOTPROTON_MGF_PBZ_DLLS_4115450 /d' "$SUPPORT/MacGameFix/notproton-rows.applied"
+mv "$T/automatic-before-ahead.json" "$SUPPORT/MacGameFix/automatic.json"
+rm -rf "$NPP/mgf-game-fixes" "$NPP/mgf-3884860.uses" "$NPP/mgf-1593500.uses" "$NPP/mgf-1382330.uses" "$NPP/mgf-4084710.uses" "$NPP/mgf-1369760.conf" "$NPP/mgf-4115450.conf" "$NPP/mgf-shared.conf"
 mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
 mv "$T/catalog-ahead" "$SUPPORT/MacGameFix/catalog"
 # Installed later, while Steam is open: it waits for Steam to close.

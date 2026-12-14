@@ -48,19 +48,40 @@
 # so. This installer refuses anything but a game NotProton has started.
 #
 # Run it again after an update to macOS, to the runner or to the game: --status
-# says "broken" once any of them is not what the shaders were compiled with.
+# says "broken" once any of them, D3DMetal or MacGameFix's shader list is not what
+# the shaders were compiled with, and its "Why:" line says which changed; after a
+# game update, also that compiling again may wait for macprotips' list for the new
+# version. MacGameFix's agent reads that line (MGVF_STATUS_ONLY=1) and says it once
+# in a notification. Where nothing is compiled and nothing can be yet, it says
+# "blocked" with a "Why:" line, so the window shows the reason before a click:
+# NotProton has not started the game (there is no runner of the game's), or that
+# runner has no D3DMetal. Disk space and a running game are not looked at there:
+# they change by the minute, and an install says them.
 #
 # HOW FAR IT IS. With MGVF_PROGRESS=1, as the app runs it, the compiling prints
 # lines of "MGVF-PROGRESS <done> <total>", which the app draws as a bar; without
-# it, a line in words at every twentieth of the way.
+# it, a line in words at every twentieth of the way. Each step starts with a line
+# "[n/4] <what, in plain words>", whose words up to the first ":" the window shows
+# in the game's row. Up to step 3 a TERM stops it with nothing the game reads
+# changed, which the window's Stop sends (MGVF-BY-HAND-STOP: 3); step 4 cannot be
+# stopped, since it puts the shaders in place. Before the window asks, it looks
+# for about 3 GB free in ~/Library/Caches (MGVF-BY-HAND-SPACE), as this does.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # MGVF-SCOPE: folder
+# MGVF-ONLY: notproton
 # MGVF-GAME: Ori and the Will of the Wisps | oriwotw.exe |
 # MGVF-WHY: Compiles the game's shaders ahead of time, so it no longer hitches when something new comes on screen. NotProton only; takes 5 to 30 minutes.
 # MGVF-CREDIT: macprotips | https://github.com/macprotips/ori-shader-warmer
 # MGVF-BY-HAND: It compiles for 5 to 30 minutes with the Mac working hard, so it is never run in the background: install it again from here after an update to macOS, the runner or the game.
+# MGVF-BY-HAND-REMOVE: MacGameFix forgets that the shaders were compiled; those already compiled stay until macOS clears its cache.
+# MGVF-BY-HAND-BROKEN: Compile again
+# MGVF-BY-HAND-ASK: Compile the shaders now? | It takes 5 to 30 minutes and the Mac works hard meanwhile. Keep the game closed until it is done. Do it again after an update to macOS, NotProton or the game. | Compile
+# MGVF-BY-HAND-BUTTONS: Compile Shaders… | Compile Again…
+# MGVF-BY-HAND-LINE: Stops the hitching when something new comes on screen. Takes 5 to 30 minutes; the Mac works hard.
+# MGVF-BY-HAND-STOP: 3
+# MGVF-BY-HAND-SPACE: 3 | Library/Caches
 
 set -euo pipefail
 
@@ -160,14 +181,53 @@ game_running() {
   exit 1
 }
 
+# What changed since the shaders were compiled, field by field of the marker
+# (game|D3DMetal|runner|macOS|list), as one sentence: "macOS and the game changed", and after a
+# game update, that compiling again may have to wait for macprotips' list for the new version.
+changed() {
+  local was now names=() i n
+  IFS='|' read -r -a was <<< "$(marked)"
+  IFS='|' read -r -a now <<< "$(made_with)"
+  local what=("the game" "D3DMetal" "NotProton's runner" "macOS" "MacGameFix's shader list")
+  if [ "${#was[@]}" != 5 ]; then printf 'Something changed since the shaders were compiled.\n'; return 0; fi
+  for i in 3 0 2 1 4; do [ "${was[$i]}" = "${now[$i]}" ] || names+=("${what[$i]}"); done
+  n=${#names[@]}
+  case "$n" in
+  0) printf 'Something changed since the shaders were compiled.\n'; return 0 ;;
+  1) printf '%s' "${names[0]}" ;;
+  2) printf '%s and %s' "${names[0]}" "${names[1]}" ;;
+  *) for ((i = 0; i < n - 1; i++)); do printf '%s, ' "${names[$i]}"; done; printf 'and %s' "${names[$((n - 1))]}" ;;
+  esac
+  printf ' changed since the shaders were compiled.'
+  # macprotips' list was recorded from one version of the game: after a game update it may match
+  # too few of its shaders, and compiling stops at step 2 until they publish one for the new version
+  # (the error "this version of the game is not the one the list was recorded from").
+  [ "${was[0]}" = "${now[0]}" ] || printf ' Compiling again may not work until macprotips publish a shader list for the new version of the game.'
+  printf '\n'
+}
+
 case "$MODE" in
 --status)
+  # What stops a compile, said before anybody clicks: only what is there or not, never what
+  # changes by the minute (disk space, the game running), which the install itself says. Only
+  # with nothing compiled: shaders compiled before the runner went away read broken, with what
+  # changed, so Remove Fix… stays in the row.
+  if [ ! -f "$MARKER" ]; then
+    if ! loader > /dev/null; then
+      echo "Why: Start the game once from Steam for macOS with NotProton, then Scan again."
+      echo blocked; exit 0
+    fi
+    if ! d3dmetal_version > /dev/null; then
+      echo "Why: NotProton's runner for this game has no D3DMetal: choose a D3DMetal runner for it in NotProton, start the game once, then Scan again."
+      echo blocked; exit 0
+    fi
+  fi
   if [ ! -f "$MARKER" ]; then echo absent
   elif [ "$(marked)" != "$(made_with)" ]; then
-    echo "the game, macOS or the NotProton runner changed since the shaders were compiled; install again" >&2
+    echo "Why: $(changed)"
     echo broken
   elif [ -z "$(metal_files)" ]; then
-    echo "the compiled shaders are gone from the cache folder; install again" >&2
+    echo "Why: The compiled shaders are gone from macOS's cache."
     echo broken
   else echo installed; fi
   exit 0
@@ -242,7 +302,7 @@ trap 'echo "stopped; nothing the game reads was changed" >&2; exit 2' INT TERM H
 rm -rf "$WORK" "$D3DM/$WARMER"
 mkdir -p "$WORK/run"
 
-echo "[1/4] macprotips' Ori Shader Warmer"
+echo "[1/4] getting the shader tool (first time only): macprotips' Ori Shader Warmer"
 tools_ok() { [ -x "$TOOLS/extract" ] && [ -s "$TOOLS/oriwarm_t.exe" ] && [ -s "$TOOLS/plan.txt.gz" ]; }
 if tools_ok; then
   echo "  kept in $TOOLS"
@@ -275,7 +335,7 @@ else
   echo "  kept in $TOOLS"
 fi
 
-echo "[2/4] reading the shaders out of your copy of the game"
+echo "[2/4] reading the game's shaders"
 "$TOOLS/extract" "$GAME" "$WORK/shaders" > "$WORK/extract.out" 2>&1 || {
   echo "error: could not read the game's files." >&2
   echo "       If macOS asked whether MacGameFix may reach the disk the game is on, allow it and install again." >&2
@@ -296,7 +356,7 @@ total="${counts% *}"; listed="${counts#* }"
 }
 echo "  $(wc -l < "$WORK/have.txt" | tr -d ' ') shaders, $total combinations to compile"
 
-echo "[3/4] compiling: this takes 5 to 30 minutes, and the Mac works hard meanwhile"
+echo "[3/4] compiling the shaders: this takes 5 to 30 minutes, and the Mac works hard meanwhile"
 cp "$TOOLS/oriwarm_t.exe" "$WORK/run/$WARMER"
 win() { printf 'Z:%s' "$(printf '%s' "$1" | tr '/' '\\')"; }
 drawn() { local n; n="$(LC_ALL=C grep -c '^DRAW' "$WORK/run/warm.log" 2>/dev/null)" || true; echo "${n:-0}"; }
@@ -348,7 +408,7 @@ wait "$pid" 2>/dev/null || true
 compiled=$((skip + $(drawn)))
 stop_wine
 
-echo "[4/4] putting the compiled shaders where the game reads them"
+echo "[4/4] putting them where the game reads them"
 # Metal names the folder after this Mac's GPU and macOS.
 data="$(ls "$BUILT"/*/functions.data 2>/dev/null | head -1)"
 [ -n "$data" ] && ls -d "$BUILT"/MTLGPUFamily* > /dev/null 2>&1 || {

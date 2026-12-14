@@ -44,11 +44,11 @@
           "symbol": "d3d12_open_shared_handle",
           "note": "Nioh 3's bridge, unchanged: the D3D12 renderer opens the handle of a frame decoded on the D3D11 device, and the bridge answers with a texture on the game's own device that carries the frame across.",
           "language": "c",
-          "startLine": 2164,
-          "endLine": 2216,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2164-L2216",
-          "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : \"\");\n    }\n    if (handle == BRIDGE_HANDLE)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource)) return E_NOINTERFACE;\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return real_open_shared_handle(self, handle, iid, out);\n}"
+          "startLine": 2214,
+          "endLine": 2278,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L2214-L2278",
+          "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    BOOL ours = handle == BRIDGE_HANDLE || (shared_real_handle && handle == shared_real_handle);\n    d3d12_hook_seen = 1;\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : ours ? \"   << ours (real handle)\" : \"\");\n    }\n    if (ours)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource))\n            return handle == BRIDGE_HANDLE ? E_NOINTERFACE\n                 : d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        if (!bridge_texture && handle != BRIDGE_HANDLE)\n        {\n            /* A real handle we could not build a texture for: the real texture\n             * is black, but a texture -- the game must not be left with none. */\n            LeaveCriticalSection(&frame_lock);\n            logf_(\"bridge: no texture of ours for the real handle; opening the real one\");\n            return d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n}"
         }
       ],
       "symptom": "The menu's background video runs with sound and a black picture. In play the picture stops while the sound goes on; Cmd-Tab makes it move a few frames",
@@ -386,22 +386,22 @@
           "symbol": "d3d12_open_shared_handle",
           "note": "The D3D12 renderer opens the handle of a frame decoded on the D3D11 device; the bridge answers with a texture on the game's own device that carries the frame across.",
           "language": "c",
-          "startLine": 2164,
-          "endLine": 2216,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2164-L2216",
-          "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : \"\");\n    }\n    if (handle == BRIDGE_HANDLE)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource)) return E_NOINTERFACE;\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return real_open_shared_handle(self, handle, iid, out);\n}"
+          "startLine": 2214,
+          "endLine": 2278,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L2214-L2278",
+          "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    BOOL ours = handle == BRIDGE_HANDLE || (shared_real_handle && handle == shared_real_handle);\n    d3d12_hook_seen = 1;\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : ours ? \"   << ours (real handle)\" : \"\");\n    }\n    if (ours)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource))\n            return handle == BRIDGE_HANDLE ? E_NOINTERFACE\n                 : d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        if (!bridge_texture && handle != BRIDGE_HANDLE)\n        {\n            /* A real handle we could not build a texture for: the real texture\n             * is black, but a texture -- the game must not be left with none. */\n            LeaveCriticalSection(&frame_lock);\n            logf_(\"bridge: no texture of ours for the real handle; opening the real one\");\n            return d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n}"
         },
         {
           "file": "fixes/dwo-video-bridge.c",
           "symbol": "res_get_shared_handle",
           "note": "On the D3D11 side IDXGIResource::GetSharedHandle returns E_NOTIMPL; the bridge hands out a handle of its own that the D3D12 side recognises.",
           "language": "c",
-          "startLine": 1864,
-          "endLine": 1885,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1864-L1885",
-          "code": "static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)\n{\n    HRESULT hr = real_res_get_shared_handle(self, handle);\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"GetSharedHandle -> 0x%08lx%s\", (unsigned long)hr,\n                  (FAILED(hr) && d3d12_bridge_armed) ? \"   (answering BRIDGE_HANDLE)\" : \"\");\n    }\n    /*\n     * Only invent a handle if the side that can recognise it is armed.\n     *\n     * BRIDGE_HANDLE is meaningful to d3d12_open_shared_handle and to nothing\n     * else. Handing it out while that hook is missing turns a clean failure --\n     * the game learns it cannot share, and says so -- into a real D3D12 device\n     * dereferencing 0xD3D12B21D. Nioh 3 crashed exactly that way, because its\n     * D3D12 arrives through Streamline and the hook had not been placed there\n     * yet. Reporting the original failure is the safe answer.\n     */\n    if (FAILED(hr) && handle && d3d12_bridge_armed) { *handle = BRIDGE_HANDLE; return S_OK; }\n    return hr;\n}"
+          "startLine": 1883,
+          "endLine": 1919,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L1883-L1919",
+          "code": "static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)\n{\n    HRESULT hr = real_res_get_shared_handle(self, handle);\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"GetSharedHandle -> 0x%08lx %p%s\", (unsigned long)hr, handle ? *handle : NULL,\n                  (SUCCEEDED(hr) && handle && *handle) ? \"   (real handle, kept)\"\n                  : (handle && d3d12_bridge_armed && d3d12_hook_seen) ? \"   (answering BRIDGE_HANDLE)\"\n                  : (handle && d3d12_bridge_armed) ? \"   (D3D12 hook never ran: no handle invented)\" : \"\");\n    }\n    /*\n     * Only invent a handle if the side that can recognise it is armed.\n     *\n     * BRIDGE_HANDLE is meaningful to d3d12_open_shared_handle and to nothing\n     * else. Handing it out while that hook is missing turns a clean failure --\n     * the game learns it cannot share, and says so -- into a real D3D12 device\n     * dereferencing 0xD3D12B21D. Nioh 3 crashed exactly that way, because its\n     * D3D12 arrives through Streamline and the hook had not been placed there\n     * yet. Reporting the original failure is the safe answer.\n     *\n     * And where the real call succeeds, keep its handle and recognise it.\n     * D3DMetal 4.0b4 (CrossOver Preview 41428, NotProton's 41428 runner) shares\n     * a D3D11 texture with D3D12 and returns S_OK with a real handle. Opened as\n     * it is, that texture stays black: nothing fills it, because the video\n     * processor is ours, a stub. Measured on Wo Long: Fallen Dynasty\n     * (2026-12-12). d3d12_open_shared_handle hands back the bridge's texture for\n     * this handle as for BRIDGE_HANDLE; if the hook is not on the game's device,\n     * the game opens the real texture and plays black without a crash.\n     *\n     * An invented handle only once the D3D12 hook has been seen running, for\n     * the reason at d3d12_hook_seen.\n     */\n    if (SUCCEEDED(hr) && handle && *handle) { shared_real_handle = *handle; return hr; }\n    if (handle && d3d12_bridge_armed && d3d12_hook_seen) { *handle = BRIDGE_HANDLE; return S_OK; }\n    return hr;\n}"
         }
       ],
       "symptom": "Cutscenes play with sound and subtitles, and a black picture.",
@@ -496,10 +496,10 @@
           "symbol": null,
           "note": "Live Editor is the player's to provide: from MacGameFix's window the install asks for its folder with macOS's folder chooser, every time, which is also how a new version goes in.",
           "language": "bash",
-          "startLine": 208,
-          "endLine": 214,
-          "commit": "460e78f9dae2422e071f53791ad8c1207d510317",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/460e78f9dae2422e071f53791ad8c1207d510317/fixes/install-fc27-live-editor.sh#L208-L214",
+          "startLine": 242,
+          "endLine": 248,
+          "commit": "3e84c218a5104add653e085b0348cf5e954360bb",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3e84c218a5104add653e085b0348cf5e954360bb/fixes/install-fc27-live-editor.sh#L242-L248",
           "code": "ask_folder() {\n  local prompt=\"Choose your FC 27 Live Editor folder: the one that holds Launcher.exe and FCLiveEditor.DLL.\"\n  editor_ok && prompt=\"$prompt Cancel keeps the Live Editor already in use.\"\n  if [ -n \"${MGVF_CHOOSER:-}\" ]; then \"$MGVF_CHOOSER\" \"$prompt\" 2>/dev/null || true; return 0; fi\n  /usr/bin/osascript -e 'on run argv' -e 'try' -e 'return POSIX path of (choose folder with prompt (item 1 of argv))' \\\n    -e 'on error' -e 'return \"\"' -e 'end try' -e 'end run' \"$prompt\" 2>/dev/null || true\n}"
         },
         {
@@ -507,10 +507,10 @@
           "symbol": null,
           "note": "Live Editor's launcher injects 100 ms after the game appears, and at that the game hung at \"Injecting\" in 2 starts of 10. Its own setting is raised to 1000 ms; a longer one the player set is kept.",
           "language": "bash",
-          "startLine": 65,
-          "endLine": 68,
-          "commit": "97b99e6f8245724efc6a1475032e8d4c5e36afc2",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/97b99e6f8245724efc6a1475032e8d4c5e36afc2/fixes/fc27-le-play.sh#L65-L68",
+          "startLine": 70,
+          "endLine": 73,
+          "commit": "9e37c06b87f555b44fe0d3f522f61ee8869e58a5",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9e37c06b87f555b44fe0d3f522f61ee8869e58a5/fixes/fc27-le-play.sh#L70-L73",
           "code": "config=\"${STEAM_COMPAT_DATA_PATH:-}/pfx/drive_c/FC 27 Live Editor/le_config.json\"\nif [ -f \"$config\" ] && [ \"$opens\" != window ]; then\n  /usr/bin/perl -0pi -e 's/(\"dll_inject_delay\"\\s*:\\s*)(\\d+)/$1 . ($2 < 1000 ? 1000 : $2)/e; s/(\"auto_inject\"\\s*:\\s*)false/${1}true/' \"$config\"\nfi"
         },
         {
@@ -518,10 +518,10 @@
           "symbol": null,
           "note": "Live Editor's launcher has to be waiting before the game starts; then Steam's own command, and the batch file stays until FC27.exe is gone, since NotProton closes the prefix when the program it started ends.",
           "language": "text",
-          "startLine": 52,
-          "endLine": 99,
-          "commit": "58124c285e89a716a9b03cdf87a688c102f1c104",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/58124c285e89a716a9b03cdf87a688c102f1c104/fixes/fc27-le-run.cmd#L52-L99",
+          "startLine": 59,
+          "endLine": 106,
+          "commit": "9de5e7f186c27ae1a74882361daef77b93a70723",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9de5e7f186c27ae1a74882361daef77b93a70723/fixes/fc27-le-run.cmd#L59-L106",
           "code": "echo opening Live Editor's launcher at %time% >> \"%log%\"\nstart \"\" /d \"%le%\" \"%le%\\Launcher.exe\"\nset /a tries=0\n:ready\nset \"ok=0\"\nfor %%f in (\"%le%\\Logs\\live_editor_launcher_*.log\") do copy /y \"%%f\" \"%le%\\Logs\\old\\ready-check.txt\" > nul 2>&1\nfind \"STATUS_WAITING_FOR_GAME\" \"%le%\\Logs\\old\\ready-check.txt\" > nul 2>&1 && set \"ok=1\"\nif \"%ok%\"==\"1\" goto isready\nset /a tries=tries+1\nif %tries% geq 75 goto notready\nping -n 3 127.0.0.1 > nul\ngoto ready\n:notready\necho Live Editor's launcher was not waiting for the game after 150 s: the game is not started >> \"%log%\"\necho Live Editor's launcher did not get ready. Look at its window and at its Logs folder.\ntaskkill /im Launcher.exe >> \"%log%\" 2>&1\nexit /b 1\n:isready\necho Live Editor's launcher is waiting for the game at %time% (after %tries% checks) >> \"%log%\"\n\nrem Steam's own command. Started without waiting: the stub does not return while the EA app's\nrem background service lives, which is long after the game has closed. /b keeps the game's\nrem Wine output in NotProton's log for the game. The link has an ampersand, so it is only\nrem ever written inside quotes.\necho starting \"%FC27_STEAM_COMMAND%\" at %time% >> \"%log%\"\nstart \"\" /b \"C:\\Program Files (x86)\\Steam\\steam.exe\" \"%FC27_STEAM_COMMAND%\"\n\nrem The EA app checks the licence and syncs saves before it starts the game: FC27.exe gets\nrem four minutes to show up.\nset /a tries=0\n:appear\ntasklist | find /i \"FC27.exe\" > nul\nif not errorlevel 1 goto running\nset /a tries=tries+1\nif %tries% geq 80 goto never\nping -n 4 127.0.0.1 > nul\ngoto appear\n:never\necho FC27.exe never started (4 minutes) at %time% >> \"%log%\"\ngoto restore\n:running\necho FC27.exe is running at %time% >> \"%log%\"\n\n:wait\nping -n 4 127.0.0.1 > nul\ntasklist | find /i \"FC27.exe\" > nul\nif not errorlevel 1 goto wait\necho FC27.exe is gone at %time% >> \"%log%\""
         }
       ],
@@ -597,10 +597,10 @@
           "symbol": null,
           "note": "Swofty Launcher is the player's own download: the .zip, the unpacked folder or its swofty.exe. Whatever is given has to hold exactly one bin/swofty.exe with loader/ beside it, or nothing is changed.",
           "language": "bash",
-          "startLine": 335,
-          "endLine": 350,
-          "commit": "460e78f9dae2422e071f53791ad8c1207d510317",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/460e78f9dae2422e071f53791ad8c1207d510317/fixes/install-f125-swofty.sh#L335-L350",
+          "startLine": 341,
+          "endLine": 356,
+          "commit": "d397fa646eeafaeb0f81ecc6a1af200b9853e2d0",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d397fa646eeafaeb0f81ecc6a1af200b9853e2d0/fixes/install-f125-swofty.sh#L341-L356",
           "code": "launcher_in() {  # <given> <work>\n  local from=\"$1\" work=\"$2\" found\n  case \"$from\" in\n  *.zip|*.ZIP)\n    mkdir -p \"$work/out\"\n    ditto -x -k \"$from\" \"$work/out\" || return 0\n    from=\"$work/out\" ;;\n  *.exe|*.EXE) from=\"$(dirname \"$(dirname \"$from\")\")\" ;;\n  esac\n  [ -d \"$from\" ] || return 0\n  found=\"$(find \"$from\" -maxdepth 3 -type f -path '*/bin/swofty.exe' 2>/dev/null)\"\n  [ \"$(printf '%s' \"$found\" | /usr/bin/grep -c .)\" = 1 ] || return 0\n  found=\"$(dirname \"$(dirname \"$found\")\")\"\n  [ -s \"$found/bin/swofty.exe\" ] && [ -d \"$found/loader\" ] && printf '%s\\n' \"$found\"\n  return 0\n}"
         },
         {
@@ -608,10 +608,10 @@
           "symbol": null,
           "note": "Swofty reads ActiveUser to see that Steam is signed in. NotProton's Steam stub does not write it, so the account comes from Steam's own loginusers.vdf.",
           "language": "bash",
-          "startLine": 240,
-          "endLine": 251,
-          "commit": "460e78f9dae2422e071f53791ad8c1207d510317",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/460e78f9dae2422e071f53791ad8c1207d510317/fixes/install-f125-swofty.sh#L240-L251",
+          "startLine": 246,
+          "endLine": 257,
+          "commit": "d397fa646eeafaeb0f81ecc6a1af200b9853e2d0",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d397fa646eeafaeb0f81ecc6a1af200b9853e2d0/fixes/install-f125-swofty.sh#L246-L257",
           "code": "steam_account() {\n  [ -f \"$STEAM_LOGIN\" ] || return 1\n  /usr/bin/perl -e '\n    use strict; use warnings; local $/; my $s = <STDIN>; my (@ids, $recent);\n    while ($s =~ /\"(7656\\d{13})\"\\s*\\{([^{}]*)\\}/g) {\n      push @ids, $1; $recent = $1 if $2 =~ /\"MostRecent\"\\s+\"1\"/i;\n    }\n    $recent //= $ids[0] if @ids == 1;\n    exit 1 unless defined $recent;\n    print $recent - 76561197960265728, \"\\n\";\n  ' < \"$STEAM_LOGIN\"\n}"
         },
         {
@@ -1078,10 +1078,10 @@
           "symbol": "strip_d3d_attributes",
           "note": "The game asks for decode into D3D video textures; the reader gets a copy of its attributes without the two that ask for it, so it decodes in software.",
           "language": "c",
-          "startLine": 1509,
-          "endLine": 1525,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1509-L1525",
+          "startLine": 1528,
+          "endLine": 1544,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L1528-L1544",
           "code": "static IMFAttributes *strip_d3d_attributes(IMFAttributes *attrs)\n{\n    IMFAttributes *plain = NULL;\n    UINT32 count = 0;\n\n    if (!attrs || !real_MFCreateAttributes) return NULL;\n    IMFAttributes_GetCount(attrs, &count);\n    if (SUCCEEDED(real_MFCreateAttributes(&plain, count + 2)) && plain\n        && SUCCEEDED(IMFAttributes_CopyAllItems(attrs, plain)))\n    {\n        IMFAttributes_DeleteItem(plain, &MF_SOURCE_READER_D3D_MANAGER);\n        IMFAttributes_DeleteItem(plain, &MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS);\n        return plain;\n    }\n    if (plain) IMFAttributes_Release(plain);\n    return NULL;\n}"
         },
         {
@@ -1089,10 +1089,10 @@
           "symbol": "plane_write",
           "note": "The decoded NV12 frame is written straight into the luma and chroma textures the game created, so its own shader has planes to convert.",
           "language": "c",
-          "startLine": 2113,
-          "endLine": 2162,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2113-L2162",
+          "startLine": 2163,
+          "endLine": 2212,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L2163-L2212",
           "code": "static void plane_write(const BYTE *nv12, UINT stride, UINT width, UINT height)\n{\n    D3D12_TEXTURE_COPY_LOCATION dst = { 0 }, src = { 0 };\n    const BYTE *uv = nv12 + (size_t)stride * height;\n    BYTE *mapped = NULL;\n    UINT y;\n\n    if (!plane_ready || !bridge_list || !bridge_queue) return;\n    /*\n     * Copy the planes' geometry, not the frame's.\n     *\n     * The footprints were computed from the descriptors captured when the pair\n     * was created. If a later clip is larger and the game has not yet made a\n     * new pair, writing the frame's rows into those footprints runs off the end\n     * of the upload buffer. Refusing is the right answer: the next pair the\n     * game creates re-arms this.\n     */\n    if (width != plane_y_desc.Width || height != plane_y_desc.Height) return;\n    if (FAILED(ID3D12Resource_Map(plane_upload, 0, NULL, (void **)&mapped)) || !mapped)\n        return;\n    for (y = 0; y < height; ++y)\n        memcpy(mapped + plane_y_fp.Offset + (size_t)y * plane_y_fp.Footprint.RowPitch,\n               nv12 + (size_t)y * stride, width);\n    for (y = 0; y < height / 2; ++y)\n        memcpy(mapped + plane_uv_fp.Offset + (size_t)y * plane_uv_fp.Footprint.RowPitch,\n               uv + (size_t)y * stride, width);\n    ID3D12Resource_Unmap(plane_upload, 0, NULL);\n\n    ID3D12CommandAllocator_Reset(bridge_alloc);\n    ID3D12GraphicsCommandList_Reset(bridge_list, bridge_alloc, NULL);\n    src.pResource = plane_upload;\n    src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;\n    dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;\n    dst.pResource = plane_y;  src.PlacedFootprint = plane_y_fp;\n    ID3D12GraphicsCommandList_CopyTextureRegion(bridge_list, &dst, 0, 0, 0, &src, NULL);\n    dst.pResource = plane_uv; src.PlacedFootprint = plane_uv_fp;\n    ID3D12GraphicsCommandList_CopyTextureRegion(bridge_list, &dst, 0, 0, 0, &src, NULL);\n    ID3D12GraphicsCommandList_Close(bridge_list);\n    ID3D12CommandQueue_ExecuteCommandLists(bridge_queue, 1,\n            (ID3D12CommandList *const *)&bridge_list);\n\n    ++bridge_fence_value;\n    if (SUCCEEDED(ID3D12CommandQueue_Signal(bridge_queue, bridge_fence, bridge_fence_value))\n        && ID3D12Fence_GetCompletedValue(bridge_fence) < bridge_fence_value\n        && bridge_event)\n    {\n        ID3D12Fence_SetEventOnCompletion(bridge_fence, bridge_fence_value, bridge_event);\n        WaitForSingleObject(bridge_event, 1000);\n    }\n}"
         }
       ],
@@ -1131,10 +1131,10 @@
           "symbol": "strip_d3d_attributes",
           "note": "The game asks for decode into D3D video textures; the reader gets a copy of its attributes without the two that ask for it, so it decodes in software.",
           "language": "c",
-          "startLine": 1509,
-          "endLine": 1525,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1509-L1525",
+          "startLine": 1528,
+          "endLine": 1544,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L1528-L1544",
           "code": "static IMFAttributes *strip_d3d_attributes(IMFAttributes *attrs)\n{\n    IMFAttributes *plain = NULL;\n    UINT32 count = 0;\n\n    if (!attrs || !real_MFCreateAttributes) return NULL;\n    IMFAttributes_GetCount(attrs, &count);\n    if (SUCCEEDED(real_MFCreateAttributes(&plain, count + 2)) && plain\n        && SUCCEEDED(IMFAttributes_CopyAllItems(attrs, plain)))\n    {\n        IMFAttributes_DeleteItem(plain, &MF_SOURCE_READER_D3D_MANAGER);\n        IMFAttributes_DeleteItem(plain, &MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS);\n        return plain;\n    }\n    if (plain) IMFAttributes_Release(plain);\n    return NULL;\n}"
         },
         {
@@ -1142,10 +1142,10 @@
           "symbol": "plane_write",
           "note": "The decoded NV12 frame is written straight into the luma and chroma textures the game created, so its own shader has planes to convert.",
           "language": "c",
-          "startLine": 2113,
-          "endLine": 2162,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2113-L2162",
+          "startLine": 2163,
+          "endLine": 2212,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L2163-L2212",
           "code": "static void plane_write(const BYTE *nv12, UINT stride, UINT width, UINT height)\n{\n    D3D12_TEXTURE_COPY_LOCATION dst = { 0 }, src = { 0 };\n    const BYTE *uv = nv12 + (size_t)stride * height;\n    BYTE *mapped = NULL;\n    UINT y;\n\n    if (!plane_ready || !bridge_list || !bridge_queue) return;\n    /*\n     * Copy the planes' geometry, not the frame's.\n     *\n     * The footprints were computed from the descriptors captured when the pair\n     * was created. If a later clip is larger and the game has not yet made a\n     * new pair, writing the frame's rows into those footprints runs off the end\n     * of the upload buffer. Refusing is the right answer: the next pair the\n     * game creates re-arms this.\n     */\n    if (width != plane_y_desc.Width || height != plane_y_desc.Height) return;\n    if (FAILED(ID3D12Resource_Map(plane_upload, 0, NULL, (void **)&mapped)) || !mapped)\n        return;\n    for (y = 0; y < height; ++y)\n        memcpy(mapped + plane_y_fp.Offset + (size_t)y * plane_y_fp.Footprint.RowPitch,\n               nv12 + (size_t)y * stride, width);\n    for (y = 0; y < height / 2; ++y)\n        memcpy(mapped + plane_uv_fp.Offset + (size_t)y * plane_uv_fp.Footprint.RowPitch,\n               uv + (size_t)y * stride, width);\n    ID3D12Resource_Unmap(plane_upload, 0, NULL);\n\n    ID3D12CommandAllocator_Reset(bridge_alloc);\n    ID3D12GraphicsCommandList_Reset(bridge_list, bridge_alloc, NULL);\n    src.pResource = plane_upload;\n    src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;\n    dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;\n    dst.pResource = plane_y;  src.PlacedFootprint = plane_y_fp;\n    ID3D12GraphicsCommandList_CopyTextureRegion(bridge_list, &dst, 0, 0, 0, &src, NULL);\n    dst.pResource = plane_uv; src.PlacedFootprint = plane_uv_fp;\n    ID3D12GraphicsCommandList_CopyTextureRegion(bridge_list, &dst, 0, 0, 0, &src, NULL);\n    ID3D12GraphicsCommandList_Close(bridge_list);\n    ID3D12CommandQueue_ExecuteCommandLists(bridge_queue, 1,\n            (ID3D12CommandList *const *)&bridge_list);\n\n    ++bridge_fence_value;\n    if (SUCCEEDED(ID3D12CommandQueue_Signal(bridge_queue, bridge_fence, bridge_fence_value))\n        && ID3D12Fence_GetCompletedValue(bridge_fence) < bridge_fence_value\n        && bridge_event)\n    {\n        ID3D12Fence_SetEventOnCompletion(bridge_fence, bridge_fence_value, bridge_event);\n        WaitForSingleObject(bridge_event, 1000);\n    }\n}"
         }
       ],
@@ -1469,8 +1469,8 @@
           "language": "bash",
           "startLine": 93,
           "endLine": 106,
-          "commit": "b458bebadd253fa35587f9ed455a8618aaaa093d",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/b458bebadd253fa35587f9ed455a8618aaaa093d/fixes/install-nfsu-fix.sh#L93-L106",
+          "commit": "c5a8e4d05d0d13dd45094b2a8206b47815b9e782",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/c5a8e4d05d0d13dd45094b2a8206b47815b9e782/fixes/install-nfsu-fix.sh#L93-L106",
           "code": "patch() { # <in> <out> <rows> <from field> <to field> <offset field>\n  /usr/bin/perl -e '\n    my ($in, $out, $rows, $fi, $ti, $oi) = @ARGV;\n    open(my $f, \"<:raw\", $in) or die \"cannot read $in\\n\"; local $/; my $d = <$f>; close $f;\n    for my $r (split /\\n/, $rows) {\n      my @x = split \" \", $r; my $o = hex $x[$oi];\n      my ($from, $to) = (pack(\"H*\", $x[$fi]), pack(\"H*\", $x[$ti]));\n      length($from) == length($to) or die \"row at $x[$oi]: the two byte strings differ in length\\n\";\n      substr($d, $o, length $from) eq $from or die \"the bytes at $x[$oi] are not the expected ones\\n\";\n      substr($d, $o, length $to) = $to;\n    }\n    open(my $g, \">:raw\", $out) or die \"cannot write $out\\n\"; print $g $d; close $g or die \"cannot write $out\\n\";\n  ' \"$1\" \"$2\" \"$3\" \"$4\" \"$5\" \"$6\"\n}"
         }
       ],
@@ -1515,10 +1515,10 @@
           "symbol": "strip_d3d_attributes",
           "note": "The game asks for decode into D3D video textures; the reader gets a copy of its attributes without the two that ask for it, so it decodes in software.",
           "language": "c",
-          "startLine": 1509,
-          "endLine": 1525,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1509-L1525",
+          "startLine": 1528,
+          "endLine": 1544,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L1528-L1544",
           "code": "static IMFAttributes *strip_d3d_attributes(IMFAttributes *attrs)\n{\n    IMFAttributes *plain = NULL;\n    UINT32 count = 0;\n\n    if (!attrs || !real_MFCreateAttributes) return NULL;\n    IMFAttributes_GetCount(attrs, &count);\n    if (SUCCEEDED(real_MFCreateAttributes(&plain, count + 2)) && plain\n        && SUCCEEDED(IMFAttributes_CopyAllItems(attrs, plain)))\n    {\n        IMFAttributes_DeleteItem(plain, &MF_SOURCE_READER_D3D_MANAGER);\n        IMFAttributes_DeleteItem(plain, &MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS);\n        return plain;\n    }\n    if (plain) IMFAttributes_Release(plain);\n    return NULL;\n}"
         }
       ],
@@ -1569,10 +1569,10 @@
           "symbol": null,
           "note": "The four DLLs go into the prefix's system32, its own copies kept aside, and Wine is told to load them for this game's executable only; each override is read back rather than assumed.",
           "language": "bash",
-          "startLine": 509,
-          "endLine": 529,
-          "commit": "384b9e387594f9c30f43003a0aa0dd5deb2dc606",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/384b9e387594f9c30f43003a0aa0dd5deb2dc606/fixes/install-ng3-fix.sh#L509-L529",
+          "startLine": 518,
+          "endLine": 538,
+          "commit": "d4b2b30896e21dbb94ed9d7477b930db2f80c14d",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d4b2b30896e21dbb94ed9d7477b930db2f80c14d/fixes/install-ng3-fix.sh#L518-L538",
           "code": "for d in $DLLS; do\n  s=\"$(src_for \"$d\")\" || { echo \"error: $d is not beside this script\" >&2; exit 1; }\n  # Only the prefix's own file is kept aside: ours, from an earlier install,\n  # is not an original to put back.\n  if [ -f \"$SYS/$d\" ] && [ ! -f \"$SYS/$d.mgvf-stock\" ] && ! cmp -s \"$SYS/$d\" \"$s\"; then\n    mv \"$SYS/$d\" \"$SYS/$d.mgvf-stock\"\n  fi\n  cp \"$s\" \"$SYS/$d\"\n  echo \"  $d  <- ${s#$HOME/}\"\ndone\n\nif [ -n \"$PFX\" ]; then\n  for n in d3d9 qasf quartz winegstreamer; do\n    # Written and then read back, as below for a bottle.\n    if ! user_reg_edit \"$PFX\" set \"$REG_KEY\" \"*$n\" \"native,builtin\" \\\n       || ! user_reg_has_value \"$PFX\" \"$REG_KEY\" \"*$n\"; then\n      echo \"error: could not write the override for $n into $PFX/user.reg\" >&2\n      exit 1\n    fi\n  done\n  echo \"  overrides written for this executable only, into the prefix's user.reg\""
         }
       ],
@@ -1609,10 +1609,10 @@
           "symbol": "my_MFTEnumEx",
           "note": "When the engine finds no VP9 decoder, the gate the game asks Media Foundation is answered with the H.264 decoder's entry, so the game goes on and decodes in software.",
           "language": "c",
-          "startLine": 1196,
-          "endLine": 1292,
-          "commit": "b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251/tools/ng4-observe.c#L1196-L1292",
+          "startLine": 1223,
+          "endLine": 1319,
+          "commit": "17d9ec80378eeb1673e22c01ca062afa7e90118c",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/17d9ec80378eeb1673e22c01ca062afa7e90118c/tools/ng4-observe.c#L1223-L1319",
           "code": "static HRESULT WINAPI my_MFTEnumEx(GUID category, UINT32 flags,\n                                   const REG_TYPE_INFO *in,\n                                   const REG_TYPE_INFO *out,\n                                   void ***mfts, UINT32 *count)\n{\n    HRESULT hr = real_MFTEnumEx(category, flags, in, out, mfts, count);\n\n    /* The engine's own answer, captured before the substitution below can\n     * overwrite it. */\n    BOOL engine_answered_vp9 = SUCCEEDED(hr) && in && count && *count > 0\n                               && IsEqualGUID(&in->guidSubtype, &guid_VP90);\n\n    if (answer_mft_gate && in && count && *count == 0\n        && IsEqualGUID(&in->guidSubtype, &guid_VP90))\n    {\n        REG_TYPE_INFO substitute = *in;\n        static LONG said;\n        const char *how = \"H264\";\n\n        substitute.guidSubtype = guid_H264;\n        hr = real_MFTEnumEx(category, flags, &substitute, out, mfts, count);\n\n        /* H.264 is the first choice and not the only one.\n         *\n         * Borrowing one named format's list assumed that format is registered,\n         * and on a CrossOver that offers no H.264 decoder at all the fallback\n         * had nothing to hand back: the gate still saw zero and the game still\n         * quit, on an engine where everything else about the fix was working.\n         * Measured on a patched Preview 27, where MFTEnumEx offers zero H.264\n         * MFTs while 26.3 offers some -- so the answer was engine-dependent\n         * through no property of this title.\n         *\n         * Asking with no input type at all means \"every video decoder you\n         * have\", whatever this engine happens to register. It keeps the reason\n         * the substitution is done this way -- these are real MFTs with real\n         * lifetimes, not an array we fabricated for the game to free -- while\n         * depending on nothing being present by name. */\n        if (SUCCEEDED(hr) && *count == 0)\n        {\n            hr = real_MFTEnumEx(category, flags, NULL, out, mfts, count);\n            how = \"any video decoder\";\n        }\n        if (InterlockedIncrement(&said) == 1)\n            logf_(\"VP90 had no decoder; asked again for %s and got %u. On 26.3 \"\n                  \"the game only counts these and never activates them -- if \"\n                  \"an IMFActivate::ActivateObject line follows on this engine, \"\n                  \"that assumption does not hold here and this answer is \"\n                  \"hiding a legible error behind a later one\",\n                  how, count ? *count : 0);\n        if (count && *count == 0)\n            logf_(\"  and this engine registers NO video decoder of any kind, so \"\n                  \"the gate cannot be answered from what is here\");\n    }\n    logf_(\"MFTEnumEx flags=0x%lx -> 0x%08lx, %u decoder(s) offered\",\n          flags, hr, count ? *count : 0);\n    /* Whether this engine registers a VP9 decoder -- measured, not obeyed.\n     *\n     * This fix pushes decoding to software by refusing the game a D3D device\n     * manager. 5f781eb stood that down when the engine offers a decoder of its\n     * own, reasoning that an engine which can decode VP9 needs no push. Both\n     * halves of that were wrong, and each was wrong in its own way:\n     *\n     *   - It read *count after the substitution block below had run. That\n     *     block is the workaround -- when the VP9 ask comes back empty we hand\n     *     the game an H264 list so its gate passes -- so the count was ours.\n     *     Fixed by capturing the game's typed ask first.\n     *   - The idea itself does not hold. Measured 27 Aug on an engine that\n     *     does register VP9 (winevideo's vpx plugin under our winegstreamer):\n     *     the enumeration answers 1 on the first ask, the stand-down fires\n     *     exactly as designed, and the title dies on its first video anyway --\n     *     six access violations, the same ones it dies with everywhere else.\n     *     On stock 26.3, where the ask returns 0 and the refusal stands, the\n     *     videos play through to the menu.\n     *\n     * So a decoder existing does not make the hardware path work here. What\n     * the title needs is the software path, on every engine, which is what\n     * shipped on 25 Aug. The flag stays because the log is more legible for\n     * having it -- it says which kind of engine this is -- and nothing reads\n     * it.\n     */\n    if (engine_answered_vp9)\n        engine_offers_decoder = TRUE;\n    (void)engine_offers_decoder;\n    if (in)  describe_subtype(\"wants to decode\", &in->guidSubtype);\n    /* Watch the promised decoder actually be created. */\n    if (SUCCEEDED(hr) && mfts && *mfts && count && *count > 0)\n    {\n        static void *ao;\n        if (patch_slot(\"ActivateObject\", (*mfts)[0], SLOT_ACTIVATE_OBJECT, (void *)my_ActivateObject, &ao))\n            real_ActivateObject = (HRESULT (WINAPI *)(void *, REFIID, void **))ao;\n    }\n    if (out) describe_subtype(\"wants out as  \", &out->guidSubtype);\n    if (count && *count == 0)\n        logf_(\"  NOTHING can decode that here -- this is the failure, if the \"\n              \"picture is missing and the sound is not\");\n    return hr;\n}"
         },
         {
@@ -1620,10 +1620,10 @@
           "symbol": "my_QWaitF",
           "note": "On D3DMetal 4: a fence wait for a value no one has signalled yet is bridged through the CPU instead of being handed to the GPU.",
           "language": "c",
-          "startLine": 4054,
-          "endLine": 4088,
-          "commit": "b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251/tools/ng4-observe.c#L4054-L4088",
+          "startLine": 4097,
+          "endLine": 4131,
+          "commit": "17d9ec80378eeb1673e22c01ca062afa7e90118c",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/17d9ec80378eeb1673e22c01ca062afa7e90118c/tools/ng4-observe.c#L4097-L4131",
           "code": "static HRESULT WINAPI my_QWaitF(void *q, void *f, UINT64 v)\n{\n    int i, j;\n    HRESULT hr;\n    UINT64 done = real_FGetCompletedF ? real_FGetCompletedF(f) : 0, a = v;\n    LONG k = InterlockedIncrement(&fence_ops);\n    AcquireSRWLockExclusive(&fence_lock);\n    i = q_index(q); j = f_index(f, FALSE);\n    if (i >= 0) { fq[i].wf = f; fq[i].wv = v; fq[i].wt = GetTickCount(); }\n    if (j >= 0) ff[j].waits++;\n    if (mono_fences && j >= 0 && ff[j].nbase) { a = mono_wait_(j, v); done = mono_back_(j, done); }\n    if (i >= 0) fq[i].wv = a;\n    {\n        /* Early: no signal of at least this value issued yet, by anyone. */\n        BOOL early = bridge_waits && mono_fences && i >= 0 && j >= 0 && ff[j].nbase && a > ff[j].top;\n        ReleaseSRWLockExclusive(&fence_lock);\n        if (!early && bridge_all && mono_fences && i >= 0 && j >= 0 && real_FGetCompletedF(f) < a)\n            early = TRUE;\n        if (early && bridge_wait_(i, q, f, a, &hr))\n        {\n            if (k <= 200000) flog_(\"Q%d(%s) Wait F%d >= %llu [actual %llu] BRIDGED -> 0x%08lx\", i,\n                                   qtype(fq[i].type), j, (unsigned long long)v, (unsigned long long)a, hr);\n            return hr;\n        }\n    }\n    hr = real_QWaitF(q, f, a);\n    if (k <= 200000 || done < v)\n        flog_(\"Q%d(%s) Wait F%d >= %llu [actual %llu] (completed %llu, asked %llu by %s%d)%s -> 0x%08lx\",\n              i, i >= 0 ? qtype(fq[i].type) : \"?\", j, (unsigned long long)v, (unsigned long long)a,\n              (unsigned long long)done,\n              j >= 0 ? (unsigned long long)ff[j].asked : 0ULL,\n              j >= 0 && ff[j].who == -1 ? \"CPU\" : \"Q\", j >= 0 ? ff[j].who : -9,\n              done < v ? \" NOT YET MET\" : \"\", hr);\n    return hr;\n}"
         }
       ],
@@ -1722,22 +1722,22 @@
           "symbol": "d3d12_open_shared_handle",
           "note": "The D3D12 renderer opens the handle of a frame decoded on the D3D11 device; the bridge answers with a texture on the game's own device that carries the frame across.",
           "language": "c",
-          "startLine": 2164,
-          "endLine": 2216,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2164-L2216",
-          "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : \"\");\n    }\n    if (handle == BRIDGE_HANDLE)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource)) return E_NOINTERFACE;\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return real_open_shared_handle(self, handle, iid, out);\n}"
+          "startLine": 2214,
+          "endLine": 2278,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L2214-L2278",
+          "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    BOOL ours = handle == BRIDGE_HANDLE || (shared_real_handle && handle == shared_real_handle);\n    d3d12_hook_seen = 1;\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : ours ? \"   << ours (real handle)\" : \"\");\n    }\n    if (ours)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource))\n            return handle == BRIDGE_HANDLE ? E_NOINTERFACE\n                 : d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        if (!bridge_texture && handle != BRIDGE_HANDLE)\n        {\n            /* A real handle we could not build a texture for: the real texture\n             * is black, but a texture -- the game must not be left with none. */\n            LeaveCriticalSection(&frame_lock);\n            logf_(\"bridge: no texture of ours for the real handle; opening the real one\");\n            return d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n}"
         },
         {
           "file": "fixes/dwo-video-bridge.c",
           "symbol": "res_get_shared_handle",
           "note": "On the D3D11 side IDXGIResource::GetSharedHandle returns E_NOTIMPL; the bridge hands out a handle of its own that the D3D12 side recognises.",
           "language": "c",
-          "startLine": 1864,
-          "endLine": 1885,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1864-L1885",
-          "code": "static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)\n{\n    HRESULT hr = real_res_get_shared_handle(self, handle);\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"GetSharedHandle -> 0x%08lx%s\", (unsigned long)hr,\n                  (FAILED(hr) && d3d12_bridge_armed) ? \"   (answering BRIDGE_HANDLE)\" : \"\");\n    }\n    /*\n     * Only invent a handle if the side that can recognise it is armed.\n     *\n     * BRIDGE_HANDLE is meaningful to d3d12_open_shared_handle and to nothing\n     * else. Handing it out while that hook is missing turns a clean failure --\n     * the game learns it cannot share, and says so -- into a real D3D12 device\n     * dereferencing 0xD3D12B21D. Nioh 3 crashed exactly that way, because its\n     * D3D12 arrives through Streamline and the hook had not been placed there\n     * yet. Reporting the original failure is the safe answer.\n     */\n    if (FAILED(hr) && handle && d3d12_bridge_armed) { *handle = BRIDGE_HANDLE; return S_OK; }\n    return hr;\n}"
+          "startLine": 1883,
+          "endLine": 1919,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L1883-L1919",
+          "code": "static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)\n{\n    HRESULT hr = real_res_get_shared_handle(self, handle);\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"GetSharedHandle -> 0x%08lx %p%s\", (unsigned long)hr, handle ? *handle : NULL,\n                  (SUCCEEDED(hr) && handle && *handle) ? \"   (real handle, kept)\"\n                  : (handle && d3d12_bridge_armed && d3d12_hook_seen) ? \"   (answering BRIDGE_HANDLE)\"\n                  : (handle && d3d12_bridge_armed) ? \"   (D3D12 hook never ran: no handle invented)\" : \"\");\n    }\n    /*\n     * Only invent a handle if the side that can recognise it is armed.\n     *\n     * BRIDGE_HANDLE is meaningful to d3d12_open_shared_handle and to nothing\n     * else. Handing it out while that hook is missing turns a clean failure --\n     * the game learns it cannot share, and says so -- into a real D3D12 device\n     * dereferencing 0xD3D12B21D. Nioh 3 crashed exactly that way, because its\n     * D3D12 arrives through Streamline and the hook had not been placed there\n     * yet. Reporting the original failure is the safe answer.\n     *\n     * And where the real call succeeds, keep its handle and recognise it.\n     * D3DMetal 4.0b4 (CrossOver Preview 41428, NotProton's 41428 runner) shares\n     * a D3D11 texture with D3D12 and returns S_OK with a real handle. Opened as\n     * it is, that texture stays black: nothing fills it, because the video\n     * processor is ours, a stub. Measured on Wo Long: Fallen Dynasty\n     * (2026-12-12). d3d12_open_shared_handle hands back the bridge's texture for\n     * this handle as for BRIDGE_HANDLE; if the hook is not on the game's device,\n     * the game opens the real texture and plays black without a crash.\n     *\n     * An invented handle only once the D3D12 hook has been seen running, for\n     * the reason at d3d12_hook_seen.\n     */\n    if (SUCCEEDED(hr) && handle && *handle) { shared_real_handle = *handle; return hr; }\n    if (handle && d3d12_bridge_armed && d3d12_hook_seen) { *handle = BRIDGE_HANDLE; return S_OK; }\n    return hr;\n}"
         },
         {
           "file": "fixes/setcursorpos.c",
@@ -1839,10 +1839,10 @@
           "symbol": null,
           "note": "The drawing program runs with the game's own runner and D3DMetal, in a prefix made for it and thrown away.",
           "language": "bash",
-          "startLine": 221,
-          "endLine": 233,
-          "commit": "18d16805024ece4a3fce790b800506603e2153ec",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/18d16805024ece4a3fce790b800506603e2153ec/fixes/install-ori-shaders.sh#L221-L233",
+          "startLine": 281,
+          "endLine": 293,
+          "commit": "9e37c06b87f555b44fe0d3f522f61ee8869e58a5",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9e37c06b87f555b44fe0d3f522f61ee8869e58a5/fixes/install-ori-shaders.sh#L281-L293",
           "code": "wine_env() {\n  export CX_ROOT=\"$RUNNER\" CX_HOME=\"$HOME/Library/Application Support/CrossOver\" WINEPREFIX=\"$WORK/prefix\"\n  export WINELOADER=\"$LOADER\" WINESERVER=\"$SERVER\"\n  export WINEDLLPATH=\"$RUNNER/lib/wine/x86_64-windows:$RUNNER/lib/wine/x86_64-unix\"\n  export ROSETTA_ADVERTISE_AVX=1 CX_GRAPHICS_BACKEND=d3dmetal WINEMSYNC=1\n  export WINEDLLOVERRIDES=\"winedbg.exe=d;mscoree=d;mshtml=d\" WINEDEBUG=-all\n  export PATH=\"$RUNNER/bin:/usr/bin:/bin\"\n  local shared\n  for shared in \"$RUNNER/lib64/apple_gptk/external/libd3dshared.dylib\" \"$RUNNER/lib/apple_gptk/external/libd3dshared.dylib\"; do\n    [ -f \"$shared\" ] && { export CX_APPLEGPTK_LIBD3DSHARED_PATH=\"$shared\"; break; }\n  done\n  return 0\n}"
         },
         {
@@ -1850,10 +1850,10 @@
           "symbol": null,
           "note": "Metal's compiled functions go into the four numbered files of the bundle NotProton starts the game from: a process takes whichever is free.",
           "language": "bash",
-          "startLine": 369,
-          "endLine": 376,
-          "commit": "18d16805024ece4a3fce790b800506603e2153ec",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/18d16805024ece4a3fce790b800506603e2153ec/fixes/install-ori-shaders.sh#L369-L376",
+          "startLine": 429,
+          "endLine": 436,
+          "commit": "9e37c06b87f555b44fe0d3f522f61ee8869e58a5",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/9e37c06b87f555b44fe0d3f522f61ee8869e58a5/fixes/install-ori-shaders.sh#L429-L436",
           "code": "# A copy is an APFS clone: the four files take the space of one.\nfor n in \"\" 1 2 3; do\n  for ext in data list; do\n    cp -c \"$built_metal/functions.$ext\" \"$dest/functions$n.$ext.mgf-new\" 2>/dev/null \\\n      || cp \"$built_metal/functions.$ext\" \"$dest/functions$n.$ext.mgf-new\"\n    mv -f \"$dest/functions$n.$ext.mgf-new\" \"$dest/functions$n.$ext\"\n  done\ndone"
         }
       ],
@@ -1961,10 +1961,10 @@
           "symbol": null,
           "note": "Ten values, for PBZ.exe only: the CPUID bits the Rosetta improvement's ntdll adds when asked, Microsoft's Visual C++ runtime loaded before Wine's, and the H.264 decoder below loaded native.",
           "language": "bash",
-          "startLine": 319,
-          "endLine": 325,
-          "commit": "78fb789393502c3118a937043fb6f5b1c1bdf279",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/78fb789393502c3118a937043fb6f5b1c1bdf279/fixes/install-pbz-fix.sh#L319-L325",
+          "startLine": 349,
+          "endLine": 355,
+          "commit": "91c59004748a8ce725849e0826fd354e3bb16f16",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/91c59004748a8ce725849e0826fd354e3bb16f16/fixes/install-pbz-fix.sh#L349-L355",
           "code": "values() {\n  printf '%s|%s|%s\\n' \"$ENV_KEY\" \"$CPUID_NAME\" \"$CPUID_DATA\"\n  local d\n  for d in $DLLS; do printf '%s|*%s|native,builtin\\n' \"$DLL_KEY\" \"$d\"; done\n  # native,builtin: should the prefix lose our file, CrossOver's decoder loads.\n  printf '%s|*msmpeg2vdec|native,builtin\\n' \"$DLL_KEY\"\n}"
         },
         {
@@ -1994,11 +1994,11 @@
           "symbol": null,
           "note": "In a NotProton prefix: the signed plugin renamed into NotProton's plugins folder, a descriptor only when none names its id, and the switch in front of PBZ's own launch options.",
           "language": "bash",
-          "startLine": 391,
-          "endLine": 415,
-          "commit": "78fb789393502c3118a937043fb6f5b1c1bdf279",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/78fb789393502c3118a937043fb6f5b1c1bdf279/fixes/install-pbz-fix.sh#L391-L415",
-          "code": "cache_install() {\n  mkdir -p \"$PLUGINS\"\n  # The library is renamed into place, so a game still running keeps the one it loaded.\n  if ! cmp -s \"$CACHE_LIVE\" \"$CACHE_LIB\"; then\n    if [ -f \"$CACHE_LIVE\" ] && ! cache_lib_ours; then\n      echo \"error: $CACHE_LIVE is a different library; it was not touched.\" >&2\n      return 1\n    fi\n    cp -p \"$CACHE_LIB\" \"$CACHE_LIVE.mgf-new\" && mv -f \"$CACHE_LIVE.mgf-new\" \"$CACHE_LIVE\"\n  fi\n  # One the user wrote stays: NotProton refuses a second descriptor for the same id. Ours, as\n  # this installer writes it with the game's line or without, is brought to what NotProton reads.\n  local named=0 grouped=0 text have\n  np_knows_field improves && named=1\n  np_knows_field group && grouped=1\n  text=\"$(cache_conf_text \"$named\" \"$grouped\")\"; have=\"$(cat \"$CACHE_CONF\" 2>/dev/null || true)\"\n  if ! /usr/bin/grep -lqx \"\\[$CACHE_ID\\]\" \"$PLUGINS\"/*.conf 2>/dev/null \\\n     || { [ \"$have\" != \"$text\" ] && { [ \"$have\" = \"$(cache_conf_text 0 0)\" ] || [ \"$have\" = \"$(cache_conf_text 1 0)\" ] \\\n          || [ \"$have\" = \"$(cache_conf_text 0 1)\" ] || [ \"$have\" = \"$(cache_conf_text 1 1)\" ] \\\n          || [ \"$have\" = \"$(cache_conf_text 1 0 old)\" ]; }; }; then\n    printf '%s\\n' \"$text\" > \"$CACHE_CONF.mgf-new\" && mv -f \"$CACHE_CONF.mgf-new\" \"$CACHE_CONF\"\n  fi\n  cache_options install >/dev/null\n  echo \"  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options\"\n}"
+          "startLine": 467,
+          "endLine": 480,
+          "commit": "91c59004748a8ce725849e0826fd354e3bb16f16",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/91c59004748a8ce725849e0826fd354e3bb16f16/fixes/install-pbz-fix.sh#L467-L480",
+          "code": "cache_install() {\n  if [ \"$CACHE_HERE\" = 0 ]; then\n    cache_restore || return 1\n    if cache_any; then\n      echo \"note: the pipeline cache's switch is on in the game's launch options, and not by MacGameFix: it is left as it is, though on this runner the game falls over while it compiles with it\"\n    else\n      echo \"  pipeline cache: not switched on, as on this runner the game falls over while it compiles with it\"\n    fi\n    return 0\n  fi\n  cache_lay || return 1\n  cache_options install >/dev/null\n  echo \"  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options\"\n}"
         },
         {
           "file": "fixes/rawinput-fix.c",
@@ -2101,10 +2101,10 @@
           "symbol": null,
           "note": "The fix is NOTPROTON_TCP_NOOPT=1 in the game's launch options; it needs NotProton's Red Dead Online row and the library it names.",
           "language": "bash",
-          "startLine": 123,
-          "endLine": 134,
-          "commit": "460e78f9dae2422e071f53791ad8c1207d510317",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/460e78f9dae2422e071f53791ad8c1207d510317/fixes/install-rdo-tcp.sh#L123-L134",
+          "startLine": 129,
+          "endLine": 140,
+          "commit": "3e84c218a5104add653e085b0348cf5e954360bb",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3e84c218a5104add653e085b0348cf5e954360bb/fixes/install-rdo-tcp.sh#L129-L140",
           "code": "options() { /usr/bin/perl \"$HERE/steam-launch-options.pl\" \"$1\" \"$APPID\" \"$JOURNAL\" \"$ID=1\" \"NOTPROTON_RUNNER_VARIANT=$VARIANT_ID\"; }\n# The row MacGameFix keeps in NotProton's plugins folder (NotProtonPlugins.swift), or one\n# NotProton ships under the same id, with the library it names.\nrow_ok() {\n  local conf lib\n  [ -f \"$NP_SUPPORT/plugin-host.dylib\" ] || return 1\n  conf=\"$(/usr/bin/grep -lx \"\\[$ID\\]\" \"$PLUGINS\"/*.conf 2>/dev/null | head -1)\"\n  [ -n \"$conf\" ] || return 1\n  lib=\"$(/usr/bin/sed -n \"/^\\[$ID\\]/,/^\\[/s|^requires = ||p\" \"$conf\" | head -1)\"\n  [ -n \"$lib\" ] && [ -f \"$HOME/$lib\" ]\n}\nNOROW=\"NotProton's Red Dead Online row is not in its plugins folder: it needs NotProton's plugin host (NotProton 1.3.0 and later have it), and MacGameFix puts the row in place (Improvements, Put in Place)\""
         }
       ],
@@ -2361,10 +2361,10 @@
           "symbol": null,
           "note": "The one value in the bottle or prefix, for this executable alone: Wine loads the d3d11.dll beside the game first.",
           "language": "bash",
-          "startLine": 171,
-          "endLine": 173,
-          "commit": "b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/b3ee1a0fe3a5fe73611aaad5f0ca4e9546447251/fixes/install-wolf-fix.sh#L171-L173",
+          "startLine": 174,
+          "endLine": 176,
+          "commit": "d4b2b30896e21dbb94ed9d7477b930db2f80c14d",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d4b2b30896e21dbb94ed9d7477b930db2f80c14d/fixes/install-wolf-fix.sh#L174-L176",
           "code": "echo \"[2/2] telling Wine to load it, for this game only\"\nuser_reg_edit \"$PLACE\" set \"$KEY\" d3d11 \"native,builtin\" || {\n  echo \"error: could not write the override into $PLACE/user.reg\" >&2; exit 1; }"
         }
       ],
@@ -2586,22 +2586,22 @@
           "symbol": "d3d12_open_shared_handle",
           "note": "The D3D12 renderer opens the handle of a frame decoded on the D3D11 device; the bridge answers with a texture on the game's own device that carries the frame across.",
           "language": "c",
-          "startLine": 2164,
-          "endLine": 2216,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L2164-L2216",
-          "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : \"\");\n    }\n    if (handle == BRIDGE_HANDLE)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource)) return E_NOINTERFACE;\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return real_open_shared_handle(self, handle, iid, out);\n}"
+          "startLine": 2214,
+          "endLine": 2278,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L2214-L2278",
+          "code": "static HRESULT WINAPI d3d12_open_shared_handle(void *self, HANDLE handle,\n                                               REFIID iid, void **out)\n{\n    BOOL ours = handle == BRIDGE_HANDLE || (shared_real_handle && handle == shared_real_handle);\n    d3d12_hook_seen = 1;\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"D3D12 OpenSharedHandle %p %s%s\", handle, guid_text_(iid),\n                  handle == BRIDGE_HANDLE ? \"   << ours\" : ours ? \"   << ours (real handle)\" : \"\");\n    }\n    if (ours)\n    {\n        HRESULT hr;\n        if (!out) return E_INVALIDARG;\n        *out = NULL;\n        if (!IsEqualGUID(iid, &IID_ID3D12Resource))\n            return handle == BRIDGE_HANDLE ? E_NOINTERFACE\n                 : d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n\n        EnterCriticalSection(&frame_lock);\n        /* A new clip of another size: the game has made a new texture and is\n         * opening it now, so this is the one moment the bridge can change size.\n         * Handing back the old one leaves the game drawing from a texture no\n         * frame of this clip can be written into. */\n        if (bridge_texture && frame_width && frame_height &&\n            (texture_width != frame_width || texture_height != frame_height))\n        {\n            logf_(\"bridge: the game opens a %ux%u clip on a %ux%u bridge; rebuilding\",\n                  frame_width, frame_height, texture_width, texture_height);\n            bridge_destroy();\n        }\n        if (!bridge_texture && frame_width && frame_height)\n        {\n            /*\n             * The size the game asked to share, when it said one.\n             *\n             * The handle it passes belongs to a texture it created itself, and\n             * what comes back has to describe that texture -- not the clip.\n             * Kingdom Hearts shares a 2048x1080 surface to carry a 1920x1080\n             * frame, so a texture built to the clip's size is the wrong\n             * resource under the same handle, and what the game copies out of\n             * it is not a picture.\n             */\n            bridge_create((ID3D12Device *)self, frame_width, frame_height);\n        }\n        if (!bridge_texture && handle != BRIDGE_HANDLE)\n        {\n            /* A real handle we could not build a texture for: the real texture\n             * is black, but a texture -- the game must not be left with none. */\n            LeaveCriticalSection(&frame_lock);\n            logf_(\"bridge: no texture of ours for the real handle; opening the real one\");\n            return d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n        }\n        hr = bridge_texture ? S_OK : E_FAIL;\n        if (bridge_texture)\n        {\n            ID3D12Resource_AddRef(bridge_texture);\n            *out = bridge_texture;\n        }\n        LeaveCriticalSection(&frame_lock);\n        return hr;\n    }\n    return d3d12_patch_of_(self)->open_shared(self, handle, iid, out);\n}"
         },
         {
           "file": "fixes/dwo-video-bridge.c",
           "symbol": "res_get_shared_handle",
           "note": "On the D3D11 side IDXGIResource::GetSharedHandle returns E_NOTIMPL; the bridge hands out a handle of its own that the D3D12 side recognises.",
           "language": "c",
-          "startLine": 1864,
-          "endLine": 1885,
-          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/dwo-video-bridge.c#L1864-L1885",
-          "code": "static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)\n{\n    HRESULT hr = real_res_get_shared_handle(self, handle);\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"GetSharedHandle -> 0x%08lx%s\", (unsigned long)hr,\n                  (FAILED(hr) && d3d12_bridge_armed) ? \"   (answering BRIDGE_HANDLE)\" : \"\");\n    }\n    /*\n     * Only invent a handle if the side that can recognise it is armed.\n     *\n     * BRIDGE_HANDLE is meaningful to d3d12_open_shared_handle and to nothing\n     * else. Handing it out while that hook is missing turns a clean failure --\n     * the game learns it cannot share, and says so -- into a real D3D12 device\n     * dereferencing 0xD3D12B21D. Nioh 3 crashed exactly that way, because its\n     * D3D12 arrives through Streamline and the hook had not been placed there\n     * yet. Reporting the original failure is the safe answer.\n     */\n    if (FAILED(hr) && handle && d3d12_bridge_armed) { *handle = BRIDGE_HANDLE; return S_OK; }\n    return hr;\n}"
+          "startLine": 1883,
+          "endLine": 1919,
+          "commit": "dede0878f853b91f1ee338b87c058c4da2bd1d0f",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/dede0878f853b91f1ee338b87c058c4da2bd1d0f/fixes/dwo-video-bridge.c#L1883-L1919",
+          "code": "static HRESULT WINAPI res_get_shared_handle(void *self, HANDLE *handle)\n{\n    HRESULT hr = real_res_get_shared_handle(self, handle);\n    {\n        static LONG told;\n        if (InterlockedIncrement(&told) <= 12)\n            logf_(\"GetSharedHandle -> 0x%08lx %p%s\", (unsigned long)hr, handle ? *handle : NULL,\n                  (SUCCEEDED(hr) && handle && *handle) ? \"   (real handle, kept)\"\n                  : (handle && d3d12_bridge_armed && d3d12_hook_seen) ? \"   (answering BRIDGE_HANDLE)\"\n                  : (handle && d3d12_bridge_armed) ? \"   (D3D12 hook never ran: no handle invented)\" : \"\");\n    }\n    /*\n     * Only invent a handle if the side that can recognise it is armed.\n     *\n     * BRIDGE_HANDLE is meaningful to d3d12_open_shared_handle and to nothing\n     * else. Handing it out while that hook is missing turns a clean failure --\n     * the game learns it cannot share, and says so -- into a real D3D12 device\n     * dereferencing 0xD3D12B21D. Nioh 3 crashed exactly that way, because its\n     * D3D12 arrives through Streamline and the hook had not been placed there\n     * yet. Reporting the original failure is the safe answer.\n     *\n     * And where the real call succeeds, keep its handle and recognise it.\n     * D3DMetal 4.0b4 (CrossOver Preview 41428, NotProton's 41428 runner) shares\n     * a D3D11 texture with D3D12 and returns S_OK with a real handle. Opened as\n     * it is, that texture stays black: nothing fills it, because the video\n     * processor is ours, a stub. Measured on Wo Long: Fallen Dynasty\n     * (2026-12-12). d3d12_open_shared_handle hands back the bridge's texture for\n     * this handle as for BRIDGE_HANDLE; if the hook is not on the game's device,\n     * the game opens the real texture and plays black without a crash.\n     *\n     * An invented handle only once the D3D12 hook has been seen running, for\n     * the reason at d3d12_hook_seen.\n     */\n    if (SUCCEEDED(hr) && handle && *handle) { shared_real_handle = *handle; return hr; }\n    if (handle && d3d12_bridge_armed && d3d12_hook_seen) { *handle = BRIDGE_HANDLE; return S_OK; }\n    return hr;\n}"
         }
       ],
       "cause": "The cutscenes are WebM decoded by IMFSourceReader on a D3D11 device and presented by a D3D12 renderer: the game negotiates a player, is told yes and tears it down, never reading a sample, because the frame has no way across; and a stock CrossOver 26.3 ships no demuxer that opens a WebM.",

@@ -230,26 +230,33 @@ The libraries are built and signed in `fixes/`
 (`fixes/build-plugins.sh`, `tools/sign-payload.sh`), and
 `fixes/check-builds.sh` builds them again
 and compares their code, so a source changed without them does not pass. They
-need NotProton's plugin host, which NotProton has from 1.3.0, and the Unreal row a NotProton that reads `patch`. Where one cannot
+need NotProton's plugin host, which NotProton has from 1.3.0. So do the rows
+that patch Wine in memory, Unreal and Utawarerumono: without the host
+NotProton skips every patch, and the row would be on and do nothing. Those
+two also need a NotProton that reads `patch`. Where one cannot
 work its row is taken out again. A row another plugin file already declares is
 left alone, with its library, so a NotProton that ships the same plugins keeps
 its own.
 
 A new NotProton can change what the plugins lean on, and then one stops
 working until MacGameFix is updated. So the fixes catalog names the NotProton
-versions MacGameFix was tested with (`fixes/notproton-versions.json`,
-`app/NotProtonVersion.swift`): the first one the plugins are for, the last one
-tested, and a sentence for a version known to break something. Under the
-plugins the window says how the installed NotProton stands to that: tested,
-older than the first, or newer than the last, in which case a plugin that
-stops working wants an update of MacGameFix. For a newer NotProton it only
-says so, and holds no plugin back. The first version is a minimum, 1.3.0: a
-plugin, or a game's rows, are not put into an older NotProton, and the install
-says which version is needed (the app, and `np_too_old` in
+versions (`fixes/notproton-versions.json`, `app/NotProtonVersion.swift`): the
+first one the plugins are for, the last one tested, and a sentence for a
+version known to break something. The first version is a minimum, 1.3.1
+since MacGameFix 2.1.0, whose plugins need it (it names up to 128 games in a
+row where 1.3.0 named 16, and it brings the runner for CrossOver Preview
+41428): under the plugins the window says that the installed NotProton is one
+the plugins are for, "NotProton 1.3.2: these plugins are for NotProton 1.3.1
+and later.", for that version and every later one, and says nothing of a later
+one being untested (until 2.0.3 it called it newer than the last tested, in
+orange). A plugin, or a game's rows, are not put into an older NotProton, and
+the install says which version is needed (the app, and `np_too_old` in
 `fixes/notproton-plugins.sh`, which reads the same table); what such a
 NotProton already has is still kept up, so an update of MacGameFix takes
-nothing from a game that works. Being in the catalog, both versions are
-changed without a new app.
+nothing from a game that works. A version known to break something gets its
+sentence instead. The last version tested stays in the table for MacGameFix
+2.0.3 and earlier, which read it. Being in the catalog, all of it is changed
+without a new app.
 
 The row is switched on game by game. Game Feel does it from the game's own
 sheet, **DualSense controllers in this game**: Turn On writes the row's
@@ -306,6 +313,25 @@ One brings decoders instead of a library of its own:
   match and how to add one, and `fixes/gst-codecs-LICENCES.md` holds the
   sources, hashes and licences.
 
+One patches Wine for three games alone:
+
+- **Utawarerumono** (`mgf-utawarerumono.conf`, on the pages of Utawarerumono:
+  Mask of Deception, Mask of Truth and Prelude to the Fallen only): the three
+  games are 32-bit, and at start they ask Wine's default IME window for the
+  position of its status window (`WM_IME_CONTROL`, `IMC_GETSTATUSWINDOWPOS`).
+  They stop with their own "SendMessage() error." unless the answer is 0, and
+  since CrossOver 25 Wine's builtin IME answers 1 to every `WM_IME_CONTROL`
+  (`ime_ui_window_proc` in `dlls/imm32/ime.c`). The row patches the i386
+  `imm32.dll` in memory, one instruction, so that the answer is 0. That is 0
+  for every `WM_IME_CONTROL`, not only for the one the games ask; it is why
+  the row is for these three games and no other. The patch is found once in
+  Preview 41428's and 41303's `imm32.dll`. Cuteshy found the cause and made
+  the row (issue 363), and started all three games with it on the
+  reporter's runner for CrossOver Preview 41428; they were not run here.
+  NotProton applies a patch only where its plugin host is installed, and this
+  one only where it reads a patch's architecture (1.3.0 and later). Where
+  either is missing, the row is not offered.
+
 And one is for every game:
 
 - **Engine fixes** (`mgf-shared.conf`, `mgf-engine.dylib`, the Rosetta tools):
@@ -316,10 +342,11 @@ And one is for every game:
   app runs the catalog's `fixes/notproton-every-game.sh` rather than write it
   itself.
 
-And one is for the games that are not installed yet:
+And one is the place every NotProton game's fix is installed from:
 
-- **Game fixes, ready before the game** (`mgf-game-fixes/<app id>/`,
-  `mgf-<app id>.uses`, the Game fix rows in `mgf-shared.conf`): the fix of
+- **Game fixes** (`mgf-game-fixes/<app id>/`, `mgf-<app id>.uses`, the Game
+  fix rows in `mgf-shared.conf`, and for NINJA GAIDEN 3, Phantom Blade Zero
+  and Forza Horizon 5 a row of their own in `mgf-<app id>.conf`): the fix of
   every game in `fixes/game-fixes-ahead.txt` goes into NotProton's plugins
   folder before Steam has the game, so a game installed or bought later finds
   its fix there. NotProton's author suggested it on 2026-12-08. The catalog's
@@ -329,13 +356,99 @@ And one is for the games that are not installed yet:
   install reads the fix as in place. Nothing goes into a prefix or into
   Steam's launch options before then: NotProton applies a row only with its
   variable in the game's launch options (a row's `default` is only what the
-  game's page shows), so the app switches the game's row on the first time it
-  finds the game in a Steam library with Steam closed (`RowsByGame`, the
-  "ahead" source). A game Steam already has is left to its own install, and a
-  removal takes out only the fixes of games Steam does not have. Left out:
-  NINJA GAIDEN 3 (DLLs of the prefix), NINJA GAIDEN 4 (it renames the game's
-  own files) and RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5, whose
-  videos the Video codecs row plays where the Game fix row is offered.
+  game's page shows), so the app switches the game's rows on with Steam
+  closed, whether Steam has the game or not (`RowsByGame`, the "ahead"
+  source; until 2026-12-14 the first time it found the game in a Steam
+  library). A game Steam's settings have no entry for gets one holding only
+  its launch options (`steam-launch-options.pl --create`), on the tool Steam
+  gives a game it has no mapping for; so does a game Steam installed and has
+  not started yet, which has no entry either (a test with the real Steam on
+  2026-12-14 showed Steam keeps an entry made for a game never on the Mac). The rows are the Game fix row, a row the fix brings with it (Engine
+  fixes for Rayman Legends Retold and Phantom Blade Zero, which do not start
+  without it), or the game's own row (the DLLs of NINJA GAIDEN 3 and of
+  Phantom Blade Zero, which NotProton copies into the prefix at each start,
+  and Forza Horizon 5's Xbox Live sign in row), each only for a game on a
+  NotProton tool its record names (from 2026-12-08; Engine fixes is for the
+  Rosetta tools). Those switches are the app's, in its own journal: a game's
+  restore leaves them in its launch options, where they do nothing once the
+  rows are gone. Forza Horizon 5's fix also needs two WebView2 values in the
+  prefix for the Xbox sign-in page; laid down ahead, its DLL writes them at
+  the game's start where they are absent, and its installer's restore takes
+  them out again (2026-12-08). Phantom Blade Zero's pipeline cache goes in
+  ahead as its library and descriptor only: its switch is a launch option of
+  the game's, which the agent's install of the game adds once NotProton has
+  made the prefix (until then its installer reads half). Where the Engine
+  fixes row does not show the game the CPU (any runner but NotProton's 41303
+  tool on Rosetta with the plugin host), that install also puts the CPUID
+  value for `PBZ.exe` into the prefix's registry. The Witcher 3's `bin/x64`
+  link belongs to the game's folder, so a fix laid down ahead does not make
+  it: once Steam has the game, its installer reads half until an install makes
+  the link. For the games the app has found, installing Game fixes (or Install
+  All) runs each game's own installer as well, and marks the game Keep, so the
+  agent puts its fix back after a Steam update; removing Game fixes takes
+  those fixes out and stops keeping them.
+  Games lists the NotProton games and their state but has no Install for them, except the
+  fixes installed only by hand (Ori's shaders, FC 27's Live Editor).
+  The games that the table leaves out are installed this way too. NINJA
+  GAIDEN 4 is in the table since 2026-12-08: its fix's DLL turns DirectStorage
+  off in the game, so its row renames no file of the game's (beside the game,
+  on CrossOver, `DirectStorage/dstoragecore.dll` is renamed as well). Left out
+  of the table:
+  RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5, whose videos the Video
+  codecs row plays where the Game fix row is offered, Marvel's Spider-Man 2
+  (it rebuilds its shaders from the game's own executable) and Forza Horizon 6
+  (it needs the game's prefix and launch options, made at its first start).
+  Spider-Man 2's switch, its Game fix row, still goes in ahead
+  (`fixes/game-switches-ahead.txt`, which `--list` names beside the games
+  laid down).
+  A game Steam installs later gets its fix from the menu-bar agent while Game
+  fixes is installed: the agent installs the fix by the Game fix row and
+  marks the game Keep. The user's rule of 2026-11-28, nothing into
+  NotProton's folder or Steam's launch options while either is open, is
+  narrowed on 2026-12-14: writing the launch options still needs Steam
+  closed, since Steam writes them back when it quits, but a fix's files go in
+  with Steam and NotProton open once its switches are there. So a game whose
+  installer's `--status` says `switches: on` gets its fix at once, its files
+  only (`MGVF_FILES_ONLY=1`; an installer that finds a switch missing after
+  all refuses with status 75 and changes nothing), and a kept game Steam
+  updates gets it back at once the same way. An installer says that line only
+  where it opts in (`NP_FILES_WITH_STEAM_OPEN=1`): its install by the row lays
+  files and nothing else that needs Steam closed. Forza Horizon 5's and 6's and
+  Phantom Blade Zero's do not, and wait for Steam and NotProton to close. The
+  switches go in ahead only for a game the agent would take up: not a fix
+  still being tested while those are hidden, a game whose Keep was turned off,
+  or one played in CrossOver. A game whose switches are not
+  there yet (one a newer catalog brings) waits for Steam and NotProton to
+  close, and the agent says once that the fix goes in when they close
+  (Forza Horizon 5 and 6
+  after their first start, as both installers look at the game's prefix;
+  Forza Horizon 5's fix, laid down ahead, then reads installed once its DLL
+  has written the sign-in values, and is kept with nothing run); it promises
+  nothing where the row cannot load the fix. An install the agent starts
+  having found both closed is told so (`MGVF_HOST_MUST_BE_CLOSED=1`): Steam
+  opened since refuses it with status 75 before anything is written, and the
+  game waits, where it would otherwise put the files in with the rows off; an
+  install from the window or the command line still leaves the rows off with
+  Steam open. Turning Keep
+  off for a game stops that for that
+  game, and Update All leaves it alone too; installing Game fixes again (its
+  own Install, or Install All while it is not installed) takes every game up
+  again.
+  Every game the Steam of macOS can see is a NotProton game, also in a
+  library the Steam inside a CrossOver bottle lists too (the user,
+  2026-12-08): Game fixes and the agent take it up, and a fix an earlier
+  MacGameFix put beside it is installed again by the Game fix row, which takes
+  it from beside the game, since under NotProton the plugin is the one way.
+  Not for a game whose Keep was turned off: its fix stays where it is until
+  Keep is turned on again (Games' *Goes into* says what moves it). Where the
+  row cannot load the fix, it stays beside the game and the agent says why
+  once. A fix with no plugin form yet (Need for Speed Unbound's) still goes
+  beside the game, its one way.
+  A game in such a library whose fix goes beside the game can be moved to
+  CrossOver instead, game by game (Play in CrossOver Instead, in Games): it
+  leaves Game fixes and the agent, and Install in the CrossOver tab puts its
+  fix beside the game and takes the plugin out (see
+  [NotProton or CrossOver](app.md#notproton-or-crossover-where-a-game-is-played)).
 
 **Installing them.** NotProton plugins is the first section of Improvements,
 and its first line says how the plugins stand beside one button: **Install
@@ -429,6 +542,7 @@ this repository names the game by its Steam app:
 | Ray tracing off | Forza Horizon 6 | `improves` | With ray tracing turned on, the game no longer closes with FHE21 at every start. |
 | NVIDIA driver version | EA SPORTS FC 27 | `improves` | The game stops asking for a driver update at every start. |
 | Red Dead Online fix | Red Dead Redemption 2, Red Dead Online | `improves` | Red Dead Online connects to its servers. |
+| Utawarerumono | Utawarerumono: Mask of Deception, Mask of Truth, Prelude to the Fallen | `needed_for` | The game stops at start with a SendMessage() error. |
 
 The other rows name no game. NotProton allows neither field on a row with a
 type, which **Processors the game sees**, **Frame rate cap**, **Play opens**

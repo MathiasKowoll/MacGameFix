@@ -1,21 +1,30 @@
 # Launch options
 
-The line to play with, in the game's launch options in Steam:
+The line to play with, in the game's launch options in Steam. Under NotProton MacGameFix installs the fix by the game's own row, and on NotProton's runner for CrossOver Preview 41428 (or 41303), on Rosetta, it also switches on the Engine fixes row and, where NotProton loads a Windows DLL from a row, the Game fix row:
 
 ```
-NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%
+NOTPROTON_ROSETTA_PIPELINE_CACHE=1 NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 NOTPROTON_MGF_PBZ_DLLS_4115450=1 D3DM_SUPPORT_DXR=0 %command%
 ```
+
+On any other NotProton runner, `NOTPROTON_MGF_ENGINE=1` and `NOTPROTON_MGF_GAME_FIX=1` are not there. A fix installed before 2026-12-08, the registry way, has no `NOTPROTON_MGF_PBZ_DLLS_4115450=1` either, until MacGameFix next installs it.
 
 | Variable and value | What it does |
 |---|---|
-| `NOTPROTON_ROSETTA_PIPELINE_CACHE=1` | Needed in NotProton. Turns the pipeline cache on (see Shaders). MacGameFix writes it itself when you install the fix and keeps the options you already had. Quit Steam first, or it cannot save them, and do not remove it afterwards: without it the game compiles its shaders again at every start. |
+| `NOTPROTON_ROSETTA_PIPELINE_CACHE=1` | Needed in NotProton, except on its 41428 runner (see Shaders). Turns the pipeline cache on. MacGameFix writes it itself when you install the fix and keeps the options you already had. Quit Steam first, or it cannot save them, and do not remove it afterwards: without it the game compiles its shaders again at every start. |
+| `NOTPROTON_MGF_PBZ_DLLS_4115450=1` | Needed in NotProton when the fix is installed by its row (see Its own row). MacGameFix writes it. Without it the game quits on Wine's Visual C++ runtime and its menu video stays black. |
+| `NOTPROTON_MGF_ENGINE=1` | Needed on NotProton's 41428 or 41303 runner on Rosetta (see Engine fixes row). MacGameFix writes it. Without it the game never opens a window. |
+| `NOTPROTON_MGF_GAME_FIX=1` | On the same runner, where NotProton loads a Windows DLL from a row (see Raw input row). MacGameFix writes it. It loads the raw-input part; the game plays without it. |
 | `D3DM_SUPPORT_DXR=0` | Needed for DLSS. With DLSS available the game closes as it loads a level, whatever upscaler is chosen; this keeps DLSS and stops that. Write it yourself, before `%command%`. |
 
 If you would rather not use DLSS, `D3DM_ENABLE_METALFX=0` in its place turns DLSS off, and you choose TSR in the game. TSR ran better than DLSS in play, but that was not measured.
 
+# Its own row
+
+Under NotProton the fix is a row of the game's own, **Visual C++ runtime and H.264 decoder**, on its Compatibility page in NotProton. At each start NotProton copies MacGameFix's H.264 decoder into the game's prefix and loads it and Microsoft's Visual C++ runtime before Wine's. Leave it on. MacGameFix puts the row in NotProton's plugins folder before Steam has the game, and switches it on once the game is installed. A fix installed the registry way, as before 2026-12-08, stays so while it is whole; the next time MacGameFix installs it, from the window or to repair it, it goes in by the row. The row's way has not been played yet. In a CrossOver bottle the fix is the registry way, as it always was.
+
 # Engine fixes row
 
-On NotProton's runner for CrossOver Preview 41303, on Rosetta, the fix also adds the game to MacGameFix's shared row **Engine fixes**, on its Compatibility page in NotProton, and switches it on the first time: `NOTPROTON_MGF_ENGINE=1` goes in front of the launch options, so quit Steam before installing. The row's library makes Rosetta look to this game alone like the CPU its copy protection checks for: CPUID shows CLFLUSHOPT, CLWB and RDPID, the last two are emulated, an access through a non-canonical address faults as on Windows, a CPUID Rosetta skips after self-modifying code is run, and x86 execution breakpoints work. That runner keeps NotProton's own `ntdll`, so the row is what gets the game past Denuvo there, and the Rosetta improvement is not needed; played that way on 2026-11-25. Leave it on.
+On NotProton's runner for CrossOver Preview 41428 (or 41303), on Rosetta, the fix also adds the game to MacGameFix's shared row **Engine fixes**, on its Compatibility page in NotProton, and switches it on the first time: `NOTPROTON_MGF_ENGINE=1` goes in front of the launch options, so quit Steam before installing. The row's library makes Rosetta look to this game alone like the CPU its copy protection checks for: CPUID shows CLFLUSHOPT, CLWB and RDPID, the last two are emulated, an access through a non-canonical address faults as on Windows, a CPUID Rosetta skips after self-modifying code is run, and x86 execution breakpoints work. That runner keeps NotProton's own `ntdll`, so the row is what gets the game past Denuvo there, and the Rosetta improvement is not needed; played that way on 2026-11-25. Leave it on. On other runners the fix asks for the same CPU in the prefix's registry, which only the Rosetta improvement's `ntdll` reads.
 
 # Shaders
 
@@ -26,6 +35,7 @@ With the cache, the first start compiles everything once and keeps it: on a MacB
 - The cache is in your user cache folder, `notproton-rosetta/pipelines/PBZ_exe/`. It is limited to 10 GB.
 - After a macOS update or on another GPU, the cache starts over in a folder of its own, because the compiled code is not valid there. The first start after an update is a slow one again.
 - Removing the fix takes the launch option out, but leaves the cache folder where it is.
+- On NotProton's 41428 runner the fix does not turn the cache on, and installing it takes out a switch an earlier install put in. There, with the cache on, the game fell over twice while compiling its shaders, about a minute into the start; with the switch off it compiled and played for 8 minutes (2026-12-12). The cache was measured with 41303's D3DMetal 3 and 41428 has D3DMetal 4. On 41428 the game compiles part of its shaders again at every start, as it does without the cache.
 
 # Raw input row
 
@@ -49,4 +59,4 @@ Add these yourself if you want them; none is needed to play.
 
 # After an update
 
-If a NotProton or prefix update leaves the fix partial, install it again, with Steam closed.
+If a NotProton or prefix update leaves the fix partial, install it again, with Steam closed. With the fix kept applied, MacGameFix does it by itself, by the row, once Steam and NotProton are closed. Removing the fix also needs Steam closed where the fix switched something on in the launch options: with Steam open nothing is changed. A removal leaves `NOTPROTON_MGF_PBZ_DLLS_4115450=1` and `NOTPROTON_MGF_ENGINE=1` in the launch options when MacGameFix switched them on before the fix was installed; with the rows gone they do nothing.

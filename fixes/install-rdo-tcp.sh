@@ -59,6 +59,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # Sourced for what it tells the app: an installer that sources bottles.sh is handed the
 # prefix it works on in MGVF_BOTTLE (games.json's needsPrefix).
 . "$HERE/bottles.sh"
+. "$HERE/np-prefix-build.sh"
 
 GAME="${1%/}"
 MODE="${2:---install}"
@@ -73,14 +74,16 @@ case "$MODE" in --install|install|--status|--restore) ;; *) usage ;; esac
 }
 
 PFX="${MGVF_BOTTLE:-}"; PFX="${PFX%/}"
-norecipe() { echo "Why: $1" >&2; echo norecipe; exit 0; }
+# What stops the install here, with what to do, for the window to show before a click. None of
+# it is a recipe a catalog brings, so none is "norecipe" (install-fc27-live-editor.sh says the same).
+blocked() { echo "Why: $1" >&2; echo blocked; exit 0; }
 refuse() { echo "error: $1" >&2; echo "       Nothing was changed." >&2; exit 1; }
 if [ -z "$PFX" ] || [ ! -f "$PFX/system.reg" ] || [ ! -d "$PFX/drive_c" ]; then
-  [ "$MODE" = --status ] && norecipe "no prefix to look at (MGVF_BOTTLE)"
+  [ "$MODE" = --status ] && blocked "Start the game once from Steam for macOS with NotProton, then Scan again."
   refuse "no prefix to work on: set MGVF_BOTTLE to the game's Steam Play prefix."
 fi
 if [ -f "$PFX/cxbottle.conf" ] || [ ! -f "$(dirname "$PFX")/notproton-build" ]; then
-  [ "$MODE" = --status ] && norecipe "this game runs in a CrossOver bottle; the fix is for NotProton only"
+  [ "$MODE" = --status ] && blocked "The game runs in a CrossOver bottle, and this works only with NotProton."
   refuse "$PFX is not a prefix NotProton keeps; the fix is for NotProton only."
 fi
 
@@ -95,11 +98,13 @@ MODULES="${MGVF_MODULES:-$HERE}"
 WINDOW="${MGVF_RDR2_STORE:-$HOME/Library/Application Support/MacGameFix/rdr2}/launcher-window"
 VARIANT_ID=mgf-rdr2-launcher-window
 VARIANT="$NP_SUPPORT/variants/mgf-rdr2-launcher.conf"
-WIN32U="$MODULES/engine-27.0.0.41303-x86_64-unix-win32u.so"
+# The win32u.so built for the game's runner's CrossOver (41303 or 41428, set below, once the build
+# is read), and a variant for that build alone.
+WIN32U=""
 window_conf() {
   printf '# MacGameFix writes this file for app %s and removes it with the fix; edits do not last.\n' "$APPID"
   printf '[%s]\nlabel = Rockstar Games Launcher window (MacGameFix)\nvariant = Rockstar Games Launcher window\n' "$VARIANT_ID"
-  printf 'src = %s\ndst = lib/wine\nbuild = 27.0.0.41303-fex\nbuild = 27.0.0.41303\napps = %s\n' "$WINDOW" "$APPID"
+  printf 'src = %s\ndst = lib/wine\nbuild = %s-fex\nbuild = %s\napps = %s\n' "$WINDOW" "${BUILD%-fex}" "${BUILD%-fex}" "$APPID"
 }
 window_ok() { cmp -s "$WIN32U" "$WINDOW/x86_64-unix/win32u.so" && [ "$(window_conf)" = "$(cat "$VARIANT" 2>/dev/null)" ]; }
 # Renamed into place: NotProton remakes a variant when its files' stat changes.
@@ -114,9 +119,10 @@ SWITCH="$(dirname "$PFX")/notproton-tcp-noopt"
 # notproton-build: the runner's build on the first line (27.0.0.41303-fex), and on the second
 # what it runs on ("... - Rosetta" or "... - FEX").
 BUILD=""; SIDE=""
-{ IFS= read -r BUILD || true; IFS= read -r SIDE || true; } < "$(dirname "$PFX")/notproton-build"
+{ IFS= read -r BUILD || true; IFS= read -r SIDE || true; } < <(np_prefix_build "$PFX" || true)
+WIN32U="$MODULES/engine-${BUILD%-fex}-x86_64-unix-win32u.so"
 right_runner() {
-  case "$BUILD" in 27.0.0.41303|27.0.0.41303-fex) ;; *) return 1 ;; esac
+  case "$BUILD" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex) ;; *) return 1 ;; esac
   case "$SIDE" in *Rosetta*) return 0 ;; esac
   return 1
 }
@@ -135,7 +141,7 @@ NOROW="NotProton's Red Dead Online row is not in its plugins folder: it needs No
 
 case "$MODE" in
 --status)
-  right_runner || norecipe "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; the fix needs CrossOver Preview 41303's, on Rosetta"
+  right_runner || blocked "Needs NotProton's runner for CrossOver Preview 41428 or 41303 on Rosetta; the game runs on the one for CrossOver ${BUILD%-fex}${SIDE:+ (${SIDE##* - })}. Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."
   echo "looking at $PFX"
   if options status >/dev/null 2>&1 && row_ok && window_ok; then echo installed
   elif options status >/dev/null 2>&1 && ! row_ok; then echo "Why: $NOROW" >&2; echo half
@@ -156,9 +162,9 @@ case "$MODE" in
   exit 0 ;;
 esac
 
-right_runner || refuse "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; the fix needs CrossOver Preview 41303's, on Rosetta."
+right_runner || refuse "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; the fix needs CrossOver Preview 41428's or 41303's, on Rosetta."
 row_ok || refuse "$NOROW."
-[ -f "$WIN32U" ] || refuse "the Wine modules catalog ($MODULES) has no win32u.so for CrossOver 27.0.0.41303, which the Rockstar Games Launcher's window needs: update MacGameFix, then install again."
+[ -f "$WIN32U" ] || refuse "the Wine modules catalog ($MODULES) has no win32u.so for CrossOver ${BUILD%-fex}, which the Rockstar Games Launcher's window needs: update MacGameFix, then install again."
 # Steam closed and no wrapper in the game's options, before anything changes.
 options preflight >/dev/null || exit 1
 window_install || { echo "error: could not put the Launcher's window module in $WINDOW and $VARIANT" >&2; exit 1; }

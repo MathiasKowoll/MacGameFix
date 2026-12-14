@@ -91,7 +91,7 @@ struct InstructionsContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("\(title): special instructions").font(.title3.bold())
+            Text("\(title): special instructions").font(.appTitle3.bold())
             ForEach(Array(Instructions.blocks(text).enumerated()), id: \.offset) { _, block in
                 blockView(block)
             }
@@ -104,7 +104,7 @@ struct InstructionsContent: View {
     @ViewBuilder private func blockView(_ block: InstructionBlock) -> some View {
         switch block {
         case .heading(let s):
-            Text(Instructions.inline(s)).font(.headline).padding(.top, 6)
+            Text(Instructions.inline(s)).font(.appHeadline).padding(.top, 6)
         case .paragraph(let s):
             Text(Instructions.inline(s)).fixedSize(horizontal: false, vertical: true)
         case .bullet(let s):
@@ -118,7 +118,7 @@ struct InstructionsContent: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     ForEach(0..<columns, id: \.self) { j in
                         Text(Instructions.inline(j < row.count ? row[j] : ""))
-                            .font(i == 0 ? .caption.bold() : .caption)
+                            .font(i == 0 ? .appNote.bold() : .appNote)
                     }
                     if i == 0 { Divider().layoutValue(key: TableLayout.Rule.self, value: true) }
                 }
@@ -127,7 +127,7 @@ struct InstructionsContent: View {
             .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
         case .code(let s):
             HStack(alignment: .top, spacing: 10) {
-                Text(s).font(.system(.caption, design: .monospaced))
+                Text(s).font(.system(size: 12, design: .monospaced))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Copy") {

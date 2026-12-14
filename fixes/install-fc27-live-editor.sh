@@ -51,18 +51,41 @@
 # LIVE EDITOR IS THE PLAYER'S TO PROVIDE. It is not part of MacGameFix and nothing here
 # downloads it or looks for it: its author distributes it, and each version is made for one
 # version of the game. The player unpacks the download, and the install ASKS for the folder
-# (the one that holds Launcher.exe and FCLiveEditor.DLL, or the one around it) with macOS's
-# folder chooser, every time it is run from MacGameFix's window. That is also how a new
-# version goes in, by hand: install again and choose the new folder. Cancel keeps the copy in
-# use. The copy that was in use is kept once, as LiveEditor.previous, for the Lua scripts and
-# anything else the player kept in it. Because it asks, the fix is installed from the window
-# only (MGVF-BY-HAND): the agent never runs it in the background.
-# From a terminal nothing is asked: MGVF_LIVE_EDITOR names the folder, and without it the copy
-# in use stays.
+# (the one that holds Launcher.exe and FCLiveEditor.DLL, or the one around it), every time it
+# is run from MacGameFix's window, with that window's own folder panel. That is also how a new
+# version goes in, by hand: install again and choose the new folder. The copy that was in use
+# is kept once, as LiveEditor.previous, for the Lua scripts and anything else the player kept in
+# it. Because it asks, the fix is installed from the window only (MGVF-BY-HAND): the agent never
+# runs it in the background.
+# The window checks the folder as editor_in does (MGVF-BY-HAND-FOLDER) and always passes
+# MGVF_LIVE_EDITOR: the folder chosen, or "keep" for the copy in use, which its Update passes
+# with MGVF_UPDATE=1 when an older play script is in place (--status "outdated"): MacGameFix's
+# newer parts go in and the Live Editor in use stays. Install Again… on one in place or half in
+# place offers Keep the One in Use, which passes "keep" too, unless --status says "MacGameFix has no
+# copy of" it: the window reads those words. A panel the player cancels runs nothing.
+# From a terminal nothing is asked either: without MGVF_LIVE_EDITOR the copy in use stays. Only
+# an older window, which passes neither, opens macOS's folder chooser below, where Cancel keeps
+# the copy in use.
+#
+# A GAME UPDATE. Each Live Editor is made for one version of the game. When a folder is chosen,
+# the install writes installed-for.txt beside the copy: Steam's build of the game and FC27.exe's
+# size and time. --status answers "broken" with "Why: the game updated since your Live Editor was
+# installed" once FC27.exe is not that file any more; a new build from Steam that leaves FC27.exe
+# as it was (languages, content) is not one. Only a folder chosen writes it again: Keep the One in
+# Use, Update and a cancelled chooser leave the warning. The window shows it as "Needs a new Live
+# Editor" with the author's page (MGVF-BY-HAND-BROKEN-LINE, MGVF-BY-HAND-PAGE), and MacGameFix's
+# agent, which runs --status alone (MGVF_STATUS_ONLY=1), says it once in a notification. At Play,
+# fc27-le-play.sh compares the same file and fc27-le-run.cmd says it in its window. An install from
+# before the file has none, and reads as it did.
+#
+# What stops it is said by --status as "blocked" with a "Why:" line, which the window shows
+# before anybody clicks: no prefix yet, a CrossOver bottle, or a runner it is not for. None of
+# them is a recipe a catalog brings, so none is "norecipe".
 #
 # WHAT IT PUTS WHERE.
 #   - The Live Editor folder the player chose, copied to
 #     ~/Library/Application Support/MacGameFix/fc27-live-editor/LiveEditor.
+#   - installed-for.txt beside it: what the game was when that Live Editor was chosen.
 #   - fc27-le-play.sh and fc27-le-run.cmd beside it, and fc27-squads.pl, which the play script
 #     runs at each start to add EA's newest squads to the game's saved squads.
 #   - In Steam's launch options for the game: the play script before %command%
@@ -101,6 +124,15 @@
 # MGVF-TESTING: Mathias Kowoll
 # MGVF-INSTRUCTIONS: fc27-instructions.md
 # MGVF-BY-HAND: It asks you for your Live Editor folder, so it is never run in the background: install it again from here when a game update needs a new Live Editor.
+# MGVF-BY-HAND-REMOVE: Steam's Play starts the game's own launcher again, which does not start the game on a Mac. Your Live Editor folder stays.
+# MGVF-BY-HAND-BROKEN: Needs a new Live Editor
+# MGVF-BY-HAND-BROKEN-LINE: The game updated. Live Editor works only with the version it was made for: when its author has one for this update, download it and choose it here. Until then the game does not start with it.
+# MGVF-BY-HAND-PAGE: Live Editor's Page | https://github.com/xAranaktu/FC-27-Live-Editor
+# MGVF-BY-HAND-ASK: Install your Live Editor? | Next you choose the Live Editor folder you downloaded and unpacked, the version for this game update. Live Editor is not part of MacGameFix: you use it at your own risk, offline only. Do it again after each game update. | Choose Folder…
+# MGVF-BY-HAND-BUTTONS: Choose Live Editor… | Install Again… | Choose New Live Editor…
+# MGVF-BY-HAND-LINE: Needs your own Live Editor folder.
+# MGVF-BY-HAND-FOLDER: MGVF_LIVE_EDITOR | Choose the Live Editor folder you unpacked: the one with Launcher.exe and FCLiveEditor.DLL. | Launcher.exe, FCLiveEditor.DLL, FakeEAACLauncher/EAAntiCheat.GameServiceLauncher.exe | That folder has no Live Editor in it. Choose the unpacked folder with Launcher.exe.
+# MGVF-BY-HAND-AFTER: Before you play
 # MGVF-WHY: The Steam copy only starts on a Mac with FC 27 Live Editor in it, a mod tool you download and provide: EA AntiCheat's launcher starts nothing here, and the game closed the moment the editor's window went in. This asks you for your Live Editor folder and copies it, gives the game, alone, the Windows function its activation asks for, loads a library that lets its Direct3D hooks work on D3DMetal and makes Steam's Play start the game with it. Offline, without EA AntiCheat or online modes. NotProton with CrossOver Preview 41303 (Rosetta) only. AT YOUR OWN RISK: MacGameFix does not answer for failures in the game, its saves, its mods or your account.
 # MGVF-CREDIT: xAranaktu, FC 27 Live Editor, the mod tool this starts and does not include | https://github.com/xAranaktu/FC-27-Live-Editor
 # MGVF-CREDIT: xAranaktu, FIFASquadFileDownloader, whose squad unpacker fc27-squads.pl ports (MIT) | https://github.com/xAranaktu/FIFASquadFileDownloader
@@ -114,6 +146,7 @@ usage() { sed -n '3,7p' "$0" >&2; exit 1; }
 [ $# -ge 1 ] || usage
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/bottles.sh"
+. "$HERE/np-prefix-build.sh"
 . "$HERE/notproton-plugins.sh"
 
 GAME="${1%/}"
@@ -141,14 +174,15 @@ STEAM="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"
 AC="EAAntiCheat.GameServiceLauncher.exe"
 
 PFX="${MGVF_BOTTLE:-}"; PFX="${PFX%/}"
-norecipe() { echo "Why: $1" >&2; echo norecipe; exit 0; }
+# What stops the install here, with what to do, for the window to show before a click.
+blocked() { echo "Why: $1" >&2; echo blocked; exit 0; }
 refuse() { echo "error: $1" >&2; echo "       Nothing was changed." >&2; exit 1; }
 if [ -z "$PFX" ] || [ ! -f "$PFX/system.reg" ] || [ ! -d "$PFX/drive_c" ]; then
-  [ "$MODE" = --status ] && norecipe "no prefix to look at (MGVF_BOTTLE); start the game once from Steam so NotProton makes it"
+  [ "$MODE" = --status ] && blocked "Start the game once from Steam for macOS with NotProton, then Scan again."
   refuse "no prefix to work on: start the game once from Steam so NotProton makes its prefix, then install again."
 fi
 if [ -f "$PFX/cxbottle.conf" ] || [ ! -f "$(dirname "$PFX")/notproton-build" ]; then
-  [ "$MODE" = --status ] && norecipe "this game runs in a CrossOver bottle; this is for NotProton only"
+  [ "$MODE" = --status ] && blocked "The game runs in a CrossOver bottle, and this works only with NotProton."
   refuse "$PFX is not a prefix NotProton keeps; this is for NotProton only."
 fi
 
@@ -156,11 +190,11 @@ fi
 # what it runs on ("... - Rosetta" or "... - FEX"). MGVF_CX, when the app passes it, is that
 # runner's CrossOver folder.
 BUILD=""; SIDE=""
-{ IFS= read -r BUILD || true; IFS= read -r SIDE || true; } < "$(dirname "$PFX")/notproton-build"
+{ IFS= read -r BUILD || true; IFS= read -r SIDE || true; } < <(np_prefix_build "$PFX" || true)
 RUNNER="${MGVF_CX:-$HOME/Library/Application Support/notproton/runners/crossover-$BUILD/CrossOver}"
 RUNNER="${RUNNER%/}"
 right_runner() {
-  case "$BUILD" in 27.0.0.41303|27.0.0.41303-fex) ;; *) return 1 ;; esac
+  case "$BUILD" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex) ;; *) return 1 ;; esac
   case "$SIDE" in *Rosetta*) return 0 ;; esac
   return 1
 }
@@ -215,16 +249,24 @@ ask_folder() {
 # The folder this install takes, or nothing when the copy in use stays.
 chosen() {
   local d=""
-  if [ -n "${MGVF_LIVE_EDITOR:-}" ]; then d="${MGVF_LIVE_EDITOR%/}"
+  if [ "${MGVF_LIVE_EDITOR:-}" = keep ]; then d=""
+  elif [ -n "${MGVF_LIVE_EDITOR:-}" ]; then d="${MGVF_LIVE_EDITOR%/}"
+  elif [ "${MGVF_UPDATE:-0}" = 1 ] && editor_ok; then d=""
   elif [ "${MGVF_FRONTEND:-}" = app ]; then d="$(ask_folder)"; d="${d%/}"
   fi
   [ -n "$d" ] && printf '%s\n' "$d"
   return 0
 }
+# TOOK=1 once a folder was copied; the Live Editor already in use chosen again copies nothing.
+TOOK=0
 take_editor() {  # <folder>
   local from="$1"
   if editor_ok && cmp -s "$from/FCLiveEditor.DLL" "$EDITOR/FCLiveEditor.DLL" && cmp -s "$from/Launcher.exe" "$EDITOR/Launcher.exe"; then
-    echo "  $from is the Live Editor already in use: kept in $EDITOR"; return 0
+    echo "  $from is the Live Editor already in use: kept in $EDITOR"
+    # The chooser opens where the last folder was chosen: that folder again is no Live Editor for
+    # a game update, and the update stays said.
+    game_updated && echo "  the game update is still said: this is the Live Editor chosen before it"
+    return 0
   fi
   mkdir -p "$STORE"
   rm -rf "$EDITOR.new"
@@ -233,7 +275,28 @@ take_editor() {  # <folder>
   rm -rf "$EDITOR.new/Logs"
   if [ -d "$EDITOR" ]; then rm -rf "$EDITOR.previous"; mv "$EDITOR" "$EDITOR.previous"; echo "  the copy that was in use is kept as $EDITOR.previous"; fi
   mv "$EDITOR.new" "$EDITOR"
+  TOOK=1
   echo "  copied from $from"
+}
+
+# What the game was when the Live Editor in use was chosen (installed-for.txt): Steam's build, and
+# FC27.exe's size and time, which a game update changes and fc27-le-play.sh compares too.
+FOR="$STORE/installed-for.txt"
+exe_now() { stat -L -f '%z %m' "$GAME/FC27.exe" 2>/dev/null; }
+build_now() {
+  local acf="$GAME/../../appmanifest_$APPID.acf"
+  [ -r "$acf" ] && sed -n 's/^[[:space:]]*"buildid"[[:space:]]*"\([0-9]*\)".*/\1/p' "$acf" | head -1
+  return 0
+}
+write_installed_for() {
+  printf '# EA SPORTS FC 27 when this Live Editor was chosen. --status and fc27-le-play.sh compare\n# FC27.exe with the exe line: a game update changes it, and Live Editor is made for one version.\nbuildid = %s\nexe = %s\nfolder = %s\n' \
+    "$(build_now)" "$(exe_now)" "$GAME" > "$FOR.new" && mv -f "$FOR.new" "$FOR"
+}
+# The game updated since: FC27.exe is not the file it was. No file, no answer (an older install).
+game_updated() {
+  local was=""
+  [ -r "$FOR" ] && was="$(sed -n 's/^exe = //p' "$FOR" | head -1)"
+  [ -n "$was" ] && [ "$was" != "$(exe_now)" ]
 }
 
 scripts_ok() { cmp -s "$PLAY" "$STORE/fc27-le-play.sh" && cmp -s "$RUN" "$STORE/fc27-le-run.cmd" && cmp -s "$SQUADS" "$STORE/fc27-squads.pl"; }
@@ -253,11 +316,11 @@ stopped() {
 
 case "$MODE" in
 --status)
-  right_runner || norecipe "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41303's, on Rosetta"
+  right_runner || blocked "Needs NotProton's runner for CrossOver Preview 41428 or 41303 on Rosetta; the game runs on the one for CrossOver ${BUILD%-fex}${SIDE:+ (${SIDE##* - })}. Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."
   echo "looking at $STORE, NotProton's plugins and Steam's launch options"
   have=0; of=4; why=""; old_scripts=0
   miss() { why="${why:+$why; }$1"; }
-  editor_ok && have=$((have+1)) || miss "no Live Editor folder in $EDITOR"
+  editor_ok && have=$((have+1)) || miss "MacGameFix has no copy of your Live Editor"
   scripts_ok && have=$((have+1)) || { scripts_any && old_scripts=1; miss "the play script is not in place"; }
   wrapped=0; options status >/dev/null 2>&1 && { have=$((have+1)); wrapped=1; } || miss "Steam's launch options do not start the play script"
   # The rows' files only: a row the player switched off is not a broken fix.
@@ -266,12 +329,16 @@ case "$MODE" in
   # Absent is judged by what is only ever this script's: the play script, the launch option and
   # the rows. The Live Editor folder is the player's and stays after a restore.
   if [ "$wrapped" = 0 ] && ! scripts_any && [ "$rows" = absent ]; then echo absent
+  elif game_updated; then
+    # Before anything else: whatever else is missing, a new Live Editor chosen puts it back too.
+    echo "Why: the game updated since your Live Editor was installed${why:+; $why}" >&2
+    echo broken
   elif [ "$have" -eq "$of" ] && host_ok; then echo installed
   elif [ "$have" -eq "$of" ]; then
     echo "Why: everything is in place, but NotProton's plugin host is not, so the rows that load the libraries are not offered, and the game says \"There is a problem with your game's setup\": $NP_HOST_NEEDED" >&2
     echo half
   elif [ "$have" -eq $((of-1)) ] && [ "$old_scripts" = 1 ] && editor_ok; then
-    echo "an older play script is in place; installing again brings this one" >&2
+    echo "Why: MacGameFix has a newer play script for the game." >&2
     echo outdated
   else
     echo "Why: $why" >&2
@@ -296,7 +363,7 @@ case "$MODE" in
   exit 0 ;;
 esac
 
-right_runner || refuse "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41303's, on Rosetta."
+right_runner || refuse "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41428's or 41303's, on Rosetta."
 np_plugins_ready || refuse "NotProton's support folder ($NP_SUPPORT) is not there: open NotProton once, then install again."
 host_ok || refuse "NotProton's plugin host ($NP_SUPPORT/plugin-host.dylib) is not there, and the rows that load the libraries need it: $NP_HOST_NEEDED. Install such a NotProton, then install again."
 [ -f "$ENGINE" ] && [ -f "$SHARED_ROWS" ] || refuse "mgf-engine.dylib and np-plugin-shared.conf are not beside the installer."
@@ -318,9 +385,13 @@ elif ! editor_ok; then
   exit 1
 fi
 
-echo "[1/3] your Live Editor"
-if [ -n "$FROM" ]; then take_editor "$FROM" || exit 1
-else echo "  kept in $EDITOR"; fi
+# The steps in plain words: the window shows the words after "] " up to the first ":".
+if [ -n "$FROM" ]; then
+  echo "[1/3] copying your Live Editor"; take_editor "$FROM" || exit 1
+  # A folder chosen and copied is the Live Editor for the game as it is now; keeping the one in
+  # use is not, nor choosing it again.
+  if [ "$TOOK" = 1 ]; then write_installed_for; fi
+else echo "[1/3] keeping your Live Editor"; echo "  kept in $EDITOR"; fi
 editor_ok || refuse "the Live Editor folder is not usable in $EDITOR."
 
 echo "[2/3] the play script"
@@ -328,25 +399,36 @@ cp "$PLAY" "$STORE/fc27-le-play.sh.new" && chmod 755 "$STORE/fc27-le-play.sh.new
 cp "$RUN" "$STORE/fc27-le-run.cmd.new" && mv -f "$STORE/fc27-le-run.cmd.new" "$STORE/fc27-le-run.cmd"
 cp "$SQUADS" "$STORE/fc27-squads.pl.new" && mv -f "$STORE/fc27-squads.pl.new" "$STORE/fc27-squads.pl"
 
-echo "[3/3] NotProton's rows and library, and Steam's launch options"
+echo "[3/3] setting up Steam's Play: NotProton's rows and library, and Steam's launch options"
 np_plugins_install || exit 1
 options install >/dev/null || exit 1
 
 echo "installed"
-echo
-echo "  ****************************************************************************"
-echo "  *  WARNING: AT YOUR OWN RISK                                               *"
-echo "  *  MacGameFix takes no responsibility for failures in the game.            *"
-echo "  *  EA SPORTS FC 27 now starts without EA AntiCheat, with FC 27 Live        *"
-echo "  *  Editor inside it: a third-party mod tool that you downloaded, that      *"
-echo "  *  MacGameFix neither made nor distributes. Offline only. A game that      *"
-echo "  *  stops working, a save or career that is lost, or what happens to an     *"
-echo "  *  account is not MacGameFix's to answer for. Removing the fix gives       *"
-echo "  *  Steam's Play back.                                                      *"
-echo "  ****************************************************************************"
-echo
+# What the player needs before the first Play. The window shows these lines in "Before you play"
+# (MGVF-BY-HAND-AFTER), each line a paragraph and a "WARNING: " one in orange; a terminal gets
+# the warning in a box.
+if [ "${MGVF_FRONTEND:-}" = app ]; then
+  echo "  WARNING: AT YOUR OWN RISK. MacGameFix takes no responsibility for failures in the game. EA SPORTS FC 27 now starts without EA AntiCheat, with FC 27 Live Editor inside it: a third-party mod tool that you downloaded, that MacGameFix neither made nor distributes. Offline only. A game that stops working, a save or career that is lost, or what happens to an account is not MacGameFix's to answer for. Removing the fix gives Steam's Play back."
+else
+  echo
+  echo "  ****************************************************************************"
+  echo "  *  WARNING: AT YOUR OWN RISK                                               *"
+  echo "  *  MacGameFix takes no responsibility for failures in the game.            *"
+  echo "  *  EA SPORTS FC 27 now starts without EA AntiCheat, with FC 27 Live        *"
+  echo "  *  Editor inside it: a third-party mod tool that you downloaded, that      *"
+  echo "  *  MacGameFix neither made nor distributes. Offline only. A game that      *"
+  echo "  *  stops working, a save or career that is lost, or what happens to an     *"
+  echo "  *  account is not MacGameFix's to answer for. Removing the fix gives       *"
+  echo "  *  Steam's Play back.                                                      *"
+  echo "  ****************************************************************************"
+  echo
+fi
 echo "  Steam's Play now starts EA SPORTS FC 27 with Live Editor; F9 shows its window in the game."
 echo "  The first Play only has Live Editor's launcher write its settings, and asks you to press Play again."
 echo "  Each Play also adds EA's newest squads, when there are new ones: Customise > Squads > Load Squads."
 echo "  On the game's Compatibility page in NotProton, \"Play opens\" chooses Live Editor's launcher window, or exception notes for a report."
-echo "  A new version of Live Editor: download and unpack it, install this again and choose the new folder."
+if [ "${MGVF_FRONTEND:-}" = app ]; then
+  echo "  A new version of Live Editor: download and unpack it, then choose it with Install Again… or Choose New Live Editor… in Games."
+else
+  echo "  A new version of Live Editor: download and unpack it, install this again and choose the new folder."
+fi
