@@ -20,7 +20,12 @@
 #                  for (the redirect may be left empty). A game has one folder there and one
 #                  installer, so a game with two fixes names both in that installer.
 #   GFR_DIR        where the fix goes: the installer of a fix that makes files for the DLL
-#                  (shaders, a settings file) writes them there
+#                  (shaders, a settings file) writes them there, in gfr_files
+#   gfr_files      a function such an installer defines: it writes those files into GFR_DIR,
+#                  and gfr_install runs it after the DLL is in and before fix.txt names the DLL.
+#                  With Steam open a game can start while its fix goes in (MGVF_FILES_ONLY,
+#                  2026-12-14), and the loader reads fix.txt: so fix.txt is written last, once
+#                  everything it loads with is there (Marvel's Spider-Man 2's shaders and settings)
 #   gfr_also_install, gfr_also_restore, gfr_also_status   functions an installer may define
 #                  before gfr_main for what its fix needs beside the row, whichever way it is in
 #                  (a file of the game's that has to be renamed): run after the row's install and
@@ -396,6 +401,8 @@ gfr_install() {
     [ -f "$old" ] || continue
     case "$named" in *"|$(basename "$old")"*) ;; *) /bin/rm -f "$old" ;; esac
   done
+  # What the DLL reads beside itself, before fix.txt names it (gfr_files).
+  if declare -F gfr_files >/dev/null; then gfr_files || return 1; fi
   gfr_manifest > "$GFR_DIR/fix.txt.mgf-new" && mv -f "$GFR_DIR/fix.txt.mgf-new" "$GFR_DIR/fix.txt" || return 1
   echo "  NotProton: the fix is in its plugins folder (mgf-game-fixes/$GFR_APPID), loaded into $(printf '%s' "$GFR_EXES" | /usr/bin/sed 's/,/ and /g')"
   np_plugins_install

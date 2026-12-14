@@ -344,9 +344,14 @@ fog_barrier="$kept_fog"
 if [ "$WAY" = plugin ]; then
   # One way at a time: the proxy beside the game goes first, with its shaders and settings.
   if [ "$(folder_status 2>/dev/null)" != absent ]; then folder_restore; fi
+  # The shaders and the settings file go in before fix.txt names the DLL (gfr_files): with Steam
+  # open the game can start during the install (2026-12-14), and it finds the fix whole or not at all.
+  gfr_files() {
+    local f
+    for f in "$WORK"/shaders/sm2fix-pool-*.dxil; do cp "$f" "$GFR_DIR/" || return 1; done
+    sm2_ini "$build" "$fog_barrier" > "$GFR_DIR/sm2fix.ini.new" && mv -f "$GFR_DIR/sm2fix.ini.new" "$GFR_DIR/sm2fix.ini"
+  }
   gfr_install || exit 1
-  for f in "$WORK"/shaders/sm2fix-pool-*.dxil; do cp "$f" "$GFR_DIR/"; done
-  sm2_ini "$build" "$fog_barrier" > "$GFR_DIR/sm2fix.ini.new" && mv -f "$GFR_DIR/sm2fix.ini.new" "$GFR_DIR/sm2fix.ini"
   echo
   echo "installed"
   echo "  NotProton loads the fix into the game; its shaders and settings are beside it in NotProton's plugins folder"
