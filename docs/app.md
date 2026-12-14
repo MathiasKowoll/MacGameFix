@@ -76,7 +76,8 @@ an M3 or later. Its *Requires* column says "macOS app; changes its executable",
 and *Goes into* says "Its app". See
 [its section](games.md#cyberpunk-2077-changes-four-bytes-of-its-app).
 
-`MacGameFix --games-report` prints the same in a terminal.
+`MacGameFix --games-report` prints the same in a terminal, including games in
+folders added in the app.
 
 `MacGameFix --games-report-json` is its machine-readable companion. It uses the
 same game discovery and writes one JSON object with `schemaVersion` (currently
@@ -90,7 +91,7 @@ The app advertises this interface with the integer Info.plist key
 command-line flag on older versions.
 
 `app/test-games-report-json.sh` checks the serialization; add `--integration`
-after building the app to check empty and populated libraries in a throwaway home.
+after building the app to check empty, default and added libraries in a throwaway home.
 
 Forza Horizon 5's fix is made from source in this repository. It puts the
 D3D12 proxy in the game folder, makes `apd12.dll` from the runner's own

@@ -3703,7 +3703,7 @@ enum Entry {
             // Same discovery as the text report. A versioned schema avoids parsing
             // display strings, and deliberately leaves out game and prefix paths.
             let (dir, _) = Catalog.active()
-            let games = Libraries.find(Catalog.games(in: dir), extra: []).hits.map { hit in
+            let games = Libraries.find(Catalog.games(in: dir), extra: Libraries.extraFolders).hits.map { hit in
                 GamesReport.Game(name: hit.game.name, executable: hit.game.exe,
                     requirement: hit.game.requirementNote ?? "no special requirement",
                     manualInstall: hit.game.byHand != nil, needsPrefix: hit.game.needsPrefix,
@@ -3722,7 +3722,7 @@ enum Entry {
             // Every supported game found, what its fix requires, and for a fix
             // that writes registry keys, where they go.
             let (dir, _) = Catalog.active()
-            for hit in Libraries.find(Catalog.games(in: dir), extra: []).hits {
+            for hit in Libraries.find(Catalog.games(in: dir), extra: Libraries.extraFolders).hits {
                 var parts = [hit.game.name, hit.game.requirementNote ?? "no special requirement"]
                 if hit.game.byHand != nil { parts.append("installed from the window only") }
                 if hit.game.needsPrefix {

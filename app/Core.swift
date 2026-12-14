@@ -629,11 +629,17 @@ extension Libraries {
     /// Where the window keeps the folders the user added, in the app's defaults.
     static let extraKey = "extraFolders"
 
-    /// Those folders, for the agent, which is this app too and reads the same defaults.
-    /// None under MACGAMEFIX_HOME: the tests' home holds no folder of the user's.
+    /// The agent and CLI share the folders added in the window.
+    /// A test home can take process-local arguments, but never the user's saved folders.
     static var extraFolders: [URL] {
-        guard ProcessInfo.processInfo.environment["MACGAMEFIX_HOME"] == nil else { return [] }
-        return (UserDefaults.standard.stringArray(forKey: extraKey) ?? []).map { URL(fileURLWithPath: $0) }
+        let defaults = UserDefaults.standard
+        let paths: [String]?
+        if ProcessInfo.processInfo.environment["MACGAMEFIX_HOME"] != nil {
+            paths = defaults.volatileDomain(forName: UserDefaults.argumentDomain)[extraKey] as? [String]
+        } else {
+            paths = defaults.stringArray(forKey: extraKey)
+        }
+        return (paths ?? []).map { URL(fileURLWithPath: $0) }
     }
 }
 
