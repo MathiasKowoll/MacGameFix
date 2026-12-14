@@ -1263,12 +1263,20 @@ printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":false}' > 
 check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 0 ] && [ "$(rowsettings)" = "||False|raccoon" ]' "with the entry removed, nothing either"
 printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
 rownew
-check '! has "$(ROWSTEAM=1 rowagent)" "now has a fix for: Fake Row" && [ "$(rowruns)" = 0 ]' "with the entry installed, a catalog with a fix for a NotProton game here does not send the user to the Games tab: the agent installs it"
-check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ -z "$(ROWNP=1 rowagent)" ] && [ "$(rowruns)" = 0 ] && [ "$(rowsettings)" = "||True|raccoon" ]' "with the entry installed, nothing while Steam or NotProton is open"
+check 'OUT="$(ROWSTEAM=1 rowagent)"; ! has "$OUT" "now has a fix for: Fake Row" && has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 0 ]' "with the entry installed, a catalog with a fix for a NotProton game here does not send the user to the Games tab: the agent installs it, and says it waits for Steam to close"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ -z "$(ROWNP=1 rowagent)" ] && [ "$(rowruns)" = 0 ] && [ "$(rowsettings)" = "||True|raccoon" ]' "with the entry installed, nothing is run while Steam or NotProton is open, and the wait is said once"
+rowforget() { # the agent forgets what it said of Fake Row while it waited
+  /usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["games"] = {k: v for k, v in d.get("games", {}).items() if not (k.startswith("adopt:") and k.endswith("|Fake Row"))}; json.dump(d, open(sys.argv[1], "w"))' "$SUPPORT/MacGameFix/agent-state.json"
+}
+rowforget
+check 'has "$(ROWNP=1 rowagent)" "ok Fake Row: Its fix goes in by itself once NotProton is closed." && [ "$(rowruns)" = 0 ]' "the wait names NotProton when it alone is open"
+rowforget
+check 'has "$(ROWSTEAM=1 ROWNP=1 rowagent)" "ok Fake Row: Its fix goes in by itself once Steam and NotProton are closed." && [ "$(rowruns)" = 0 ]' "and both when both are open"
 touch "$FR4/FAIL"
 OUT="$(rowagent)"
 check 'has "$OUT" "FAILED Fake Row: The installer failed (status 1)." && [ "$(cat "$FR4/runs")" = plugin ] && [ "$(rowsettings)" = "||True|raccoon" ]' "a failing install by the row is reported, and the game is not kept"
 check '[ -z "$(rowagent)" ] && [ "$(rowruns)" = 1 ]' "and said once: nothing is run or said again while nothing changes"
+check '[ -z "$(ROWSTEAM=1 rowagent)" ] && [ "$(rowruns)" = 1 ]' "nor that it waits for Steam: what failed is not promised to go in"
 # The game's key as the app writes it (gameKey), from what the agent remembers of the game.
 ROWKEY="$(/usr/bin/python3 -c 'import json,sys; print(next(iter([k[6:] for k in json.load(open(sys.argv[1])).get("games", {}) if k.startswith("adopt:") and k.endswith("|Fake Row")]), ""))' "$SUPPORT/MacGameFix/agent-state.json" || true)"
 check '[ -n "$ROWKEY" ]' "the agent remembers the game it could not install, by its key"

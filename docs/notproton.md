@@ -373,7 +373,8 @@ And one is the place every NotProton game's fix is installed from:
   (it needs the game's prefix and launch options, made at its first start).
   A game Steam installs later gets its fix from the menu-bar agent while Game
   fixes is installed: once Steam and NotProton are closed, the agent installs
-  the fix by the Game fix row and marks the game Keep (Forza Horizon 5 and 6
+  the fix by the Game fix row and marks the game Keep (while either is open
+  it says once that the fix goes in when they close) (Forza Horizon 5 and 6
   after their first start, as both installers look at the game's prefix;
   Forza Horizon 5's fix, laid down ahead, then reads installed once its DLL
   has written the sign-in values, and is kept with nothing run). Turning Keep

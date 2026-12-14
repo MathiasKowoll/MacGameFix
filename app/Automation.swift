@@ -681,8 +681,28 @@ enum Agent {
             waiting.append((hit, steam, prefixes, changed))
         }
         // The plugin install rule: nothing goes into NotProton's folder or Steam's launch options
-        // while either is open. Looked at again at the next pass with both closed.
-        guard !waiting.isEmpty, NotProtonHost.open().isEmpty else { return (nil, []) }
+        // while either is open. Looked at again at the next pass with both closed. Steam is open
+        // most of the time, so each game waiting for it is named once, with what to close (the
+        // user, 2026-12-14: Marvel's Spider-Man 2 waited all night for Steam with nothing said). Its
+        // memory keeps "waiting" and nothing else, so its build still reads as changed once both close.
+        guard !waiting.isEmpty else { return (nil, []) }
+        let open = NotProtonHost.open()
+        guard open.isEmpty else {
+            let what = open.joined(separator: " and ") + (open.count == 1 ? " is" : " are")
+            var said: [AgentEvent] = []
+            // Only a game its build or the catalog brought here: one looked at again after `recheck`
+            // or by the menu's look, whose last try was refused or failed, may not go in at all.
+            for (hit, _, _, changed) in waiting where changed {
+                let memoryKey = "adopt:" + hit.key
+                var memory = state.games[memoryKey] ?? GameMemory()
+                guard memory.state != "waiting" else { continue }
+                memory.state = "waiting"
+                state.games[memoryKey] = memory
+                said.append(AgentEvent(date: now, game: hit.game.name,
+                                       message: "Its fix goes in by itself once \(what) closed.", failed: false))
+            }
+            return (nil, said)
+        }
         struct Taken { let game: Game; let kept: KeptGame; let key: String; let build: String; let after: FixState; let ran: Bool }
         var adopted: [Taken] = [], events: [AgentEvent] = []
         for (hit, steam, prefixes, changed) in waiting {
