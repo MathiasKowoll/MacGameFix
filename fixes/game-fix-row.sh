@@ -648,7 +648,8 @@ gfs_status() {
 # outside that folder, and the install writes nothing before it (until the review of 2026-12-14
 # the template went in first, and a refusal that said "Nothing was changed" had changed it).
 gfs_files_only_gate() {
-  [ "${MGVF_FILES_ONLY:-0}" = 1 ] && ! gfr_ahead || return 0
+  # The agent's Steam-closed install (MGVF_HOST_MUST_BE_CLOSED) goes through the same gate.
+  { [ "${MGVF_FILES_ONLY:-0}" = 1 ] || [ "${MGVF_HOST_MUST_BE_CLOSED:-0}" = 1 ]; } && ! gfr_ahead || return 0
   local rc=0
   gfs_with_template np_files_only_gate || rc=$?
   [ "$rc" = 0 ] || exit "$rc"

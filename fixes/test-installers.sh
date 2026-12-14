@@ -2830,6 +2830,14 @@ gfrfiles=1 gfro --install --plugin > "$W/gfr15.log" 2>&1; gfrrc=$?
 [ "$gfrrc" = 75 ] && /usr/bin/grep -qx "error: Steam is open: the game's launch options need it closed. Nothing was changed." "$W/gfr15.log" \
   && [ "$(cd "$gnp" && find . | sort)" = "$gfrtree" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ "$(gfrst)" = absent ] \
   && say ok "game fix row: files only with Steam open and a switch missing is refused with status 75, nothing written" || say FAIL "game fix row: files only refused ($gfrrc, $(tail -2 "$W/gfr15.log"))"
+# An install the agent started having found Steam closed (MGVF_HOST_MUST_BE_CLOSED, the review of
+# 2026-12-14), with Steam opened since: refused with 75 the same way, nothing written, where it
+# would otherwise put the files in with the rows off and write no record of switches.
+gfrrc=0; MGVF_HOST_MUST_BE_CLOSED=1 gfro --install --plugin > "$W/gfr15h.log" 2>&1 || gfrrc=$?
+[ "$gfrrc" = 75 ] && /usr/bin/grep -qx "error: Steam is open: the game's launch options need it closed. Nothing was changed." "$W/gfr15h.log" \
+  && [ "$(cd "$gnp" && find . | sort)" = "$gfrtree" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ "$(gfrst)" = absent ] \
+  && say ok "game fix row: an install told Steam was found closed, with Steam open and a switch missing, is refused with status 75, nothing written" \
+  || say FAIL "game fix row: Steam found closed, open now ($gfrrc, $(tail -2 "$W/gfr15h.log"))"
 gfro --install --plugin > "$W/gfr16.log" 2>&1 && [ -f "$gplug/mgf-game-fixes/4084710/fix.txt" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
   && /usr/bin/grep -q 'Steam is open, so the rows are off' "$W/gfr16.log" \
   && say ok "game fix row: without files only, Steam open puts the files in with the rows off, as before" || say FAIL "game fix row: Steam open ($(tail -2 "$W/gfr16.log"))"
@@ -3266,6 +3274,13 @@ n3rc=0; n3o install --plugin > "$W/n3.files.log" 2>&1 || n3rc=$?
   && [ ! -e "$n3d" ] && [ "$(cat "$gvdf")" = "$n3before" ] && [ "$(cat "$n3s/d3d9.dll")" = "the prefix's own d3d9" ] \
   && say ok "ng3 by a row: --status says its switch is off, and files only with Steam open is refused with 75 with nothing written, not even the row's template" \
   || say FAIL "ng3 by a row: files only ($n3rc, $(tail -2 "$W/n3.files.log" | tr '\n' ' '))"
+# The same for an install the agent started having found Steam closed (MGVF_HOST_MUST_BE_CLOSED),
+# with Steam opened since: its row of its own goes through the same gate, before the template.
+n3rc=0; HOME="$gh" MGVF_BOTTLE="$n3p" MGVF_STEAM_RUNNING=1 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.1 MGVF_HOST_MUST_BE_CLOSED=1 \
+  /bin/bash "$gfix/install-ng3-fix.sh" "$n3g" install --plugin > "$W/n3.host.log" 2>&1 || n3rc=$?
+[ "$n3rc" = 75 ] && [ "$(cd "$gnp" && find . | sort)" = "$n3tree" ] && [ ! -e "$n3d" ] && [ "$(cat "$gvdf")" = "$n3before" ] && [ "$(cat "$n3s/d3d9.dll")" = "the prefix's own d3d9" ] \
+  && say ok "ng3 by a row: an install told Steam was found closed, with Steam open, is refused with 75 with nothing written, not even the row's template" \
+  || say FAIL "ng3 by a row: Steam found closed, open now ($n3rc, $(tail -2 "$W/n3.host.log" | tr '\n' ' '))"
 n3 install --plugin > "$W/n3.1.log" 2>&1 && [ "$(n3st)" = installed ] && [ "$(n3way)" = plugin ] \
   && cmp -s "$n3d/system32/d3d9.dll" "$FIX/ng3-d3d9.dll" && cmp -s "$n3d/system32/winegstreamer.dll" "$FIX/ng3-winegstreamer.dll" \
   && [ "$(ls "$n3d/system32" | /usr/bin/grep -c .)" = 4 ] && [ "$(cat "$n3d/stock/d3d9.dll")" = "the prefix's own d3d9" ] \

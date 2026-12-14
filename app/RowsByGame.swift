@@ -234,8 +234,8 @@ enum RowsByGame {
         return Catalog.active().dir.appendingPathComponent("steam-launch-options.pl")
     }
 
-    /// `create`: an entry is made for a game Steam's settings have none for (an ahead row of a game
-    /// not installed).
+    /// `create`: an entry is made for a game Steam's settings have none for (an ahead row's game,
+    /// installed or not: Steam makes a game's entry only at its first start).
     static func options(_ mode: String, _ appid: String, _ id: String, create: Bool = false) -> (Int32, String) {
         NotProtonPlugins.command("/usr/bin/perl", [writer.path, mode, appid, journal(appid, id).path] + (create ? ["--create"] : []) + ["\(id)=1"],
                                  ["HOME": Paths.home.path])
@@ -282,7 +282,12 @@ enum RowsByGame {
         save(done)
         try? FileManager.default.createDirectory(at: journals, withIntermediateDirectories: true)
         for want in todo {
-            let (status, output) = options("install", want.appid, want.id, create: want.why == "ahead" && !installed(want.appid))
+            // Every ahead row may make the game's entry, not only that of a game Steam does not have:
+            // a game Steam installed and never started has no apps/<id> entry either, and was refused
+            // as "missing from Steam's user settings" at every pass with Steam closed (the review of
+            // 2026-12-14). A test with the real Steam that day showed it keeps an entry made for a
+            // game never on the Mac, so one made for a game it has is kept as well.
+            let (status, output) = options("install", want.appid, want.id, create: want.why == "ahead")
             let key = "\(want.appid) \(want.id)"
             if status == 0 {
                 // An ahead row of a game Steam does not have is not looked at again either: a test

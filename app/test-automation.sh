@@ -1176,7 +1176,8 @@ check '[ -z "$(thirdagent)" ] && [ "$(learned)" = "4000000007 7" ]' "the first l
 echo 3 > "$GAME/fixed.marker"; rm -rf "$NEWGAME"
 
 echo "== a NotProton game Steam installs after the Game fixes entry"
-# A fix NotProton's Game fix row can load (its "ways" have "plugin"). With the Game fixes entry
+# A fix NotProton's Game fix row can load (its "ways" have "plugin"), which puts rows into NotProton
+# ("rows", as every such fix of the catalog does). With the Game fixes entry
 # installed (automatic.json's gameFixes), the agent installs it by the row once Steam and NotProton
 # are closed and marks the game Keep (Agent.adoptFound). The fake installer writes the way each
 # install was asked for into "runs" and the way it went in by into row.marker; a file NOROW holds
@@ -1186,6 +1187,9 @@ echo "== a NotProton game Steam installs after the Game fixes entry"
 # of the row's switches in the game's launch options, on or off (none said without it, as an older
 # catalog's installers say none); each install writes its MGVF_FILES_ONLY into "filesonly", and
 # REFUSE makes an install of the files only refuse with 75, as one that finds a switch missing.
+# Each install writes its MGVF_HOST_MUST_BE_CLOSED into "hostclosed", and OPENED stands for Steam
+# opened after the agent found it closed: with that variable the install refuses with 75, as
+# notproton-plugins.sh's gate does; without it the files go in, as with the rows left off.
 # Each --status adds a line to "looks", so a test can tell the agent did not ask.
 mkdir -p "$T/res4"; cp "$T/res3"/* "$T/res4/"
 cat > "$T/res4/install-fakerow.sh" <<'SH'
@@ -1206,6 +1210,8 @@ esac
 echo "${MGVF_FIX_WAY:-none}" >> "$dir/runs"
 echo "${MGVF_FILES_ONLY:-0}" >> "$dir/filesonly"
 if [ "${MGVF_FILES_ONLY:-0}" = 1 ] && [ -f "$dir/REFUSE" ]; then echo "error: Steam is open: the game's launch options need it closed. Nothing was changed." >&2; exit 75; fi
+echo "${MGVF_HOST_MUST_BE_CLOSED:-0}" >> "$dir/hostclosed"
+if [ "${MGVF_HOST_MUST_BE_CLOSED:-0}" = 1 ] && [ -f "$dir/OPENED" ]; then echo "error: Steam is open: the game's launch options need it closed. Nothing was changed." >&2; exit 75; fi
 if [ -f "$dir/WINDOW" ]; then /bin/bash "$dir/WINDOW"; fi
 if [ -f "$dir/FAIL" ]; then echo "cannot write the row"; exit 1; fi
 echo "${MGVF_FIX_WAY:-folder}" > "$dir/row.marker"
@@ -1229,7 +1235,7 @@ SH
 import hashlib, json, pathlib, sys
 res = pathlib.Path(sys.argv[1])
 table = json.load(open(res / "games.json"))
-row = dict(table["games"][0]); row.update(name="Fake Row", exe="FakeRow.exe", script="install-fakerow.sh", ways=["folder", "plugin"])
+row = dict(table["games"][0]); row.update(name="Fake Row", exe="FakeRow.exe", script="install-fakerow.sh", ways=["folder", "plugin"], rows=True)
 table["games"].append(row)
 row = dict(table["games"][0]); row.update(name="Fake Row Prefix", exe="FakeRowPrefix.exe", script="install-fakerowpfx.sh", needsPrefix=True, ways=["folder", "plugin"])
 table["games"].append(row)
@@ -1423,6 +1429,30 @@ OUT="$(ROWSTEAM=1 rowagent)"; wait "$ROWLOCK_PID" 2>/dev/null || true; GAME_PID=
 check '! has "$OUT" "FAILED" && ! has "$OUT" "installed by NotProton" && [ "$(rowruns)" = 13 ] && [ "$(rowsettings)" = "||True|raccoon" ]' "one started while its install waited for the lock gets no installer, and is not kept"
 rowgameoff
 check 'has "$(ROWSTEAM=1 rowagent)" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(rowruns)" = 14 ] && [ "$(rowfiles)" = 1 ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "once it is closed its files go in with Steam open, and it is kept"
+rowhost() { tail -1 "$FR4/hostclosed" 2>/dev/null; }
+check '[ "$(rowhost)" = 0 ]' "an install of the files only is not one told Steam is closed"
+# A kept game whose fix is in place but not whole, where the row cannot load it (a tool the Game fix
+# row is not offered on): the pass with Steam closed would not put it in by the row, so while Steam
+# is open it is promised nothing, as adoptFound promises nothing to such a game (the review of
+# 2026-12-14; until then it was told its fix goes in by itself).
+rowsteam 115 4; touch "$FR4/HALF"; echo "the game runs a FEX tool" > "$FR4/NOROW"
+OUT="$(ROWSTEAM=1 rowagent)"
+check '! has "$OUT" "goes in by itself" && ! has "$OUT" "FAILED" && [ "$(rowruns)" = 14 ]' "a kept game whose fix the row cannot load is not promised to go in by itself while Steam is open"
+rm -f "$FR4/HALF" "$FR4/NOROW"
+# Steam opened between the agent's look, which found it closed, and the install it started: the
+# install is told Steam was found closed (MGVF_HOST_MUST_BE_CLOSED), refuses with 75 with nothing
+# written, and the game waits, no failure, in both loops (the review of 2026-12-14). Until then it
+# put the files in with the rows off, which a first install read as installed.
+rm -f "$FR4/row.marker"; rowsteam 116 4; touch "$FR4/OPENED"
+OUT="$(rowagent)"
+check '! has "$OUT" "FAILED" && has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 15 ] && [ "$(rowhost)" = 1 ] && [ ! -e "$FR4/row.marker" ] && [ "$(rowwaitkey)" = 1 ]' "a kept game whose install, started with Steam found closed, finds Steam open waits, no failure, and that is said"
+rm -f "$FR4/OPENED"
+check 'has "$(rowagent)" "ok Fake Row: Steam changed the game; the fix is back in place." && [ "$(rowruns)" = 16 ] && [ "$(rowhost)" = 1 ] && [ "$(rowfiles)" = 0 ] && [ "$(rowwaitkey)" = 0 ]' "and goes in at the next pass with Steam closed, its wait forgotten"
+rowdrop; rm -f "$FR4/row.marker"; rowsteam 117 4; touch "$FR4/OPENED"
+OUT="$(rowagent)"
+check '! has "$OUT" "FAILED" && has "$OUT" "ok Fake Row: Its fix goes in by itself once Steam is closed." && [ "$(rowruns)" = 17 ] && [ "$(rowhost)" = 1 ] && [ ! -e "$FR4/row.marker" ] && [ "$(rowsettings)" = "||True|raccoon" ]' "a game Steam installed whose install, started with Steam found closed, finds Steam open waits, no failure, and is not kept"
+rm -f "$FR4/OPENED"
+check 'has "$(rowagent)" "ok Fake Row: The fix is installed by NotProton'"'"'s Game fix row; MacGameFix keeps it after updates." && [ "$(rowruns)" = 18 ] && [ "$(rowhost)" = 1 ] && [ "$(rowsettings)" = "Fake Row||True|raccoon" ]' "and is installed and kept at the next pass with Steam closed"
 rm -f "$FR4/SWITCHES"
 rm -f "$AHEAD"
 rm -rf "$FR4" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
@@ -2773,8 +2803,14 @@ check 'has "$OUT" "1369760 NOTPROTON_MGF_NG3_DLLS_1369760: switched on (ahead)" 
 check '! has "$OUT" "3884860 NOTPROTON_MGF_GAME_FIX" && ! has "$REPORT" "3884860 NOTPROTON_MGF_GAME_FIX" && ! has "$(cat "$RGVDF")" "\"3884860\""' "a fix still being tested gets no switch ahead while fixes being tested are hidden"
 check '! has "$OUT" "1593500 NOTPROTON_MGF_GAME_FIX" && ! has "$REPORT" "1593500 NOTPROTON_MGF_GAME_FIX" && ! has "$(cat "$RGVDF")" "\"1593500\""' "nor a game whose Keep the person turned off, in whatever folder"
 rgset true - -
+# The Wolf Among Us Remastered installed by Steam and never started: Steam has its game, and its
+# settings no entry for it yet (Steam makes one at a first start). Its entry is made as for a game
+# Steam does not have; until the review of 2026-12-14 it was refused at every pass as missing from
+# Steam's user settings.
+printf '"AppState"\n{\n\t"appid"\t\t"1593500"\n\t"name"\t\t"Game 1593500"\n}\n' > "$RG/steamapps/appmanifest_1593500.acf"
 OUT2=$("$BIN" --rows-by-game)
 check 'has "$OUT2" "3884860 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$OUT2" "1593500 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && [ "$(opts 3884860)" = "NOTPROTON_MGF_GAME_FIX=1 %command%" ]' "with fixes being tested shown and the Keep back on, both get theirs"
+check 'has "$(opts 1593500)" "NOTPROTON_MGF_GAME_FIX=1" && /usr/bin/grep -q "\"created\" : true" "$SUPPORT/MacGameFix/notproton-rows/1593500-NOTPROTON_MGF_GAME_FIX.json" && ! has "$("$BIN" --rows-by-game-report)" "1593500 NOTPROTON_MGF_GAME_FIX (ahead): to switch on"' "a game Steam installed and never started, with no entry in its settings, gets one with its switch"
 check '! has "$OUT" "2651280 NOTPROTON_MGF_GAME_FIX: " && ! has "$(cat "$RGVDF")" "2651280" && ! /usr/bin/grep -q "^2651280 " "$SUPPORT/MacGameFix/notproton-rows.applied"' "a game not installed on no NotProton tool is skipped, with nothing written or recorded"
 # A row the list of plugins does not have goes by the tools its record in NotProton's plugins folder
 # names (RowsByGame.runsOn, 2026-12-08): Engine fixes is not switched on for a game on the FEX tool,

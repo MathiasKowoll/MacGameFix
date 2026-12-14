@@ -339,7 +339,9 @@ And one is the place every NotProton game's fix is installed from:
   source; until 2026-12-14 the first time it found the game in a Steam
   library). A game Steam's settings have no entry for gets one holding only
   its launch options (`steam-launch-options.pl --create`), on the tool Steam
-  gives a game it has no mapping for. The rows are the Game fix row, a row the fix brings with it (Engine
+  gives a game it has no mapping for; so does a game Steam installed and has
+  not started yet, which has no entry either (a test with the real Steam on
+  2026-12-14 showed Steam keeps an entry made for a game never on the Mac). The rows are the Game fix row, a row the fix brings with it (Engine
   fixes for Rayman Legends Retold and Phantom Blade Zero, which do not start
   without it), or the game's own row (the DLLs of NINJA GAIDEN 3 and of
   Phantom Blade Zero, which NotProton copies into the prefix at each start,
@@ -399,7 +401,13 @@ And one is the place every NotProton game's fix is installed from:
   (Forza Horizon 5 and 6
   after their first start, as both installers look at the game's prefix;
   Forza Horizon 5's fix, laid down ahead, then reads installed once its DLL
-  has written the sign-in values, and is kept with nothing run). Turning Keep
+  has written the sign-in values, and is kept with nothing run); it promises
+  nothing where the row cannot load the fix. An install the agent starts
+  having found both closed is told so (`MGVF_HOST_MUST_BE_CLOSED=1`): Steam
+  opened since refuses it with status 75 before anything is written, and the
+  game waits, where it would otherwise put the files in with the rows off; an
+  install from the window or the command line still leaves the rows off with
+  Steam open. Turning Keep
   off for a game stops that for that
   game, and Update All leaves it alone too; installing Game fixes again (its
   own Install, or Install All while it is not installed) takes every game up
