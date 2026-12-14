@@ -384,12 +384,13 @@ final class Model: ObservableObject {
         if onlyReview && !Self.reviewStays(onlyReview, toReview: toReview) { onlyReview = false }
     }
 
-    /// Stops keeping a game whose folder is gone. It is the user taking the game's Keep off, so
-    /// the agent does not take it up again by itself should Steam put it back (Agent.adoptFound).
+    /// Stops keeping a game whose folder is gone. Its Keep is not turned off (declined): a game
+    /// removed in Steam and installed again later is taken up again by the agent, as any game
+    /// found is (Agent.adoptFound). Until 2.1.1 it was declined, which only installing the Game
+    /// fixes entry again cleared, and that entry no longer clears it (the user, 2026-12-14).
     func forget(_ line: KeptLine) {
         reloadKept()
         settings.kept.removeAll { $0.key == line.key }
-        if !settings.keepDeclined.contains(line.key) { settings.keepDeclined.append(line.key) }
         settings.save()
         refreshEvents()
     }
@@ -516,10 +517,6 @@ final class Model: ObservableObject {
         // The Game fixes entry is the one place a NotProton game's fix is installed or removed
         // (the user, 2026-12-08): with it go the fixes of the games found here.
         let games = id == nil || id == GameFixesAhead.id
-        // Install All with the entry installed already updates the plugins, and is not the user
-        // asking for every game's fix again (gameFixes).
-        let entry = plugins?.first { $0.id == GameFixesAhead.id }?.state
-        let everyGame = id == GameFixesAhead.id || (entry != .inPlace && entry != .behind)
         Task {
             let (said, refused) = await Task.detached { () -> (said: [String], refused: Bool) in
                 if let id, remove { return NotProtonPlugins.remove(id) }
@@ -541,7 +538,7 @@ final class Model: ObservableObject {
                 reloadKept()
                 settings.gameFixes = !remove
                 settings.save()
-                gameFixes(install: !remove, everyGame: everyGame)
+                gameFixes(install: !remove)
             }
         }
     }
@@ -585,16 +582,15 @@ final class Model: ObservableObject {
     }
 
     /// With the Game fixes entry: each NotProton game's fix installed and kept, so the agent puts
-    /// it back after an update; or taken out and no longer kept. Installing the entry is the user
-    /// asking for every game's fix (`everyGame`: its own Install, or Install All with the entry not
-    /// installed before): a game whose Keep was turned off is kept again and no longer left out by
-    /// the agent (AutoSettings.keepDeclined). Taking it out lets go of every game without declining
-    /// any.
-    func gameFixes(install: Bool, everyGame: Bool) {
-        // An update of the plugins with the entry already installed is not that: a game whose Keep
-        // was turned off is left out, its fix too.
+    /// it back after an update; or taken out and no longer kept. Taking it out lets go of every
+    /// game without declining any.
+    /// A game whose Keep the person turned off (AutoSettings.keepDeclined) is left out, its fix
+    /// too, however the entry is installed: its own Install, Install All or an update of the
+    /// plugins (the user, 2026-12-14). It comes back from its own Keep switch or Install Now.
+    /// Until 2.1.1 the entry's own Install kept every game again.
+    func gameFixes(install: Bool) {
         reloadKept()
-        let declined: Set<String> = install && !everyGame ? Set(settings.keepDeclined) : []
+        let declined: Set<String> = install ? Set(settings.keepDeclined) : []
         let targets = notProtonFixes(install: install).filter { !declined.contains($0.key) }
         // setKept takes each game it keeps off the declined list; a declined game that is not
         // found here, or cannot be kept, stays declined.
@@ -1361,8 +1357,9 @@ final class Model: ObservableObject {
     func whatMoves(_ hit: Hit) -> String? {
         guard movesWay(hit) else { return nil }
         if hit.crossOver || hit.game.byHand != nil { return "Install moves it" }
-        if !gameFixesInstalled { return "Game fixes, in Improvements › NotProton plugins, moves it" }
+        // Game fixes leaves a game whose Keep is off out (gameFixes), so that one is said first.
         if !isKept(hit) && settings.keepDeclined.contains(hit.key) { return "turn Keep on, and MacGameFix moves it" }
+        if !gameFixesInstalled { return "Game fixes, in Improvements › NotProton plugins, moves it" }
         return "MacGameFix moves it by itself"
     }
 
@@ -1374,10 +1371,33 @@ final class Model: ObservableObject {
     }
 
     /// What happens next to a NotProton game's fix that goes in by itself (GameRowWords.next). It
-    /// reads Keep from the settings, so it changes as soon as Keep is checked or unchecked.
+    /// reads Keep from the settings, so it changes as soon as Keep is switched on or off.
     func nextLine(_ hit: Hit) -> GameRowWords.Line? {
         GameRowWords.next(hit, entry: gameFixesInstalled, agentOn: agentOn, kept: isKept(hit),
                           declined: settings.keepDeclined.contains(hit.key))
+    }
+
+    /// Whether a NotProton game's Keep switch reads on (GameRowWords.keepOn): kept, or one the agent
+    /// takes up at its next pass.
+    func keepOn(_ hit: Hit) -> Bool {
+        GameRowWords.keepOn(hit, entry: gameFixesInstalled, agentOn: agentOn, kept: isKept(hit), declined: isDeclined(hit))
+    }
+
+    /// The Keep switch of a NotProton game, turned on or off (the user, 2026-12-14). On keeps the
+    /// game (setKept), which a switch that reads on for the agent already is, unless it is not
+    /// stored yet. Off takes a fix in place out, through Remove Fix… and its one alert
+    /// (removeByItself), which turns Keep off once the person says Remove; with nothing it can
+    /// take out, Keep just goes off and stays off (declined). On Cancel, or when the removal is
+    /// refused (a game running), the switch reads on again.
+    func setKeepSwitch(_ hit: Hit, _ on: Bool) {
+        if on {
+            if !isKept(hit) { setKept(hit, true) }
+        } else if GameRowWords.removableByItself(hit) {
+            removeByItself(hit)
+        } else {
+            setKept(hit, false)
+        }
+        objectWillChange.send()
     }
 
     /// The button of a row installed from the window only: that game alone. What the installer would
@@ -2461,13 +2481,17 @@ enum GameRowWords {
         // Its own button puts it right now (button): what the lines below send the person to is what
         // keeps it right afterwards, so they are said as the other way, in grey.
         let own = hit.state != .absent && button(hit) != nil
-        // Game fixes installs it at once, whether the agent runs or not (Model.gameFixes).
-        if !entry && own && !kept {
-            return Line(text: "Or install Game fixes, in Improvements, to have it put right by itself.", go: .improvements)
-        }
-        if !entry {
-            let what = hit.state == .absent ? "to fix it" : hit.state == .outdated ? "to update it" : "to put it right"
-            return Line(text: "Install Game fixes, in Improvements, \(what).", orange: true, go: .improvements)
+        // Game fixes installs it at once, whether the agent runs or not (Model.gameFixes). Not a
+        // kept game, which the agent keeps without the entry, nor one whose Keep the person turned
+        // off: Game fixes leaves that one out (the user, 2026-12-14).
+        if !entry && !kept && !declined {
+            if own { return Line(text: "Or install Game fixes, in Improvements, to have it put right by itself.", go: .improvements) }
+            // The bar above the table says what to do, once, with its button (the user, 2026-12-14).
+            switch hit.state {
+            case .absent: return Line(text: "Goes in once Game fixes is installed.")
+            case .outdated: return Line(text: "The newer fix goes in once Game fixes is installed.")
+            default: return Line(text: "Put right once Game fixes is installed.")
+            }
         }
         // Keep first: turning the agent on does nothing for a game it does not take up.
         if !kept {
@@ -2481,31 +2505,79 @@ enum GameRowWords {
                 if hit.state != .absent { return Line(text: "Or turn Keep on to have it put right by itself.") }
                 // Grey: the person turned it off, or took the fix out with Remove Fix…, which is a
                 // choice and not something left to do (the user, 2026-12-13).
-                return Line(text: "Turn Keep on to have it installed.")
+                if declined { return Line(text: "Turn Keep on to have it installed.") }
+                // A fix NotProton's Game fix row does not load (Cyberpunk 2077's app, F1 25's prefix,
+                // Need for Speed Unbound's folder, Red Dead Redemption 2's prefix): Game fixes keeps
+                // it when the entry goes in, but the agent does not take up one found later.
+                return Line(text: "Only Keep installs this one: turn it on.")
             }
         }
         if !agentOn && own && !kept {
             return Line(text: "Or turn on Run from the menu bar, in Settings, to have it put right by itself.", go: .settings)
         }
         if !agentOn {
-            let what = hit.state == .absent ? "puts it in" : hit.state == .outdated ? "puts the newer fix in" : "puts it right"
-            return Line(text: "Turn on Run from the menu bar, in Settings, and MacGameFix \(what) by itself.",
-                        orange: true, go: .settings)
-        }
-        if kept {
-            // The agent's kept loop: with the game closed, whatever Steam is doing.
+            // The bar above the table says what to do, once, with its button (the user, 2026-12-14).
             switch hit.state {
-            case .absent: return Line(text: "MacGameFix puts it in by itself, with the game closed.")
-            case .outdated: return Line(text: "MacGameFix puts the newer fix in by itself, with the game closed.")
-            default: return Line(text: "MacGameFix puts it right by itself, with the game closed.")
+            case .absent: return Line(text: "Goes in once Run from the menu bar is on.")
+            case .outdated: return Line(text: "The newer fix goes in once Run from the menu bar is on.")
+            default: return Line(text: "Put right once Run from the menu bar is on.")
             }
         }
-        // Taken up by the agent (Agent.adoptFound), with Steam and NotProton closed.
+        // The same sentence for a kept game (the agent's kept loop) and one the agent takes up
+        // (Agent.adoptFound): both wait for the game to close, and for Steam and NotProton's app to
+        // quit unless the game's switches are in its launch options already.
         switch hit.state {
-        case .absent: return Line(text: "Goes in by itself once Steam and NotProton are closed.")
-        case .outdated: return Line(text: "The newer fix goes in once Steam and NotProton are closed.")
-        default: return Line(text: "Put right by itself once Steam and NotProton are closed.")
+        case .absent: return Line(text: "Goes in by itself with the game closed, at times after Steam quits.")
+        case .outdated: return Line(text: "The newer fix goes in by itself with the game closed, at times after Steam quits.")
+        default: return Line(text: "Put right by itself with the game closed, at times after Steam quits.")
         }
+    }
+
+    /// Whether a NotProton game's Keep switch reads on (the user, 2026-12-14: Keep is a switch that
+    /// is on for every game MacGameFix takes up). On for a kept game. Otherwise on where the agent
+    /// takes the game up at its next pass, with Agent.adoptFound's own conditions: the Game fixes
+    /// entry installed, the agent on, the person has not turned its Keep off, a fix NotProton's
+    /// Game fix row loads (Agent.adoptable), a row Keep can be turned on for (Hit.keepable), the
+    /// prefix there for a fix that needs it, and either a fix kept with nothing run (in place and
+    /// not beside the game, not needed, waiting for a recipe: Automation.swift, `take = true`) or
+    /// one the row can load here (Agent.willInstall). Off for anything else: the game is blocked,
+    /// the agent or the entry is missing, or the person turned it off. The CrossOver tab reads the
+    /// kept list alone.
+    static func keepOn(_ hit: Hit, entry: Bool, agentOn: Bool, kept: Bool, declined: Bool) -> Bool {
+        if kept { return true }
+        guard !declined, entry, agentOn, hit.keepable, Agent.adoptable(hit) else { return false }
+        if hit.game.needsPrefix && !hit.prefixes.contains(where: { $0.kind == .steamPlay }) { return false }
+        switch hit.state {
+        case .notNeeded, .noRecipe: return true
+        case .installed: return hit.way != "folder" || hit.rowCan
+        case .absent, .outdated, .half, .broken: return hit.rowCan
+        default: return false
+        }
+    }
+
+    /// Whether a game's newest event, its Last: line, is the failure its Status cell says already
+    /// ("In the background: …", KeptLine "Failed"): then it is said once, in the Status cell.
+    static func sameFailure(_ event: AgentEvent, _ line: KeptLine?) -> Bool {
+        guard event.failed, let line, line.word == "Failed", let detail = line.detail else { return false }
+        return detail == event.message
+    }
+
+    /// The Keep switch's tooltip in Games: what turning it on or off does for this game. `on` is
+    /// keepOn; `canTurnOn` is false for a row Keep cannot be turned on for (Hit.keepable).
+    static func keepHelp(_ hit: Hit, on: Bool, canTurnOn: Bool, agentOn: Bool) -> String {
+        let removes = removableByItself(hit)
+        if !on && !canTurnOn { return "Keep cannot be turned on until what this row says is done." }
+        let text: String
+        if on {
+            text = removes
+                ? "MacGameFix keeps this fix in after game updates. Turning it off takes the fix out, after asking."
+                : "MacGameFix puts this fix in by itself when it can, and keeps it in. Turning it off leaves the game out."
+        } else {
+            text = removes
+                ? "The fix stays, but a game update can take it out. Turning it on keeps it in."
+                : "MacGameFix leaves this game out. Turning it on installs its fix and keeps it in."
+        }
+        return text + (agentOn ? "" : " Run from the menu bar is off, so nothing goes in by itself.")
     }
 
     /// The sentence beside Scan and Add Folder… in Games: how the fixes go in, aware of the Game
@@ -3093,7 +3165,7 @@ struct GamesView: View {
                             }
                             Text(row.game.symptom).font(.appNote).foregroundStyle(.secondary).lineLimit(2)
                             // Its fix being installed: the step, the progress and Stop, here, where there is
-                            // room (the Status column is about 120 pt).
+                            // room (the Status column is about 170 pt).
                             if let hit = row.hit, let running = model.running, running.id == hit.id {
                                 RunningRow(running: running, model: model)
                             }
@@ -3107,7 +3179,9 @@ struct GamesView: View {
                             // Its last log (the user, 2026-12-08): what MacGameFix or its agent last
                             // did with the fix, and the log the fix writes as the game runs.
                             if let hit = row.hit, !hit.crossOver {
-                                if let e = model.lastEvent(hit) {
+                                // A failure the Status cell says in orange already, with Report on GitHub…,
+                                // is said there alone (2.1.1).
+                                if let e = model.lastEvent(hit), !GameRowWords.sameFailure(e, model.keptLine(hit)) {
                                     Text("Last: " + e.date.formatted(date: .abbreviated, time: .shortened) + ", " + e.message)
                                         .font(.appNote).foregroundStyle(e.failed ? Color.orange : Color.secondary).lineLimit(2)
                                         .help(e.message)
@@ -3150,7 +3224,7 @@ struct GamesView: View {
                         .padding(.vertical, 3)
                         .help((row.hit.map { $0.folder.path + "\n\n" } ?? "") + row.game.why + row.game.aboutTesting)
                     }
-                    .width(min: 150, ideal: 200)
+                    .width(min: 150, ideal: 180)
                     TableColumn("Requires") { row in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(row.game.requirementNote ?? "—").font(.appNote).foregroundStyle(.secondary).lineLimit(3)
@@ -3167,12 +3241,14 @@ struct GamesView: View {
                             }
                         }
                     }
-                    .width(min: 100, ideal: 140)
+                    .width(min: 100, ideal: 120)
+                    // Wider than Requires and Goes into (2.1.1): its orange lines were cut after three
+                    // lines at 120 pt. The ideal widths add up to what they did in 2.1.0 (644 pt).
                     TableColumn("Status") { row in
                         if let hit = row.hit { GameStatusCell(hit: hit, model: model) }
                         else { Text("Not on this Mac").foregroundStyle(.secondary) }
                     }
-                    .width(min: 100, ideal: 120)
+                    .width(min: 140, ideal: 170)
                     TableColumn("Keep") { row in
                         // A fix installed from the window only is never kept: a hand, not a greyed box
                         // (the column is 44 pt, too narrow for words).
@@ -3180,12 +3256,26 @@ struct GamesView: View {
                             Image(systemName: "hand.raised").foregroundStyle(.secondary)
                                 .accessibilityLabel("By hand")
                                 .help(help)
-                        } else if let hit = row.hit {
-                            Toggle("", isOn: Binding(get: { model.isKept(hit) }, set: { model.setKept(hit, $0) }))
+                        } else if let hit = row.hit, scope == .crossOver {
+                            Toggle("Keep the fix for \(hit.game.name)",
+                                   isOn: Binding(get: { model.isKept(hit) }, set: { model.setKept(hit, $0) }))
                                 .labelsHidden()
                                 .toggleStyle(.checkbox)
                                 .disabled((!hit.keepable && !model.isKept(hit)) || model.busy)
                                 .help("Keep it applied: put it back after a game update.")
+                        } else if let hit = row.hit {
+                            // A switch that reads on for every game MacGameFix takes up (the user,
+                            // 2026-12-14): off means "leave this game out", and turning it off takes
+                            // a fix in place out, after asking (Model.setKeepSwitch).
+                            let on = model.keepOn(hit)
+                            Toggle("Keep the fix for \(hit.game.name)",
+                                   isOn: Binding(get: { model.keepOn(hit) }, set: { model.setKeepSwitch(hit, $0) }))
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .disabled((!hit.keepable && !on) || model.busy)
+                                .help(GameRowWords.keepHelp(hit, on: on, canTurnOn: hit.keepable, agentOn: model.agentOn))
+                                .accessibilityLabel("Keep the fix for \(hit.game.name)")
                         }
                     }
                     .width(44)
@@ -3193,7 +3283,7 @@ struct GamesView: View {
                         if let hit = row.hit { GamePrefixCell(hit: hit, model: model) }
                         else { Text("—").font(.appNote).foregroundStyle(.secondary) }
                     }
-                    .width(min: 110, ideal: 140)
+                    .width(min: 110, ideal: 130)
                 }
                 .frame(minHeight: 260)
                 .contextMenu(forSelectionType: String.self) { ids in
@@ -3564,7 +3654,7 @@ struct GameStatusCell: View {
                     .controlSize(.mini).help(page.url.absoluteString)
             }
             // What happens next to a fix that goes in by itself (GameRowWords.next), with the tab it
-            // asks for: Keep checked or unchecked changes it at once.
+            // asks for: Keep switched on or off changes it at once.
             if let line = model.nextLine(hit) {
                 Text(line.text).font(.appNote).foregroundStyle(line.orange ? Color.orange : Color.secondary)
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
@@ -5602,7 +5692,12 @@ enum Entry {
                                  ?? GameRowWords.byHandLine(hit) ?? "no line")
                     parts.append(GameRowWords.button(hit).map { "button " + $0 } ?? "no button")
                     if let page = GameRowWords.page(hit) { parts.append("page " + page.title + " " + page.url.absoluteString) }
-                    parts.append(GameRowWords.byHandHelp(hit.game).map { "hand: " + $0 } ?? (kept ? "Keep on" : "Keep off"))
+                    // The switch as the window draws it: "Keep on (agent)" for a game that reads on
+                    // because the agent takes it up, before it is kept (GameRowWords.keepOn).
+                    let agentKeeps = !kept && GameRowWords.keepOn(hit, entry: entry, agentOn: agentOn, kept: kept,
+                                                                  declined: settings.keepDeclined.contains(hit.key))
+                    parts.append(GameRowWords.byHandHelp(hit.game).map { "hand: " + $0 }
+                                 ?? (kept ? "Keep on" : agentKeeps ? "Keep on (agent)" : "Keep off"))
                     if GameRowWords.removable(hit) { parts.append("Remove Fix…: " + GameRowWords.removeText(hit.game)) }
                     if GameRowWords.installAgain(hit) { parts.append("menu Install Again") }
                     if GameRowWords.installNow(hit, declined: settings.keepDeclined.contains(hit.key)) { parts.append("menu Install Now") }
