@@ -403,7 +403,7 @@ mv "$nphost.away" "$nphost"
 nshared0="$(printf '%s\n' '# MacGameFix writes this file for the games whose fixes use its rows, and removes it with the last of them; edits do not last.' \
   '[NOTPROTON_MGF_ENGINE]' 'label = Engine fixes (MacGameFix)' \
   "description = Denuvo games released in October 2026 or later don't run under Rosetta CrossOver." \
-  'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/mgf-engine.dylib' 'tools = notproton-fex-rosetta*')"
+  'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/mgf-engine.dylib' 'tools = notproton-fex-rosetta*' 'tools = notproton-preview*')"
 ncache0="$(printf '%s\n' '[NOTPROTON_ROSETTA_PIPELINE_CACHE]' 'label = Rosetta pipeline cache' \
   "description = Keeps the GPU code of the pipelines D3DMetal compiles in a Rosetta game, beyond Metal's 1.1 GB cache" \
   'section = dev' 'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib')"
@@ -1417,7 +1417,7 @@ fnrun_with " patch"
   && say ok "fh5 in NotProton: with the plugin host and patch, a fix without its row reads half and says why" || say FAIL "fh5 NotProton: half before the row ($(fnst))"
 fnp --install > "$fn/install.log" 2>&1 && [ "$(fnst)" = installed ] \
   && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" && /usr/bin/grep -qx 'label = Xbox Live sign in' "$fnconf" \
-  && /usr/bin/grep -qx 'group = MacGameFix / Game fixes' "$fnconf" && ! /usr/bin/grep -q '^subgroup' "$fnconf" && /usr/bin/grep -qx 'apps = 1551360' "$fnconf" && /usr/bin/grep -qx 'tools = notproton-fex-rosetta\*' "$fnconf" \
+  && /usr/bin/grep -qx 'group = MacGameFix / Game fixes' "$fnconf" && ! /usr/bin/grep -q '^subgroup' "$fnconf" && /usr/bin/grep -qx 'apps = 1551360' "$fnconf" && /usr/bin/grep -qx 'tools = notproton-fex-rosetta\*' "$fnconf" && /usr/bin/grep -qx 'tools = notproton-preview\*' "$fnconf" \
   && [ "$(/usr/bin/grep -c '^patch = win32u.so/x86_64: .* e9=c3 ?? ?? ?? ??$' "$fnconf")" = 1 ] && [ "$(/usr/bin/grep -c 'MacGameFix' "$fnconf")" = 2 ] \
   && /usr/bin/grep -qF '"NOTPROTON_MGF_FH5_SIGNIN_1551360=1 NOTPROTON_ENV_D3DM_VENDOR_ID=4318 %command%"' "$fnvdf" \
   && say ok "fh5 in NotProton: the sign-in row for this game alone, in MacGameFix's group, patching win32u.so, switched on in front of the player's options" \
@@ -1434,7 +1434,7 @@ fnp --install > /dev/null 2>&1
 # read it, the descriptor is what it was before the field existed.
 fnconf0="$(printf '%s\n' '# MacGameFix writes this file for app 1551360 and removes it with the fix; edits do not last.' \
   '[NOTPROTON_MGF_FH5_SIGNIN_1551360]' 'label = Xbox Live sign in' 'group = MacGameFix / Game fixes' \
-  'on = 1' 'tools = notproton-fex-rosetta*' \
+  'on = 1' 'tools = notproton-fex-rosetta*' 'tools = notproton-preview*' \
   'patch = win32u.so/x86_64: 48 8d 7b 38 e8 ?? ?? ?? ?? 48 89 df 48 83 c4 08 5b 41 5e 41 5f 5d e9=c3 ?? ?? ?? ??' 'apps = 1551360')"
 [ "$(cat "$fnconf")" = "$fnconf0" ] && say ok "fh5 in NotProton: a NotProton that does not read needed_for gets the row as before the field" \
   || say FAIL "fh5 NotProton: the row without needed_for ($(cat "$fnconf" | tr '\n' '|'))"
@@ -2175,8 +2175,12 @@ gmap "$(gown notproton-fex-41303)"
 printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$gc/notproton-build"; gmap ""
 gfr --install --plugin > "$W/gfr10.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfr --status 2>/dev/null | /usr/bin/grep -cx 'tool: notproton-fex-rosetta-41303')" = 1 ] \
   && say ok "game fix row: installed for a game on Steam's default, a Rosetta tool, though the prefix's record still says FEX" || say FAIL "game fix row: stale record ($(gfrst), $(tail -2 "$W/gfr10.log"))"
+gmap "$(gown notproton-preview-41303)"
+[ "$(gfrst)" = installed ] && [ "$(/usr/bin/grep -c '^tools = notproton-preview\*$' "$gplug/mgf-shared.conf")" = 2 ] \
+  && [ "$(gfr --status 2>/dev/null | /usr/bin/grep -cx 'tool: notproton-preview-41303')" = 1 ] \
+  && say ok "game fix row: installed under NotProton's x86 CrossOver Preview Rosetta tool (notproton-preview-*)" || say FAIL "game fix row: Preview Rosetta tool ($(gfrst))"
 gmap "$(gown notproton-26.3)"
-[ "$(gfrst)" = installed ] && [ "$(/usr/bin/grep -c '^tools = notproton-26\*$' "$gplug/mgf-shared.conf")" = 1 ] && [ "$(/usr/bin/grep -c '^tools = ' "$gplug/mgf-shared.conf")" = 3 ] \
+[ "$(gfrst)" = installed ] && [ "$(/usr/bin/grep -c '^tools = notproton-26\*$' "$gplug/mgf-shared.conf")" = 1 ] && [ "$(/usr/bin/grep -c '^tools = ' "$gplug/mgf-shared.conf")" = 5 ] \
   && say ok "game fix row: installed under NotProton's CrossOver 26 tool, which the row is for too" || say FAIL "game fix row: CrossOver 26 tool ($(gfrst))"
 gfr --restore > /dev/null 2>&1
 # A game never started: nothing of NotProton beside where its prefix will be. Steam's mapping to a
