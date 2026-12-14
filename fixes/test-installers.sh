@@ -3395,6 +3395,9 @@ wf --restore > "$W/wf.4.log" 2>&1; [ "$(wfst)" = absent ] && [ ! -e "$wfd" ] && 
 ah="$W/ahead/home"; ahnp="$ah/Library/Application Support/notproton"; ahp="$ahnp/plugins"; ahs="$ah/Library/Application Support/Steam"
 mkdir -p "$ahs/steamapps"
 ahn="$(/usr/bin/grep -c -v -E '^[[:space:]]*(#|$)' "$FIX/game-fixes-ahead.txt")"
+# The games whose switch alone goes in ahead (game-switches-ahead.txt, 2026-12-14): --list names them too.
+ahswn="$(/usr/bin/grep -c -v -E '^[[:space:]]*(#|$)' "$FIX/game-switches-ahead.txt")"
+ahswre="$(/usr/bin/grep -v -E '^[[:space:]]*(#|$)' "$FIX/game-switches-ahead.txt" | cut -d'|' -f1 | paste -sd'|' -)"
 aenv() { HOME="$ah" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_NOTPROTON_FIELDS=all MGVF_NOTPROTON_GROUPS=1 MGVF_STEAM_RUNNING="${ahsteam:-0}" MGVF_NOTPROTON_RUNNING=0 "$@"; }
 ahead() { aenv /bin/bash "$FIX/notproton-game-fixes-ahead.sh" "$@"; }
 ahst() { ahead --status 2>/dev/null | tail -1; }
@@ -3402,7 +3405,7 @@ ahst() { ahead --status 2>/dev/null | tail -1; }
   && say ok "fixes ahead: with no NotProton nothing is laid down" || say FAIL "fixes ahead: no NotProton ($(ahst))"
 mkdir -p "$ahnp"; echo host > "$ahnp/plugin-host.dylib"
 ahout="$(ahsteam=1 ahead 2>&1)" && ahrc=0 || ahrc=$?
-[ "$(ahst)" = absent ] && [ "$ahrc" = 1 ] && printf '%s' "$ahout" | /usr/bin/grep -q "Steam is open" && [ ! -d "$ahp" ] \
+[ "$(ahst)" = absent ] && [ "$ahrc" = 1 ] && printf '%s' "$ahout" | /usr/bin/grep -q "Steam is open" && [ ! -d "$ahp" ] && [ -z "$(ahead --list)" ] \
   && say ok "fixes ahead: absent before an install, and with Steam open the first install is refused with nothing written" || say FAIL "fixes ahead: before ($(ahst), $ahrc)"
 mkdir -p "$W/ahead/tmp"
 TMPDIR="$W/ahead/tmp" ahead > "$W/ahead.1.log" 2>&1; ahrc=$?
@@ -3412,15 +3415,16 @@ ahlaid="$(ls "$ahp/mgf-game-fixes" 2>/dev/null | /usr/bin/grep -c '^[0-9]*$')"
 # a game without a fix and loads nothing (mgf-game-fixes.c).
 ahapps_ok() {
   local n a
-  n="$(ahead --list | /usr/bin/grep -c ' NOTPROTON_MGF_GAME_FIX$')"
+  n="$(ahead --list | /usr/bin/grep -v -E "^($ahswre) " | /usr/bin/grep -c ' NOTPROTON_MGF_GAME_FIX$')"
   a="$(/usr/bin/awk '/^\[/ { on = ($0 == "[NOTPROTON_MGF_GAME_FIX]") } on && /^apps = / { c++ } END { print c + 0 }' "$ahp/mgf-shared.conf")"
   if [ "$n" -le 16 ]; then [ "$a" = "$n" ] && /usr/bin/grep -qx 'apps = 1382330' "$ahp/mgf-shared.conf"; else [ "$a" = 0 ]; fi
 }
-[ "$ahrc" = 0 ] && [ "$(ahst)" = installed ] && [ "$ahlaid" = "$ahn" ] && [ "$(ahead --list | cut -d' ' -f1 | sort -u | /usr/bin/grep -c .)" = "$ahn" ] \
+[ "$ahrc" = 0 ] && [ "$(ahst)" = installed ] && [ "$ahlaid" = "$ahn" ] && [ "$(ahead --list | cut -d' ' -f1 | sort -u | /usr/bin/grep -c .)" = "$((ahn + ahswn))" ] \
   && /usr/bin/grep -qx '\[NOTPROTON_MGF_GAME_FIX\]' "$ahp/mgf-shared.conf" && ahapps_ok \
   && /usr/bin/grep -qx '1382330 NOTPROTON_MGF_GAME_FIX' <(ahead --list) && /usr/bin/grep -qx '485510 NOTPROTON_MGF_GAME_FIX_LAUNCHED_2' <(ahead --list) \
+  && /usr/bin/grep -qx '2651280 NOTPROTON_MGF_GAME_FIX' <(ahead --list) && [ ! -e "$ahp/mgf-game-fixes/2651280" ] \
   && [ ! -e "$ahs/steamapps/compatdata" ] && [ ! -e "$ahs/userdata" ] \
-  && say ok "fixes ahead: every game of the table ($ahn) laid down with both closed, each with the row it uses, nothing in Steam's folders" \
+  && say ok "fixes ahead: every game of the table ($ahn) laid down with both closed, each with the row it uses, nothing in Steam's folders; --list names Spider-Man 2's switch too, with nothing laid down for it" \
   || say FAIL "fixes ahead: install ($ahrc, $(ahst), $ahlaid of $ahn, $(tail -3 "$W/ahead.1.log" | tr '\n' '|'))"
 [ -z "$(ls -A "$W/ahead/tmp")" ] && say ok "fixes ahead: an install leaves no temporary folder behind" \
   || say FAIL "fixes ahead: temporary folders left ($(ls "$W/ahead/tmp" | /usr/bin/grep -c .))"
@@ -3678,6 +3682,14 @@ ahbad=""; while IFS='|' read -r ahid ahinst ahtitle ahrest; do
   /usr/bin/grep -q "^# MGVF-GAME: $ahtitle |" "$FIX/$ahinst" 2>/dev/null || ahbad="$ahbad $ahid"
 done < <(/usr/bin/grep -v -E '^[[:space:]]*(#|$)' "$FIX/game-fixes-ahead.txt")
 [ -z "$ahbad" ] && say ok "fixes ahead: each game of the table is one its installer names" || say FAIL "fixes ahead: unknown titles:$ahbad"
+# And every line of the switches' table names a game some installer has an MGVF-GAME line for, a
+# Game fix row, and a game the other table does not have.
+ahbad=""; while IFS='|' read -r ahid ahrow ahtitle; do
+  /usr/bin/grep -l -F "# MGVF-GAME: $ahtitle |" "$FIX"/install-*.sh > /dev/null 2>&1 || ahbad="$ahbad $ahid"
+  case "$ahrow" in NOTPROTON_MGF_GAME_FIX*) ;; *) ahbad="$ahbad $ahid:$ahrow" ;; esac
+  ! /usr/bin/grep -q "^$ahid|" "$FIX/game-fixes-ahead.txt" || ahbad="$ahbad $ahid:twice"
+done < <(/usr/bin/grep -v -E '^[[:space:]]*(#|$)' "$FIX/game-switches-ahead.txt")
+[ -z "$ahbad" ] && [ "$ahswn" -ge 1 ] && say ok "fixes ahead: each game of the switches' table is one an installer names, with a Game fix row" || say FAIL "fixes ahead: switches' table:$ahbad"
 
 # A "Why:" of --status shows under a row of Games, and most rows have no Install: it says the
 # problem, never "install again" (the agent or the row's own button does that). F1 25's half

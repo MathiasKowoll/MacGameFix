@@ -302,8 +302,9 @@ done
 # runs it); what it names is already what the games' installers name.
 PAYLOAD+=("notproton-every-game.sh")
 # The game fixes laid down before their games (GameFixesAhead in NotProtonPlugins.swift): the script
-# and its table; the installers it runs are the games' own, carried above.
-PAYLOAD+=("notproton-game-fixes-ahead.sh" "game-fixes-ahead.txt")
+# and its tables (game-switches-ahead.txt: the games whose switch alone goes in ahead); the
+# installers it runs are the games' own, carried above.
+PAYLOAD+=("notproton-game-fixes-ahead.sh" "game-fixes-ahead.txt" "game-switches-ahead.txt")
 # The rows switched on per game (RowsByGame.swift): the table, and the program that writes them.
 PAYLOAD+=("notproton-rows.json" "steam-launch-options.pl")
 # The native ports that come with an installer of their own (NativeInstallers.swift): which file of each.

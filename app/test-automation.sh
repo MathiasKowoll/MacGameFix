@@ -2612,7 +2612,8 @@ d["games"]["2222"] = {"name": "A game on the CrossOver 26.3 tool", "options": {"
 d["games"]["3333"] = {"name": "A game switched off in Game Feel", "options": {"xinput": "pad"}}
 json.dump(d, open(sys.argv[1], "w"))
 PYRG
-opts() { /usr/bin/perl -ne 'print "$1\n" if /"'"$1"'" \{ "LaunchOptions" "((?:\\.|[^"\\])*)"/' "$RGVDF"; }
+# An entry made for a game Steam had none for is on lines of its own (steam-launch-options.pl --create).
+opts() { /usr/bin/perl -0777 -ne 'print "$1\n" if /"'"$1"'"\s*\{\s*"LaunchOptions"\s*"((?:\\.|[^"\\])*)"/' "$RGVDF"; }
 check '[ "$(/usr/libexec/PlistBuddy -c "Print :MacGameFixRowsSchemaVersion" "$HERE/MacGameFix.app/Contents/Info.plist")" = 1 ] && [ -f "$NPRES/notproton-rows.json" ] && [ -f "$NPRES/steam-launch-options.pl" ]' "the app says which table it reads, and carries the table and the writer"
 check 'has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_SHADERS (catalog): waits for its plugin"' "a row waits for its plugin to be installed"
 OUT=$("$BIN" --plugins-install 2>&1 || true)
@@ -2627,8 +2628,9 @@ check '[ "$(opts 2222)" = "" ] && ! has "$OUT" "2222" && has "$("$BIN" --rows-by
 check '[ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 %command%" ] && [ "$("$BIN" --controls-row status 3333)" = "on, switched on here" ] && [ "$("$BIN" --controls-row off 3333)" = off ] && [ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 %command%" ] && [ -z "$("$BIN" --rows-by-game | /usr/bin/grep ": switched on (")" ] && [ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 %command%" ] && has "$("$BIN" --rows-by-game-report)" "3333 NOTPROTON_MGF_CONTROLS (Game Feel): switched off in Game Feel"' "a row the pass switched on reads in Game Feel as switched on here; turned off there, the pass does not switch it on again"
 check 'has "$("$BIN" --rows-by-game-report)" "1057090 NOTPROTON_MGF_SHADERS (catalog): the game is not installed" && ! has "$(cat "$RGVDF")" "1057090"' "a game no library has is left out"
 # A game fix laid down before its game (GameFixesAhead, notproton-game-fixes-ahead.sh --list): its
-# Game fix row waits for Steam to have the game, and goes into its launch options once it does.
-# The app's own catalog: the one these tests downloaded is from before the script.
+# rows go into its launch options with Steam closed, whether Steam has the game or not (the user,
+# 2026-12-14), a game Steam's settings have no entry for getting one; so a fix's files can go in
+# later with Steam open. The app's own catalog: the one these tests downloaded is from before the script.
 mv "$SUPPORT/MacGameFix/catalog" "$T/catalog-ahead"
 mkdir -p "$NPP/mgf-game-fixes/1382330" "$NPP/mgf-game-fixes/4084710" "$NPP/mgf-game-fixes/1369760" "$NPP/mgf-game-fixes/4115450"
 printf '# MacGameFix writes this file for app 1382330 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_GAME_FIX\n' > "$NPP/mgf-1382330.uses"
@@ -2640,27 +2642,41 @@ printf '# MacGameFix writes this file for app 4084710 and removes it with the fi
 printf '[NOTPROTON_MGF_ENGINE]\nlabel = Engine fixes\non = 1\ntools = notproton-fex-rosetta*\n[NOTPROTON_MGF_GAME_FIX]\nlabel = Game fix\napps = 1382330\napps = 4084710\n' > "$NPP/mgf-shared.conf"
 printf '[NOTPROTON_MGF_NG3_DLLS_1369760]\nlabel = Direct3D 9 and video DLLs\napps = 1369760\n' > "$NPP/mgf-1369760.conf"
 printf '# MacGameFix writes this file for app 4115450 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE\n[NOTPROTON_MGF_PBZ_DLLS_4115450]\nlabel = Visual C++ runtime and H.264 decoder\napps = 4115450\n' > "$NPP/mgf-4115450.conf"
-REPORT="$("$BIN" --rows-by-game-report)"
-check 'has "$REPORT" "1382330 NOTPROTON_MGF_GAME_FIX (ahead): the game is not installed" && ! has "$(cat "$RGVDF")" "1382330"' "a game fix laid down ahead waits for Steam to have its game"
-check 'has "$REPORT" "4084710 NOTPROTON_MGF_ENGINE (ahead): the game is not installed" && has "$REPORT" "4084710 NOTPROTON_MGF_GAME_FIX (ahead): the game is not installed" && has "$REPORT" "1369760 NOTPROTON_MGF_NG3_DLLS_1369760 (ahead): the game is not installed"' "a row a fix laid down ahead brings with it, and a row of the game's own, wait as well"
-for a in 1382330 4084710 1369760; do
-  printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"
-  /usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"'"$a"'" { "LaunchOptions" "" }\n$1/' "$RGVDF"
-done
-# Phantom Blade Zero mapped to the FEX tool here, which Engine fixes is not for.
+# Phantom Blade Zero mapped to the FEX tool here, which Engine fixes is not for. The others have no
+# library: Marvel's Spider-Man 2 (game-switches-ahead.txt, its switch alone ahead) has no mapping
+# either, and Steam has no default tool, so nothing says it runs on NotProton.
 mkmap "$(for a in 387290 1174180 1057090 3333 1382330 4084710 1369760; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4115450 notproton-fex-41303)"
+REPORT="$("$BIN" --rows-by-game-report)"
+check 'has "$REPORT" "1382330 NOTPROTON_MGF_GAME_FIX (ahead): to switch on while Steam is closed" && has "$REPORT" "2651280 NOTPROTON_MGF_GAME_FIX (ahead): the game does not run on a NotProton tool the row is for" && ! has "$(cat "$RGVDF")" "1382330"' "a game fix laid down ahead waits only for Steam to close, not for Steam to have its game"
+RGVDF1="$(cat "$RGVDF")"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-by-game)
+check '[ "$(cat "$RGVDF")" = "$RGVDF1" ] && ! has "$OUT" ": switched on ("' "with Steam open no ahead row is written"
 OUT=$("$BIN" --rows-by-game)
-check 'has "$OUT" "1382330 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$(opts 1382330)" "NOTPROTON_MGF_GAME_FIX=1"' "once Steam has the game, the pass switches its Game fix row on, with Steam closed"
+check 'has "$OUT" "1382330 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && [ "$(opts 1382330)" = "NOTPROTON_MGF_GAME_FIX=1 %command%" ] && /usr/bin/grep -q "\"created\" : true" "$SUPPORT/MacGameFix/notproton-rows/1382330-NOTPROTON_MGF_GAME_FIX.json"' "with Steam closed, a game Steam does not have gets its Game fix row in an entry of its own"
 check 'has "$OUT" "4084710 NOTPROTON_MGF_ENGINE: switched on (ahead)" && has "$OUT" "4084710 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$(opts 4084710)" "NOTPROTON_MGF_ENGINE=1" && has "$(opts 4084710)" "NOTPROTON_MGF_GAME_FIX=1"' "and Rayman Legends Retold's Engine fixes row with its Game fix row, which it does not start without"
 check 'has "$OUT" "1369760 NOTPROTON_MGF_NG3_DLLS_1369760: switched on (ahead)" && has "$(opts 1369760)" "NOTPROTON_MGF_NG3_DLLS_1369760=1"' "and NINJA GAIDEN 3's row of its own"
+check '! has "$OUT" "2651280 NOTPROTON_MGF_GAME_FIX: " && ! has "$(cat "$RGVDF")" "2651280" && ! /usr/bin/grep -q "^2651280 " "$SUPPORT/MacGameFix/notproton-rows.applied"' "a game not installed on no NotProton tool is skipped, with nothing written or recorded"
 # A row the list of plugins does not have goes by the tools its record in NotProton's plugins folder
 # names (RowsByGame.runsOn, 2026-12-08): Engine fixes is not switched on for a game on the FEX tool,
 # a row whose record names no tool is tried there (and refused here, its options start with a program).
 REPORT="$("$BIN" --rows-by-game-report)"
 check '! has "$OUT" "4115450 NOTPROTON_MGF_ENGINE:" && has "$REPORT" "4115450 NOTPROTON_MGF_ENGINE (ahead): the game does not run on a NotProton tool the row is for" && ! has "$(opts 4115450)" "NOTPROTON_MGF_ENGINE"' "a row a fix laid down ahead brings is not switched on for a game on a tool its record does not name"
 check 'has "$OUT" "4115450 NOTPROTON_MGF_PBZ_DLLS_4115450: not switched on, the game'"'"'s launch options start with a program" && has "$REPORT" "4115450 NOTPROTON_MGF_PBZ_DLLS_4115450 (ahead): not switched on, the launch options start with a program"' "and Phantom Blade Zero's row of its own, which names no tool, is tried on any NotProton tool"
+# Steam's default tool is the one a game it has no mapping for runs on (PrefixRunner.mappedTool):
+# a NotProton one, and Spider-Man 2's switch goes in ahead; its fix's files wait for the game.
+mkmap "$(maprow 0 notproton-fex-rosetta-41303; for a in 387290 1174180 1057090 3333 1382330 4084710 1369760; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4115450 notproton-fex-41303)"
+OUT=$("$BIN" --rows-by-game)
+check 'has "$OUT" "2651280 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && [ "$(opts 2651280)" = "NOTPROTON_MGF_GAME_FIX=1 %command%" ] && [ "$(opts 1382330)" = "NOTPROTON_MGF_GAME_FIX=1 %command%" ]' "a game of the switches' table on Steam's default NotProton tool gets its Game fix row ahead, and nothing goes in twice"
+# Once Steam has the game, nothing ahead is left to write: its entry is the one made ahead (the
+# rows for every game go into it as into any game's).
 for a in 1382330 4084710 1369760; do
-  /usr/bin/perl -pi -e 's/\t\t"'"$a"'" \{ "LaunchOptions" "[^"]*" \}\n//' "$RGVDF"
+  printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"
+done
+RGVDF1="$(cat "$RGVDF")"
+OUT=$("$BIN" --rows-by-game)
+check '! has "$OUT" ": switched on (ahead)" && has "$OUT" "1382330 NOTPROTON_MGF_GAME_FIX (ahead): switched on" && [ "$(/usr/bin/grep -c "\"1382330\"" "$RGVDF")" = 1 ]' "once Steam has the game, the rows written ahead are not written again, nor is its entry made twice"
+for a in 1382330 4084710 1369760 2651280; do
+  /usr/bin/perl -0pi -e 's/\t\t"'"$a"'"\n\t\t\{\n\t\t\t"LaunchOptions"\t\t"[^"]*"\n\t\t\}\n//' "$RGVDF"
   rm -f "$RG/steamapps/appmanifest_$a.acf" "$SUPPORT/MacGameFix/notproton-rows/$a-"*
   /usr/bin/sed -i '' "/^$a /d" "$SUPPORT/MacGameFix/notproton-rows.applied"
 done

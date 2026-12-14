@@ -19,16 +19,22 @@
 //                 decoders CrossOver's GStreamer lacks, and where both have one (VP9) CrossOver's
 //                 own VideoToolbox decoder, vtdec_hw, ranks above the row's vp9dec.
 //   ahead         a game fix laid down before its game (GameFixesAhead, NotProtonPlugins.swift):
-//                 the rows it uses, once Steam has the game: the Game fix row, a row the fix
-//                 brings with it (Engine fixes for Rayman Legends Retold and Phantom Blade Zero)
-//                 or a row of the game's own (NINJA GAIDEN 3's and Phantom Blade Zero's DLLs;
-//                 2026-12-08), each on the tools its record names. A row's "default" in its
+//                 the rows it uses, the Game fix row, a row the fix brings with it (Engine fixes
+//                 for Rayman Legends Retold and Phantom Blade Zero) or a row of the game's own
+//                 (NINJA GAIDEN 3's and Phantom Blade Zero's DLLs; 2026-12-08), each on the tools
+//                 its record names; and the Game fix row of a game whose files cannot go ahead
+//                 (game-switches-ahead.txt: Marvel's Spider-Man 2). A row's "default" in its
 //                 record is only what the game's page shows; NotProton applies the row only with
 //                 its variable in the launch options (webpatch.c, feat_rows), so the fix laid down
-//                 ahead does nothing until this switches it on.
+//                 ahead does nothing until this switches it on. Since 2026-12-14 (the user's
+//                 decision) these go in whether Steam has the game or not, a game it has no entry
+//                 for getting one (steam-launch-options.pl --create), on the tool Steam gives a
+//                 game it has no mapping for: so when Steam installs or updates the game, its
+//                 fix files go in with Steam open (Agent.adoptFound), with nothing left to write
+//                 into the launch options. Until then they went in once Steam had the game.
 //
 // A row is switched on only where its plugin is installed and in place, only for a game a Steam
-// library has that runs on a NotProton tool the row is for (a game set up in Game Feel may run
+// library has (an ahead row: any game) that runs on a NotProton tool the row is for (a game set up in Game Feel may run
 // on CrossOver 26.3's tool, where the controls row is not offered, or not on NotProton at all), only while
 // Steam is closed (Steam writes the launch options back when it quits), and only once for each
 // game: steam-launch-options.pl writes it in front of the game's options and keeps a journal of
@@ -208,8 +214,10 @@ enum RowsByGame {
         return Catalog.active().dir.appendingPathComponent("steam-launch-options.pl")
     }
 
-    static func options(_ mode: String, _ appid: String, _ id: String) -> (Int32, String) {
-        NotProtonPlugins.command("/usr/bin/perl", [writer.path, mode, appid, journal(appid, id).path, "\(id)=1"],
+    /// `create`: an entry is made for a game Steam's settings have none for (an ahead row of a game
+    /// not installed).
+    static func options(_ mode: String, _ appid: String, _ id: String, create: Bool = false) -> (Int32, String) {
+        NotProtonPlugins.command("/usr/bin/perl", [writer.path, mode, appid, journal(appid, id).path] + (create ? ["--create"] : []) + ["\(id)=1"],
                                  ["HOME": Paths.home.path])
     }
 
@@ -225,8 +233,10 @@ enum RowsByGame {
         let stale = retired.filter { id in Self.done().keys.contains { $0.hasSuffix(" \(id)") } }
         var done = Self.done()
         // A game fix laid down ahead is there by the script's word: its row is not a plugin of the list.
+        // Its rows go in whether Steam has the game or not (2026-12-14); every other row waits for it.
         let todo = wanted().filter {
-            (ready.contains($0.id) || $0.why == "ahead") && done["\($0.appid) \($0.id)"] == nil && installed($0.appid) && runsOn($0.appid, $0.id)
+            (ready.contains($0.id) || $0.why == "ahead") && done["\($0.appid) \($0.id)"] == nil
+                && ($0.why == "ahead" || installed($0.appid)) && runsOn($0.appid, $0.id)
         }
         let recomps = onRecomps(done)
         guard !todo.isEmpty || !stale.isEmpty || !recomps.isEmpty, !NotProtonHost.open().contains("Steam") else { return [] }
@@ -252,7 +262,7 @@ enum RowsByGame {
         save(done)
         try? FileManager.default.createDirectory(at: journals, withIntermediateDirectories: true)
         for want in todo {
-            let (status, output) = options("install", want.appid, want.id)
+            let (status, output) = options("install", want.appid, want.id, create: want.why == "ahead" && !installed(want.appid))
             let key = "\(want.appid) \(want.id)"
             if status == 0 {
                 done[key] = "on"
@@ -305,7 +315,7 @@ enum RowsByGame {
                     : d.replacingOccurrences(of: "refused ", with: "not switched on, ")
             }
             else if !ready.contains(want.id) && want.why != "ahead" { state = "waits for its plugin" }
-            else if !installed(want.appid) { state = "the game is not installed" }
+            else if want.why != "ahead" && !installed(want.appid) { state = "the game is not installed" }
             else if !runsOn(want.appid, want.id) { state = "the game does not run on a NotProton tool the row is for" }
             else { state = "to switch on while Steam is closed" }
             return "\(key) (\(want.why)): \(state)"
