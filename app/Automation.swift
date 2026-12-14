@@ -615,6 +615,65 @@ enum Agent {
         }
     }
 
+    /// Whether adoptFound runs the game's installer for what its --status look found: not for a fix
+    /// it keeps with nothing run (in place and not beside the game, not needed, waiting for a recipe),
+    /// nor for one it refuses (blocked, nothing to ride on, unknown, or one the row cannot load).
+    /// An installer's status for an install of the files only (MGVF_FILES_ONLY) refused because a
+    /// switch is missing from the game's launch options while Steam is open: nothing was changed,
+    /// and the fix waits for Steam to close (notproton-plugins.sh, np_files_only_gate).
+    static let filesOnlyRefused: Int32 = 75
+
+    /// Set for every install the agent starts having found Steam and NotProton's app closed: an
+    /// installer that finds Steam open after all, a switch to write, refuses with filesOnlyRefused
+    /// before anything is written, rather than put the files in with the rows off (the review of
+    /// 2026-12-14; notproton-plugins.sh, np_files_only_gate). The window and the command line
+    /// do not set it.
+    static let hostMustBeClosed = "MGVF_HOST_MUST_BE_CLOSED"
+
+    /// What a refusal with Steam found closed names as open: what is open now, and Steam, which
+    /// the installer found open, where both have closed again since.
+    private static func openSaid(_ open: [String]?) -> [String] {
+        guard let open, !open.isEmpty else { return ["Steam"] }
+        return open
+    }
+
+    /// What a game whose fix waits for Steam or NotProton's app (`open`) to close is told, and what
+    /// is remembered of it under "wait:" + its key, apart from its own memory: the build and catalog
+    /// it was looked at for, and when. Said once a Steam build and catalog, only for a fix the pass
+    /// would install (`promised`) and a game that changed (`changed`). adoptFound's, and since the
+    /// review of 2026-12-14 the kept games' loop's too, which until then asked a waiting game's
+    /// --status, and ran its installer, at every pass while Steam stayed open.
+    private static func waitTold(_ key: String, game: String, build: String, version: Int, changed: Bool,
+                                 promised: Bool, open: [String], state: inout AgentState, now: Date) -> AgentEvent? {
+        let waitKey = "wait:" + key
+        var told = state.games[waitKey] ?? GameMemory()
+        let fresh = told.build != build || told.catalog != version
+        let sayIt = promised && changed && (fresh || told.state != "said")
+        told.build = build
+        told.catalog = version
+        told.checked = now
+        if sayIt { told.state = "said" } else if fresh { told.state = "quiet" }
+        state.games[waitKey] = told
+        guard sayIt else { return nil }
+        let what = open.joined(separator: " and ") + (open.count == 1 ? " is" : " are")
+        return AgentEvent(date: now, game: game, message: "Its fix goes in by itself once \(what) closed.", failed: false)
+    }
+
+    /// Whether a game is to be looked at while Steam or NotProton's app is open: one never told it
+    /// waits, or told for another build or catalog, with `everything`, or after `recheck`.
+    private static func waitDue(_ key: String, build: String, version: Int, everything: Bool,
+                                state: AgentState, now: Date) -> Bool {
+        guard let told = state.games["wait:" + key] else { return true }
+        return told.build != build || told.catalog != version || everything || now.timeIntervalSince(told.checked) > recheck
+    }
+
+    static func willInstall(_ look: Fixer.Look) -> Bool {
+        let word = look.state
+        let besideIt = word == .installed && look.way == "folder"
+        if (word == .installed && !besideIt) || word == .notNeeded || word == .noRecipe { return false }
+        return !(word == .blocked || word == .noCarrier || word == .unknown || !look.rowCan)
+    }
+
     /// A game whose fix the Game fixes entry installs and keeps: a NotProton game (not CrossOver's)
     /// whose fix NotProton's Game fix row can load, and not one installed from the window only.
     static func adoptable(_ hit: Hit) -> Bool {
@@ -653,9 +712,11 @@ enum Agent {
     /// (game-fixes-ahead.txt) reaches it: Marvel's Spider-Man 2 rebuilds its shaders from the
     /// game's own executable, and Forza Horizon 6 needs its prefix, which exists only after a
     /// first start. A game whose fix was laid down ahead is marked Keep with nothing run. Only
-    /// while the entry is installed, with Steam and NotProton closed (an install switches the row
-    /// on in the game's launch options), the game closed and Steam done writing it; never a game
-    /// whose Keep the user turned off (AutoSettings.keepDeclined). A game is looked at again when
+    /// while the entry is installed, the game closed and Steam done writing it, and with Steam and
+    /// NotProton closed (an install switches the row on in the game's launch options), unless the
+    /// game's switches are in its launch options already (written ahead, RowsByGame): then its
+    /// files alone go in with them open (2026-12-14). Never a game whose Keep the user turned off
+    /// (AutoSettings.keepDeclined). A game is looked at again when
     /// Steam's build or the catalog changes, or after `recheck`; what stops it is said once a
     /// build, and a failure once a build and catalog. The settings are read again before each game
     /// and just before they are saved, and only the games taken up are added, so neither the
@@ -680,12 +741,53 @@ enum Agent {
             guard changed || everything || now.timeIntervalSince(memory.checked) > recheck else { continue }
             waiting.append((hit, steam, prefixes, changed))
         }
-        // The plugin install rule: nothing goes into NotProton's folder or Steam's launch options
-        // while either is open. Looked at again at the next pass with both closed.
-        guard !waiting.isEmpty, NotProtonHost.open().isEmpty else { return (nil, []) }
+        // The plugin install rule (the user, 2026-11-28): nothing went into NotProton's folder or
+        // Steam's launch options while either was open. Narrowed on 2026-12-14 (the user's "option
+        // 1"): writing the launch options still needs Steam closed, since Steam writes them back
+        // when it quits, but a fix's files go in with Steam and NotProton's app open once the
+        // game's switches are there, which RowsByGame writes ahead, with Steam closed, for the
+        // games MacGameFix knows will use them. So while either is open each waiting game's
+        // installer is asked --status first, which changes nothing: one whose switches it reads as
+        // on goes in now, its files only (MGVF_FILES_ONLY), the way it goes in with both closed.
+        // Any other waits, looked at again at the next pass with both closed. Steam is open most of
+        // the time, so a game whose fix that pass would install is named once for each Steam build
+        // and catalog, with what to close (the user, 2026-12-14: Marvel's Spider-Man 2 waited all
+        // night for Steam with nothing said); a game that pass keeps with nothing run (laid down
+        // ahead, not needed, waiting for a recipe) or refuses is not promised anything. What was
+        // looked at and said is remembered under "wait:", apart from the game's "adopt:" memory,
+        // whose once-a-build refusals and failures go by its own state: a game is asked again for a
+        // new build or catalog, with `everything`, or after `recheck`.
+        guard !waiting.isEmpty else { return (nil, []) }
+        var open = NotProtonHost.open()
+        var events: [AgentEvent] = []
+        /// What a game that waits is told, once a build and catalog, where it is to be told at all.
+        func waits(_ hit: Hit, _ steam: SteamApp, changed: Bool, promised: Bool) {
+            if let said = waitTold(hit.key, game: hit.game.name, build: steam.buildid, version: version, changed: changed,
+                                   promised: promised, open: open, state: &state, now: now) { events.append(said) }
+        }
+        var go = waiting
+        if !open.isEmpty {
+            go = []
+            for one in waiting {
+                guard waitDue(one.hit.key, build: one.steam.buildid, version: version, everything: everything,
+                              state: state, now: now) else { continue }
+                // A game running now is not asked: with Steam open it may run for hours, and its
+                // --status was asked at every pass (the review of 2026-12-14). Asked once it is closed.
+                if isRunning(one.hit.game) { continue }
+                let look = await Fixer.look(one.hit.game, folder: one.hit.folder, prefix: one.prefixes.first, catalog: dir)
+                // Its "wait:" memory is left for the install below: a game running now is asked again.
+                if willInstall(look) && look.switchesOn == true { go.append(one); continue }
+                waits(one.hit, one.steam, changed: one.changed, promised: willInstall(look))
+            }
+            guard !go.isEmpty else { return (nil, events) }
+        }
+        // Found closed, each install is told so (hostMustBeClosed): Steam opened since refuses it
+        // with 75, nothing written, and the game waits as one whose switches are off.
+        let filesOnly = !open.isEmpty
+        let env = filesOnly ? ["MGVF_FILES_ONLY": "1"] : [hostMustBeClosed: "1"]
         struct Taken { let game: Game; let kept: KeptGame; let key: String; let build: String; let after: FixState; let ran: Bool }
-        var adopted: [Taken] = [], events: [AgentEvent] = []
-        for (hit, steam, prefixes, changed) in waiting {
+        var adopted: [Taken] = []
+        for (hit, steam, prefixes, changed) in go {
             let game = hit.game, build = steam.buildid
             if isRunning(game) { continue } // Looked at again once it is closed.
             // Read again before each game: while the games before it went in, the window may have
@@ -727,10 +829,28 @@ enum Agent {
                 memory.state = "blocked"
             } else {
                 // Absent, half, an older build or broken: installed by the row, the one way under
-                // NotProton (Model.way).
+                // NotProton (Model.way). With Steam or NotProton open, its files only: an installer
+                // that finds a switch missing after all refuses with 75, having changed nothing,
+                // and the game waits as one whose switches are off.
                 let out = Collected()
-                let code = await Fixer.run(game, folder: hit.folder, prefixes: prefixes, catalog: dir, [], way: "plugin") {
+                let code = await Fixer.run(game, folder: hit.folder, prefixes: prefixes, catalog: dir, [], way: "plugin",
+                                           env: env, unlessRunning: filesOnly) {
                     out.add($0)
+                }
+                // Started while this waited for another install (Fixer.run): nothing was run, and it
+                // is looked at again once it is closed, as a game found running above.
+                if code == Fixer.gameRunning { continue }
+                if code == filesOnlyRefused {
+                    // Refused with Steam found closed: Steam opened meanwhile, and is named.
+                    if !filesOnly { open = openSaid(NotProtonHost.open()) }
+                    waits(hit, steam, changed: changed, promised: true)
+                    // The games after it are not run this pass: they would go as if Steam were
+                    // closed, and one whose installer lays more than files (Forza Horizon 5 and 6,
+                    // Phantom Blade Zero) and finds its switches there would go in whole with
+                    // Steam open (the review of 2026-12-14). They are looked at again at the next
+                    // pass, by the --status way above while Steam stays open.
+                    if !filesOnly { break }
+                    continue
                 }
                 after = await Fixer.status(game, folder: hit.folder, prefixes: prefixes, catalog: dir)
                 if code == 0 && (after == .installed || after == .notNeeded) {
@@ -771,6 +891,7 @@ enum Agent {
                 }
                 taken = true
                 state.games["adopt:" + one.key] = nil
+                state.games["wait:" + one.key] = nil
                 // What the loop after this one would find, so that it does not ask again in this pass.
                 // A game waiting for a recipe is left to it: it says so, once a build.
                 if one.after == .installed || one.after == .notNeeded {
@@ -874,8 +995,9 @@ enum Agent {
         let placement = Libraries.Placement(chosen: Set(keptNow.crossOverGames))
         // Read once a pass: a game is looked at again when another NotProton came in.
         let notproton = NotProtonVersion.build()
-        // Whether Steam or NotProton's app is open: asked once a pass, and only when a fix is to go in.
-        var hostOpen: Bool?
+        // Which of Steam and NotProton's app are open: asked once a pass, and only when a fix is to go in
+        // or a game waits for them.
+        var hosts: [String]?
         for kept in keptNow.kept {
             guard let game = games.first(where: { $0.name == kept.name }) else { continue }
             // Installed from the window only: it works for minutes (Game.byHand).
@@ -890,6 +1012,13 @@ enum Agent {
             let changed = memory.build != build || memory.catalog != catalog || memory.notproton != notproton
             guard changed || everything || now.timeIntervalSince(memory.checked) > recheck else { continue }
             if isRunning(game) { continue } // Looked at again once it is closed.
+            // Told it waits for Steam or NotProton to close (below): not asked again while they stay
+            // open, until another build or catalog, `everything` or `recheck` (waitDue).
+            if state.games["wait:" + kept.key] != nil {
+                if hosts == nil { hosts = NotProtonHost.open() }
+                if hosts?.isEmpty == false
+                    && !waitDue(kept.key, build: build, version: catalog, everything: everything, state: state, now: now) { continue }
+            }
 
             // A NotProton game's fix goes in by NotProton's Game fix row alone (the user, 2026-12-08;
             // Model.way). An install that names no way keeps the way in place, and with nothing in
@@ -971,10 +1100,34 @@ enum Agent {
                 // Installed with Steam open over an earlier install, Phantom Blade Zero's fix put its
                 // files in and left the row new to it switched off, and read half (test-installers.sh,
                 // 2026-12-11); this loop then reported a failure and did not look again for six hours.
-                // Its memory is left as it was, so the next pass with both closed installs it.
+                // Its memory is left as it was, so the next pass with both closed installs it. Since
+                // 2026-12-14 a fix by the row whose switches its --status reads as on goes in with
+                // them open, its files only, as adoptFound's do: so Steam's update of a kept game
+                // gets its fix back at once. Refused after all (75: a switch missing), it waits.
+                // Only asked of the game's one prefix, so that the row's way is named: an install that
+                // names none could go beside the game. A game that waits is told so once a build and
+                // catalog, and is not asked again while they stay open (waitTold, 2026-12-14). It is
+                // promised to go in by itself only where the pass with both closed would put it in by
+                // the row, as adoptFound promises (willInstall): not where the row cannot load it (a
+                // tool the Game fix row is not offered on), which was promised until the review of
+                // 2026-12-14. A fix with rows that does not go in by the Game fix row is.
+                // Found closed, the install is told so (MGVF_HOST_MUST_BE_CLOSED): Steam opened since
+                // refuses it with 75 before anything is written, and the game waits, rather than have
+                // its files go in with the rows off (notproton-plugins.sh, np_files_only_gate).
+                var filesOnly = false, hostClosed = false
                 if !inCrossOver && (game.hasRows || wanted == "plugin") {
-                    if hostOpen == nil { hostOpen = !NotProtonHost.open().isEmpty }
-                    if hostOpen == true { continue }
+                    if hosts == nil { hosts = NotProtonHost.open() }
+                    if let open = hosts, !open.isEmpty {
+                        guard wanted == "plugin" && whole && look.switchesOn == true else {
+                            if let said = waitTold(kept.key, game: game.name, build: build, version: catalog, changed: changed,
+                                                   promised: !rowWay || wanted == "plugin", open: open,
+                                                   state: &state, now: now) { events.append(said) }
+                            continue
+                        }
+                        filesOnly = true
+                    } else {
+                        hostClosed = true
+                    }
                 }
                 // Kept still, now: the window's Remove Fix… turns Keep off and takes the fix out
                 // while this pass runs from the settings it read at its start, and would put it back.
@@ -983,8 +1136,20 @@ enum Agent {
                 else { continue }
                 let out = Collected()
                 let code = await Fixer.run(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir, [],
-                                           way: whole ? wanted : nil) {
+                                           way: whole ? wanted : nil,
+                                           env: filesOnly ? ["MGVF_FILES_ONLY": "1"] : hostClosed ? [hostMustBeClosed: "1"] : [:],
+                                           unlessRunning: filesOnly) {
                     out.add($0)
+                }
+                // Started while this waited for another install: nothing was run (Fixer.run).
+                if code == Fixer.gameRunning { continue }
+                if (filesOnly || hostClosed) && code == filesOnlyRefused {
+                    // Refused with Steam found closed: it opened meanwhile, and the games after this
+                    // one in the pass go by that.
+                    if hostClosed { hosts = NotProtonHost.open() }
+                    if let said = waitTold(kept.key, game: game.name, build: build, version: catalog, changed: changed,
+                                           promised: true, open: openSaid(hosts), state: &state, now: now) { events.append(said) }
+                    continue
                 }
                 let after = await Fixer.status(game, folder: folder, prefixes: kept.prefixes, catalog: catalogDir)
                 if code == 0 && (after == .installed || after == .notNeeded) {
@@ -1018,6 +1183,8 @@ enum Agent {
             memory.notproton = notproton
             memory.checked = now
             state.games[kept.key] = memory
+            // Looked at with Steam and NotProton closed, or put in with them open: it waits no more.
+            state.games["wait:" + kept.key] = nil
             if let event { events.append(event) }
         }
         events += await byHandPass(games, catalog: catalogDir, version: manifest?.version ?? 0, everything: everything,

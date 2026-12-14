@@ -1117,6 +1117,9 @@ enum Fixer {
         var look = Look(state: state, build: (same.first ?? looks.first)?.build,
                         note: same.lazy.compactMap(\.note).first)
         look.error = same.first { !$0.error.isEmpty }?.error ?? []
+        // The launch options are the game's, not a prefix's: off where any prefix reads them off.
+        let switches = looks.compactMap(\.switchesOn)
+        look.switchesOn = switches.isEmpty ? nil : !switches.contains(false)
         return look
     }
 
@@ -1153,14 +1156,20 @@ enum Fixer {
         var rowWhy: String? = nil
         /// The tool Steam maps the game to, from a "tool:" line.
         var tool: String? = nil
+        /// Whether every row switch of the fix is in the game's launch options, from a
+        /// "switches: on" or "switches: off" line (a Game fix row installer's, 2026-12-14); nil
+        /// where the installer says neither, as an older catalog's do. With them on, the agent
+        /// puts the fix's files in with Steam and NotProton's app open (Agent.adoptFound).
+        var switchesOn: Bool? = nil
         /// The installer's first "error:" line and the indented lines under it, as it wrote them:
         /// why --status gave no word (a prefix whose runner it cannot find, for one). For a report,
         /// not for the person: they name variables and paths, and some end on the line after.
         var error: [String] = []
-        /// Only the word and the error of a look: what the agent keeps of several prefixes.
+        /// Only the word, the error and the switches of a look: what the agent keeps of several prefixes.
         static func wordAndError(_ other: Look) -> Look {
             var look = Look(state: other.state)
             look.error = other.error
+            look.switchesOn = other.switchesOn
             return look
         }
     }
@@ -1192,6 +1201,11 @@ enum Fixer {
         var look = Look(state: .noCarrier, build: after("Game build: "), note: after("Why: "))
         look.way = after("way: ")
         look.tool = after("tool: ")
+        switch after("switches: ") {
+        case "on": look.switchesOn = true
+        case "off": look.switchesOn = false
+        default: break
+        }
         if let start = output.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("error: ") }) {
             let rest = output[(start + 1)...].prefix { $0.first == " " || $0.first == "\t" }
             look.error = [lines[start]] + rest.map { $0.trimmingCharacters(in: .whitespaces) }
@@ -1227,13 +1241,15 @@ enum Fixer {
     /// `env`: more for the installer's environment (MGVF_UPDATE=1 for a fix installed from the
     /// window only whose row says Update: MacGameFix's newer parts go in, what the person chose stays).
     /// `control`: the window's Stop, and its row's "Waiting for another install to finish…".
+    /// `unlessRunning`: the game is asked again once the lock is held, and with the game running
+    /// no installer is started and `gameRunning` is returned (an install with Steam open, below).
     static func run(_ game: Game, folder: URL, prefixes: [String], catalog: URL, _ extra: [String], way: String? = nil,
-                    env more: [String: String] = [:], control: RunControl? = nil,
+                    env more: [String: String] = [:], control: RunControl? = nil, unlessRunning: Bool = false,
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
         guard game.needsPrefix, !prefixes.isEmpty else {
             return await run(game, folder: folder, prefix: nil, catalog: catalog, extra, way: way, env: more,
-                             control: control, onProgress: onProgress, onLine: onLine)
+                             control: control, unlessRunning: unlessRunning, onProgress: onProgress, onLine: onLine)
         }
         for p in prefixes {
             // A stopped run goes into no other prefix.
@@ -1242,11 +1258,16 @@ enum Fixer {
             // and with nothing in place that is the game's folder: NieR, chosen for NotProton's
             // plugins in the window, went in beside the game (2026-12-05).
             let code = await run(game, folder: folder, prefix: p, catalog: catalog, extra, way: way, env: more,
-                                 control: control, onProgress: onProgress, onLine: onLine)
+                                 control: control, unlessRunning: unlessRunning, onProgress: onProgress, onLine: onLine)
             if code != 0 { return code }
         }
         return 0
     }
+
+    /// What `run` returns when asked `unlessRunning` and the game was running once the lock was
+    /// held: no installer was started. Not an installer's status (those are 0 to 255; -1 is one
+    /// that could not be started).
+    static let gameRunning: Int32 = -2
 
     /// "MGVF-PROGRESS <done> <total>" as a fraction from 0 to 1; nil for any other line.
     static func progress(_ line: String) -> Double? {
@@ -1257,11 +1278,15 @@ enum Fixer {
     }
 
     static func run(_ game: Game, folder: URL, prefix: String?, catalog: URL, _ extra: [String], way: String? = nil,
-                    env more: [String: String] = [:], control: RunControl? = nil,
+                    env more: [String: String] = [:], control: RunControl? = nil, unlessRunning: Bool = false,
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
         let lock = InstallLock(onWaiting: control?.onWaiting)
         defer { lock.release() }
+        // The lock can be held for minutes (the window compiling Ori's shaders): with Steam open the
+        // game may have been started meanwhile, and its fix's files are not changed under it (the
+        // review of 2026-12-14: the agent asked only before it waited).
+        if unlessRunning && isRunning(game) { return gameRunning }
         let script = catalog.appendingPathComponent(game.script).path
         var env: [String: String] = ["MGVF_MODULES": Catalog.active(.modules).dir.path, "MGVF_PROGRESS": "1"]
         env.merge(more) { _, new in new }

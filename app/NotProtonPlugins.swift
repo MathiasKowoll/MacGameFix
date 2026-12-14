@@ -990,6 +990,26 @@ enum GameFixesAhead {
         }
     }
 
+    /// The game each app id of the script's two tables is, by the title its installer's MGVF-GAME
+    /// line gives (the catalog's game name): "<app id>|<installer>|<title>[|<files>]" in
+    /// game-fixes-ahead.txt, "<app id>|<row>|<title>" in game-switches-ahead.txt. For RowsByGame,
+    /// which writes an ahead row's switch only for a game the agent would take up (2026-12-14).
+    static func titles() -> [String: String] {
+        var out: [String: String] = [:]
+        for file in ["game-fixes-ahead.txt", "game-switches-ahead.txt"] {
+            let url = script.deletingLastPathComponent().appendingPathComponent(file)
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            for line in text.split(separator: "\n") {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { continue }
+                let fields = trimmed.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                guard fields.count >= 3, !fields[0].isEmpty, fields[0].allSatisfy(\.isNumber) else { continue }
+                if out[fields[0]] == nil { out[fields[0]] = fields[2] }
+            }
+        }
+        return out
+    }
+
     /// The script's install, or its removal with ["--restore"]: what it said, each line named.
     static func run(_ arguments: [String]) -> [String] {
         let (code, text) = script(arguments)

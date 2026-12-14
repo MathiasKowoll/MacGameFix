@@ -120,6 +120,9 @@ x64_link() {
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
+# Its install by the row lays down files alone once the switches are in the launch options, so
+# the agent may run it with Steam open (np_files_only_gate; opted in, 2026-12-14).
+NP_FILES_WITH_STEAM_OPEN=1
 gfr_setup "$GAME" "witcher3.exe" "$PROXY"
 # AHEAD OF THE GAME (game-fix-row.sh, notproton-game-fixes-ahead.sh; 2026-12-08): only the row's
 # part, in NotProton's plugins folder, as for the installers that call gfr_main. The bin/x64
@@ -201,6 +204,8 @@ esac
 if [ "$WAY" = plugin ]; then
   gfr_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
                echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
+  # Files only, with Steam open (the agent, MGVF_FILES_ONLY): refused here if a switch is missing.
+  np_files_only_gate
   # One way at a time: the proxy beside the game goes first, or the fix would load twice.
   if [ "$(folder_status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent|half|broken)$' | head -1)" != absent ]; then folder_restore || exit 1; fi
   gfr_install || exit 1

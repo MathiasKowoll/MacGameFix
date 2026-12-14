@@ -1,0 +1,18 @@
+# The games whose Game fix switch MacGameFix writes into Steam's launch options before Steam has
+# the game, though their fix files cannot be laid down ahead (game-fixes-ahead.txt has the games
+# whose files can). One line per game: <Steam app id>|<the row's variable>|<the title of its
+# installer's MGVF-GAME line>.
+#
+# WHY (the user, 2026-12-14). Writing a game's launch options needs Steam closed, since Steam
+# writes them back when it quits; a fix's files do not. With the switch already there, the
+# menu-bar agent puts the game's fix in as soon as Steam installs or updates it, with Steam and
+# NotProton's app open (Agent.adoptFound). notproton-game-fixes-ahead.sh --list names these
+# games beside the games laid down, once something is laid down, and RowsByGame writes their
+# switches with Steam closed.
+#
+# Marvel's Spider-Man 2 rebuilds its shaders from the game's own executable, so its files wait for
+# the game; its only row is the Game fix row (Spider-Man2.exe is in no row's "processes" line,
+# game-fix-row.sh gfr_row_for). Not Forza Horizon 6: its fix needs a first start, and its pacer
+# row's value is not 1. Not RESIDENT EVIL 2, RESIDENT EVIL 3 and Devil May Cry 5: their app ids
+# are not known here. App ids: from Steam (store.steampowered.com/app/<id>).
+2651280|NOTPROTON_MGF_GAME_FIX|Marvel's Spider-Man 2

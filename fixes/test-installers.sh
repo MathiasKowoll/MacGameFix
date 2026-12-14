@@ -255,6 +255,36 @@ rvars="$(HOME="$rh" /usr/bin/perl "$rfix/steam-launch-options.pl" vars 1174180 9
 printf '%s\n' "$rvars" | /usr/bin/grep -qx '1174180 NOTPROTON_TCP_NOOPT=1' && printf '%s\n' "$rvars" | /usr/bin/grep -qx '1174180 NOTPROTON_ENV_WINE_TCP_NOOPT=1' \
   && ! printf '%s\n' "$rvars" | /usr/bin/grep -q '^999 ' && [ "$(cat "$rvdf")" = "$rvdf1" ] \
   && say ok "launch options vars: each game's words before its program, one a line, for many games, writing nothing" || say FAIL "launch options vars ($rvars)"
+# --create (2026-12-14): a game Steam has no entry for gets one holding only its LaunchOptions,
+# written as the entries beside it, so a game fix's switch goes in before the game is installed.
+ch="$W/slocreate"; cvdf="$ch/Library/Application Support/Steam/userdata/1/config/localconfig.vdf"; cj="$W/slocreate.json"
+mkdir -p "$(dirname "$cvdf")"
+printf '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n\t\t\t\t{\n\t\t\t\t\t"10"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LastPlayed"\t\t"1"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n' > "$cvdf"
+cvdf0="$(cat "$cvdf")"
+slo() { HOME="$ch" /usr/bin/perl "$rfix/steam-launch-options.pl" "$@"; }
+cout="$(slo install 2651280 "$cj" NOTPROTON_MGF_GAME_FIX=1 2>&1)"
+[ "$(cat "$cvdf")" = "$cvdf0" ] && [ ! -e "$cj" ] && case "$cout" in *"missing from Steam's user settings"*) true ;; *) false ;; esac \
+  && [ "$(slo status 2651280 "$cj" NOTPROTON_MGF_GAME_FIX=1 2>&1)" = absent ] \
+  && say ok "launch options: without --create a game Steam has no entry for is refused, nothing written, and status reads it absent" || say FAIL "launch options: refusal without --create ($cout)"
+slo preflight 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ "$(cat "$cvdf")" = "$cvdf0" ] && [ ! -e "$cj" ] \
+  && say ok "launch options: preflight with --create passes and writes nothing" || say FAIL "launch options: preflight --create"
+cwant="$(printf '%s\n\t\t\t\t\t"2651280"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LaunchOptions"\t\t"NOTPROTON_MGF_GAME_FIX=1 %%command%%"\n\t\t\t\t\t}\n%s' "$(printf '%s\n' "$cvdf0" | sed -n 1,14p)" "$(printf '%s\n' "$cvdf0" | sed -n '15,$p')")"
+slo install 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ "$(cat "$cvdf")" = "$cwant" ] \
+  && /usr/bin/grep -q '"created" : true' "$cj" && /usr/bin/grep -q '"empty" : true' "$cj" \
+  && say ok "launch options: install with --create adds an entry with only the options, indented as its siblings, and journals it as created and empty" || say FAIL "launch options: install --create ($(cat "$cvdf"))"
+[ "$(slo status 2651280 "$cj" NOTPROTON_MGF_GAME_FIX=1 2>&1)" = installed ] \
+  && say ok "launch options: status reads the created entry as installed" || say FAIL "launch options: status after --create"
+cj1="$(cat "$cj")"
+slo install 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ "$(cat "$cvdf")" = "$cwant" ] && [ "$(cat "$cj")" = "$cj1" ] \
+  && MGVF_STEAM_RUNNING=1 slo install 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 \
+  && say ok "launch options: install with --create again changes nothing, and so passes with Steam open" || say FAIL "launch options: --create twice"
+slo restore 2651280 "$cj" NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ ! -e "$cj" ] \
+  && [ "$(cat "$cvdf")" = "$(printf '%s\n' "$cwant" | /usr/bin/sed 's/"NOTPROTON_MGF_GAME_FIX=1 %command%"/""/')" ] \
+  && say ok "launch options: restore leaves the created entry's options empty, as for options that were empty" || say FAIL "launch options: restore after --create ($(cat "$cvdf"))"
+printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { } } }\n}\n' > "$cvdf"; cvdf0="$(cat "$cvdf")"
+! slo install 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ "$(cat "$cvdf")" = "$cvdf0" ] && [ ! -e "$cj" ] \
+  && printf '{\n' > "$cvdf" && ! slo install 2651280 "$cj" --create NOTPROTON_MGF_GAME_FIX=1 > /dev/null 2>&1 && [ "$(cat "$cvdf")" = '{' ] \
+  && say ok "launch options: --create still refuses settings with no list of games, or a malformed file" || say FAIL "launch options: --create with no list"
 rdo --restore > /dev/null 2>&1 && [ "$(rdost)" = absent ] && [ "$(cat "$rvdf")" = "$rvdf0" ] && [ ! -e "$rvar" ] && [ ! -e "$rwin" ] \
   && say ok "rdo: restore gives the launch options back as they were, and takes the variant out" || say FAIL "rdo: restore ($(rdost))"
 mv "$rw32" "$rw32.away"
@@ -762,6 +792,19 @@ case "$(npwst)" in "plugin: yes|way: folder|installed|") true ;; *) false ;; esa
   && [ "$(ls "$nprow" | tr '\n' ' ')" = 'fix.txt mgf-rawinput-fix.dll ' ] && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX' "$nplug/mgf-4115450.uses" \
   && say ok "pbz by its row: an install played the registry way, with the raw-input fix, reads installed and in that way, where the row could go in" \
   || say FAIL "pbz by its row: the registry way's status ($(npwst), $(tail -2 "$W/pbzway.1.log" | tr '\n' '|'))"
+# Its switches are in the launch options here, and still --status says nothing of them: its own
+# preflight (the pipeline cache's launch option) needs Steam closed, so it is not one the agent may
+# run with Steam open (NP_FILES_WITH_STEAM_OPEN unset; the review of 2026-12-14). Asked to anyway,
+# with Steam open, its install is refused before anything changes.
+npsw="$(npw --status 2>/dev/null | /usr/bin/grep -c '^switches:' || true)"
+npfiles="$(cd "$nhome" && find . -type f -exec /sbin/md5 -r {} + | sort)"
+npfrc=0; npsteam=1 MGVF_FILES_ONLY=1 MGVF_FIX_WAY=plugin npw > "$W/pbzway.files.log" 2>&1 || npfrc=$?
+[ "$npsw" = 0 ] && /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1' "$nvdf" \
+  && say ok "pbz by its row: --status says no switches line though they are in the launch options, so the agent never installs it with Steam open" \
+  || say FAIL "pbz by its row: switches said ($npsw, $(npwst))"
+[ "$npfrc" != 0 ] && [ "$(cd "$nhome" && find . -type f -exec /sbin/md5 -r {} + | sort)" = "$npfiles" ] \
+  && say ok "pbz by its row: an install of the files only, which its status never offers, changes nothing" \
+  || say FAIL "pbz by its row: files only ($npfrc, $(tail -2 "$W/pbzway.files.log" | tr '\n' ' '))"
 npw > /dev/null 2>&1; case "$(npwst)" in *"way: folder|installed|") true ;; *) false ;; esac && [ ! -e "$nprow/row.template" ] && [ ! -e "$nplug/mgf-4115450.conf" ] \
   && /usr/bin/grep -qF 'AppDefaults\\PBZ.exe\\DllOverrides' "$npfx/user.reg" \
   && say ok "pbz by its row: an install that names no way, as one by hand, keeps the registry way" \
@@ -2451,6 +2494,10 @@ f6pdo --install --plugin > "$f6r/plugin1.log" 2>&1 && [ "$(f6pst)" = installed ]
   && f6pclean \
   && say ok "fh6 by the row: the DLL under its app id, both rows and both libraries, both switches, the pacer as a choice with no switch of ours, and nothing in the game's folder or the prefix" \
   || say FAIL "fh6 by the row: install ($(f6pst) $(f6pway), $(f6ropts), $(tail -3 "$f6r/plugin1.log" | tr '\n' ' '))"
+# Its install needs Steam closed beyond the files (its prefix, the pacer's choice): no switches line,
+# so the agent waits for Steam to close (the review of 2026-12-14).
+[ "$(f6pdo --status 2>/dev/null | /usr/bin/grep -c '^switches:' || true)" = 0 ] && f6ropts | /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 ' \
+  && say ok "fh6 by the row: --status says no switches line, its switches in the launch options or not" || say FAIL "fh6 by the row: switches said"
 f6pdo --install > "$f6r/plugin2.log" 2>&1 && [ "$(f6pst)" = installed ] && [ "$(f6pway)" = plugin ] && f6pclean \
   && [ "$(f6ropts | /usr/bin/grep -o 'NOTPROTON_MGF_GAME_FIX=1' | /usr/bin/grep -c .)" = 1 ] \
   && say ok "fh6 by the row: installing again with no way named keeps it there, the switches once" || say FAIL "fh6 by the row: reinstall ($(f6pst) $(f6pway), $(f6ropts))"
@@ -2772,6 +2819,35 @@ cp "$FIX/amd_ags_x64-rayman.dll" "$gg/amd_ags_x64.dll.x" && mv "$gg/amd_ags_x64.
 gfr --restore > "$W/gfr6.log" 2>&1 && [ "$(gfrst)" = absent ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ ! -e "$gg/amd_ags_x64_real.dll" ] \
   && [ ! -e "$gplug/mgf-game-fixes" ] && [ ! -e "$gplug/mgf-shared.conf" ] && [ ! -e "$gplug/mgf-game-fixes.dll" ] && [ ! -e "$gplug/mgf-engine.dylib" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
   && say ok "game fix row: restore takes both ways out and gives the launch options back" || say FAIL "game fix row: restore ($(gfrst), $(tail -2 "$W/gfr6.log"))"
+# The row's switches as --status says them (np_switches_said, 2026-12-14), and an install of the
+# files only while Steam is open (MGVF_FILES_ONLY, the menu-bar agent): refused with status 75 and
+# nothing written while a switch is missing; with them all there, the files go in.
+gfro() { HOME="$gh" MGVF_STEAM_RUNNING=1 MGVF_NOTPROTON_RUNNING=1 MGVF_NOTPROTON_VERSION=1.3.1 MGVF_FILES_ONLY="${gfrfiles:-0}" /bin/bash "$gfix/install-rayman-retold-fix.sh" "$gg" "$@"; }
+gfrsw() { gfr --status 2>/dev/null | /usr/bin/sed -n 's/^switches: //p'; }
+[ "$(gfrsw)" = off ] && say ok "game fix row: --status says the switches are off where the launch options lack them" || say FAIL "game fix row: switches off ($(gfrsw))"
+gfrtree="$(cd "$gnp" && find . | sort)"
+gfrfiles=1 gfro --install --plugin > "$W/gfr15.log" 2>&1; gfrrc=$?
+[ "$gfrrc" = 75 ] && /usr/bin/grep -qx "error: Steam is open: the game's launch options need it closed. Nothing was changed." "$W/gfr15.log" \
+  && [ "$(cd "$gnp" && find . | sort)" = "$gfrtree" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ "$(gfrst)" = absent ] \
+  && say ok "game fix row: files only with Steam open and a switch missing is refused with status 75, nothing written" || say FAIL "game fix row: files only refused ($gfrrc, $(tail -2 "$W/gfr15.log"))"
+# An install the agent started having found Steam closed (MGVF_HOST_MUST_BE_CLOSED, the review of
+# 2026-12-14), with Steam opened since: refused with 75 the same way, nothing written, where it
+# would otherwise put the files in with the rows off and write no record of switches.
+gfrrc=0; MGVF_HOST_MUST_BE_CLOSED=1 gfro --install --plugin > "$W/gfr15h.log" 2>&1 || gfrrc=$?
+[ "$gfrrc" = 75 ] && /usr/bin/grep -qx "error: Steam is open: the game's launch options need it closed. Nothing was changed." "$W/gfr15h.log" \
+  && [ "$(cd "$gnp" && find . | sort)" = "$gfrtree" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] && cmp -s "$gg/amd_ags_x64.dll" "$W/gfr/own.dll" && [ "$(gfrst)" = absent ] \
+  && say ok "game fix row: an install told Steam was found closed, with Steam open and a switch missing, is refused with status 75, nothing written" \
+  || say FAIL "game fix row: Steam found closed, open now ($gfrrc, $(tail -2 "$W/gfr15h.log"))"
+gfro --install --plugin > "$W/gfr16.log" 2>&1 && [ -f "$gplug/mgf-game-fixes/4084710/fix.txt" ] && [ "$(cat "$gvdf")" = "$gvdf0" ] \
+  && /usr/bin/grep -q 'Steam is open, so the rows are off' "$W/gfr16.log" \
+  && say ok "game fix row: without files only, Steam open puts the files in with the rows off, as before" || say FAIL "game fix row: Steam open ($(tail -2 "$W/gfr16.log"))"
+gfr --restore > /dev/null 2>&1
+printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"4084710"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 MTL_HUD_ENABLED=1 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$gvdf"
+gvdf2="$(cat "$gvdf")"
+[ "$(gfrsw)" = on ] && gfrfiles=1 gfro --install --plugin > "$W/gfr17.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfrsw)" = on ] \
+  && [ -f "$gplug/mgf-game-fixes/4084710/fix.txt" ] && [ "$(cat "$gvdf")" = "$gvdf2" ] \
+  && say ok "game fix row: with every switch there, --status says so, and files only goes in with Steam and NotProton open" || say FAIL "game fix row: files only ($(gfrsw), $(gfrst), $(tail -2 "$W/gfr17.log"))"
+gfr --restore > /dev/null 2>&1; printf '%s\n' "$gvdf0" > "$gvdf"
 # An install from before the Engine fixes row came with the fix: the game's note names the Game fix row
 # alone, and that row's switch is the only one an install put in. It reads half, and the next install
 # brings the row and switches it on, once.
@@ -3188,6 +3264,23 @@ n3st() { n3 --status 2>/dev/null | /usr/bin/grep -E '^(installed|outdated|absent
 n3way() { n3 --status 2>/dev/null | /usr/bin/sed -n 's/^way: //p'; }
 n3said="$(n3 --status 2>/dev/null)"
 [ "$(n3st)" = absent ] && printf '%s\n' "$n3said" | /usr/bin/grep -cx 'plugin: yes' > /dev/null && [ "$(printf '%s\n' "$n3said" | /usr/bin/grep -cx 'plugin: yes')" = 1 ] && say ok "ng3 by a row: absent before, and the row can be used" || say FAIL "ng3 by a row: before ($(n3st))"
+# Files only with Steam open (MGVF_FILES_ONLY): its row's switch is in a template the first install
+# writes, and the install is refused with 75 before anything is written, the template too (until the
+# review of 2026-12-14 the template went in first).
+n3o() { HOME="$gh" MGVF_BOTTLE="$n3p" MGVF_STEAM_RUNNING=1 MGVF_NOTPROTON_RUNNING=1 MGVF_NOTPROTON_VERSION=1.3.1 MGVF_FILES_ONLY=1 /bin/bash "$gfix/install-ng3-fix.sh" "$n3g" "$@"; }
+n3tree="$(cd "$gnp" && find . | sort)"
+n3rc=0; n3o install --plugin > "$W/n3.files.log" 2>&1 || n3rc=$?
+[ "$(printf '%s\n' "$n3said" | /usr/bin/sed -n 's/^switches: //p')" = off ] && [ "$n3rc" = 75 ] && [ "$(cd "$gnp" && find . | sort)" = "$n3tree" ] \
+  && [ ! -e "$n3d" ] && [ "$(cat "$gvdf")" = "$n3before" ] && [ "$(cat "$n3s/d3d9.dll")" = "the prefix's own d3d9" ] \
+  && say ok "ng3 by a row: --status says its switch is off, and files only with Steam open is refused with 75 with nothing written, not even the row's template" \
+  || say FAIL "ng3 by a row: files only ($n3rc, $(tail -2 "$W/n3.files.log" | tr '\n' ' '))"
+# The same for an install the agent started having found Steam closed (MGVF_HOST_MUST_BE_CLOSED),
+# with Steam opened since: its row of its own goes through the same gate, before the template.
+n3rc=0; HOME="$gh" MGVF_BOTTLE="$n3p" MGVF_STEAM_RUNNING=1 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.1 MGVF_HOST_MUST_BE_CLOSED=1 \
+  /bin/bash "$gfix/install-ng3-fix.sh" "$n3g" install --plugin > "$W/n3.host.log" 2>&1 || n3rc=$?
+[ "$n3rc" = 75 ] && [ "$(cd "$gnp" && find . | sort)" = "$n3tree" ] && [ ! -e "$n3d" ] && [ "$(cat "$gvdf")" = "$n3before" ] && [ "$(cat "$n3s/d3d9.dll")" = "the prefix's own d3d9" ] \
+  && say ok "ng3 by a row: an install told Steam was found closed, with Steam open, is refused with 75 with nothing written, not even the row's template" \
+  || say FAIL "ng3 by a row: Steam found closed, open now ($n3rc, $(tail -2 "$W/n3.host.log" | tr '\n' ' '))"
 n3 install --plugin > "$W/n3.1.log" 2>&1 && [ "$(n3st)" = installed ] && [ "$(n3way)" = plugin ] \
   && cmp -s "$n3d/system32/d3d9.dll" "$FIX/ng3-d3d9.dll" && cmp -s "$n3d/system32/winegstreamer.dll" "$FIX/ng3-winegstreamer.dll" \
   && [ "$(ls "$n3d/system32" | /usr/bin/grep -c .)" = 4 ] && [ "$(cat "$n3d/stock/d3d9.dll")" = "the prefix's own d3d9" ] \
@@ -3255,8 +3348,17 @@ s2 --install --plugin > "$W/s2.1.log" 2>&1 && [ "$(s2st)" = installed ] && [ "$(
   && say ok "sm2 by the row: installed, the DLL, four shaders and the settings for the game's build in NotProton's plugins folder, nothing in the game's" \
   || say FAIL "sm2 by the row: install ($(s2st) $(s2way), $(tail -2 "$W/s2.1.log"))"
 rm "$s2d/sm2fix-pool-9538ca33c087a84c.dxil"
+# A second name for a shader and the settings in place: an update that copied over them would change
+# what those names hold, one renamed into place leaves them as they were (the review of 2026-12-14).
+ln "$s2d/sm2fix-pool-3d50acdb571dce22.dxil" "$W/gfr/sm2-shader-before"; ln "$s2d/sm2fix.ini" "$W/gfr/sm2-ini-before"
+printf 'x' >> "$s2d/sm2fix-pool-3d50acdb571dce22.dxil"; s2old="$(cat "$W/gfr/sm2-shader-before")"
 [ "$(s2st)" = broken ] && s2 > /dev/null 2>&1 && [ "$(s2st)" = installed ] && [ "$(s2way)" = plugin ] && [ ! -e "$s2g/sm2fix.ini" ] \
   && say ok "sm2 by the row: a shader gone is broken, and installing again with no way named rebuilds it there" || say FAIL "sm2 by the row: repair ($(s2st) $(s2way))"
+[ "$(cat "$W/gfr/sm2-shader-before")" = "$s2old" ] && ! cmp -s "$W/gfr/sm2-shader-before" "$s2d/sm2fix-pool-3d50acdb571dce22.dxil" \
+  && [ "$(stat -f %i "$W/gfr/sm2-ini-before")" != "$(stat -f %i "$s2d/sm2fix.ini")" ] && [ -z "$(ls "$s2d" | /usr/bin/grep 'mgf-new$')" ] \
+  && say ok "sm2 by the row: an update renames each shader and the settings into place, never writing over the files a game may be reading" \
+  || say FAIL "sm2 by the row: update in place ($(ls "$s2d" | tr '\n' ' '))"
+rm -f "$W/gfr/sm2-shader-before" "$W/gfr/sm2-ini-before"
 sed -i '' 's/^mgvf_fog_barrier = .*/mgvf_fog_barrier = 0/' "$s2d/sm2fix.ini"
 s2 --install --folder > "$W/s2.2.log" 2>&1 && [ "$(s2st)" = installed ] && [ "$(s2way)" = folder ] && [ ! -e "$s2d" ] && [ "$(cat "$gvdf")" = "$s2before" ] \
   && cmp -s "$s2g/amd_ags_x64.dll" "$FIX/amd_ags_x64-sm2.dll" && cmp -s "$s2g/amd_ags_x64_real.dll" "$W/gfr/own-sm2.dll" \
@@ -3365,6 +3467,9 @@ wf --restore > "$W/wf.4.log" 2>&1; [ "$(wfst)" = absent ] && [ ! -e "$wfd" ] && 
 ah="$W/ahead/home"; ahnp="$ah/Library/Application Support/notproton"; ahp="$ahnp/plugins"; ahs="$ah/Library/Application Support/Steam"
 mkdir -p "$ahs/steamapps"
 ahn="$(/usr/bin/grep -c -v -E '^[[:space:]]*(#|$)' "$FIX/game-fixes-ahead.txt")"
+# The games whose switch alone goes in ahead (game-switches-ahead.txt, 2026-12-14): --list names them too.
+ahswn="$(/usr/bin/grep -c -v -E '^[[:space:]]*(#|$)' "$FIX/game-switches-ahead.txt")"
+ahswre="$(/usr/bin/grep -v -E '^[[:space:]]*(#|$)' "$FIX/game-switches-ahead.txt" | cut -d'|' -f1 | paste -sd'|' -)"
 aenv() { HOME="$ah" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_NOTPROTON_FIELDS=all MGVF_NOTPROTON_GROUPS=1 MGVF_STEAM_RUNNING="${ahsteam:-0}" MGVF_NOTPROTON_RUNNING=0 "$@"; }
 ahead() { aenv /bin/bash "$FIX/notproton-game-fixes-ahead.sh" "$@"; }
 ahst() { ahead --status 2>/dev/null | tail -1; }
@@ -3372,7 +3477,7 @@ ahst() { ahead --status 2>/dev/null | tail -1; }
   && say ok "fixes ahead: with no NotProton nothing is laid down" || say FAIL "fixes ahead: no NotProton ($(ahst))"
 mkdir -p "$ahnp"; echo host > "$ahnp/plugin-host.dylib"
 ahout="$(ahsteam=1 ahead 2>&1)" && ahrc=0 || ahrc=$?
-[ "$(ahst)" = absent ] && [ "$ahrc" = 1 ] && printf '%s' "$ahout" | /usr/bin/grep -q "Steam is open" && [ ! -d "$ahp" ] \
+[ "$(ahst)" = absent ] && [ "$ahrc" = 1 ] && printf '%s' "$ahout" | /usr/bin/grep -q "Steam is open" && [ ! -d "$ahp" ] && [ -z "$(ahead --list)" ] \
   && say ok "fixes ahead: absent before an install, and with Steam open the first install is refused with nothing written" || say FAIL "fixes ahead: before ($(ahst), $ahrc)"
 mkdir -p "$W/ahead/tmp"
 TMPDIR="$W/ahead/tmp" ahead > "$W/ahead.1.log" 2>&1; ahrc=$?
@@ -3382,15 +3487,16 @@ ahlaid="$(ls "$ahp/mgf-game-fixes" 2>/dev/null | /usr/bin/grep -c '^[0-9]*$')"
 # a game without a fix and loads nothing (mgf-game-fixes.c).
 ahapps_ok() {
   local n a
-  n="$(ahead --list | /usr/bin/grep -c ' NOTPROTON_MGF_GAME_FIX$')"
+  n="$(ahead --list | /usr/bin/grep -v -E "^($ahswre) " | /usr/bin/grep -c ' NOTPROTON_MGF_GAME_FIX$')"
   a="$(/usr/bin/awk '/^\[/ { on = ($0 == "[NOTPROTON_MGF_GAME_FIX]") } on && /^apps = / { c++ } END { print c + 0 }' "$ahp/mgf-shared.conf")"
   if [ "$n" -le 16 ]; then [ "$a" = "$n" ] && /usr/bin/grep -qx 'apps = 1382330' "$ahp/mgf-shared.conf"; else [ "$a" = 0 ]; fi
 }
-[ "$ahrc" = 0 ] && [ "$(ahst)" = installed ] && [ "$ahlaid" = "$ahn" ] && [ "$(ahead --list | cut -d' ' -f1 | sort -u | /usr/bin/grep -c .)" = "$ahn" ] \
+[ "$ahrc" = 0 ] && [ "$(ahst)" = installed ] && [ "$ahlaid" = "$ahn" ] && [ "$(ahead --list | cut -d' ' -f1 | sort -u | /usr/bin/grep -c .)" = "$((ahn + ahswn))" ] \
   && /usr/bin/grep -qx '\[NOTPROTON_MGF_GAME_FIX\]' "$ahp/mgf-shared.conf" && ahapps_ok \
   && /usr/bin/grep -qx '1382330 NOTPROTON_MGF_GAME_FIX' <(ahead --list) && /usr/bin/grep -qx '485510 NOTPROTON_MGF_GAME_FIX_LAUNCHED_2' <(ahead --list) \
+  && /usr/bin/grep -qx '2651280 NOTPROTON_MGF_GAME_FIX' <(ahead --list) && [ ! -e "$ahp/mgf-game-fixes/2651280" ] \
   && [ ! -e "$ahs/steamapps/compatdata" ] && [ ! -e "$ahs/userdata" ] \
-  && say ok "fixes ahead: every game of the table ($ahn) laid down with both closed, each with the row it uses, nothing in Steam's folders" \
+  && say ok "fixes ahead: every game of the table ($ahn) laid down with both closed, each with the row it uses, nothing in Steam's folders; --list names Spider-Man 2's switch too, with nothing laid down for it" \
   || say FAIL "fixes ahead: install ($ahrc, $(ahst), $ahlaid of $ahn, $(tail -3 "$W/ahead.1.log" | tr '\n' '|'))"
 [ -z "$(ls -A "$W/ahead/tmp")" ] && say ok "fixes ahead: an install leaves no temporary folder behind" \
   || say FAIL "fixes ahead: temporary folders left ($(ls "$W/ahead/tmp" | /usr/bin/grep -c .))"
@@ -3648,6 +3754,25 @@ ahbad=""; while IFS='|' read -r ahid ahinst ahtitle ahrest; do
   /usr/bin/grep -q "^# MGVF-GAME: $ahtitle |" "$FIX/$ahinst" 2>/dev/null || ahbad="$ahbad $ahid"
 done < <(/usr/bin/grep -v -E '^[[:space:]]*(#|$)' "$FIX/game-fixes-ahead.txt")
 [ -z "$ahbad" ] && say ok "fixes ahead: each game of the table is one its installer names" || say FAIL "fixes ahead: unknown titles:$ahbad"
+# And every line of the switches' table names a game some installer has an MGVF-GAME line for, the
+# row its install uses (game-fix-row.sh's gfr_row_for for the executable that line names, the
+# launched games' row where the shared rows' "processes" name it), and a game the other table does
+# not have. Until the review of 2026-12-14 any Game fix row passed.
+ahbad=""; while IFS='|' read -r ahid ahrow ahtitle; do
+  ahexe="$(/usr/bin/awk -v t="$ahtitle" '/^# MGVF-GAME: / { n = $0; sub(/^# MGVF-GAME: /, "", n); split(n, f, / \| ?/)
+            if (f[1] == t) { print f[2]; exit } }' "$FIX"/install-*.sh)"
+  ahwant="$(HOME="$W/ahead/rowfor" /bin/bash -c '. "$1/game-fix-row.sh"; GFR_EXES="$2"; NP_SHARED_TEMPLATE="$1/np-plugin-shared.conf"; gfr_row_for' _ "$FIX" "$ahexe")"
+  [ -n "$ahwant" ] || ahwant=NOTPROTON_MGF_GAME_FIX
+  [ -n "$ahexe" ] || ahbad="$ahbad $ahid"
+  [ "$ahrow" = "$ahwant" ] || ahbad="$ahbad $ahid:$ahrow:not-$ahwant"
+  ! /usr/bin/grep -q "^$ahid|" "$FIX/game-fixes-ahead.txt" || ahbad="$ahbad $ahid:twice"
+done < <(/usr/bin/grep -v -E '^[[:space:]]*(#|$)' "$FIX/game-switches-ahead.txt")
+[ -z "$ahbad" ] && [ "$ahswn" -ge 1 ] && say ok "fixes ahead: each game of the switches' table is one an installer names, with the row its install uses for its executable" || say FAIL "fixes ahead: switches' table:$ahbad"
+# The check itself tells the two rows apart: an executable a launcher opens takes the other row.
+ahlaunched="$(/usr/bin/sed -n 's/^processes[[:space:]]*=[[:space:]]*//p' "$FIX/np-plugin-shared.conf" | head -1)"
+ahother="$(HOME="$W/ahead/rowfor" /bin/bash -c '. "$1/game-fix-row.sh"; GFR_EXES="$2"; NP_SHARED_TEMPLATE="$1/np-plugin-shared.conf"; gfr_row_for' _ "$FIX" "$ahlaunched")"
+[ -n "$ahlaunched" ] && [ -n "$ahother" ] && [ "$ahother" != NOTPROTON_MGF_GAME_FIX ] \
+  && say ok "fixes ahead: an executable a launcher opens would need another row than the Game fix row, so the check above can fail" || say FAIL "fixes ahead: rows not told apart ($ahlaunched, $ahother)"
 
 # A "Why:" of --status shows under a row of Games, and most rows have no Install: it says the
 # problem, never "install again" (the agent or the row's own button does that). F1 25's half

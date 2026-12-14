@@ -437,6 +437,9 @@ export MGVF_EXE="$EXE"
 if [ -n "$PFX" ]; then
   GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/steam-launch-options.pl")
   . "$HERE/game-fix-row.sh"
+  # Its install by the row lays down files alone once the switches are in the launch options, so
+  # the agent may run it with Steam open (np_files_only_gate; opted in, 2026-12-14).
+  NP_FILES_WITH_STEAM_OPEN=1
   gfs_setup "$PFX" NOTPROTON_MGF_NG3_DLLS "Direct3D 9 and video DLLs" \
     "Starts the game on d9vk and plays its videos. Leave it on" "d3d9,qasf,quartz,winegstreamer=n,b" \
     "$NG3_D3D9|d3d9.dll" "$NG3_QASF|qasf.dll" "$NG3_QUARTZ|quartz.dll" "$NG3_WINEGST|winegstreamer.dll"

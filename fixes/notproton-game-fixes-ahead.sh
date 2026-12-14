@@ -7,7 +7,8 @@
 #   notproton-game-fixes-ahead.sh --status    installed, half, absent, or unavailable
 #   notproton-game-fixes-ahead.sh --restore   taken out again, for the games Steam does not have
 #   notproton-game-fixes-ahead.sh --list      "<app id> <row>" for each game laid down and each row
-#                                             it uses (the app switches them on once Steam has the game)
+#                                             it uses, and for each game of game-switches-ahead.txt
+#                                             (the app switches them on, installed or not)
 #
 # WHY. Suggested by NotProton's author (2026-12-08): keep every plugin and patch installed, so a
 # game installed later finds its fix in place. A game's fix used to go in once MacGameFix found
@@ -24,9 +25,11 @@
 # ahead are the same files, so that install reads them as in place; and they are not taken out
 # here, which would take a game's fix away from it.
 #
-# The rows stay off until they are switched on for a game: by the app, once the game is in a
-# Steam library and Steam is closed (RowsByGame, the "ahead" source), or in the game's
-# Compatibility page.
+# The rows stay off until they are switched on for a game: by the app, while Steam is closed,
+# whether Steam has the game or not (RowsByGame, the "ahead" source; until 2026-12-14 only once
+# Steam had it), or in the game's Compatibility page. With its switches there, a game's fix goes
+# in with Steam open once Steam installs it (the user, 2026-12-14): only writing the launch
+# options needs Steam closed.
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -39,6 +42,7 @@ case "$MODE" in ""|--status|--restore|--list) ;; *) sed -n '3,10p' "$0" >&2; exi
 
 . "$HERE/notproton-plugins.sh"
 TABLE="$HERE/game-fixes-ahead.txt"
+SWITCHES="$HERE/game-switches-ahead.txt"
 STEAM_ROOT="${MGVF_STEAM_ROOT:-$HOME/Library/Application Support/Steam}"
 
 # Every game of the table: "<app id>|<installer>|<title>[|<file>,...]".
@@ -192,6 +196,22 @@ list() {
       [ -z "$uses" ] || np_toggles " $uses " < "$NP_SHARED_CONF"
       np_toggles "" < "$f"
     done | cut -d= -f1 | /usr/bin/grep '^NOTPROTON_MGF_' | sort -u | /usr/bin/sed "s/^/$id /"
+  done
+  switches
+}
+
+# The games whose switch alone goes in ahead (game-switches-ahead.txt, 2026-12-14): "<app id>
+# <row>", once a fix is laid down (the Game fix row is then in NotProton's plugins folder), for
+# each game whose installer this catalog carries. A game of the other table is named above.
+switches() {
+  local id row title
+  [ -f "$SWITCHES" ] && [ -n "$(laid)" ] || return 0
+  /usr/bin/grep -v -E '^[[:space:]]*(#|$)' "$SWITCHES" | while IFS='|' read -r id row title; do
+    case "$id" in ""|*[!0-9]*) continue ;; esac
+    case "$row" in NOTPROTON_MGF_*) ;; *) continue ;; esac
+    ahead_games | /usr/bin/grep -q "^$id|" && continue
+    /usr/bin/grep -l -F "# MGVF-GAME: $title |" "$HERE"/install-*.sh > /dev/null 2>&1 || continue
+    printf '%s %s\n' "$id" "$row"
   done
 }
 

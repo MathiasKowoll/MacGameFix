@@ -96,6 +96,9 @@ GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-
 # The marker goes with the fix in NotProton's plugins too: the bridge looks for it beside itself.
 GFR_NOTES=("$(basename "$FIRST")|$FIRST_TEXT")
 . "$HERE/game-fix-row.sh"
+# Its install by the row lays down files alone once the switches are in the launch options, so
+# the agent may run it with Steam open (np_files_only_gate; opted in, 2026-12-14).
+NP_FILES_WITH_STEAM_OPEN=1
 # The cursor's fix, loaded beside the bridge with the game's import of SetCursorPos pointed at it.
 GFR_MORE=("$HERE/setcursorpos.dll|Nioh3.exe|user32.dll:SetCursorPos")
 gfr_setup "$GAME" "Nioh3.exe" "$PROXY" "$READER"
