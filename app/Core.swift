@@ -634,6 +634,13 @@ enum Libraries {
     /// Steam Play tool installs Windows games there), the libraries of the Steam
     /// inside each CrossOver bottle, and the folders the user added.
     static func all(extra: [URL]) -> [URL] {
+        all(searching: LibraryFolder.mapping(extra).map(\.searched))
+    }
+
+    /// The same, with the folders the user added already as they are searched
+    /// (LibraryFolder.mapping): the window's scan makes that mapping once, for this list and
+    /// for its Remove buttons alike (2026-12-14).
+    static func all(searching added: [URL]) -> [URL] {
         var found: [URL] = []
         var seen = Set<String>()
         func add(_ common: URL) {
@@ -644,7 +651,7 @@ enum Libraries {
         for common in macLibraries() { add(common) }
         for common in bottleLibraries() { add(common) }
         // A library or its steamapps chosen by hand is searched at its steamapps/common.
-        for u in extra { add(LibraryFolder.common(for: u)) }
+        for u in added { add(u) }
         return found
     }
 
@@ -810,8 +817,13 @@ extension Libraries {
     /// moved to CrossOver (AutoSettings.crossOverGames), read from the settings file when not given.
     static func find(_ games: [Game], extra: [URL], crossOver chosen: Set<String>? = nil)
         -> (libraries: [URL], hits: [Hit]) {
-        let fm = FileManager.default
         let libs = all(extra: extra)
+        return (libs, find(games, in: libs, crossOver: chosen))
+    }
+
+    /// The same, in these folders as Libraries.all lists them.
+    static func find(_ games: [Game], in libs: [URL], crossOver chosen: Set<String>? = nil) -> [Hit] {
+        let fm = FileManager.default
         let placement = Placement(chosen: chosen ?? Set(AutoSettings.load().crossOverGames))
         var hits: [Hit] = []
         var seen = Set<String>()
@@ -841,7 +853,7 @@ extension Libraries {
             }
         }
         hits.sort { $0.game.name.lowercased() < $1.game.name.lowercased() }
-        return (libs, hits)
+        return hits
     }
 
     /// Where a game is played, which decides which tab lists it and how its fix goes in (the user,

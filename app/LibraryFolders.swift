@@ -38,9 +38,9 @@ enum LibraryFolder {
         /// The disk is there and the folder is not.
         case missing
         /// The folder is there and listing it is refused (EPERM or EACCES): the folder's own
-        /// permissions, or macOS's privacy setting for removable or network volumes. The error
-        /// does not say which.
-        case noAccess
+        /// permissions, or the macOS privacy switch that guards where it is (privacySwitch), which
+        /// `privacy` names; nil where no switch does. The error does not say which of the two.
+        case noAccess(privacy: String?)
         /// The disk is mounted read-only: NTFS, which macOS reads and does not write,
         /// or a disk mounted so. `format` is its file system, as statfs names it.
         case readOnly(format: String)
@@ -54,9 +54,11 @@ enum LibraryFolder {
                 return "The disk \u{201C}\(volume)\u{201D} is not connected. Connect it, then Scan again."
             case .missing:
                 return "This folder is not there any more."
-            case .noAccess:
+            case .noAccess(let privacy?):
                 return "MacGameFix may not read this folder: its permissions, or macOS's privacy setting "
-                    + "(System Settings › Privacy & Security › Files and Folders, Removable or Network Volumes)."
+                    + "(System Settings › Privacy & Security › Files and Folders, \(privacy))."
+            case .noAccess(nil):
+                return "MacGameFix may not read this folder: check its permissions (Finder › Get Info › Sharing & Permissions)."
             case .readOnly(let format):
                 return format == "ntfs"
                     ? "This disk is NTFS, which macOS reads and does not write: a fix that goes beside a game here cannot be installed."
@@ -93,7 +95,9 @@ enum LibraryFolder {
                 .flatMap { $0.domain == NSPOSIXErrorDomain ? Int32($0.code) : nil }
             if error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoPermissionError
                 || posix == EPERM || posix == EACCES {
-                return .noAccess
+                var fs = statfs()
+                let local = statfs(path, &fs) == 0 ? fs.f_flags & UInt32(MNT_LOCAL) != 0 : nil
+                return .noAccess(privacy: privacySwitch(for: path, home: userHome, local: local))
             }
             return .missing
         }
@@ -105,6 +109,33 @@ enum LibraryFolder {
             return .readOnly(format: format)
         }
         return .ok
+    }
+
+    /// The user's own home, from the user database: macOS's privacy settings guard that one,
+    /// whatever HOME or MACGAMEFIX_HOME says.
+    static var userHome: String {
+        guard let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir else { return NSHomeDirectory() }
+        return String(cString: dir)
+    }
+
+    /// The switch in System Settings › Privacy & Security › Files and Folders that guards a
+    /// folder in `home` (userHome); nil where none does. Until 2026-12-14 every refusal named
+    /// Removable or Network Volumes, and a library under ~/Documents, which a libraryfolders.vdf
+    /// on this Mac lists, has a switch of its own, as ~/Desktop and ~/Downloads do. `local` is the
+    /// volume's MNT_LOCAL, nil when statfs could not tell.
+    static func privacySwitch(for path: String, home: String, local: Bool?) -> String? {
+        let path = path.lowercased(), home = home.lowercased()
+        for (folder, name) in [("documents", "Documents Folder"), ("desktop", "Desktop Folder"),
+                               ("downloads", "Downloads Folder")] {
+            let guarded = home + "/" + folder
+            if path == guarded || path.hasPrefix(guarded + "/") { return name }
+        }
+        guard path.hasPrefix("/volumes/") else { return nil }
+        switch local {
+        case true?: return "Removable Volumes"
+        case false?: return "Network Volumes"
+        case nil: return "Removable or Network Volumes"
+        }
     }
 
     /// What is said of a searched folder. A folder not there is said only of one the user added:
@@ -124,4 +155,50 @@ enum LibraryFolder {
 
     /// One path as every comparison of folders here makes it.
     static func key(_ url: URL) -> String { url.standardizedFileURL.path.lowercased() }
+
+    /// Each folder the user added, with the folder it is searched as (common(for:)): one look at
+    /// the disk, from which the list, the statuses and the Remove buttons are all made.
+    static func mapping(_ added: [URL]) -> [(added: URL, searched: URL)] {
+        added.map { ($0, common(for: $0)) }
+    }
+
+    /// The folders one scan searched, as one look saw them: the list, each one's status, the
+    /// folders the user added by the folder each is searched as, and the Games tab's line. Made
+    /// in one pass from one mapping and published as one value (2026-12-14). Until then the
+    /// list, the statuses and the added folders were three looks and the line a fourth after
+    /// every game was asked, so Settings' statuses and Remove buttons and the Games notice could
+    /// disagree during a scan, and a disk mounted between two looks made their keys differ.
+    struct Searched: Sendable {
+        /// Every folder searched, as Libraries.all lists them.
+        var libraries: [URL] = []
+        /// Each one's status, by key.
+        var status: [String: Status] = [:]
+        /// The folders the user added, by the key of the folder each one is searched as: a
+        /// library's own folder saved before 2026-12-09 is under its steamapps/common.
+        var added: [String: [URL]] = [:]
+
+        init() {}
+
+        /// `mapping` is mapping(_:) of the folders the user added, the one `libraries` was made from.
+        init(libraries: [URL], mapping: [(added: URL, searched: URL)]) {
+            self.libraries = libraries
+            status = Dictionary(libraries.map { (LibraryFolder.key($0), LibraryFolder.status(of: $0)) }) { a, _ in a }
+            added = Dictionary(grouping: mapping) { LibraryFolder.key($0.searched) }.mapValues { $0.map(\.added) }
+        }
+
+        /// Whether a searched folder is one the user added, as it is searched or as its library.
+        func isAdded(_ lib: URL) -> Bool { added[LibraryFolder.key(lib)] != nil }
+
+        /// What is said of a searched folder (said).
+        func state(of lib: URL) -> Status? { LibraryFolder.said(status[LibraryFolder.key(lib)], added: isAdded(lib)) }
+
+        /// The folders the user added, less the ones a searched folder's Remove takes away.
+        func removing(_ lib: URL, from extra: [URL]) -> [URL] {
+            let gone = added[LibraryFolder.key(lib)] ?? [lib]
+            return extra.filter { u in !gone.contains { $0.path == u.path } }
+        }
+
+        /// The Games tab's line (notice).
+        var notice: String? { LibraryFolder.notice(unsearched: libraries.filter { state(of: $0)?.readable == false }.count) }
+    }
 }
