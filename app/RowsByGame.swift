@@ -32,6 +32,9 @@
 //                 game it has no mapping for: so when Steam installs or updates the game, its
 //                 fix files go in with Steam open (Agent.adoptFound), with nothing left to write
 //                 into the launch options. Until then they went in once Steam had the game.
+//                 Only for a game the agent would take up: not a fix being tested while those
+//                 are hidden, a game whose Keep was turned off or one played in CrossOver (the
+//                 review of 2026-12-14).
 //
 // A row is switched on only where its plugin is installed and in place, only for a game a Steam
 // library has (an ahead row: any game) that runs on a NotProton tool the row is for (a game set up in Game Feel may run
@@ -107,9 +110,26 @@ enum RowsByGame {
                 out.append(Want(appid: appid, id: controls, why: "Game Feel"))
             }
         }
-        // A game fix laid down before its game (GameFixesAhead): its rows, once Steam has the game.
-        for row in GameFixesAhead.rows() {
-            out.append(Want(appid: row.appid, id: row.id, why: "ahead"))
+        // A game fix laid down before its game (GameFixesAhead): its rows, whether Steam has the game
+        // or not (pass). Only for a game the agent would take up (Agent.adoptFound), since a switch
+        // written ahead lets its fix go in with Steam open: not a fix still being tested unless the
+        // person shows those (AutoSettings.testingFixes; The Wolf Among Us Remastered), nor a game
+        // whose Keep they turned off, nor one they play in CrossOver (Marvel's Spider-Man 2 too).
+        // Those settings name a game by its folder and title; ahead there may be no folder, so a
+        // game of that title in any folder counts (the review of 2026-12-14). A game the tables
+        // give no title for is not judged.
+        let ahead = GameFixesAhead.rows()
+        if !ahead.isEmpty {
+            let settings = AutoSettings.load(), titles = GameFixesAhead.titles()
+            let taken = Set(Catalog.games(in: Catalog.active().dir, testing: settings.testingFixes)
+                .filter { $0.byHand == nil }.map(\.name))
+            let left = Set((settings.keepDeclined + settings.crossOverGames).compactMap { key in
+                key.split(separator: "|", omittingEmptySubsequences: false).last.map(String.init)
+            })
+            for row in ahead {
+                if let title = titles[row.appid], !taken.contains(title) || left.contains(title) { continue }
+                out.append(Want(appid: row.appid, id: row.id, why: "ahead"))
+            }
         }
         let tools = PrefixRunner.toolMap()
         for game in SteamGames.installed() where !game.nonSteam {
@@ -265,6 +285,10 @@ enum RowsByGame {
             let (status, output) = options("install", want.appid, want.id, create: want.why == "ahead" && !installed(want.appid))
             let key = "\(want.appid) \(want.id)"
             if status == 0 {
+                // An ahead row of a game Steam does not have is not looked at again either: a test
+                // with the real Steam (2026-12-14) showed it keeps an apps/<id> entry made for a
+                // game never on the Mac across an open and a quit, so the switch is still there
+                // when Steam installs the game.
                 done[key] = "on"
                 said.append("\(key): switched on (\(want.why))")
             } else if output.contains("start with a program") {

@@ -16,6 +16,9 @@
 #   np_plugins_status     installed, half or absent: the files only
 #   np_switches_said      "switches: on" or "switches: off": whether every row variable of the
 #                         game's is in its launch options (reads only)
+#   NP_FILES_WITH_STEAM_OPEN=1   set by an installer, after sourcing this, whose install by the row
+#                         lays down files alone once the switches are there, so the agent may run
+#                         it with Steam open (MGVF_FILES_ONLY, np_files_only_gate)
 #   np_plugins_restore    our switches out, the descriptor gone, and a library no descriptor names
 #
 # Each template is a plugin record beside the installer (np-plugin-<name>.conf) with an id
@@ -92,6 +95,11 @@
 
 NP_APPID=""
 NP_PFX=""
+# Opt-in, per installer (the review of 2026-12-14): an installer that does more than lay files
+# with Steam open (Forza Horizon 5's and 6's, Phantom Blade Zero's, whose own steps write launch
+# options or need Steam closed) leaves it 0, says no "switches:" line, and keeps waiting for Steam
+# to close. Set here so the environment cannot set it for an installer.
+NP_FILES_WITH_STEAM_OPEN=0
 # Empty until a game's installer names its game (np_plugins_setup); the rows kept for every game have none.
 NP_CONF=""
 NP_CONF_OTHER=""
@@ -524,9 +532,15 @@ np_options() {
 # putting the files in with the rows off (NP_SWITCH=steam), which reads as installed. Called by
 # np_plugins_preflight, and by a Game fix row installer before anything of its install (the way
 # beside the game taken out, Spider-Man 2's shaders rebuilt). Without the variable, nothing.
+# An installer that has not set NP_FILES_WITH_STEAM_OPEN=1 is refused with 75 at once.
 np_files_only_gate() {
   local new
   [ "${MGVF_FILES_ONLY:-0}" = 1 ] && [ "${MGVF_FIX_AHEAD:-0}" != 1 ] || return 0
+  # An installer that did not declare its install files only is refused whole, whatever the switches.
+  if [ "${NP_FILES_WITH_STEAM_OPEN:-0}" != 1 ]; then
+    echo "error: this fix's install needs Steam and NotProton closed. Nothing was changed." >&2
+    exit 75
+  fi
   new="$(np_new_switches 2>/dev/null)"
   [ -n "$new" ] || return 0
   np_options preflight $new >/dev/null 2>&1 && return 0

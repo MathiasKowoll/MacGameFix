@@ -82,6 +82,9 @@ is_ours() {
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
+# Its install by the row lays down files alone once the switches are in the launch options, so
+# the agent may run it with Steam open (np_files_only_gate; opted in, 2026-12-14).
+NP_FILES_WITH_STEAM_OPEN=1
 gfr_setup "$GAME" "game.exe" "$PROXY" "$READER"
 # Where MacGameFix's Video codecs row plays the game's Windows Media videos (game-fix-row.sh says
 # when), the reader stays out. Not yet played that way (2026-12-07): NieR Replicant's were.

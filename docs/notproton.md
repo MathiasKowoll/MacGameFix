@@ -387,7 +387,13 @@ And one is the place every NotProton game's fix is installed from:
   installer's `--status` says `switches: on` gets its fix at once, its files
   only (`MGVF_FILES_ONLY=1`; an installer that finds a switch missing after
   all refuses with status 75 and changes nothing), and a kept game Steam
-  updates gets it back at once the same way. A game whose switches are not
+  updates gets it back at once the same way. An installer says that line only
+  where it opts in (`NP_FILES_WITH_STEAM_OPEN=1`): its install by the row lays
+  files and nothing else that needs Steam closed. Forza Horizon 5's and 6's and
+  Phantom Blade Zero's do not, and wait for Steam and NotProton to close. The
+  switches go in ahead only for a game the agent would take up: not a fix
+  still being tested while those are hidden, a game whose Keep was turned off,
+  or one played in CrossOver. A game whose switches are not
   there yet (one a newer catalog brings) waits for Steam and NotProton to
   close, and the agent says once that the fix goes in when they close
   (Forza Horizon 5 and 6

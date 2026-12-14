@@ -93,6 +93,9 @@ looks_like_ours() {
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
            "$HERE/mgf-game-fixes.dll" "$HERE/mgf-engine.dylib" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
+# Its install by the row lays down files alone once the switches are in the launch options, so
+# the agent may run it with Steam open (np_files_only_gate; opted in, 2026-12-14).
+NP_FILES_WITH_STEAM_OPEN=1
 gfr_setup "$GAME" "RaymanLegendsRetold_steam.exe" "$PROXY"
 # THE ENGINE FIXES ROW COMES WITH THE ROW'S WAY. The game has Denuvo, and in NotProton it does
 # not start without the Engine fixes row (np-plugin-shared.conf, NOTPROTON_MGF_ENGINE; the

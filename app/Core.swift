@@ -1222,13 +1222,15 @@ enum Fixer {
     /// `env`: more for the installer's environment (MGVF_UPDATE=1 for a fix installed from the
     /// window only whose row says Update: MacGameFix's newer parts go in, what the person chose stays).
     /// `control`: the window's Stop, and its row's "Waiting for another install to finish…".
+    /// `unlessRunning`: the game is asked again once the lock is held, and with the game running
+    /// no installer is started and `gameRunning` is returned (an install with Steam open, below).
     static func run(_ game: Game, folder: URL, prefixes: [String], catalog: URL, _ extra: [String], way: String? = nil,
-                    env more: [String: String] = [:], control: RunControl? = nil,
+                    env more: [String: String] = [:], control: RunControl? = nil, unlessRunning: Bool = false,
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
         guard game.needsPrefix, !prefixes.isEmpty else {
             return await run(game, folder: folder, prefix: nil, catalog: catalog, extra, way: way, env: more,
-                             control: control, onProgress: onProgress, onLine: onLine)
+                             control: control, unlessRunning: unlessRunning, onProgress: onProgress, onLine: onLine)
         }
         for p in prefixes {
             // A stopped run goes into no other prefix.
@@ -1237,11 +1239,16 @@ enum Fixer {
             // and with nothing in place that is the game's folder: NieR, chosen for NotProton's
             // plugins in the window, went in beside the game (2026-12-05).
             let code = await run(game, folder: folder, prefix: p, catalog: catalog, extra, way: way, env: more,
-                                 control: control, onProgress: onProgress, onLine: onLine)
+                                 control: control, unlessRunning: unlessRunning, onProgress: onProgress, onLine: onLine)
             if code != 0 { return code }
         }
         return 0
     }
+
+    /// What `run` returns when asked `unlessRunning` and the game was running once the lock was
+    /// held: no installer was started. Not an installer's status (those are 0 to 255; -1 is one
+    /// that could not be started).
+    static let gameRunning: Int32 = -2
 
     /// "MGVF-PROGRESS <done> <total>" as a fraction from 0 to 1; nil for any other line.
     static func progress(_ line: String) -> Double? {
@@ -1252,11 +1259,15 @@ enum Fixer {
     }
 
     static func run(_ game: Game, folder: URL, prefix: String?, catalog: URL, _ extra: [String], way: String? = nil,
-                    env more: [String: String] = [:], control: RunControl? = nil,
+                    env more: [String: String] = [:], control: RunControl? = nil, unlessRunning: Bool = false,
                     onProgress: (@Sendable (Double) -> Void)? = nil,
                     onLine: @escaping @Sendable (String) -> Void) async -> Int32 {
         let lock = InstallLock(onWaiting: control?.onWaiting)
         defer { lock.release() }
+        // The lock can be held for minutes (the window compiling Ori's shaders): with Steam open the
+        // game may have been started meanwhile, and its fix's files are not changed under it (the
+        // review of 2026-12-14: the agent asked only before it waited).
+        if unlessRunning && isRunning(game) { return gameRunning }
         let script = catalog.appendingPathComponent(game.script).path
         var env: [String: String] = ["MGVF_MODULES": Catalog.active(.modules).dir.path, "MGVF_PROGRESS": "1"]
         env.merge(more) { _, new in new }

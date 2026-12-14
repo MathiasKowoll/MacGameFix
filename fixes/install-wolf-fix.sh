@@ -113,6 +113,9 @@ override() {
 GFR_PARTS=("$HERE/notproton-plugins.sh" "$HERE/np-plugin-shared.conf" "$HERE/np-plugin-game-fix.conf"
            "$HERE/mgf-game-fixes.dll" "$HERE/steam-launch-options.pl")
 . "$HERE/game-fix-row.sh"
+# Its install by the row lays down files alone once the switches are in the launch options, so
+# the agent may run it with Steam open (np_files_only_gate; opted in, 2026-12-14).
+NP_FILES_WITH_STEAM_OPEN=1
 GFR_REDIRECT="d3d11.dll:D3D11CreateDevice,D3D11CreateDeviceAndSwapChain"
 gfr_setup "$GAME" "$EXE" "$OURS"
 gfr_main "$0" "$MODE" "${3:-}" "$GAME"
