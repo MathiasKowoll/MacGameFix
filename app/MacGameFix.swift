@@ -67,16 +67,16 @@ final class WindowLog: ObservableObject {
 @MainActor
 final class Model: ObservableObject {
     @Published var hits: [Hit] = [] { didSet { endReviewIfDone() } }
-    @Published var libraries: [URL] = []
-    /// Each searched folder's status (LibraryFolder.Status), by LibraryFolder.key: a disk
-    /// not connected, one macOS will not let this app read, one it cannot write.
-    @Published var libraryStatus: [String: LibraryFolder.Status] = [:]
-    /// The folders the user added, by the searched folder each one is (LibraryFolder.key of
-    /// LibraryFolder.common), from the last scan: a look at a disk is never made in the window.
-    @Published var extraByLibrary: [String: [URL]] = [:]
+    /// The folders the last scan searched, each one's status (a disk not connected, one macOS
+    /// will not let this app read, one it cannot write) and the ones the user added, as one value
+    /// (LibraryFolder.Searched): a look at a disk is never made in the window.
+    @Published var searched = LibraryFolder.Searched()
+    var libraries: [URL] { searched.libraries }
     /// The Games tab's line for searched folders that could not be searched, from the last scan;
-    /// nil when every one could. Apart from `status`, which scanEngine() writes in the same turn.
-    @Published var libraryNotice: String?
+    /// nil when every one could. A library macOS's Steam lists on a disk that is not connected, or
+    /// one this app may not read, is the usual reason a game on an external disk is missing: said
+    /// on a line of its own, apart from `status`, which scanEngine() writes in the same turn.
+    var libraryNotice: String? { searched.notice }
     @Published var busy = false {
         didSet {
             WindowApp.busy = busy
@@ -921,10 +921,10 @@ final class Model: ObservableObject {
         Task {
             // Kept as it is searched: a library's own folder or its steamapps is its steamapps/common.
             // Finding which is a look at the disk, so it is made off the main thread.
-            let searched = await Task.detached { chosen.map(LibraryFolder.common(for:)) }.value
+            let asSearched = await Task.detached { LibraryFolder.mapping(chosen).map(\.searched) }.value
             var list = extraFolders
-            var keys = Set(list.map(LibraryFolder.key)).union(extraByLibrary.keys)
-            for u in searched where keys.insert(LibraryFolder.key(u)).inserted { list.append(u) }
+            var keys = Set(list.map(LibraryFolder.key)).union(searched.added.keys)
+            for u in asSearched where keys.insert(LibraryFolder.key(u)).inserted { list.append(u) }
             extraFolders = list
             scan()
         }
@@ -932,16 +932,13 @@ final class Model: ObservableObject {
 
     /// Whether a searched folder is one the user added, chosen as it is searched or, as a
     /// library was kept before 2026-12-09, as its library's own folder.
-    func isExtra(_ lib: URL) -> Bool { extraByLibrary[LibraryFolder.key(lib)] != nil }
+    func isExtra(_ lib: URL) -> Bool { searched.isAdded(lib) }
 
     /// What is said of a searched folder (LibraryFolder.said).
-    func libraryState(_ lib: URL) -> LibraryFolder.Status? {
-        LibraryFolder.said(libraryStatus[LibraryFolder.key(lib)], added: isExtra(lib))
-    }
+    func libraryState(_ lib: URL) -> LibraryFolder.Status? { searched.state(of: lib) }
 
     func removeExtra(_ lib: URL) {
-        let added = extraByLibrary[LibraryFolder.key(lib)] ?? [lib]
-        extraFolders = extraFolders.filter { u in !added.contains { $0.path == u.path } }
+        extraFolders = searched.removing(lib, from: extraFolders)
         scan()
     }
 
@@ -972,15 +969,17 @@ final class Model: ObservableObject {
             writePadOnce()
             notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
             let chosen = Set(settings.crossOverGames)
-            let (libs, found) = await Task.detached { Libraries.find(games, extra: extra, crossOver: chosen) }.value
-            libraries = libs
-            // A disk not connected, not readable or read-only is said, not taken for an empty library.
-            libraryStatus = await Task.detached {
-                Dictionary(libs.map { (LibraryFolder.key($0), LibraryFolder.status(of: $0)) }) { a, _ in a }
+            // The folders, their statuses (a disk not connected, not readable or read-only is said,
+            // not taken for an empty library), the Remove buttons and the Games notice come from one
+            // mapping of the added folders, in one pass, and are published together before any game
+            // is asked (2026-12-14): made apart, they could disagree while the games were asked.
+            let (looked, found) = await Task.detached { () -> (LibraryFolder.Searched, [Hit]) in
+                let mapping = LibraryFolder.mapping(extra)
+                let libs = Libraries.all(searching: mapping.map(\.searched))
+                return (LibraryFolder.Searched(libraries: libs, mapping: mapping),
+                        Libraries.find(games, in: libs, crossOver: chosen))
             }.value
-            extraByLibrary = await Task.detached {
-                Dictionary(grouping: extra) { LibraryFolder.key(LibraryFolder.common(for: $0)) }
-            }.value
+            searched = looked
             hits = found
             // A game kept applied keeps the prefixes it was marked with, of those still there.
             for i in hits.indices where hits[i].game.needsPrefix {
@@ -1021,10 +1020,6 @@ final class Model: ObservableObject {
             }.value
             busy = false
             status = found.isEmpty ? "No supported game found in these folders." : "\(found.count) game(s) found."
-            // A library macOS's Steam lists on a disk that is not connected, or one this app may
-            // not read, is the usual reason a game on an external disk is missing: said in Games, on
-            // a line of its own, since scanEngine() below writes `status` in this same turn.
-            libraryNotice = LibraryFolder.notice(unsearched: libs.filter { libraryState($0)?.readable == false }.count)
             // The CrossOver installs too, which a tab opened during this look could not ask for.
             if engineRows.isEmpty { scanEngine() }
         }
