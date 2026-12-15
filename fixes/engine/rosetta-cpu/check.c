@@ -219,6 +219,45 @@ int main(void)
             return 1;
         }
     }
-    printf("ok: execution breakpoints stop the thread on a faulting instruction and on a call (self, OpenThread, cross-thread)\n");
+    {
+        char exe[MAX_PATH];
+        DWORD len = GetModuleFileNameA(NULL, exe, sizeof(exe));
+        STARTUPINFOA si = { .cb = sizeof(si) };
+        PROCESS_INFORMATION pi = {0};
+        CONTEXT self_c = { .ContextFlags = CONTEXT_DEBUG_REGISTERS };
+        CONTEXT child_c = { .ContextFlags = CONTEXT_DEBUG_REGISTERS };
+        BOOL ok;
+        DWORD err = 0;
+        int r;
+        if (!len || len >= sizeof(exe)) { printf("FAIL: GetModuleFileNameA\n"); return 1; }
+        self_c.Dr0 = (DWORD64)target;
+        self_c.Dr7 = 1;
+        if (!SetThreadContext(GetCurrentThread(), &self_c)) { printf("FAIL: SetThreadContext (before child)\n"); return 1; }
+        if (!CreateProcessA(exe, NULL, NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, NULL, &si, &pi)) {
+            printf("FAIL: CreateProcessA (err %lu)\n", (unsigned long)GetLastError());
+            return 1;
+        }
+        child_c.Dr0 = (DWORD64)on_breakpoint;
+        child_c.Dr7 = 1;
+        ok = SetThreadContext(pi.hThread, &child_c);
+        if (!ok) err = GetLastError();
+        TerminateProcess(pi.hProcess, 0);
+        WaitForSingleObject(pi.hProcess, 5000);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        if (!ok) {
+            printf("FAIL: SetThreadContext on suspended child thread (err %lu)\n", (unsigned long)err);
+            return 1;
+        }
+        step_at = 0;
+        step_dr6 = 0;
+        r = call_target(4);
+        if (steps != 5 || step_at != (ULONG_PTR)target || !(step_dr6 & 1) || r != 13) {
+            printf("FAIL: our breakpoint after child SetThreadContext on %p: %ld debug exceptions in all (last at %p, Dr6 %#llx), result %d\n",
+                   (void *)target, steps, (void *)step_at, (unsigned long long)step_dr6, r);
+            return 1;
+        }
+    }
+    printf("ok: execution breakpoints stop the thread on a faulting instruction and on a call (self, OpenThread, cross-thread, child)\n");
     return 0;
 }

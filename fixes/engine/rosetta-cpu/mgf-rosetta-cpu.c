@@ -304,6 +304,14 @@ static void sync_teb(uintptr_t teb, uintptr_t resume, int in_signal) {
     __atomic_store_n(&lock, 0, __ATOMIC_RELEASE);
 }
 
+// The debug register that holds addr (Dr6's B bit to set), or 4 if none does.
+static unsigned dr_index(uintptr_t teb, uintptr_t addr) {
+    const struct dr_data *d = dr_of(teb);
+    for (unsigned i = 0; i < 4; i++)
+        if (exec_breakpoint(d, i) && d->dr[i] == addr) return i;
+    return 4;
+}
+
 // Raises the debug exception of breakpoint `addr` (number i of 4, or 4 when it is not one of
 // the thread's own) through Wine's SIGTRAP handler, and gives its frame Dr6 and Dr7 as the
 // hardware leaves them: Wine reads them back from the server, which never heard of the hit.
@@ -359,7 +367,7 @@ static int breakpoint_fault(siginfo_t *info, ucontext_t *uc) {
         if (bp->addr == rip && bp->teb == teb) {
             guard(bp, 0);
             __atomic_store_n(&bp->armed, 0, __ATOMIC_RELEASE);
-            raise_breakpoint(info, uc, teb, rip, 4);
+            raise_breakpoint(info, uc, teb, rip, dr_index(teb, rip));
             return 1;
         }
         guard(bp, 0);
@@ -385,7 +393,7 @@ static int on_trap(int sig, siginfo_t *info, ucontext_t *uc) {
             remember(stepping, 16, teb, 0);
             guard(bp, 0);
             __atomic_store_n(&bp->armed, 0, __ATOMIC_RELEASE);
-            raise_breakpoint(info, uc, teb, rip, 4);
+            raise_breakpoint(info, uc, teb, rip, dr_index(teb, rip));
             return 1;
         }
         if ((bp->addr & ~(uintptr_t)0xfff) == (rip & ~(uintptr_t)0xfff)) inside = 1;
@@ -444,10 +452,12 @@ static long set_context_hook(void *thread, void *context) {
             sync(resume_of(context), 0);
         } else if (query_thread) {
             struct { int32_t status; uint32_t pad; uintptr_t teb; uintptr_t rest[4]; } tbi = {0};
+            uintptr_t self = current_teb();
             if (!query_thread(thread, 0, &tbi, sizeof(tbi), NULL) && tbi.teb &&
-                tbi.rest[0] == *(uintptr_t *)(current_teb() + 0x40)) {  // ClientId.UniqueProcess: ours
+                tbi.rest[0] == *(uintptr_t *)(self + 0x40)) {  // ClientId.UniqueProcess: ours
                 memcpy(dr_of(tbi.teb), (const unsigned char *)context + CTX_DR0, sizeof(struct dr_data));
-                sync_teb(tbi.teb, resume_of(context), 1);
+                if (tbi.teb == self) sync(resume_of(context), 0);
+                else sync_teb(tbi.teb, resume_of(context), 1);
             }
         }
     }
