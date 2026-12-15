@@ -14,7 +14,7 @@
 # MGVF-WAY-FIRST: folder
 # MGVF-INSTRUCTIONS: fh6-instructions.md
 # MGVF-GAME: Forza Horizon 6 | forzahorizon6.exe |
-# MGVF-WHY: Played at a steady 60 frames a second on a MacBook Pro M4 Max, open world, races and online, with the launch options in its instructions. Sign-in and driving validated on Rosetta with the paired ntdll, timers and exception acceleration. Other hardware remains unvalidated. The game starts on D3DMetal 4, but its shaders hit unsupported SV_ShadingRate and dual-source blend paths, several pipelines use D3D12 layouts D3DMetal translates incorrectly, and on macOS 27 Metal misreads 1-block-wide sparse BC textures so painted building walls turn glossy pitch-black up close; a source-built game-specific proxy fixes those paths without FH5's descriptor-stride translation. Xbox sign-in persists across starts: a fixed advapi32 in the prefix, for forzahorizon6.exe alone; in a CrossOver bottle that is the only part installed. Tested on NotProton only; CrossOver bottles are untested. It also needs NOTPROTON_ROSETTA_TRAP_BOOST=1 in FH6's Steam launch options (on the 41073 runner, three more): the improvement writes it itself when Steam is closed and keeps your own options, so quit Steam before installing and leave it in place. On 41303 the exception chain comes from this game's D3D12 proxy, hooked into NotProton's own ntdll.dll, and the fix no longer replaces ntdll.dll; played as well as the replaced file. On 41303 on Rosetta the timer-thread, online-socket and suspend fixes come from NotProton's shared Engine fixes row, which it switches on for FH6 (NOTPROTON_MGF_ENGINE=1), on NotProton's own ntdll; played that way online on 2026-11-25.
+# MGVF-WHY: Played at a steady 60 frames a second on a MacBook Pro M4 Max, open world, races and online, with the launch options in its instructions. Sign-in and driving validated on Rosetta with the paired ntdll, timers and exception acceleration. Other hardware remains unvalidated. The game starts on D3DMetal 4, but its shaders hit unsupported SV_ShadingRate and dual-source blend paths, several pipelines use D3D12 layouts D3DMetal translates incorrectly, and on macOS 27 Metal misreads 1-block-wide sparse BC textures so painted building walls turn glossy pitch-black up close; a source-built game-specific proxy fixes those paths without FH5's descriptor-stride translation. Xbox sign-in persists across starts: a fixed advapi32 in the prefix, for forzahorizon6.exe alone; in a CrossOver bottle that is the only part installed. Tested on NotProton only; CrossOver bottles are untested. It also needs NOTPROTON_ROSETTA_TRAP_BOOST=1 in FH6's Steam launch options (on the 41073 and 41428 runners, three more): the improvement writes it itself when Steam is closed and keeps your own options, so quit Steam before installing and leave it in place. On 41303 and 41428 the exception chain comes from this game's D3D12 proxy, hooked into NotProton's own ntdll.dll, and the fix no longer replaces ntdll.dll; on 41303 it played as well as the replaced file. On 41303 and 41428 on Rosetta the timer-thread, online-socket and suspend fixes come from NotProton's shared Engine fixes row, which it switches on for FH6 (NOTPROTON_MGF_ENGINE=1), on NotProton's own ntdll; played that way online on 41303 on 2026-11-25. There, with NotProton's plugin host, the fix goes in by NotProton's plugins; played that way on 41303 from 2026-12-05 and on 41428 on 2026-12-12.
 # MGVF-CREDIT: Gauthier Piarrette (Highball tsshim and FH6 measurements) | https://github.com/gauthierpiarrette/highball
 # MGVF-CREDIT: ineshd (root cause of macOS 27 narrow sparse BC texture bug, highball-engine#35) | https://gethighball.com
 # MGVF-CREDIT: prsloan (the FHE21 lock-out after turning ray tracing on, #282; the black buildings fix, #286) | https://github.com/prsloan
@@ -231,9 +231,9 @@ fi
 # thread kept from spinning) and 0026 (IPv4 options on the dual-stack socket of its online
 # sessions), from outside ntdll (engine/mgf-engine.c). FH6 has no row of its own: the record is
 # the one F1 25 and EA SPORTS FC 27 use (np-plugin-shared.conf, plugins/mgf-shared.conf), and
-# this game is added to its apps. On 41303 on Rosetta, with NotProton's plugin host, only: there
-# the runner keeps NotProton's own ntdll, so the row is what carries them (played online on
-# 2026-11-25); elsewhere the row is not part of the fix, and 41073's ntdll pair carries them.
+# this game is added to its apps. On 41303 and 41428 on Rosetta, with NotProton's plugin host, only:
+# there the runner keeps NotProton's own ntdll, so the row is what carries them (played online on
+# 41303 on 2026-11-25); elsewhere the row is not part of the fix, and 41073's ntdll pair carries them.
 #
 # BY NOTPROTON'S PLUGINS. The D3D12 fixes and the Xbox sign-in fix are also built as one DLL
 # that NotProton loads into the game (fh6-plugin.dll, build-fh6-plugin.sh; its hooks are by
@@ -246,7 +246,7 @@ fi
 #
 # The way is named after the mode, --plugin or --folder, or by MGVF_FIX_WAY (the app). With
 # none an install keeps the way in place, and takes the prefix's where there is none: the
-# one played so far. By the row it has not been played yet (2026-12-05).
+# one played first. By the row it was played on 41303 from 2026-12-05 and on 41428 on 2026-12-12.
 FH6_APP="${MGVF_GAME_APPID:-2483190}"
 FH6_PLUGIN="$HERE/fh6-plugin.dll"
 # The pacer's row in NotProton's panel (np-plugin-shared.conf), in both ways: a choice, so no
