@@ -1078,6 +1078,16 @@
           ],
           "commit": "312036025c192a1b5bf5d0717b076df51c4cfc6a",
           "url": "https://github.com/MathiasKowoll/MacGameFix/blob/312036025c192a1b5bf5d0717b076df51c4cfc6a/engine/patches/wine-11.23/0044-ntdll-fh6-chain-build-498592.patch"
+        },
+        {
+          "name": "0045-winecoreaudio-period-at-device-rate.patch",
+          "file": "engine/patches/wine-11.23/0045-winecoreaudio-period-at-device-rate.patch",
+          "subject": "The device's buffer size is counted at the device's own rate, so every game stream on one output gets the same period. At an output that does not run at 48 kHz, Horizon Forbidden West's spatial sound was about 8% silence, and it crackled",
+          "modules": [
+            "winecoreaudio.drv"
+          ],
+          "commit": "848f25d0495d1aca46b47df15dc04f890d24e8c0",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/848f25d0495d1aca46b47df15dc04f890d24e8c0/engine/patches/wine-11.23/0045-winecoreaudio-period-at-device-rate.patch"
         }
       ]
     }
