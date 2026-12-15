@@ -354,6 +354,15 @@ check 'has "$("$BIN" --games-rows 2>&1)" "The installer stopped before it could 
 check 'has "$(agent)" "FAILED Fake Game: The installer found nothing in the game folder for the fix to ride on."' "one that says nothing keeps the general reason"
 rm -f "$GAME/NOCARRIER"; steam 10 4
 check 'has "$(agent)" "ok Fake Game: The fix is in place."' "and once it answers again, the fix in place is said"
+# Kept again in the window after the fix was taken out (KeptGame.since, 2.1.1): looked at in the next
+# pass, though nothing changed. Until then it waited for a change or the six-hour recheck.
+rm -f "$GAME/fixed.marker"
+check '[ -z "$(agent)" ] && [ ! -f "$GAME/fixed.marker" ]' "a fix taken out with nothing changed is not looked at again before the recheck"
+SINCE="$(/usr/bin/python3 -c 'import time; print(time.time() - 978307200)')"
+printf '{"kept":[{"name":"Fake Game","folder":"%s","since":%s}],"updates":false}' "$GAME" "$SINCE" > "$SUPPORT/MacGameFix/automatic.json"
+check 'has "$(agent)" "ok Fake Game: The fix was missing and is back in place." && [ -f "$GAME/fixed.marker" ]' "kept again since the last look, it is looked at in the next pass and put back"
+check '[ -z "$(agent)" ]' "and not again in the pass after it"
+printf '{"kept":[{"name":"Fake Game","folder":"%s"}],"updates":false}' "$GAME" > "$SUPPORT/MacGameFix/automatic.json"
 
 echo "== a fix that writes registry keys, into more than one prefix"
 KEYS="$SUPPORT/Steam/steamapps/common/Fake Keys"; KEYS2="$T/elsewhere/Fake Keys"
@@ -1654,9 +1663,15 @@ check '[ "$(gmenu "Fake Row")" = "row menu | Fake Row | It Works… (greyed) | W
 check '[ "$(gmenu "Fake Row Prefix")" = "row menu | Fake Row Prefix | It Works… (greyed) | Works Without the Fix… (greyed)" ]' "a row that cannot be selected, as one waiting for its first start, cannot report, as under the table in 2.1.0"
 # The line under the symptom that names a game's rows (GameRowWords.rowsLine, 2.1.1): that none is on
 # is said only for a fix that goes in with rows; for any other it is what is expected.
-check 'has "$(grows)" "rows line | Fake Row | No row of MacGameFix'"'"'s is on for it in NotProton."' "a game whose fix goes in with rows and has none on says so, in a whole sentence"
+check 'has "$(grows)" "rows line | Fake Row | No row of MacGameFix'"'"'s is on for it in NotProton" && ! has "$(grows)" "in NotProton."' "a game whose fix goes in with rows and has none on says so, in a whole sentence with no period, as the On: form"
 printf '"AppState"\n{\n\t"appid"\t\t"4647"\n\t"name"\t\t"Fake Needless"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Needless"\n\t"buildid"\t\t"1"\n}\n' > "$SUPPORT/Steam/steamapps/appmanifest_4647.acf"
 check 'has "$(grows)" "rows line | Fake Needless | no line"' "a game whose fix uses no row has no such line"
+# A row that is on is named for every game, one whose fix uses no row too (GameRowWords.rowsLine).
+RLV="$SUPPORT/Steam/userdata/1/config/localconfig.vdf"; mkdir -p "$(dirname "$RLV")"
+printf '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n\t\t\t\t{\n\t\t\t\t\t"4647"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LaunchOptions"\t\t"NOTPROTON_ENV_D3DM_MAX_FPS=60 %%command%%"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n' > "$RLV"
+# The catalog of these tests carries no launch-options writer: the app's own reads them.
+check 'has "$(MACGAMEFIX_LAUNCH_OPTIONS="$HERE/MacGameFix.app/Contents/Resources/steam-launch-options.pl" "$BIN" --games-rows 2>&1)" "rows line | Fake Needless | On: Frame cap 60"' "a game whose fix uses no row still names a row of MacGameFix's that is on for it"
+rm -rf "$SUPPORT/Steam/userdata"
 rm -f "$SUPPORT/Steam/steamapps/appmanifest_4647.acf"
 rowset '[]' '[]' true
 OUT="$(grows)"
@@ -1699,11 +1714,22 @@ rowset '[]' "[\"$GRKEY\"]" true
 check 'has "$(grows)" "moves | Fake Row | turning Keep on moves it" && ! has "$(grows)" "moves | Fake Row | turning Keep on moves it once"' "one whose Keep is off is moved by turning Keep on"
 rowset '[]' '[]' false
 check 'has "$(grows)" "moves | Fake Row | installing Game fixes, in Improvements, moves it"' "one not kept with the entry out is moved by installing Game fixes"
-rm -f "$AGENTPLIST"; rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
-check 'has "$(grows)" "moves | Fake Row | MacGameFix moves it by itself once Run from the menu bar is on"' "with the agent off, a kept game's fix is moved once Run from the menu bar is on"
+rowset '[]' '[]' true
+check 'has "$(grows)" "moves | Fake Row | MacGameFix moves it by itself"' "one not kept with the entry installed is moved by MacGameFix by itself: the agent takes it up"
+rm -f "$AGENTPLIST"
+check 'has "$(grows)" "moves | Fake Row | MacGameFix moves it once Run from the menu bar is on"' "and with the agent off, once Run from the menu bar is on"
+rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
+check 'has "$(grows)" "moves | Fake Row | MacGameFix moves it once Run from the menu bar is on"' "with the agent off, a kept game's fix is moved once Run from the menu bar is on"
 rowset '[]' "[\"$GRKEY\"]" true
 check 'has "$(grows)" "moves | Fake Row | turning Keep on moves it once Run from the menu bar is on"' "and turning Keep on moves it only once Run from the menu bar is on"
 touch "$AGENTPLIST"; rm -f "$GR/row.marker"
+# The Testing capsule says how the row's fix goes in, as any fix of its kind (GameRowWords.testingHelp,
+# the review of PR 3): Fake Trial has no plugin way, so the agent does not take it up and only Keep
+# installs it; a fix the agent takes up goes in by itself.
+printf '{"kept":[],"keepDeclined":[],"updates":false,"modulesUpdates":false,"gameFixes":true,"testingFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
+check 'has "$(grows)" "testing | Fake Trial | Being tested: nobody has validated this fix yet. Only its Keep installs it: turn it on. Say how it went with It Works… or Report." && ! has "$(grows)" "testing | Fake Row"' "a fix being tested that the agent does not take up says only its Keep installs it, not that it goes in by itself"
+rowset '[]' '[]' true
+check '! has "$(grows)" "testing |"' "with Show fixes being tested off, no fix being tested is listed"
 check '! has "$(grows)" "moves | Fake Row"' "a fix not in place has nothing to move"
 # Installing Game fixes leaves a game whose Keep is off out (2.1.1, the user's decision 1): with the
 # entry out, neither a kept game nor one turned off is sent to install it.

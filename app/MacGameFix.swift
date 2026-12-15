@@ -435,8 +435,9 @@ final class Model: ObservableObject {
         settings.kept.removeAll { $0.key == hit.key }
         settings.keepDeclined.removeAll { $0 == hit.key }
         if on {
+            // `since`: the agent's next pass looks at the game at once, not at its next change.
             settings.kept.append(KeptGame(name: hit.game.name, folder: hit.folder.path,
-                                          prefixes: hit.game.needsPrefix ? hit.chosen.map(\.path.path) : []))
+                                          prefixes: hit.game.needsPrefix ? hit.chosen.map(\.path.path) : [], since: Date()))
         } else if decline {
             settings.keepDeclined.append(hit.key)
         }
@@ -592,9 +593,11 @@ final class Model: ObservableObject {
     /// Until 2.1.1 the entry's own Install kept every game again.
     /// A fix that changes a macOS game's app (Cyberpunk 2077's) is asked about once (2.1.1: until then
     /// Keep asked, then the install asked again, and a Cancel there stopped every game): Keep asks as
-    /// it turns on, the install does not ask again, and one left unasked (kept before) is asked here.
-    /// A Cancel leaves that game out of the install (and its Keep off, where Keep asked), and the
-    /// other games go on.
+    /// it turns on, and the install does not ask again. A game kept already is not asked either: its
+    /// Keep alert said the agent changes the app without asking again, and the agent's kept loop
+    /// would undo a Cancel at its next look (the review of PR 3, 2026-12-15). A Cancel leaves that
+    /// game out of the install, with its Keep off, and the other games go on. Only a game that cannot
+    /// be kept and is still to install is asked here.
     func gameFixes(install: Bool) {
         reloadKept()
         let declined: Set<String> = install ? Set(settings.keepDeclined) : []
@@ -609,7 +612,7 @@ final class Model: ObservableObject {
         }
         if install {
             targets.removeAll { $0.game.inApp && asked.contains($0.key) && !isKept($0) }
-            let unasked = targets.filter { $0.game.inApp && !asked.contains($0.key) }
+            let unasked = targets.filter { $0.game.inApp && !asked.contains($0.key) && !isKept($0) }
             if !confirmGameApps(unasked) { targets.removeAll { t in unasked.contains { $0.key == t.key } } }
         }
         if !targets.isEmpty { apply(install: install, only: targets, appsAsked: install) }
@@ -1552,7 +1555,7 @@ final class Model: ObservableObject {
         if ask == .gameRunning { gameRunningAlert(install: false); return }
         let alert = NSAlert()
         alert.messageText = "Remove the fix?"
-        alert.informativeText = GameRowWords.removeByItselfText
+        alert.informativeText = GameRowWords.removeByItselfText(hit)
             + (ask == .quitOrCancel ? " Steam quits first: it rewrites the game's launch options." : "")
         for title in ask == .quitOrCancel ? GameRowWords.steamButtons(ask, install: false) : ["Remove", "Cancel"] {
             alert.addButton(withTitle: title)
@@ -2353,9 +2356,11 @@ enum UpdateWords {
     }
 
     /// The window's notice of newer fixes, on hover: a kept game needs nothing from the person (the
-    /// agent's kept loop installs the newer build), but only while the agent runs (2.1.1).
+    /// agent's kept loop installs the newer build), but only while the agent runs (2.1.1), and a fix
+    /// that goes in with Steam's launch options or NotProton's plugins waits for Steam and NotProton
+    /// to close too (the kept loop's waitTold).
     static let behindHelp = "A game whose Keep is on gets it by itself while Run from the menu bar is on, "
-        + "with the game closed."
+        + "with the game closed, and for some fixes Steam and NotProton too."
 
     /// The games on this Mac that a catalog brought a first fix for: the agent's notification.
     static func added(_ names: [String]) -> String {
@@ -2381,19 +2386,36 @@ enum GameRowWords {
 
     /// The line under a NotProton game's symptom that names MacGameFix's rows on for it in its Steam
     /// launch options (Model.rowsOn), or nil for none. That none is on is said only for a fix that
-    /// goes in with rows (`usesRows`: Game.hasRows or the plugin way), where it is something to know.
-    /// For any other fix it is what is expected, and in 2.1.0 it read as a fault.
-    static func rowsLine(_ on: [String], usesRows: Bool) -> String? {
+    /// goes in with rows (Game.hasRows or the plugin way), where it is something to know. For any
+    /// other fix it is what is expected, and in 2.1.0 it read as a fault. The window and
+    /// --games-rows both ask here, so the tests read the window's own condition.
+    static func rowsLine(_ hit: Hit, on: [String]) -> String? {
         if !on.isEmpty { return "On: " + on.joined(separator: ", ") }
-        return usesRows ? "No row of MacGameFix's is on for it in NotProton." : nil
+        return hit.game.hasRows || hit.game.hasRowWay ? "No row of MacGameFix's is on for it in NotProton" : nil
     }
 
     /// The Testing capsule beside a game's name, on hover (2.1.1, the user's decision of 2026-12-14):
-    /// with Show fixes being tested on, the agent takes a testing fix up as it does any other
-    /// (Catalog.games lists it, Agent.adoptFound and the kept loop go by that list).
-    static let testingHelp = "Being tested: nobody has validated this fix yet. With Show fixes being tested on, "
-        + "MacGameFix installs and keeps it like the others while Game fixes is installed and Run from the "
-        + "menu bar is on. Say how it went with It Works… or Report."
+    /// a testing fix goes in as any other fix of its kind does (Catalog.games lists it, Agent.adoptFound
+    /// and the kept loop go by that list), so the sentence is the row's (the review of PR 3): a game
+    /// played in CrossOver has Install Selected and Keep, a fix installed from the window only its
+    /// button, one the agent does not take up by itself (Agent.adoptable: no plugin way) Keep alone,
+    /// and only one it takes up goes in by itself, as its Keep switch says when. Until then the
+    /// sentence promised all of them an install by themselves. Nil hit: a game not on this Mac.
+    static func testingHelp(_ hit: Hit?) -> String {
+        let how: String
+        if let hit, hit.crossOver {
+            how = "Install Selected installs it, and Keep keeps it in."
+        } else if let hit, hit.game.byHand != nil {
+            how = "You install it with its row's button."
+        } else if let hit, !Agent.adoptable(hit) {
+            how = "Only its Keep installs it: turn it on."
+        } else if hit != nil {
+            how = "MacGameFix installs it and keeps it in by itself, as its Keep says."
+        } else {
+            how = "Nothing goes in until the game is on this Mac."
+        }
+        return "Being tested: nobody has validated this fix yet. " + how + " Say how it went with It Works… or Report."
+    }
 
     /// Whether Install would move this installed fix to the other way (Model.way): a NotProton game's
     /// into the plugins, a CrossOver game's beside the game. Into the plugins only where they can
@@ -2418,7 +2440,7 @@ enum GameRowWords {
         if hit.game.byHand != nil { return (button(hit) ?? "Install") + " moves it" }
         let agent = agentOn ? "" : " once Run from the menu bar is on"
         if !kept && declined { return "turning Keep on moves it" + agent }
-        if kept || entry { return "MacGameFix moves it by itself" + agent }
+        if kept || entry { return agentOn ? "MacGameFix moves it by itself" : "MacGameFix moves it" + agent }
         return "installing Game fixes, in Improvements, moves it"
     }
 
@@ -2873,8 +2895,15 @@ enum GameRowWords {
             && [.installed, .outdated, .half, .broken].contains(hit.state)
     }
     /// Where Install Now is said too (2.1.1): the row's ⋯ menu and its right-click menu (GameRowMenu).
-    static let removeByItselfText = "MacGameFix takes its fix out, and leaves the game without it until you "
-        + "turn its Keep on or choose Install Now in the row's ⋯ menu or its right-click menu."
+    /// A fix in place where NotProton's plugins cannot load it (a FEX tool) has no way back: once out,
+    /// Hit.blocker greys Keep and Install Now is not offered (againCan), as its Keep tooltip says.
+    static func removeByItselfText(_ hit: Hit) -> String {
+        if hit.game.hasRowWay && !hit.rowCan {
+            return "MacGameFix takes its fix out, and cannot put it back here while NotProton's plugins cannot load it."
+        }
+        return "MacGameFix takes its fix out, and leaves the game without it until you "
+            + "turn its Keep on or choose Install Now in the row's ⋯ menu or its right-click menu."
+    }
 
     /// Install Now in the row's context menu: a fix that goes in by itself, not in place, and whose
     /// Keep the person turned off (Remove Fix… does), put in now rather than left out. Its Keep goes
@@ -3364,6 +3393,7 @@ struct GamesView: View {
                         .disabled(model.busy || scoped.isEmpty)
                     Button("Remove Selected") { model.apply(install: false, only: scoped) }
                         .disabled(model.busy || scoped.isEmpty)
+                        .help("Takes the fix out of each selected game, and stops keeping it.")
                 }
             }
 
@@ -3440,7 +3470,7 @@ struct GamesView: View {
                                         // The capsule's own tooltip over the cell's (WIP keeps the cell's).
                                         .help(row.game.supportStatus == "WIP"
                                               ? (row.hit.map { $0.folder.path + "\n\n" } ?? "") + row.game.why + row.game.aboutTesting
-                                              : GameRowWords.testingHelp)
+                                              : GameRowWords.testingHelp(row.hit))
                                 }
                             }
                             Text(row.game.symptom).font(.appNote).foregroundStyle(.secondary).lineLimit(2)
@@ -3453,7 +3483,7 @@ struct GamesView: View {
                             // is on is said only of a game whose fix goes in with rows (GameRowWords.rowsLine),
                             // where it is something to know; elsewhere it is what is expected (2.1.1).
                             if let hit = row.hit, !hit.crossOver, let on = model.rowsOn(hit),
-                               let line = GameRowWords.rowsLine(on, usesRows: hit.game.hasRows || hit.game.hasRowWay) {
+                               let line = GameRowWords.rowsLine(hit, on: on) {
                                 Text(line)
                                     .font(.appNote).foregroundStyle(on.isEmpty ? Color.secondary : Color.accentColor).lineLimit(2)
                                     .help("MacGameFix's rows switched on for the game in its Steam launch options, "
@@ -3489,7 +3519,7 @@ struct GamesView: View {
                                     .buttonStyle(.link).font(.appNote).disabled(model.busy)
                                     .help("For playing it with the Steam in CrossOver, which has this game too. The game "
                                           + "moves to the CrossOver tab, and Game fixes no longer installs or keeps its fix. "
-                                          + "Install there puts the fix beside the game and takes its NotProton plugin out. "
+                                          + "Install Selected there puts the fix beside the game and takes its NotProton plugin out. "
                                           + "MacGameFix works with CrossOver Preview only.")
                             }
                             if let hit = row.hit, scope == .crossOver, hit.crossOver, hit.shared {
@@ -3551,7 +3581,7 @@ struct GamesView: View {
                                 .labelsHidden()
                                 .toggleStyle(.checkbox)
                                 .disabled((!hit.keepable && !model.isKept(hit)) || model.busy)
-                                .help("Keep it applied: put it back after a game update.")
+                                .help("Keep it applied: put it back after a game update. Remove Selected turns it off.")
                         } else if let hit = row.hit {
                             // A switch that reads on for every game MacGameFix takes up (the user,
                             // 2026-12-14): off means "leave this game out", and turning it off takes
@@ -4130,11 +4160,16 @@ struct GamePrefixCell: View {
                     .help(wayHelp("plugin"))
                 // A fix put beside the game by an earlier MacGameFix, or while the game was played in
                 // CrossOver, with what moves it (Model.whatMoves): nothing, where the plugins cannot
-                // load it, and noPlugins below says why.
+                // load it, and noPlugins below says why. Up to five lines, and the whole of it on
+                // hover: what moves it is the point of the line, and at the column's least width
+                // (125 pt, less the cell's padding) its longest form takes four or five (the review
+                // of PR 3: two cut it off).
                 if let way = hit.way, way != "plugin" {
-                    Text("Now " + (hit.game.inPrefix ? "in its prefix" : "beside the game")
-                         + (model.whatMoves(hit).map { "; " + $0 } ?? ""))
-                        .font(.appSmall).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    let line = "Now " + (hit.game.inPrefix ? "in its prefix" : "beside the game")
+                        + (model.whatMoves(hit).map { "; " + $0 } ?? "")
+                    Text(line)
+                        .font(.appSmall).foregroundStyle(.secondary).lineLimit(5).fixedSize(horizontal: false, vertical: true)
+                        .help(line)
                 }
                 noPlugins
             }
@@ -4148,7 +4183,9 @@ struct GamePrefixCell: View {
                 // bottle never loads them, and Install Selected moves it.
                 if hit.way == "plugin" {
                     Text("Now in NotProton's plugins; Install Selected moves it")
-                        .font(.appSmall).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .font(.appSmall).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                        .help("A bottle does not load NotProton's plugins. Install Selected puts the fix beside the game "
+                              + "and takes it out of the plugins.")
                 }
             }
         } else if hit.onlyNotProton && !hit.leftover {
@@ -5682,9 +5719,8 @@ struct SettingsView: View {
             Section {
                 Toggle("Show fixes being tested", isOn: Binding(get: { model.settings.testingFixes },
                                                                set: { model.setTestingFixes($0) }))
-                    .help("Games also lists the fixes nobody has validated yet, marked Testing. With this on, MacGameFix "
-                          + "installs and keeps them like the others while Game fixes is installed and Run from the menu "
-                          + "bar is on, unless you turn a game's Keep off. Say how one went with It Works… or Report.")
+                    .help("Games also lists the fixes nobody has validated yet, marked Testing. With this on, each goes "
+                          + "in the way its row says, as other fixes do. Say how one went with It Works… or Report.")
             } header: {
                 Text("Testing")
             } footer: {
@@ -6092,12 +6128,17 @@ enum Entry {
                         print("moves | " + hit.game.name + " | " + what)
                     }
                 }
+                // The Testing capsule's tooltip, by how the row's fix goes in (GameRowWords.testingHelp):
+                // "testing | <game> | <help>", for a fix being tested (a WIP one keeps the cell's).
+                for hit in hits where hit.game.testing != nil && hit.game.supportStatus != "WIP" {
+                    print("testing | " + hit.game.name + " | " + GameRowWords.testingHelp(hit))
+                }
                 // The line under each game's symptom that names its rows (GameRowWords.rowsLine), for a
                 // game Steam lists: "rows line | <game> | <line>", or "no line" where the window has none.
                 let appids = hits.filter { !$0.crossOver }.compactMap { hit in SteamApp.of(folder: hit.folder).map { (hit, $0.appid) } }
                 let rowsOn = LaunchRows.on(appids.map(\.1))
                 for (hit, appid) in appids {
-                    let line = GameRowWords.rowsLine(rowsOn[appid] ?? [], usesRows: hit.game.hasRows || hit.game.hasRowWay)
+                    let line = GameRowWords.rowsLine(hit, on: rowsOn[appid] ?? [])
                     print("rows line | " + hit.game.name + " | " + (line ?? "no line"))
                 }
                 // With --review, the window as the menu bar opens it (--review): the toggle, whether it
