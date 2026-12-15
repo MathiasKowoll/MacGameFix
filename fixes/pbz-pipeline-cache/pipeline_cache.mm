@@ -13,8 +13,9 @@
  * before compiling (MTL4CompilerTaskOptions.lookupArchives). Every Metal 4 compiler
  * D3DMetal makes gets a serializer; what it captured is written every 2,000
  * pipelines and when the game ends, and every pipeline compile gets the archives the
- * two previous sessions wrote. The classic calls are cached one pipeline to an
- * archive (below). A game sees nothing of it, as of a driver's shader cache.
+ * two previous sessions wrote. A classic call that misses is compiled once, into
+ * an archive that holds up to 16 pipelines, and made from it (below). A game sees
+ * nothing of it, as of a driver's shader cache.
  * <prefix>=0 turns it off. rosetta_pipeline_cache.mm runs it inside a Rosetta game,
  * where D3DMetal is loaded into the game itself (pbz_pipeline_cache_configure names it).
  *
@@ -24,9 +25,9 @@
  * The folder, under <user cache>/<root>/pipelines/<exe>/, is
  * <GPU>-macos<major.minor.patch>-d3dm<D3DMetal LC_UUID, 8 hex><IR converter LC_UUID, 8 hex>:
  * the inputs that change the IR D3DMetal hands to Metal, as in D3DMetal's own
- * version.bin. It holds manifest.json (what the folder is for, when it was last used),
- * .inuse (a shared flock for as long as a process uses it), archive-<pid>-<n>.bin (Metal 4)
- * and classic/. At start the other folders of the same exe go to pipelines/.trash and are
+ * version.bin. It holds manifest.json (what the folder is for, when it was last used, how
+ * the last session ended), .inuse (a shared flock for as long as a process uses it),
+ * archive-<pid>-<n>.bin (Metal 4) and classic/. At start the other folders of the same exe go to pipelines/.trash and are
  * deleted in the background, except the most recently used one for the same GPU and macOS
  * (two runners used in turn); the folder itself starts over when the macOS build changed.
  * The writer is on only for the D3DMetal builds this code is meant for (kKnownD3DMetal).
@@ -55,6 +56,7 @@
 #include <mach-o/loader.h>
 #include <unistd.h>
 #include <objc/runtime.h>
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -225,8 +227,8 @@ struct GateShared
     GateShared &operator=(const GateShared &) = delete;
 };
 
-/* The classic calls' cache: one MTLBinaryArchive per pipeline, found by a key
- * made from what its functions were made of.
+/* The classic calls' cache: MTLBinaryArchives found by a key made from what a
+ * pipeline's functions were made of.
  *
  * Metal inflates a classic archive opened from a file into malloc'd memory: one
  * of 165 MB, 2,000 of PBZ's pipelines, left 3.7 GB of MALLOC_LARGE resident
@@ -235,16 +237,53 @@ struct GateShared
  * library D3DMetal makes from data or a file is tagged with a hash of its bytes,
  * a function with its library's tag and its name, and a pipeline's key is a hash
  * of its functions' tags. A classic call opens only the archives filed under its
- * key, makes the pipeline with them, and lets them go. A key with no archive is
- * made as asked, and what it compiled is written to an archive of its own,
- * classic/<xx>/<key>-<pid>-<n>.bin, off the calling thread from a copy of the
- * descriptor. (Adding under one lock on the calling thread made 16 pipeline threads
- * queue: 140 ms a pipeline instead of 17-62.) Two serial queues do the writing, and
- * past kCaptureBacklog waiting pipelines new ones are dropped (compiled again next
- * time), so a Metal call that does not come back cannot pile work up without end. The
- * backlog is long because a burst of compiles outruns two queues (600 small pipelines on
- * 16 threads in a test harness) and the first version, with no limit, kept all of PBZ's
- * 65,685 pipelines on 41303 in one start.
+ * key, makes the pipeline with them, and lets them go.
+ *
+ * A key with no archive is compiled once, on the calling thread: the pipeline is
+ * added to an open archive (the add is the compile), and the game's pipeline is
+ * made from that archive. The archive goes back to a pool, and once it holds
+ * kBatchSize pipelines, or has had none added for kBatchIdle seconds, one of two
+ * serial queues writes it as classic/<xx>/batch-<pid>-<start>-<n>.bin (start: the
+ * session's, in seconds), with the keys it holds in a .keys of the same name beside
+ * it. Writing does not compile.
+ *
+ * Until 2026-12-15 the pipeline was made as asked and a copy of its descriptor was
+ * added to an archive of its own on one of the two queues. With Metal's own cache
+ * full (it holds a game's first gigabyte or so) that add compiled the pipeline a
+ * second time. In PBZ on 41428 classic-only that day, the game compiled 28,356
+ * classic pipelines in about 8 minutes; the two queues kept 14,616 (one file of
+ * about 129 KB each), about 132 a minute, with no write at all for over 2 minutes
+ * while MTLCompilerService ran at about 1,200%, and dropped 13,740 at the backlog
+ * limit. A probe that day (no Wine, MTL_SHADER_CACHE_READ_ONLY=1 for a full cache)
+ * measured the add after a create at 84 ms against 82 ms for the create, and the
+ * same compiler CPU; adding first and then creating with the archive took 0.04-0.4 ms
+ * for the create and no compiler CPU, on arm64 and under Rosetta, with or without
+ * reflection. On 16 threads, one archive per thread ran as fast as no cache at all.
+ *
+ * Nothing waits on a lock around Metal here: a thread takes an archive out of the
+ * pool (batch_mutex, held for the push or the pop only) and is the only one using it
+ * until it puts it back. Adding under one lock shared by every thread made 16
+ * pipeline threads queue (140 ms a pipeline instead of 17-62 ms, 2026-11; 13.7
+ * pipelines a second against 147-158 in the probe of 2026-12-15). Batches of 16:
+ * the probe opened a file of 1 pipeline in 4-5.5 ms, of 16 in 5.5-7.2 ms, of 256
+ * in 38-107 ms, and a lookup opens a file and lets it go. A lookup probe the same
+ * day (16 threads, pipelines of about 148 KB, near PBZ's 129 KB; open a file and
+ * make one pipeline from it, all hits): under Rosetta 0.8 ms with files of 1,
+ * 2.4-2.5 ms with files of 4, 7.0 ms with files of 8 and 3.0-3.5 ms with files
+ * of 16; on arm64 0.4, 0.6, 1.2 and 0.6-0.75 ms. Why 8 is slower than 16 is not
+ * known. The footprint peak was 10-12 MB under Rosetta and 7-8 MB on arm64 for
+ * every size, so a file of 16 did not inflate 16 times more, as was feared. With
+ * pipelines of 1.1 MB, 2.6 ms against 19 ms under Rosetta, 28 MB peak both. So a
+ * warm start pays about 2-3 ms more per file opened under Rosetta, for about 16
+ * times fewer files (PBZ kept 19,514 by its second session).
+ *
+ * Today's path stays for when that cannot be done (no archive, an add that fails,
+ * the limits below, <prefix>_COMPILE_ONCE=0) and when the first kOnceCheck creates
+ * show Metal compiling again instead of using the archive: the pipeline is made as
+ * asked and kept later from a copy of its descriptor, one file each,
+ * classic/<xx>/<key>-<pid>-<n>.bin. Past kCaptureBacklog of those waiting, new ones
+ * are dropped (compiled again next time), so a Metal call that does not come back
+ * cannot pile work up without end.
  *
  * The key leaves out function constants and pipeline state: Metal matches the
  * whole pipeline inside the archives, so a key shared by several pipelines only
@@ -253,30 +292,73 @@ std::mutex &classic_mutex = *new std::mutex;
 std::unordered_map<std::string, std::vector<std::string>> &classic_index =
     *new std::unordered_map<std::string, std::vector<std::string>>;   /* key -> files; under classic_mutex */
 NSString *classic_directory;          /* retained */
-dispatch_queue_t capture_queues[2];
-dispatch_group_t capture_group;
-std::atomic<uint32_t> capture_turn;
+dispatch_queue_t capture_queues[2], batch_queues[2];
+dispatch_group_t capture_group;       /* the fallback's captures and the batches' writes */
+std::atomic<uint32_t> capture_turn, batch_turn;
 std::atomic<int> capture_backlog;
 std::atomic<uint64_t> capture_dropped;
 constexpr int kCaptureBacklog = 4096;
 
-/* Adding a pipeline to an archive makes a gpuarchiver-* folder of about 380 KB in
- * Metal's shader cache, which serializing reads and nothing ever removes: one PBZ run
- * of this cache left 67,321 of them, 36 GB. A Metal 4 serializer makes one at each
- * write. Loading a written archive makes none. As in Mullion, an archive is in flight
- * from before its add until it is let go, and a sweep removes the folders made before
- * the oldest archive in flight: at start, every 16 archives let go, after every Metal 4
- * write, and at the end. An archive in flight for more than kStuckAfter seconds no
- * longer holds the sweep back: on 41428 one that never came back kept 21,716 folders
- * (9.4 GB) for the rest of the session. That time is counted on a clock that stops while
- * the Mac sleeps, so an add the Mac slept through is not taken for one that never ends. What is kept stops at <prefix>_MAX_MB
- * (10240 MB), classic/ and the Metal 4 archives together: PBZ's pipelines come to
- * about 84 KB each. */
-std::mutex &flight_mutex = *new std::mutex;
+/* An open batch: an archive one thread at a time adds to. Out of the pool while a
+ * thread uses it, so only that thread touches it; in the pool, only under
+ * batch_mutex. A thread whose frames Wine drops on a fault loses the batch it held
+ * (at most kBatchSize pipelines, compiled again next time). */
 struct Flight
 {
     double wall, up;                  /* start: wall time (folders' birth times), uptime (stuck or not) */
 };
+struct Batch
+{
+    id device;                        /* not retained: the device the archive was made on */
+    id archive;                       /* retained */
+    std::vector<std::string> keys;    /* one per pipeline added */
+    double last_up = 0;               /* uptime of the last add */
+    Flight flight;
+};
+std::mutex &batch_mutex = *new std::mutex;
+std::vector<Batch *> &batch_pool = *new std::vector<Batch *>;   /* under batch_mutex */
+/* <prefix>_COMPILE_ONCE=0 turns it off; <prefix>_BATCH sets the batch size (1-64). */
+bool compile_once = true;
+uint32_t batch_size = 16;
+/* A harness that ended 0 s after its compiles (2026-12-15) still had 416-432 of 1,200
+ * pipelines in batches after the end's 0.1 s; 5 s after, none. */
+constexpr double kBatchIdle = 3;
+/* Batches made and not yet written, and those handed to the queues: past either
+ * limit a new pipeline goes today's way. 256 batches waiting is 4,096 pipelines,
+ * about 0.5 GB of PBZ's in memory; writing is far faster than compiling, so in
+ * practice few wait. */
+constexpr int kOpenBatches = 64, kBatchBacklog = 256;
+std::atomic<int> batches_open, batches_waiting;
+std::atomic<uint64_t> batch_pending;  /* pipelines in batches not yet written */
+/* After kOnceCheck pipelines compiled once, at least half must have been made from
+ * their archive (a create under kQuickCreate); if not, Metal compiled them again on
+ * the calling thread, and the rest of the session goes today's way. */
+constexpr uint64_t kOnceCheck = 64;
+constexpr double kQuickCreate = 0.010;
+std::atomic<bool> once_off;
+std::atomic<uint64_t> once_made, once_quick, once_add_failed, once_create_failed, once_no_batch, batches_written,
+    batch_failed;
+std::atomic<uint64_t> once_add_ns, once_create_ns;
+dispatch_source_t batch_timer;
+
+/* Adding a pipeline to an archive makes a gpuarchiver-* folder of about 380 KB in
+ * Metal's shader cache, which serializing reads and nothing ever removes: one PBZ run
+ * of this cache left 67,321 of them, 36 GB. It is one folder per archive that compiled
+ * something (a probe, 2026-12-15), so a batch makes one for its pipelines. A Metal 4
+ * serializer makes one at each write. Loading a written archive makes none. As in
+ * Mullion, an archive is in flight from before its first add until it is let go, and a
+ * sweep removes the folders made before the oldest archive in flight: at start, every
+ * 4 archives let go, after every Metal 4 write, at every checkpoint (kCheckpointEvery)
+ * and at the end. The checkpoint is there because in PBZ's second session on
+ * 2026-12-15 the writes stopped for minutes, no archive was let go, the end's sweep
+ * never ran, and 4,210 folders were left. An archive in flight for more than
+ * kStuckAfter seconds no longer holds the sweep back: on 41428 one that never came
+ * back kept 21,716 folders (9.4 GB) for the rest of the session. That time is counted
+ * on a clock that stops while the Mac sleeps, so an add the Mac slept through is not
+ * taken for one that never ends. What is kept stops at <prefix>_MAX_MB (10240 MB),
+ * classic/ and the Metal 4 archives together, with what waits to be written counted
+ * in: PBZ's pipelines came to about 84 KB each on 41303 and 119-129 KB on 41428. */
+std::mutex &flight_mutex = *new std::mutex;
 std::vector<Flight> &in_flight = *new std::vector<Flight>;        /* under flight_mutex */
 std::mutex &sweep_mutex = *new std::mutex;
 std::atomic<uint64_t> swept, let_go, over_cap, stuck_seen;
@@ -291,6 +373,35 @@ const char *cap_variable = "NOTPROTON_BRIDGE_PIPELINE_CACHE_MAX_MB";
 uint64_t kept_bytes()
 {
     return classic_kept_bytes.load(std::memory_order_relaxed) + archive_kept_bytes.load(std::memory_order_relaxed);
+}
+
+/* The classic pipelines on disk at start (files of one, and what batches' .keys say). */
+uint64_t classic_pipelines_at_start;
+std::atomic<uint32_t> classic_written;
+double session_started;               /* wall time; set before any write */
+std::atomic<uint64_t> classic_hits, classic_misses, classic_kept, classic_failed, classic_unkeyed, classic_opened,
+    classic_most, classic_variants, classic_retried, classic_tried;
+/* Pipelines made with archives and slowly (kQuickCreate) are kept again, as Metal compiled
+ * them (classic_call). If more than half of those made with archives were slow once
+ * kVariantCheck were kept again, slowness is not a sign of a compile on this Mac, and the
+ * rest of the session keeps none again. One in 8 was too few: a harness with a quarter of
+ * its pipelines in another format (same keys, 2026-12-15) turned it off after 64 of 299,
+ * all of them real compiles. PBZ had about 1.3% of its pipelines sharing a key. */
+constexpr uint64_t kVariantCheck = 64, kVariantShare = 2;
+std::atomic<bool> variants_off;
+
+/* Whether one more classic pipeline may be kept: what is kept, and what waits to be
+ * written at the mean size kept so far (128 KB before any), under the cap. Probe B on
+ * 2026-12-15: checked only when a pipeline was queued, the 4,096 waiting could pass
+ * the cap by about 0.5 GB. */
+bool classic_under_cap()
+{
+    const uint64_t pipelines = classic_pipelines_at_start + classic_kept.load(std::memory_order_relaxed);
+    const uint64_t classic = classic_kept_bytes.load(std::memory_order_relaxed);
+    const uint64_t mean = pipelines && classic ? classic / pipelines : 128 << 10;
+    const uint64_t waiting = batch_pending.load(std::memory_order_relaxed) +
+                             static_cast<uint64_t>(std::max(0, capture_backlog.load(std::memory_order_relaxed)));
+    return kept_bytes() + waiting * mean < cap_bytes;
 }
 
 /* An archive is written as <file>.part and renamed into place, so a process killed
@@ -332,7 +443,7 @@ Flight begin_flight()
     return start;
 }
 
-void sweep();
+void sweep(double deadline = 0);
 
 void end_flight(Flight start)
 {
@@ -341,7 +452,9 @@ void end_flight(Flight start)
         for (auto it = in_flight.begin(); it != in_flight.end(); ++it)
             if (it->wall == start.wall && it->up == start.up) { in_flight.erase(it); break; }
     }
-    if (let_go.fetch_add(1) % 16 == 15) sweep();
+    /* Not on the caller's thread: a sweep can have thousands of folders to remove, and a
+     * batch that could not be made ends its flight on a game thread. */
+    if (let_go.fetch_add(1) % 4 == 3) dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ sweep(); });
 }
 
 /* Where Metal makes the gpuarchiver-* folders: its shader cache path, read each time
@@ -366,8 +479,14 @@ NSArray<NSString *> *archiver_folders()
  * folders can be shared with other processes, whose archives in flight this one does
  * not know: the bundle's folder by every Wine process of the launcher, Metal's shader
  * cache path by processes of the same exe. A folder goes only when it is a minute older
- * than the cutoff too, and an add or a write takes seconds. */
-void sweep()
+ * than the cutoff too, and an add or a write takes seconds.
+ *
+ * A sweep that has an uptime deadline stops there: the end has little time. Under
+ * wineserver a process that called exit() gets SIGKILL 31/64 s after it closed its server
+ * socket (server/process.c, start_sigkill_timer), and in a test harness that kills the same
+ * way the end's sweep of 1,200 folders was cut off with 485 left, and no summary or
+ * manifest after it (2026-12-15). */
+void sweep(double deadline)
 {
     std::unique_lock<std::mutex> busy(sweep_mutex, std::try_to_lock);
     if (!busy.owns_lock()) return;
@@ -396,6 +515,7 @@ void sweep()
             uint64_t removed = 0;
             while (folder)
             {
+                if (deadline && up_now() > deadline) break;
                 struct dirent *entry = readdir(folder);
                 if (!entry) break;
                 if (std::strncmp(entry->d_name, "gpuarchiver-", 12)) continue;
@@ -413,9 +533,6 @@ void sweep()
         }
     }
 }
-std::atomic<uint32_t> classic_written;
-std::atomic<uint64_t> classic_hits, classic_misses, classic_kept, classic_failed, classic_unkeyed, classic_opened,
-    classic_most;
 char tag_key;                         /* the associated object holding a tag */
 IMP original_library_data, original_library_file, original_function_name, original_function_constants,
     original_function_descriptor;
@@ -831,15 +948,30 @@ NSString *classic_folder(const std::string &key)
     return [classic_directory stringByAppendingPathComponent:[NSString stringWithFormat:@"%.2s", key.c_str()]];
 }
 
-/* Writes what a classic call compiled to an archive of its own, off the calling thread. */
+void say_over_cap()
+{
+    if (!over_cap.fetch_add(1))
+        std::fprintf(stderr, "%s: pipeline cache: %llu MB kept or waiting to be written, the cap; later pipelines "
+                     "are not kept\n", log_prefix, static_cast<unsigned long long>(cap_bytes >> 20));
+}
+
+/* Files a classic archive under a key, once; under classic_mutex. */
+void index_file(const std::string &key, const std::string &path)
+{
+    std::vector<std::string> &files = classic_index[key];
+    for (const std::string &file : files)
+        if (file == path) return;
+    files.push_back(path);
+}
+
+/* Today's path: writes what a classic call compiled to an archive of its own, off the
+ * calling thread, from a copy of its descriptor. The add compiles it again. */
 template <typename Descriptor> void classic_capture_later(Descriptor *descriptor, std::string key, bool render)
 {
     if (!writer_on) return;
-    if (kept_bytes() >= cap_bytes)
+    if (!classic_under_cap())
     {
-        if (!over_cap.fetch_add(1))
-            std::fprintf(stderr, "%s: pipeline cache: %llu MB kept, the cap; later pipelines are not kept\n",
-                         log_prefix, static_cast<unsigned long long>(cap_bytes >> 20));
+        say_over_cap();
         return;
     }
     if (capture_backlog.fetch_add(1) >= kCaptureBacklog)
@@ -847,7 +979,7 @@ template <typename Descriptor> void classic_capture_later(Descriptor *descriptor
         capture_backlog.fetch_sub(1);
         if (!capture_dropped.fetch_add(1))
             std::fprintf(stderr, "%s: pipeline cache: %d pipelines wait to be kept; later ones are dropped until "
-                         "they are\n", log_prefix, kCaptureBacklog);
+                         "they are (the summary counts them)\n", log_prefix, kCaptureBacklog);
         return;
     }
     /* A block copies a C++ object it names, not one it reaches through a reference.
@@ -886,7 +1018,7 @@ template <typename Descriptor> void classic_capture_later(Descriptor *descriptor
                 classic_kept_bytes.fetch_add(size_of(path), std::memory_order_relaxed);
                 classic_kept.fetch_add(1, std::memory_order_relaxed);
                 std::lock_guard<std::mutex> lock(classic_mutex);
-                classic_index[key].push_back(path.UTF8String);
+                index_file(key, path.UTF8String);
             }
             [archive release];
         }
@@ -894,6 +1026,237 @@ template <typename Descriptor> void classic_capture_later(Descriptor *descriptor
         [descriptor release];
         capture_backlog.fetch_sub(1);
     });
+}
+
+/* Writes a batch, on a batch queue: the keys it holds as <name>.keys, then the archive
+ * as <name>.bin, each through a .part and renamed into place, .keys first. A start files
+ * a .bin under the keys of its .keys and removes either one left without the other. */
+void write_batch(Batch *batch)
+{
+    const uint64_t pipelines = batch->keys.size();
+    @autoreleasepool
+    {
+        std::vector<std::string> keys = batch->keys;
+        std::sort(keys.begin(), keys.end());
+        keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+        NSString *folder = classic_folder(keys.front());
+        /* The session's start is in the name: <pid>-<n> alone came back in a later session
+         * that got the same pid, and rename() put its batch over the earlier one's (review,
+         * 2026-12-15; a 1 in 256 chance per name, as the folder is the first key's). */
+        NSString *name = [NSString stringWithFormat:@"batch-%d-%lld-%u", getpid(),
+                                   static_cast<long long>(session_started), classic_written.fetch_add(1)];
+        NSString *bin = [folder stringByAppendingPathComponent:[name stringByAppendingString:@".bin"]];
+        NSString *list = [folder stringByAppendingPathComponent:[name stringByAppendingString:@".keys"]];
+        const std::string list_path = list.fileSystemRepresentation, list_part = list_path + ".part";
+        [[NSFileManager defaultManager] createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil
+                                                        error:nil];
+        std::string text = "# " + std::to_string(pipelines) + " pipelines\n";
+        for (const std::string &key : keys) text += key + "\n";
+        bool written = false;
+        if (std::FILE *file = std::fopen(list_part.c_str(), "w"))
+        {
+            written = std::fwrite(text.data(), 1, text.size(), file) == text.size();
+            written = !std::fclose(file) && written;
+        }
+        NSError *error = nil;
+        const auto began = std::chrono::steady_clock::now();
+        written = written && [batch->archive serializeToURL:part_of(bin) error:&error];
+        written = written && !rename(list_part.c_str(), list_path.c_str()) && put_in_place(bin);
+        if (!written)
+        {
+            unlink(list_part.c_str());
+            unlink(list_path.c_str());
+            unlink([bin stringByAppendingString:@".part"].fileSystemRepresentation);
+            if (batch_failed.fetch_add(1) < 5)
+                std::fprintf(stderr, "%s: pipeline cache: writing %s.bin (%llu pipelines, %.2f s) failed: %s\n",
+                             log_prefix, name.UTF8String, static_cast<unsigned long long>(pipelines),
+                             seconds_since(began), error.localizedDescription.UTF8String ?: "unknown");
+        }
+        else
+        {
+            classic_kept_bytes.fetch_add(size_of(bin), std::memory_order_relaxed);
+            classic_kept.fetch_add(pipelines, std::memory_order_relaxed);
+            batches_written.fetch_add(1, std::memory_order_relaxed);
+            const std::string path = bin.UTF8String;
+            std::lock_guard<std::mutex> lock(classic_mutex);
+            for (const std::string &key : keys) index_file(key, path);
+        }
+        [batch->archive release];
+    }
+    batch_pending.fetch_sub(pipelines);
+    end_flight(batch->flight);
+    delete batch;
+}
+
+/* A batch leaves the pool for good: to a batch queue, or let go if it holds nothing. */
+void hand_to_writer(Batch *batch)
+{
+    batches_open.fetch_sub(1);
+    if (batch->keys.empty())
+    {
+        [batch->archive release];
+        end_flight(batch->flight);
+        delete batch;
+        return;
+    }
+    batches_waiting.fetch_add(1);
+    dispatch_group_async(capture_group, batch_queues[batch_turn.fetch_add(1) & 1], ^{
+        write_batch(batch);
+        batches_waiting.fetch_sub(1);
+    });
+}
+
+/* Hands the pool's batches that had nothing added for idle seconds to the writer:
+ * every second for kBatchIdle (batch_timer), and all of them at the end. A thread
+ * that stops compiling leaves its last batch in the pool. */
+void flush_batches(double idle)
+{
+    std::vector<Batch *> ready;
+    {
+        std::lock_guard<std::mutex> lock(batch_mutex);
+        const double now = up_now();
+        for (auto it = batch_pool.begin(); it != batch_pool.end();)
+            if (now - (*it)->last_up >= idle)
+            {
+                ready.push_back(*it);
+                it = batch_pool.erase(it);
+            }
+            else
+                ++it;
+    }
+    for (Batch *batch : ready) hand_to_writer(batch);
+}
+
+/* A batch for the calling thread alone: the pool's last for this device, else a new one
+ * (in flight from before its first add), or null past the limits. */
+Batch *take_batch(id device)
+{
+    {
+        std::lock_guard<std::mutex> lock(batch_mutex);
+        for (auto it = batch_pool.end(); it != batch_pool.begin();)
+        {
+            --it;
+            if ((*it)->device != device) continue;
+            Batch *batch = *it;
+            batch_pool.erase(it);
+            return batch;
+        }
+    }
+    if (batches_open.load() >= kOpenBatches || batches_waiting.load() >= kBatchBacklog) return nullptr;
+    Batch *batch = new Batch;
+    batch->device = device;
+    batch->flight = begin_flight();
+    @autoreleasepool
+    {
+        MTLBinaryArchiveDescriptor *empty = [[MTLBinaryArchiveDescriptor alloc] init];
+        batch->archive = [static_cast<id<MTLDevice>>(device) newBinaryArchiveWithDescriptor:empty error:nil];
+        [empty release];
+    }
+    if (!batch->archive)
+    {
+        end_flight(batch->flight);
+        delete batch;
+        return nullptr;
+    }
+    batches_open.fetch_add(1);
+    return batch;
+}
+
+/* After a thread's add and create: back to the pool, or to the writer once full. */
+void give_back(Batch *batch)
+{
+    batch->last_up = up_now();
+    if (batch->keys.size() >= batch_size)
+    {
+        hand_to_writer(batch);
+        return;
+    }
+    std::lock_guard<std::mutex> lock(batch_mutex);
+    batch_pool.push_back(batch);
+}
+
+/* A classic miss compiled once (the classic cache, above): added to a batch on the
+ * calling thread, then made from that batch's archive with D3DMetal's options and
+ * reflection as they are. No MTLPipelineOptionFailOnBinaryArchiveMiss (see the hit
+ * path); without it the probe's creates were hits all the same (0.00-0.01 ms, no
+ * compiler CPU). Returns false, having made nothing, when today's path must make the
+ * pipeline; true with what the game gets otherwise. */
+template <typename Descriptor> bool compile_once_call(IMP original, id self, SEL cmd, Descriptor *descriptor,
+                                                      NSUInteger options, id *reflection, NSError **error,
+                                                      const std::string &key, bool render, id *result)
+{
+    using Fn = id (*)(id, SEL, id, NSUInteger, id *, NSError **);
+    if (!compile_once || once_off.load(std::memory_order_relaxed) || !classic_under_cap()) return false;
+    Batch *batch = take_batch(self);
+    if (!batch)
+    {
+        once_no_batch.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    const auto began = std::chrono::steady_clock::now();
+    BOOL added;
+    @autoreleasepool
+    {
+        NSError *add_error = nil;
+        added = render ? [batch->archive addRenderPipelineFunctionsWithDescriptor:(MTLRenderPipelineDescriptor *)descriptor
+                                                                            error:&add_error]
+                       : [batch->archive addComputePipelineFunctionsWithDescriptor:(MTLComputePipelineDescriptor *)descriptor
+                                                                             error:&add_error];
+        if (!added && once_add_failed.fetch_add(1) < 5)
+            std::fprintf(stderr, "%s: pipeline cache: adding a pipeline to its batch failed (%s); it is made and "
+                         "kept the old way\n", log_prefix, add_error.localizedDescription.UTF8String ?: "unknown");
+    }
+    if (!added)
+    {
+        /* What the batch holds is written now: an archive an add failed in is not used again. */
+        hand_to_writer(batch);
+        return false;
+    }
+    once_add_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - began)
+                              .count(), std::memory_order_relaxed);
+    batch->keys.push_back(key);
+    batch_pending.fetch_add(1);
+    Descriptor *mine = [descriptor copy];
+    @autoreleasepool
+    {
+        NSArray *existing = descriptor.binaryArchives;
+        mine.binaryArchives = existing.count ? [existing arrayByAddingObject:batch->archive] : @[batch->archive];
+    }
+    const auto created = std::chrono::steady_clock::now();
+    id state = reinterpret_cast<Fn>(original)(self, cmd, mine, options, reflection, error);
+    const double create_took = seconds_since(created);
+    [mine release];
+    if (!state)
+    {
+        /* The key leaves the batch before it goes back: filed under it, the batch would be
+         * opened for that key in later lookups, and a make with it may fail again where
+         * one as asked works (the case this branch is for). The archive still holds the
+         * pipeline, under no key. Review, 2026-12-15. */
+        batch->keys.pop_back();
+        batch_pending.fetch_sub(1);
+    }
+    give_back(batch);
+    once_create_ns.fetch_add(static_cast<uint64_t>(create_took * 1e9), std::memory_order_relaxed);
+    if (!state)
+    {
+        /* The game gets one made as it asked; it is not kept. */
+        if (once_create_failed.fetch_add(1) < 5)
+            std::fprintf(stderr, "%s: pipeline cache: a pipeline made from its batch failed; it is made as asked\n",
+                         log_prefix);
+        *result = reinterpret_cast<Fn>(original)(self, cmd, descriptor, options, reflection, error);
+        if (*result) classic_misses.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    }
+    classic_misses.fetch_add(1, std::memory_order_relaxed);
+    const uint64_t made = once_made.fetch_add(1) + 1;
+    if (create_took < kQuickCreate) once_quick.fetch_add(1, std::memory_order_relaxed);
+    if (made == kOnceCheck && once_quick.load() * 2 < made && !once_off.exchange(true))
+        std::fprintf(stderr, "%s: pipeline cache: of the first %llu pipelines compiled once only %llu were made from "
+                     "their batch in under %.0f ms, so Metal compiled them again; for the rest of the session they "
+                     "are made and kept the old way\n", log_prefix, static_cast<unsigned long long>(made),
+                     static_cast<unsigned long long>(once_quick.load()), kQuickCreate * 1e3);
+    *result = state;
+    return true;
 }
 
 /* A classic call through the cache: looked up first, compiled and kept on a miss. */
@@ -952,11 +1315,30 @@ template <typename Descriptor> id classic_call(IMP original, id self, SEL cmd, D
              * with D3DMetal in-process, 6 warm runs in 31 of the cache probe ended in
              * malloc's heap-corruption abort on the main thread; without it 1 in 32,
              * as the probe does with no cache at all (1 in 20). Metal uses the
-             * archives when they hold the pipeline and compiles it otherwise, so a
-             * key shared by two pipelines costs the second a compile it is not kept
-             * for. */
+             * archives when they hold the pipeline and compiles it otherwise: a key
+             * shared by two pipelines (function constants, formats, blending) opens the
+             * first one's file for the second, and Metal compiles the second. */
+            const auto made = std::chrono::steady_clock::now();
             state = reinterpret_cast<Fn>(original)(self, cmd, mine, options, reflection, error);
+            const double took = seconds_since(made);
             [mine release];
+            const uint64_t tried = classic_tried.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (state && took >= kQuickCreate && writer_on && !variants_off.load(std::memory_order_relaxed))
+            {
+                /* Metal compiled it: the archives did not hold this pipeline. Kept the old
+                 * way (a copy of the descriptor added off this thread, which compiles it
+                 * once more), so it is a hit from the next start. Before 2026-12-15 such a
+                 * pipeline was compiled at every start and never kept; PBZ started that day
+                 * with 14,616 pipelines in 14,426 keys. A slow make that was a hit after all
+                 * keeps a copy too: one more file under the key. */
+                const uint64_t again = classic_variants.fetch_add(1, std::memory_order_relaxed) + 1;
+                classic_capture_later(descriptor, key, render);
+                if (again % kVariantCheck == 0 && again * kVariantShare > tried && !variants_off.exchange(true))
+                    std::fprintf(stderr, "%s: pipeline cache: %llu of %llu pipelines made with archives took over "
+                                 "%.0f ms; slowness does not show a compile here, and none is kept again this "
+                                 "session\n", log_prefix, static_cast<unsigned long long>(again),
+                                 static_cast<unsigned long long>(tried), kQuickCreate * 1e3);
+            }
         }
         [archives release];
         if (state)
@@ -966,11 +1348,22 @@ template <typename Descriptor> id classic_call(IMP original, id self, SEL cmd, D
         }
         if (archives_tried)
         {
-            /* Compiled with the archives and failed: the same call without them would too. */
+            /* Made with the archives and failed. Made again as asked, so a file on disk
+             * can never cost the game a pipeline it gets without the cache; not kept, as
+             * the file that failed would be opened with the new one. Until 2026-12-15 this
+             * returned the failure ("the same call without them would too"); the
+             * compiled-once path showed that is not certain. */
+            classic_retried.fetch_add(1, std::memory_order_relaxed);
+            state = reinterpret_cast<Fn>(original)(self, cmd, descriptor, options, reflection, error);
+            if (state) classic_misses.fetch_add(1, std::memory_order_relaxed);
             return state;
         }
     }
-    id state = reinterpret_cast<Fn>(original)(self, cmd, descriptor, options, reflection, error);
+    id state = nil;
+    if (writer_on &&
+        compile_once_call(original, self, cmd, descriptor, options, reflection, error, key, render, &state))
+        return state;
+    state = reinterpret_cast<Fn>(original)(self, cmd, descriptor, options, reflection, error);
     if (state)
     {
         classic_misses.fetch_add(1, std::memory_order_relaxed);
@@ -1162,12 +1555,22 @@ double manifest_number(NSDictionary *manifest, NSString *key)
 }
 
 /* What the cache folder is for and when it was last used, written as manifest.json.tmp-<pid>
- * and renamed over the old one, so a reader never sees half of it. */
+ * and renamed over the old one, so a reader never sees half of it. One writer at a time
+ * (manifest_mutex, a leaf no game thread takes): the checkpoint and the end can meet.
+ *
+ * It is written at start, at every checkpoint and at the end, and says how the session
+ * ended: "running" until the end, "cleanly" from the end, "cut off" from _exit. A start
+ * that finds "running" says so: that session was killed or its end never ran. In PBZ on
+ * 2026-12-15 a second session exited 0 with no summary and a manifest left from its start. */
 NSString *manifest_game, *manifest_gpu;   /* retained */
 double manifest_created;
+std::mutex &manifest_mutex = *new std::mutex;
+const char *session_end = "running";      /* under manifest_mutex */
 
-void write_manifest()
+void write_manifest(const char *ended = nullptr)
 {
+    std::lock_guard<std::mutex> lock(manifest_mutex);
+    if (ended) session_end = ended;
     @autoreleasepool
     {
         const double now = wall_now();
@@ -1191,6 +1594,11 @@ void write_manifest()
             @"last_used" : @(static_cast<long long>(now)),
             @"classic_bytes" : @(classic_kept_bytes.load()),
             @"archive_bytes" : @(classic_only ? left_archive_bytes : archive_kept_bytes.load()),
+            @"classic_pipelines" : @(classic_pipelines_at_start + classic_kept.load()),
+            @"classic_batch" : @(compile_once ? batch_size : 0),
+            @"pid" : @(getpid()),
+            @"started" : @(static_cast<long long>(session_started)),
+            @"ended" : @(session_end),
         };
         NSData *data = [NSJSONSerialization dataWithJSONObject:manifest
                                                        options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys
@@ -1342,7 +1750,8 @@ void empty_trash_later(NSString *pipelines)
 }
 
 /* Whether a file a writer leaves while it writes is a leftover: archive-<pid>-<n>.bin.part,
- * <key>-<pid>-<n>.bin.part and manifest.json.tmp-<pid> name their process, and are left while
+ * <key>-<pid>-<n>.bin.part, batch-<pid>-<start>-<n>.bin.part (and .keys.part) and
+ * manifest.json.tmp-<pid> name their process, and are left while
  * it lives (another process of the same exe can be writing in the same folder); Metal's
  * <UUID>.metallib names none, and is a leftover once it is 10 minutes old. */
 bool leftover(NSString *path)
@@ -1350,7 +1759,8 @@ bool leftover(NSString *path)
     NSString *file = path.lastPathComponent;
     NSArray<NSString *> *parts = [file componentsSeparatedByString:@"-"];
     pid_t writer = 0;
-    if ([file hasSuffix:@".part"] && parts.count == 3) writer = static_cast<pid_t>(parts[1].intValue);
+    if ([file hasSuffix:@".part"] && (parts.count == 3 || ([file hasPrefix:@"batch-"] && parts.count == 4)))
+        writer = static_cast<pid_t>(parts[1].intValue);
     else if ([file hasPrefix:@"manifest.json.tmp-"] && parts.count == 2) writer = static_cast<pid_t>(parts[1].intValue);
     else if ([file hasSuffix:@".metallib"])
     {
@@ -1360,6 +1770,211 @@ bool leftover(NSString *path)
     else if (![file hasSuffix:@".part"]) return false;
     if (writer <= 0 || writer == getpid()) return true;
     return kill(writer, 0) && errno != EPERM;
+}
+
+/* Whether the process a name like <x>-<pid>-<n>.<ext> names is gone, or is this one. */
+bool writer_gone(const char *name)
+{
+    const char *dash = std::strchr(name, '-');
+    const pid_t writer = dash ? static_cast<pid_t>(std::atoi(dash + 1)) : 0;
+    if (writer <= 0 || writer == getpid()) return true;
+    return kill(writer, 0) && errno != EPERM;
+}
+
+bool ends_with(const std::string &text, const char *end)
+{
+    const size_t length = std::strlen(end);
+    return text.size() >= length && !text.compare(text.size() - length, length, end);
+}
+
+/* The keys a batch's .keys lists, and how many pipelines it says the batch holds. */
+bool read_keys(const std::string &path, std::vector<std::string> &keys, uint64_t &pipelines)
+{
+    std::FILE *file = std::fopen(path.c_str(), "r");
+    if (!file) return false;
+    char line[256];
+    pipelines = 0;
+    while (std::fgets(line, sizeof(line), file))
+    {
+        size_t length = std::strlen(line);
+        while (length && (line[length - 1] == '\n' || line[length - 1] == '\r')) line[--length] = 0;
+        unsigned long long count = 0;
+        if (line[0] == '#')
+        {
+            if (std::sscanf(line, "# %llu", &count) == 1) pipelines = count;
+            continue;
+        }
+        if (length == 32 && std::strspn(line, "0123456789abcdef") == 32) keys.emplace_back(line, 32);
+    }
+    std::fclose(file);
+    if (!pipelines) pipelines = keys.size();
+    return !keys.empty();
+}
+
+/* What a start finds in classic/. */
+struct ClassicFound
+{
+    uint64_t bytes = 0, files = 0, batches = 0, pipelines = 0, removed = 0;
+};
+
+/* Files classic/ in the index and counts it from what is on disk, with readdir and fstatat:
+ * NSDirectoryEnumerator took 1.06-1.88 s over 19,514 files where these took 0.04-0.07 s
+ * (probe B, 2026-12-15), and this runs inside D3DMetal's first device call. With remove,
+ * leftovers go too: .part files and Metal's .metallib (leftover()), and a batch's .bin or
+ * .keys left without the other by a process that is gone. */
+void walk_classic(bool remove, ClassicFound &found)
+{
+    const std::string base = classic_directory.fileSystemRepresentation;
+    DIR *top = opendir(base.c_str());
+    if (!top) return;
+    std::vector<std::string> subfolders;
+    while (struct dirent *entry = readdir(top))
+        if (entry->d_name[0] != '.' && entry->d_type == DT_DIR) subfolders.emplace_back(entry->d_name);
+    closedir(top);
+    std::lock_guard<std::mutex> lock(classic_mutex);
+    for (const std::string &sub : subfolders)
+    {
+        const std::string folder = base + "/" + sub;
+        DIR *inner = opendir(folder.c_str());
+        if (!inner) continue;
+        std::vector<std::string> names;
+        while (struct dirent *entry = readdir(inner))
+            if (entry->d_name[0] != '.') names.emplace_back(entry->d_name);
+        std::sort(names.begin(), names.end());
+        auto has = [&names](const std::string &name) { return std::binary_search(names.begin(), names.end(), name); };
+        const int fd = dirfd(inner);
+        for (const std::string &name : names)
+        {
+            const std::string path = folder + "/" + name;
+            const bool batch = !name.compare(0, 6, "batch-");
+            if (ends_with(name, ".bin"))
+            {
+                struct stat info;
+                if (fstatat(fd, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) || !S_ISREG(info.st_mode)) continue;
+                if (batch)
+                {
+                    std::vector<std::string> keys;
+                    uint64_t pipelines = 0;
+                    const std::string list = name.substr(0, name.size() - 4) + ".keys";
+                    if (!has(list) || !read_keys(folder + "/" + list, keys, pipelines))
+                    {
+                        if (remove && writer_gone(name.c_str()) && !unlink(path.c_str())) ++found.removed;
+                        continue;
+                    }
+                    for (const std::string &key : keys) index_file(key, path);
+                    found.pipelines += pipelines;
+                    ++found.batches;
+                }
+                else
+                {
+                    if (name.size() < 33) continue;
+                    index_file(name.substr(0, 32), path);
+                    ++found.pipelines;
+                }
+                found.bytes += static_cast<uint64_t>(info.st_size);
+                ++found.files;
+            }
+            else if (batch && ends_with(name, ".keys"))
+            {
+                if (remove && !has(name.substr(0, name.size() - 5) + ".bin") && writer_gone(name.c_str()) &&
+                    !unlink(path.c_str()))
+                    ++found.removed;
+            }
+            else if (remove && (ends_with(name, ".part") || ends_with(name, ".metallib")))
+            {
+                @autoreleasepool
+                {
+                    if (leftover(@(path.c_str())) && [[NSFileManager defaultManager] removeItemAtPath:@(path.c_str())
+                                                                                                 error:nil])
+                        ++found.removed;
+                }
+            }
+        }
+        closedir(inner);
+    }
+}
+
+/* The batches' timer: every second, the pool's idle batches go to be written. */
+void start_batch_timer()
+{
+    dispatch_queue_t queue = dispatch_queue_create("pipeline cache batches", dispatch_queue_attr_make_with_qos_class(
+                                                       DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+    batch_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, queue);
+    dispatch_source_set_timer(batch_timer, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), NSEC_PER_SEC,
+                              NSEC_PER_SEC / 4);
+    dispatch_source_set_event_handler(batch_timer, ^{ flush_batches(kBatchIdle); });
+    dispatch_resume(batch_timer);
+}
+
+/* The session's counts in one line: at the end, and "so far" at each checkpoint. */
+void say_summary(const char *when)
+{
+    const uint64_t made = once_made.load();
+    std::fprintf(stderr, "%s: pipeline cache: %sclassic %llu made with archives, %llu compiled (%llu of them kept, "
+                 "%llu not for a backlog), %llu not keyed, %llu made slowly with archives and kept again%s, %llu made again as "
+                 "asked after the archives failed; %llu compiled once (%llu made from their batch in under "
+                 "%.0f ms; add %.1f ms, make %.2f ms each%s), %llu batches written, %llu pipelines in batches not "
+                 "written yet, %llu the old way for want of a batch, %d waiting the old way, %llu adds, %llu makes from "
+                 "a batch and %llu batch writes failed; %llu archives opened, "
+                 "at most %llu for one pipeline; Metal 4 %llu compiled through this cache, %llu of them in under 2 ms, "
+                 "%llu archives written; %.1f MB kept of a %llu MB cap, %llu not kept over it; %llu gpuarchiver "
+                 "folders removed\n",
+                 log_prefix, when, static_cast<unsigned long long>(classic_hits.load()),
+                 static_cast<unsigned long long>(classic_misses.load()),
+                 static_cast<unsigned long long>(classic_kept.load()),
+                 static_cast<unsigned long long>(capture_dropped.load()),
+                 static_cast<unsigned long long>(classic_unkeyed.load()),
+                 static_cast<unsigned long long>(classic_variants.load()), variants_off.load() ? " (off after the check)" : "",
+                 static_cast<unsigned long long>(classic_retried.load()), static_cast<unsigned long long>(made),
+                 static_cast<unsigned long long>(once_quick.load()), kQuickCreate * 1e3,
+                 made ? once_add_ns.load() / 1e6 / made : 0.0, made ? once_create_ns.load() / 1e6 / made : 0.0,
+                 !compile_once ? "; off" : once_off.load() ? "; off after the check" : "",
+                 static_cast<unsigned long long>(batches_written.load()),
+                 static_cast<unsigned long long>(batch_pending.load()),
+                 static_cast<unsigned long long>(once_no_batch.load()), capture_backlog.load(),
+                 static_cast<unsigned long long>(once_add_failed.load()),
+                 static_cast<unsigned long long>(once_create_failed.load()),
+                 static_cast<unsigned long long>(batch_failed.load()),
+                 static_cast<unsigned long long>(classic_opened.load()),
+                 static_cast<unsigned long long>(classic_most.load()),
+                 static_cast<unsigned long long>(mtl4_ours.load()),
+                 static_cast<unsigned long long>(mtl4_quick.load()),
+                 static_cast<unsigned long long>(mtl4_flushes.load()), kept_bytes() / 1e6,
+                 static_cast<unsigned long long>(cap_bytes >> 20),
+                 static_cast<unsigned long long>(over_cap.load()),
+                 static_cast<unsigned long long>(swept.load()));
+}
+
+/* Every kCheckpointEvery seconds, on a utility queue of its own: a sweep, which until then
+ * ran only when more archives were let go (in PBZ's second session on 2026-12-15 the
+ * writes stopped for minutes while Metal compiled, no sweep ran, and 4,210 folders were
+ * left), and, when a count moved since, the manifest and a "so far" line. So a session
+ * that is killed loses what waits to be written and the last checkpoint's counts at
+ * most; a start counts what is on disk, not the manifest. */
+constexpr double kCheckpointEvery = 30;
+dispatch_source_t checkpoint_timer;
+uint64_t checkpoint_seen = ~0ull;         /* on the timer's queue only */
+
+void checkpoint()
+{
+    sweep();
+    const uint64_t seen = classic_kept.load() + capture_dropped.load() + mtl4_flushes.load() + classic_failed.load() +
+                          batch_failed.load() + classic_misses.load() + classic_hits.load();
+    if (seen == checkpoint_seen) return;
+    checkpoint_seen = seen;
+    write_manifest();
+    say_summary("so far: ");
+}
+
+void start_checkpoints()
+{
+    dispatch_queue_t queue = dispatch_queue_create("pipeline cache checkpoint", dispatch_queue_attr_make_with_qos_class(
+                                                       DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+    checkpoint_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, queue);
+    dispatch_source_set_timer(checkpoint_timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kCheckpointEvery * NSEC_PER_SEC)),
+                              (uint64_t)(kCheckpointEvery * NSEC_PER_SEC), (uint64_t)(5 * NSEC_PER_SEC));
+    dispatch_source_set_event_handler(checkpoint_timer, ^{ checkpoint(); });
+    dispatch_resume(checkpoint_timer);
 }
 
 } // namespace
@@ -1469,14 +2084,18 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                     [files createFileAtPath:[root stringByAppendingPathComponent:@".metadata_never_index"] contents:nil
                                  attributes:nil];
                     manifest_created = manifest_number(manifest_of(cache_directory), @"created");
+                    /* Without this a folder's first session wrote "created" as the time of each write. */
+                    if (!manifest_created) manifest_created = wall_now();
+                    session_started = wall_now();
                     prune_others(pipelines, name, key);
                     /* Removes Metal 4 archives: not in classic-only mode, which leaves them as they are. */
                     if (!classic_only) prune_sessions();
                     /* Metal writes an archive through a <UUID>.metallib beside it; a process
-                     * killed while writing leaves that, empty, and this code's .part. */
-                    for (NSString *relative in [files enumeratorAtPath:cache_directory])
+                     * killed while writing leaves that, empty, and this code's .part. Here the
+                     * folder's own files; classic/'s are walk_classic's. */
+                    for (NSString *file in [files contentsOfDirectoryAtPath:cache_directory error:nil])
                     {
-                        NSString *path = [cache_directory stringByAppendingPathComponent:relative];
+                        NSString *path = [cache_directory stringByAppendingPathComponent:file];
                         if (leftover(path)) [files removeItemAtPath:path error:nil];
                     }
                 }
@@ -1512,21 +2131,20 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                 }
                 lookup_archives = [archives copy];
 
-                uint64_t classic_bytes = 0, classic_files = 0;
                 classic_directory = [[cache_directory stringByAppendingPathComponent:@"classic"] retain];
-                NSDirectoryEnumerator *walk = [files enumeratorAtPath:classic_directory];
-                for (NSString *relative in walk)
-                {
-                    NSString *file = relative.lastPathComponent;
-                    if (![file hasSuffix:@".bin"] || file.length < 33) continue;
-                    classic_index[std::string(file.UTF8String, 32)].push_back(
-                        [classic_directory stringByAppendingPathComponent:relative].UTF8String);
-                    classic_bytes += walk.fileAttributes.fileSize;
-                    ++classic_files;
-                }
-                classic_kept_bytes = classic_bytes;
+                ClassicFound found;
+                const auto walked = std::chrono::steady_clock::now();
+                walk_classic(writer_on, found);
+                const double walk_took = seconds_since(walked);
+                classic_kept_bytes = found.bytes;
+                classic_pipelines_at_start = found.pipelines;
                 archive_kept_bytes = classic_only ? 0 : bytes;
                 left_archive_bytes = classic_only ? bytes : 0;
+                const char *once = std::getenv((std::string(off_variable) + "_COMPILE_ONCE").c_str());
+                compile_once = !(once && !std::strcmp(once, "0"));
+                const char *batch = std::getenv((std::string(off_variable) + "_BATCH").c_str());
+                if (batch && std::atoi(batch) >= 1 && std::atoi(batch) <= 64)
+                    batch_size = static_cast<uint32_t>(std::atoi(batch));
                 const char *cap = std::getenv(cap_variable);
                 if (cap && std::atoll(cap) > 0) cap_bytes = static_cast<uint64_t>(std::atoll(cap)) << 20;
                 const char *every = std::getenv((std::string(off_variable) + "_FLUSH_EVERY").c_str());
@@ -1545,11 +2163,23 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                                                               DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
                 capture_queues[1] = dispatch_queue_create("pipeline cache capture 2", dispatch_queue_attr_make_with_qos_class(
                                                               DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+                batch_queues[0] = dispatch_queue_create("pipeline cache batch write 1", dispatch_queue_attr_make_with_qos_class(
+                                                            DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+                batch_queues[1] = dispatch_queue_create("pipeline cache batch write 2", dispatch_queue_attr_make_with_qos_class(
+                                                            DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
                 capture_group = dispatch_group_create();
                 if (writer_on)
                 {
+                    NSDictionary *last = manifest_of(cache_directory);
+                    if ([manifest_text(last, @"ended") isEqualToString:@"running"])
+                        std::fprintf(stderr, "%s: pipeline cache: the last session (pid %.0f) did not reach its end "
+                                     "(killed, or its end never ran); its manifest is from %.0f s after it started\n",
+                                     log_prefix, manifest_number(last, @"pid"),
+                                     manifest_number(last, @"last_used") - manifest_number(last, @"started"));
                     write_manifest();
                     sweep();
+                    start_checkpoints();
+                    if (compile_once) start_batch_timer();
                 }
                 if (classic_only)
                     std::fprintf(stderr, "%s: pipeline cache: classic only (Metal 4 archives disabled), as %s=1; "
@@ -1558,9 +2188,17 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                 std::fprintf(stderr, "%s: pipeline cache: %lu Metal 4 archives (%.1f MB) and %llu "
                              "classic pipelines in %zu keys (%.1f MB) in %s; D3DMetal %s, IR converter %s\n", log_prefix,
                              static_cast<unsigned long>(lookup_archives.count), classic_only ? 0.0 : bytes / 1e6,
-                             static_cast<unsigned long long>(classic_files), classic_index.size(), classic_bytes / 1e6,
+                             static_cast<unsigned long long>(found.pipelines), classic_index.size(), found.bytes / 1e6,
                              cache_directory.UTF8String, d3dmetal_uuid.empty() ? "unknown" : d3dmetal_uuid.c_str(),
                              converter_uuid.empty() ? "not found" : converter_uuid.c_str());
+                std::fprintf(stderr, "%s: pipeline cache: classic/ has %llu files, %llu of them batches; %llu leftovers "
+                             "removed; walked in %.2f s; %s\n", log_prefix, static_cast<unsigned long long>(found.files),
+                             static_cast<unsigned long long>(found.batches), static_cast<unsigned long long>(found.removed),
+                             walk_took,
+                             !writer_on      ? "lookups only"
+                             : compile_once  ? [NSString stringWithFormat:@"a miss is compiled once, %u to a batch",
+                                                                         batch_size].UTF8String
+                                             : "a miss is kept the old way, as _COMPILE_ONCE=0");
                 if (writer_on) empty_trash_later(pipelines);
             }
         }
@@ -1602,57 +2240,107 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
     }
 }
 
-/* Writes what was captured since the last archive, and says what Metal was asked for. */
+constexpr double kSweepAtEnd = 0.1;
+
+/* Writes what was captured since the last archive, and says what Metal was asked for.
+ *
+ * Everything has until `seconds` after the call; the Metal 4 write, before the manifest and
+ * the summary, until kWriteWaitAtEnd at most. The pool's batches go to be written first, so
+ * they are written while the Metal 4 write runs. A Metal 4 write still going after the summary
+ * gets the rest of kWriteWaitAtEnd, and the manifest is written again when it ends. Until
+ * 2026-12-15 the Metal 4 write came first with up to kWriteWaitAtEnd to itself: in a harness
+ * that ends as Wine does (SIGKILL 31/64 s after exit()) in the full mode, the process was
+ * killed in that wait, with no summary, the manifest of a running session and 88 of 600 classic
+ * pipelines left in batches (review). The worker passes 120 s, so its end is as before; the
+ * Rosetta plugin passes 0.1 s. */
 extern "C" void pbz_pipeline_cache_finish_within(const char *why, double seconds)
 {
-    /* On write_queue, after any write still going, so the end waits for it at most
-     * kWriteWaitAtEnd and never takes the write lock on the thread that ends the game. */
+    const dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC));
+    const dispatch_time_t metal4_deadline =
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(std::min(seconds, kWriteWaitAtEnd) * NSEC_PER_SEC));
+    const dispatch_time_t metal4_last = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kWriteWaitAtEnd * NSEC_PER_SEC));
+    if (cache_on && capture_group)
+        /* A batch takes tens of milliseconds (it only serializes), so most fit in the wait.
+         * One a thread still adds to is left. */
+        flush_batches(0);
+    /* On write_queue, after any write still going, so the end never takes the write lock on
+     * the thread that ends the game. */
+    dispatch_semaphore_t metal4 = nullptr;
+    bool metal4_done = true;
     if (@available(macOS 26.0, *))
         if (cache_on && writer_on && !classic_only && write_queue)
         {
             const std::string reason(why ? why : "the end");
-            dispatch_semaphore_t done = dispatch_semaphore_create(0);
+            metal4 = dispatch_semaphore_create(0);
             dispatch_async(write_queue, ^{
                 flush_serializers(reason.c_str(), 1, kGateWaitAtEnd);
-                dispatch_semaphore_signal(done);
+                dispatch_semaphore_signal(metal4);
             });
-            if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kWriteWaitAtEnd * NSEC_PER_SEC))))
-                std::fprintf(stderr, "%s: pipeline cache: still writing after %.0f s; the rest is left\n", log_prefix,
-                             kWriteWaitAtEnd);
-            dispatch_release(done);
+            metal4_done = !dispatch_semaphore_wait(metal4, metal4_deadline);
         }
     if (cache_on && capture_group)
     {
-        if (dispatch_group_wait(capture_group, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC))))
-            std::fprintf(stderr, "%s: pipeline cache: pipelines still being kept after %.1f s, left to the next start\n",
-                         log_prefix, seconds);
-        if (writer_on)
-        {
-            sweep();
-            write_manifest();
-        }
-        std::fprintf(stderr, "%s: pipeline cache: classic %llu made with archives, %llu compiled (%llu of them kept, "
-                     "%llu not for a backlog), %llu not keyed; %llu archives opened, at most %llu for one pipeline; "
-                     "Metal 4 %llu compiled through this cache, %llu of them in under 2 ms, %llu archives written; "
-                     "%.1f MB kept of a %llu MB cap, %llu not kept over it; %llu gpuarchiver folders removed\n",
-                     log_prefix, static_cast<unsigned long long>(classic_hits.load()),
-                     static_cast<unsigned long long>(classic_misses.load()),
-                     static_cast<unsigned long long>(classic_kept.load()),
-                     static_cast<unsigned long long>(capture_dropped.load()),
-                     static_cast<unsigned long long>(classic_unkeyed.load()),
-                     static_cast<unsigned long long>(classic_opened.load()),
-                     static_cast<unsigned long long>(classic_most.load()),
-                     static_cast<unsigned long long>(mtl4_ours.load()),
-                     static_cast<unsigned long long>(mtl4_quick.load()),
-                     static_cast<unsigned long long>(mtl4_flushes.load()), kept_bytes() / 1e6,
-                     static_cast<unsigned long long>(cap_bytes >> 20),
-                     static_cast<unsigned long long>(over_cap.load()),
-                     static_cast<unsigned long long>(swept.load()));
+        if (dispatch_group_wait(capture_group, deadline))
+            std::fprintf(stderr, "%s: pipeline cache: still writing after %.1f s (%llu pipelines in batches, %d the old "
+                         "way); they are compiled and kept another time\n", log_prefix, seconds,
+                         static_cast<unsigned long long>(batch_pending.load()), capture_backlog.load());
+        if (!metal4_done)
+            std::fprintf(stderr, "%s: pipeline cache: the end's Metal 4 write is still going; the summary comes "
+                         "before it\n", log_prefix);
+        /* The manifest and the summary before the sweep, which stops at kSweepAtEnd: the
+         * next start sweeps what is left. */
+        if (writer_on) write_manifest("cleanly");
+        say_summary("");
+        if (writer_on) sweep(up_now() + kSweepAtEnd);
     }
     CallTimer::pbz_report_pipeline_calls();
+    if (metal4)
+    {
+        if (!metal4_done)
+        {
+            metal4_done = !dispatch_semaphore_wait(metal4, metal4_last);
+            if (!metal4_done)
+                std::fprintf(stderr, "%s: pipeline cache: still writing after %.0f s; the rest is left\n", log_prefix,
+                             kWriteWaitAtEnd);
+            else if (writer_on)
+            {
+                write_manifest("cleanly");
+                std::fprintf(stderr, "%s: pipeline cache: the end's Metal 4 write ended after the summary; %llu "
+                             "archives written\n", log_prefix, static_cast<unsigned long long>(mtl4_flushes.load()));
+            }
+        }
+        /* The block holds its own reference (a block copied by dispatch retains it). */
+        dispatch_release(metal4);
+    }
 }
 
 extern "C" void pbz_pipeline_cache_finish(const char *why)
 {
     pbz_pipeline_cache_finish_within(why, 120);
+}
+
+/* Whether the cache is on in this process; plain loads, so a signal handler may ask. */
+extern "C" bool pbz_pipeline_cache_running()
+{
+    return cache_on && capture_group;
+}
+
+/* For an end that skips atexit: Wine's abort_process is _exit, which TerminateProcess on the
+ * process itself reaches (Unreal's forced exit is that call). No wait and no sweep; the
+ * work runs on another thread and the caller waits for it at most `seconds`, so an _exit
+ * from a signal handler that interrupted a lock holder cannot hang on it. */
+extern "C" void pbz_pipeline_cache_cut_off(const char *why, double seconds)
+{
+    if (!cache_on || !capture_group) return;
+    const std::string reason(why ? why : "the process ends without its end");
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);   /* not released: the block may outlive the wait */
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        std::fprintf(stderr, "%s: pipeline cache: %s; %llu pipelines in batches and %d waiting the old way are "
+                     "left\n", log_prefix, reason.c_str(), static_cast<unsigned long long>(batch_pending.load()),
+                     capture_backlog.load());
+        if (writer_on) write_manifest("cut off");
+        say_summary("");
+        dispatch_semaphore_signal(done);
+    });
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)));
 }

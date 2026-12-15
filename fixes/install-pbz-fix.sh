@@ -104,7 +104,7 @@
 # MGVF-SCOPE: prefix
 # MGVF-INSTRUCTIONS: pbz-instructions.md
 # MGVF-GAME: Phantom Blade Zero | PBZ.exe | platform/steam
-# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41428 runner on Rosetta the cache keeps the classic pipelines only and leaves Metal 4 alone (NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1): with the first version of the cache the game fell over twice while compiling there (2026-12-12). In that mode the game compiled, played and quit cleanly for PR 392's author, on Preview 41428 with its arm64 D3DMetal through their own CrossOver setup; it has not been played on NotProton's Rosetta side yet. Not on that runner's FEX side. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. There, by NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1), a DLL also keeps Wine's rescan of the raw input devices, which the game's own calls set off in its game thread about every two seconds, on a thread of its own; whether play as a whole is smoother was not measured. Under NotProton the runtime and the decoder go in by a row of the game's own, which NotProton applies at each start and which is laid down before Steam has the game; not played that way yet.
+# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41428 runner on Rosetta the cache keeps the classic pipelines only and leaves Metal 4 alone (NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1): with the first version of the cache the game fell over twice while compiling there (2026-12-12). In that mode the game compiled, played and quit cleanly for PR 392's author, on Preview 41428 with its arm64 D3DMetal through their own CrossOver setup. On NotProton's Rosetta side, with the mode's first build, the game compiled its shaders and quit with exit 0 in two sessions on 2026-12-15; this build, which compiles each pipeline once instead of twice, has not been played yet. Not on that runner's FEX side. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. There, by NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1), a DLL also keeps Wine's rescan of the raw input devices, which the game's own calls set off in its game thread about every two seconds, on a thread of its own; whether play as a whole is smoother was not measured. Under NotProton the runtime and the decoder go in by a row of the game's own, which NotProton applies at each start and which is laid down before Steam has the game; not played that way yet.
 # MGVF-LOG: rawinput-fix.log
 # MGVF-WAYS: folder plugin
 #
@@ -183,10 +183,12 @@ JOURNAL="$PFX/.mgf-pbz-launch-options.json"
 # Earlier builds of the plugin, any of which is replaced by the one beside this script: the
 # experiment's own build, the copy its install script signed ad hoc, the first build MacGameFix
 # signed (the experiment's code, shipped up to 2.1.0), the first signed build of the second version
-# (PR 393, 17f2040c...), and ad-hoc builds of the newer source (build-pbz-pipeline-cache.sh --out),
+# (PR 393, 17f2040c...), the signed build with the classic-only mode (a71f7ffa..., played in PBZ on
+# 41428 on 2026-12-15), and ad-hoc builds of the newer source (build-pbz-pipeline-cache.sh --out),
 # which are put in NotProton's plugins folder by hand to try them: before the classic-only mode
-# (364e4aad...) and with it.
-CACHE_EARLIER="389defc20850ff9fdc43cfc87b804f15c5243ef738202de559717bdd3229f1d6 0d19abb364a827508b695300bcb85ceafadcf916f210a4a9b9c662366c48b9a2 3747e2b589eb4e41b980b127372ff2d496dd84a46200a96d4bbc6afb3c33d937 364e4aadc8fb024f1e70a50606608c978deec6eb1f0e3108e3e3bc2e6d276083 17f2040cad5a0eb55a608625b641da17e6edfdaced5650e8c9b5188e441fd691 b36cd00aff20f0952e4eceb500684c8661c7a0489e78160eb697c761eb7b3d14"
+# (364e4aad...), with it (b36cd00a...), and compiling classic pipelines once (0bac9ca4...,
+# 2026-12-15, not played yet). Each ad-hoc build tried by hand goes in this list.
+CACHE_EARLIER="389defc20850ff9fdc43cfc87b804f15c5243ef738202de559717bdd3229f1d6 0d19abb364a827508b695300bcb85ceafadcf916f210a4a9b9c662366c48b9a2 3747e2b589eb4e41b980b127372ff2d496dd84a46200a96d4bbc6afb3c33d937 364e4aadc8fb024f1e70a50606608c978deec6eb1f0e3108e3e3bc2e6d276083 17f2040cad5a0eb55a608625b641da17e6edfdaced5650e8c9b5188e441fd691 b36cd00aff20f0952e4eceb500684c8661c7a0489e78160eb697c761eb7b3d14 a71f7ffacb416bc3e5eae1bf8448045182706900f0478d7506f9eb46f15e334c 0bac9ca41cd04787a9c99de2ec15ce0e806f62aca3f79b2a0850893d50b9d8d8"
 NOTPROTON=0
 if [ -n "$PFX" ] && { [ -f "$(dirname "$PFX")/notproton-build" ] || [ "$AHEAD" = 1 ]; } && [ -d "$NP_SUPPORT" ]; then NOTPROTON=1; fi
 
@@ -261,7 +263,10 @@ pbz_rows_setup() {
 # (CACHE_CLASSIC_ID=1 beside the switch) keeps the classic pipelines and leaves Metal 4 alone: in PR
 # 392's author's runs (an M5, macOS 27.2.1, Preview 41428 with its arm64 D3DMetal 4.0b4 through their
 # own CrossOver setup, not NotProton's Rosetta side) the game compiled, played and quit with exit 0
-# that way (pbz-pipeline-cache/ORIGIN.md). So on 41428 on Rosetta, with a library beside
+# that way (pbz-pipeline-cache/ORIGIN.md). On NotProton's 41428 Rosetta side, with the signed
+# classic-only build (a71f7ffa...), the game compiled and exited 0 in a cold and a warm session on
+# 2026-12-15 (M4 Max, macOS 27.3); the build that compiles each classic pipeline once has not been played. So on 41428
+# on Rosetta, with a library beside
 # this script that has the mode (its name is in the file), the cache goes on in classic-only mode.
 # On 41428's FEX side, or with a library that has no such mode, it stays off there, and an install
 # takes out a switch an earlier one put in. On 41303 the full mode, as before. Moving between the two

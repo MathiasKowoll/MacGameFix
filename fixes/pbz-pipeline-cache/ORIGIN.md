@@ -24,7 +24,11 @@ D3DMetal reads it, not the build. For example
 
 - `manifest.json`: schema 1, the plugin, exe, GPU, macOS version and build, D3DMetal's path
   and UUID, the IR converter's UUID, the arch, the mode (`full` or `classic only`), when the
-  folder was made and last used, and the bytes kept. Written as a temporary file and renamed, at start and when the game ends.
+  folder was made and last used, the bytes and classic pipelines kept, the batch size, and the
+  session: its pid, when it started, and how it ended (`running`, `cleanly`, or `cut off` by
+  `_exit`). Written as a temporary file and renamed: at start, every 30 s when a count moved,
+  and when the game ends. A start that finds `running` says the last session did not reach its
+  end. A start counts what is on disk, not what the manifest says.
 - `.inuse`: every process using the folder holds a shared `flock` on it for as long as it
   lives.
 - `archive-<pid>-<n>.bin`: what Metal 4's compiler captured, written every 2,000 pipelines
@@ -32,7 +36,11 @@ D3DMetal reads it, not the build. For example
 - While a file is written it is `<name>.part` (Metal's own temporary is a `<UUID>.metallib`),
   and `manifest.json.tmp-<pid>`. A start removes those of processes that are gone, and a
   `.metallib` once it is 10 minutes old; another process of the same exe may be writing.
-- `classic/<xx>/<key>-<pid>-<n>.bin`: one archive per pipeline made through the classic calls.
+- `classic/<xx>/batch-<pid>-<n>.bin`: up to 16 pipelines made through the classic calls, with
+  `batch-<pid>-<n>.keys` beside it, the keys it holds (one per line). A start files the `.bin`
+  under those keys, and removes a `.bin` or `.keys` left without the other by a process that is
+  gone. `classic/<xx>/<key>-<pid>-<n>.bin`: one pipeline, as written before 2026-12-15 and still
+  when a pipeline is kept the old way (below). Both kinds are read.
 
 At start the other folders of the same exe go to `pipelines/.trash/` (renamed, which is
 instant) and are deleted on a background thread: all but the most recently used one with a
@@ -89,7 +97,8 @@ with archives supplied.
 What that shows: on that setup, leaving Metal 4 alone avoided the stall and the compiler crashes,
 and the classic cache was used. What it does not show: how the game runs on NotProton's 41428
 Rosetta side, where D3DMetal is the x86_64 build inside the game, as this installer sets it up;
-that has not been played. It does not show how many compiles the classic archives saved, either:
+the game compiled and exited 0 there later, on 2026-12-15, with the signed classic-only build
+(a71f7ffa..., below). It does not show how many compiles the classic archives saved, either:
 Metal can still compile a pipeline it is given archives for, so the counter is of pipelines made
 with archives supplied. And it says nothing of this version's full mode on 41428, which keeps
 Metal 4 writes apart from compiles and has not been played there. Inferred, not measured: D3DMetal
@@ -146,7 +155,8 @@ was reached at start. `install-pbz-fix.sh` stopped switching the cache on for 41
 - **Classic captures run on two serial queues.** Past 4,096 waiting, new ones are dropped and
   counted (they are compiled and kept another time), so a Metal call that never returns cannot
   pile work up without end. The first version had no limit, and on 41303 it kept all 65,685 of
-  PBZ's pipelines in one start; with 256, half of a test harness's 600 were dropped.
+  PBZ's pipelines in one start; with 256, half of a test harness's 600 were dropped. (Since
+  2026-12-15 this is the fallback only; see the next section.)
 - **The gpuarchiver sweep** no longer waits for a capture that has been in Metal's hands for
   over 5 minutes, counted on a clock that stops while the Mac sleeps, and also runs after every
   Metal 4 write. The minute's margin stays, as other processes write to the same folders.
@@ -158,6 +168,90 @@ was reached at start. `install-pbz-fix.sh` stopped switching the cache on for 41
 For tests only, `NOTPROTON_ROSETTA_PIPELINE_CACHE_TEST_ROOT` (an absolute path) puts the whole
 cache in another folder, and `NOTPROTON_ROSETTA_PIPELINE_CACHE_FLUSH_EVERY` writes Metal 4
 archives every so many pipelines instead of 2,000.
+
+## Compiled once, and the end of a session (2026-12-15)
+
+Measured in PBZ that day by the main session (NotProton runner 41428, D3DMetal 4.0b4, Rosetta
+side, classic-only mode, M4 Max, macOS 27.3), with the build of the section above:
+
+- Cold start: the game compiled 28,356 classic pipelines in about 8 min 15 s. 14,616 were kept
+  (1.7 GB, about 129 KB each, one file each) and 13,740 were dropped at the backlog limit of
+  4,096. The two queues kept about 132 a minute, and wrote nothing at all from 08:32:26 to
+  08:34:45 while MTLCompilerService ran at about 1,200%. Exit 0, no exception, and no hang at
+  69-78% as with the first version.
+- Second start: 14,616 pipelines in 14,426 keys at start; the game reached its 68% in under
+  2 minutes, then compiled what had been dropped, and 4,898 more files were kept (19,514). The
+  backlog filled again. That session printed no summary and left the manifest of its start,
+  although the launcher stub NotProton waits for exited 0. 4,210 `gpuarchiver-*` folders were left.
+
+Why the writes were slow (a probe that day, outside Wine, `MTL_SHADER_CACHE_READ_ONLY=1` to stand
+in for Metal's full cache): adding a pipeline to an archive after it was made compiled it again
+(84 ms against 82 ms for the create, the same compiler CPU), on arm64 and under Rosetta. Metal
+keeps in its own cache what a create compiled, never what an add compiled. Adding first and then
+making the pipeline with that archive was a hit: 0.04-0.4 ms, no compiler CPU, with or without
+reflection, and the archive written afterwards was a hit in a new process. Inferred, not measured
+in the game: PBZ's captures compiled every pipeline a second time at utility QoS, behind the
+game's own compiles.
+
+So, from this version:
+
+- **A classic miss is compiled once**, on the calling thread: added to an open archive, then made
+  from it with D3DMetal's descriptor, options and reflection as they are, the archive added to its
+  `binaryArchives`. No `MTLPipelineOptionFailOnBinaryArchiveMiss` (heap corruption under Rosetta,
+  above). A thread takes an archive out of a pool and is the only one using it until it puts it
+  back; the pool's lock is held for the push or pop only, never around Metal. One shared archive
+  with its add under a lock ran 13.7 pipelines a second in the probe against 147-158 with no cache;
+  one archive per thread ran as fast as no cache.
+- **Up to 16 pipelines go to one file**, `batch-<pid>-<start>-<n>.bin` with its `.keys` (start:
+  the session's, in seconds, so a later session with the same pid cannot write over a batch). A
+  full archive, or one with nothing added for 3 s, goes to one of two serial queues, which only
+  serialize. In the probe a file of 1 pipeline opened in 4-5.5 ms, of 16 in 5.5-7.2 ms, of 256 in
+  38-107 ms, so not more. A lookup probe (16 threads, pipelines of about 148 KB, all hits) took
+  0.8 ms under Rosetta with files of 1, 2.4-2.5 ms with files of 4, 7.0 ms with files of 8 and
+  3.0-3.5 ms with files of 16 (arm64: 0.4, 0.6, 1.2 and 0.6-0.75 ms); why 8 is slower than 16 is not
+  known. The footprint peak was 7-12 MB for every size, so a file of 16 did not inflate 16 times
+  more (one of 2,000 took 3.7 GB on 2026-10-30). Inferred from those numbers: a warm start pays
+  about 2-3 ms more per file opened under Rosetta, for about 16 times fewer files.
+- **Today's way stays as the fallback**: when no archive can be made, an add fails, 64 batches are
+  open or 256 wait to be written, `NOTPROTON_ROSETTA_PIPELINE_CACHE_COMPILE_ONCE=0` is set, or the
+  first 64 pipelines compiled once were mostly not made from their archive in under 10 ms (Metal
+  compiled them again on the calling thread). Then the pipeline is made as asked and kept later,
+  one file each, as before. A make from the archive that fails is made again as asked, and its
+  key is taken out of the batch, so the batch is never opened for it (review, 2026-12-15: filed
+  under that key, the lookups of later sessions would have made it with the batch and failed).
+- **A lookup whose make with the archives fails is made again as asked.** Until then it returned
+  the failure, on the reasoning that the same call without archives would fail too; the fallback
+  above shows that is not certain, and a file on disk must never cost the game a pipeline.
+- **A pipeline made with archives that took 10 ms or more is kept again**, the old way: Metal
+  compiled it, as the archives did not hold it. The key leaves out function constants and
+  pipeline state, so a second pipeline of the same functions (PBZ started its second session with
+  14,616 pipelines in 14,426 keys) was compiled at every start and never kept. If more than half
+  of the pipelines made with archives are that slow by the 64th kept again, slowness is not taken
+  for a compile for the rest of the session.
+- **The cap counts what waits to be written**, at the mean size kept so far.
+- **A checkpoint every 30 s** sweeps the `gpuarchiver-*` folders (which also go every 4 archives
+  let go) and, when a count moved, writes the manifest and a `so far:` line with the summary's counts.
+- **The end** hands the pool's batches to the queues, waits 0.1 s, writes the manifest and the
+  summary, then sweeps for at most 0.1 s. wineserver sends SIGKILL 31/64 s after a process that
+  calls `exit()` closed its socket, and every atexit handler shares that time (probe B, from
+  Wine's `server/process.c`). The old end waited 0.3 s and swept without a limit. In the full
+  mode the end's Metal 4 write starts after the batches are handed over and gets the same 0.1 s
+  before the summary; it may go on up to 30 s after it, and the manifest is written again if it
+  ends. Before, it had up to 30 s before anything else: in a harness that ends as Wine does, in
+  the full mode, the process was killed in that wait with no summary, the manifest of a running
+  session, and 88 of 600 classic pipelines left in batches (review, 2026-12-15).
+- **`_exit` is interposed** in the Rosetta plugin, for the process that started the cache only:
+  TerminateProcess on itself ends a Wine process by `_exit`, which runs no atexit handler. It writes
+  the manifest (`cut off`) and the summary on another thread and waits at most 0.2 s. Which end
+  PBZ's second session took is not known; the next session's log will say. A thread wineserver
+  kills (SIGQUIT) reaches `_exit` from Wine's signal handler, through `abort_thread`, which blocks
+  SIGQUIT first; `NtTerminateProcess` on itself does not. So with SIGQUIT blocked it writes one
+  line with `write` and does nothing else. In a review harness that kills threads as Wine does,
+  with malloc busy on every thread, the work on that path turned more of those ends into crashes:
+  47 of 150 clean exits under Rosetta, against 116 of 150 without the cache.
+- **A start counts classic/ with readdir and fstatat** (0.04-0.07 s over 19,514 files, against
+  1.06-1.88 s for NSDirectoryEnumerator, probe B), inside D3DMetal's first device call.
+- The manifest's `created` was the time of each write in a folder's first session; fixed.
 
 ## Tested outside the game
 
@@ -212,6 +306,73 @@ The full mode, run again after the change (one cold and one warm run per arch, w
 pipelines): exit 0, 27 writes a run, no failed write; the warm runs had 2,584 (arm64) and 2,574
 (x86_64) of 3,000 Metal 4 pipelines in under 2 ms and all 600 classic ones made with archives. Its
 manifest said `full`.
+
+On 2026-12-15, the compiled-once build, same Mac, with a harness of its own
+(`session-work/cache-research/compile-once/harness/`): the stand-in makes 1,200 classic pipelines on
+16 threads, a quarter of them render pipelines and an eighth of the compute ones with reflection,
+with `_WRITE_ANY=1`, classic-only, and `MTL_SHADER_CACHE_READ_ONLY=1` for a full Metal cache unless
+said. The compiler CPU is that of the MTLCompilerService processes the run started, from `ps`:
+
+| per arch, cold run | no cache | before (b36cd00a) | compiled once |
+|---|---|---|---|
+| ms per pipeline, as the game sees it | 5.6-6.7 | 6.1-6.3 | 8.5-10.8 |
+| compiler CPU, compiles done / 20 s later | 6.0 / 6.0 s | 6.4-6.6 / 16.1-16.7 s | 8.0-8.6 / 8.9-9.4 s |
+| files kept | — | 1,200 | 79-83 |
+| `gpuarchiver-*` left at exit | 0 | 1,200 | 79-83 |
+
+- Before, every pipeline was compiled twice: the captures' CPU came after the game's compiles.
+  Compiled once, about 2-4 ms more per pipeline on the calling thread (the probe: an add costs a
+  create plus 2-3 ms) and no second compile. Inferred, not measured: for PBZ's pipelines, which
+  take far longer to compile, those milliseconds weigh little.
+- In 18 compiled-once cold runs (both arches, with and without a writable Metal cache, classic
+  only and full mode) every pipeline was made from its batch in under 10 ms (0.01-0.03 ms), none
+  failed, none went the old way, and every one was kept. Every warm run made all of them with the
+  archives and compiled none (compiler CPU 0.0 s); a lookup took 0.54-0.60 ms on arm64 and
+  1.33-1.83 ms under Rosetta, against 0.39-0.47 and 0.68-0.93 ms with files of one.
+- `_COMPILE_ONCE=0` behaved as before (1,200 files, compiler CPU 15.6-17.2 s).
+- The full mode, cold and warm per arch, writes every 100 pipelines: 27 Metal 4 writes a run, none
+  failed, 2,568-2,584 of 3,000 Metal 4 pipelines under 2 ms on the warm runs, as before.
+- Ends, each followed by a normal run in the same folder: SIGKILL in the middle of the compiles
+  (2 threads, after 2 s), SIGKILL 36 s in, `_exit` 5 s after the compiles, and `exit()` with a
+  SIGKILL 31/64 s later (as wineserver), 0 s and 5 s after the compiles. Every next start counted
+  what was on disk, kept every pipeline it compiled, and compiled none it had found. After either
+  SIGKILL it said the last session did not reach its end; after 36 s its manifest was from the
+  checkpoint 30-31 s in, with a `so far:` line in the log. `_exit` printed its line and the summary
+  and left the manifest `cut off`. The Wine-style ends printed the summary; 0 s after the compiles,
+  416-432 of 1,200 pipelines were still in batches after the 0.1 s wait and were compiled and kept
+  by the next run. 5 s after, nothing was left.
+- Not tested: the check that turns compiling once off (no harness makes Metal miss the archive),
+  the batch limits, a failing add, and D3DMetal's own descriptors, which only the game has.
+
+After a review the same day (the fixes above: a failed make leaves its batch, a failed lookup is
+made again, slow lookups are kept again, the batch names, the end's order and `_exit` with
+SIGQUIT blocked), the build 0bac9ca4... ran the same harness on both arches: classic-only,
+full mode and `_COMPILE_ONCE=0`, cold and warm, and every end above with a next run, plus a
+full-mode Wine-style end 0 s and 5 s after the compiles.
+
+- Every run exited 0 (the SIGKILL runs 137). Cold runs: 8.4-11.6 ms per pipeline, every one made
+  from its batch in under 10 ms, all kept in 80-84 files. Warm runs: all hits, compiler CPU 0.0 s
+  in classic-only, 0.52-0.58 ms per pipeline on arm64 (one run 1.17) and 1.39-1.46 ms under Rosetta.
+- Full mode: 27 Metal 4 writes a run, none failed; 2,577-2,584 of 3,000 Metal 4 pipelines under
+  2 ms on warm runs. The Wine-style end 0 s after the compiles now printed the summary, and the
+  next start did not report an unfinished session; 416-432 of 600 classic pipelines were written in the 0.1 s and the next
+  run compiled and kept the rest. 5 s after the compiles, all 600.
+- A variant test: 400 classic pipelines with heavy fragment functions (render ones 37-40 ms to
+  compile), then twice with the same render functions in RGBA16F instead of BGRA8 (same keys).
+  The first variant run kept all 100 again (compiler CPU 6.6-6.7 s); the second compiled none
+  (0.0 s), 0.75 ms (arm64) and 1.70 ms (Rosetta) per pipeline. With the check at one in 8 it
+  turned itself off after 64 and the next run still compiled 36. Harness pipelines that compile
+  in under 10 ms are not caught: with the light functions 16-17 of 300 variants were kept a run.
+  One Wine-style next run under Rosetta kept 1 pipeline again that was a hit, a slow make by
+  chance (1,201 pipelines on disk after it).
+- `_exit` with SIGQUIT blocked, in the review's harness that kills threads as Wine does (150 runs
+  each, cache on / off): 121 / 107 clean exits under Rosetta, 142 / 147 on arm64. Before the
+  change the review counted 47 / 116 and 134 / 145. A plain `_exit` still writes its line, the
+  summary and the manifest `cut off`.
+- `_COMPILE_ONCE=0` behaved as before: 1,200 files, compiler CPU 16.7-16.8 s.
+- Not tested: a make from a batch that fails, and a lookup whose make with archives fails, which
+  no harness causes.
+
 
 ## Where it comes from
 
