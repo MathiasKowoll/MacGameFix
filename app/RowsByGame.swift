@@ -376,7 +376,8 @@ enum LaunchRows {
             let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
             guard parts.count == 2, let eq = parts[1].firstIndex(of: "=") else { continue }
             let key = String(parts[1][..<eq]), value = String(parts[1][parts[1].index(after: eq)...])
-            guard value != "0", let name = name(key, value, labels) else { continue }
+            // A row switched off is 0, but the fans row switched on is 0 as well.
+            guard value != "0" || key.hasSuffix("MGF_FANS"), let name = name(key, value, labels) else { continue }
             if out[parts[0], default: []].contains(name) { continue }
             out[parts[0], default: []].append(name)
         }
@@ -391,7 +392,10 @@ enum LaunchRows {
         case RayTracingRow.id: return "Ray tracing off"
         case DriverVersionRow.id: return "NVIDIA driver version"
         case EveryGameRows.id: return "Engine fixes"
-        case "NOTPROTON_MGF_FANS": return "Max fan speed"
+        // The fans row: "Leave the fans to macOS" writes 0 (helper version 5), the old "Max fan
+        // speed" 1. For a recomp the panel writes the row's env line, MGF_FANS=0.
+        case "NOTPROTON_MGF_FANS": return value == "0" ? "Leave the fans to macOS" : "Max fan speed"
+        case "MGF_FANS" where value == "0": return "Leave the fans to macOS"
         default: break
         }
         if let label = labels[key] { return label }

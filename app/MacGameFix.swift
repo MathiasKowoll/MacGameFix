@@ -113,6 +113,10 @@ final class Model: ObservableObject {
     /// wrong the last time it was installed or removed.
     @Published var fansState = Fans.state()
     @Published var fansLine = Fans.lastLine()
+    /// The helper in place forces the fans only for a game that asks (before version 5), or it is
+    /// there on a Mac with no fans, to be offered for removal.
+    @Published var fansOldRule = false
+    @Published var fansPresent = Fans.present
     @Published var fansError = ""
     /// The NotProton plugins MacGameFix carries (NotProtonPlugins.swift): how each stands, nil
     /// when there is no NotProton, and what the last install or update did.
@@ -472,6 +476,8 @@ final class Model: ObservableObject {
 
     /// The fan helper, installed (or brought up to date) or removed: macOS asks for the password.
     func setFans(_ on: Bool) {
+        // Enabled once, from anywhere: the offer above the tabs does not come back.
+        if on { dismissFansOffer() }
         busy = true
         Task {
             let error = await Task.detached { Fans.change(install: on) }.value
@@ -485,6 +491,22 @@ final class Model: ObservableObject {
     func refreshFans() {
         fansState = Fans.state()
         fansLine = Fans.lastLine()
+        fansPresent = Fans.present
+        fansOldRule = fansPresent && (Fans.version(of: Fans.installed) ?? 0) < Fans.everyGameVersion
+        // A helper an earlier MacGameFix installed counts as enabled: no offer for it.
+        if fansPresent && !settings.fansOfferOff { dismissFansOffer() }
+    }
+
+    /// Whether the one-time offer above the tabs shows: a Mac with fans, no helper, and the offer
+    /// neither sent away nor taken (the user, 2026-12-14).
+    var fansOffer: Bool {
+        fansState == .absent && (Fans.fanCount ?? 0) > 0 && !settings.fansOfferOff
+    }
+
+    func dismissFansOffer() {
+        settings.fansOfferOff = true
+        saveSettings()
+        objectWillChange.send()
     }
 
     func refreshPlugins() {
@@ -2220,6 +2242,7 @@ struct ContentView: View {
             if model.hasBanner { UpdateBanner(model: model) }
             if !model.behind.isEmpty { FixesBanner(model: model) }
             if model.pluginsNotice { PluginsBanner(model: model) }
+            if model.fansOffer { FansBanner(model: model) }
             TabView(selection: $model.tab) {
                 GamesView(model: model).padding(.top, 6)
                     .tabItem { Text("Games") }.tag(AppTab.games)
@@ -2914,6 +2937,33 @@ struct PluginsBanner: View {
                 Text(model.pluginsLine).font(.appNote).foregroundStyle(.secondary)
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .font(.appCallout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// The fans at full speed for every game, offered once above the tabs on a Mac with fans and no
+/// helper (the user, 2026-12-14): installing it needs the password, so "every game" begins only
+/// when the person says so. Not Now and Enable… both send it away for good; Improvements › Fans
+/// keeps the switch.
+struct FansBanner: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "fan.fill").foregroundStyle(.tint)
+            Text("Fans at full speed for every game").lineLimit(2)
+            Spacer()
+            Button("Not Now") { model.dismissFansOffer() }
+                .help("Hides this notice. The switch stays in Improvements, Fans.")
+            // To Improvements › Fans, where the install says how it went.
+            Button("Enable…") { model.tab = .improvements; model.setFans(true) }
+                .disabled(model.busy)
+                .help("Installs a small helper that turns the fans to their maximum while any game NotProton runs is open, "
+                      + "so macOS does not slow the chip while it heats. macOS asks for your password.")
         }
         .font(.appCallout)
         .padding(.horizontal, 12)
@@ -3761,31 +3811,43 @@ struct EngineView: View {
 
 
             Section {
-                // The switch turns the function on, which is the helper installed; a game is switched in
-                // NotProton. Its words were "Run the fans at full speed for the games that ask", which read
-                // as the games' own switch, and said neither that NotProton's option needs it nor what it
-                // puts on the Mac (the user, 2026-11-28).
-                Toggle("Enable Fans at full speed", isOn: Binding(
-                    get: { model.fansState != .absent }, set: { model.setFans($0) }))
-                    .disabled(model.busy)
-                    .help("Installs a small helper that turns both fans to their maximum when a game that asks for it "
-                          + "starts, and hands them back to macOS when it closes. A game asks with \"Max fan speed\" "
-                          + "switched on in its NotProton options (MGF_FANS=max in its Steam launch options does the same). "
-                          + "macOS asks for your password, because only an administrator can set "
-                          + "the fans. It can only raise them.")
-                Text("Needed for the Max fan speed option in NotProton: without it, the option is not offered. "
-                     + "It installs a helper that runs as administrator from the Mac's start, in "
-                     + "/Library/PrivilegedHelperTools with its LaunchDaemon, and the option in NotProton. "
-                     + "macOS asks for your password. Off removes them.")
-                    .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if model.fansState == .outdated {
-                    LabeledContent("This MacGameFix carries a newer helper") {
-                        Button("Update…") { model.setFans(true) }.disabled(model.busy)
+                if model.fansState == .noFans {
+                    // A MacBook Air: nothing to switch (the user, 2026-12-14).
+                    Text("This Mac has no fans: macOS cools it by slowing the chip. Nothing to install.")
+                        .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if model.fansPresent {
+                        LabeledContent("A fan helper is installed, with nothing to do here") {
+                            Button("Remove…") { model.setFans(false) }.disabled(model.busy)
+                        }
                     }
-                    .foregroundStyle(.orange)
-                }
-                if model.fansState != .absent && !model.fansLine.isEmpty {
-                    Text(model.fansLine).font(.appNote).foregroundStyle(.secondary)
+                } else {
+                    // The switch turns the function on, which is the helper installed. Its words were "Run
+                    // the fans at full speed for the games that ask", which read as the games' own switch
+                    // (the user, 2026-11-28). From helper version 5 every game has the fans, and a game is
+                    // left to macOS in NotProton (the user, 2026-12-14).
+                    Toggle("Enable Fans at full speed", isOn: Binding(
+                        get: { model.fansState != .absent }, set: { model.setFans($0) }))
+                        .disabled(model.busy)
+                        .help("Installs a small helper that turns the fans to their maximum while any game NotProton runs "
+                              + "is open, and back to automatic when it closes. macOS asks for your password, because "
+                              + "only an administrator can set the fans. It can only raise them.")
+                    Text("Runs the fans at full speed for every game NotProton runs, recomps included. It installs a "
+                         + "helper that runs as administrator from the Mac's start, in /Library/PrivilegedHelperTools "
+                         + "with its LaunchDaemon. macOS asks for your password. Off removes it.")
+                        .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if model.fansState == .outdated {
+                        LabeledContent("This MacGameFix carries a newer helper") {
+                            Button("Update…") { model.setFans(true) }.disabled(model.busy)
+                        }
+                        .foregroundStyle(.orange)
+                        if model.fansOldRule {
+                            Text("Until it is updated, the fans run at full speed only for the games with Max fan speed switched on.")
+                                .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if model.fansState != .absent && !model.fansLine.isEmpty {
+                        Text(model.fansLine).font(.appNote).foregroundStyle(.secondary)
+                    }
                 }
                 if !model.fansError.isEmpty {
                     Text(model.fansError).font(.appNote).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -3793,10 +3855,12 @@ struct EngineView: View {
             } header: {
                 ImprovementHeader(symbol: "fan", title: "Fans",
                                   summary: "macOS raises the fans about a minute late; by then it has cut the processor to less than half its speed. With the fans already turning, it does not.",
-                                  count: model.fansState == .absent ? "Off" : "On")
+                                  count: model.fansState == .noFans ? "—" : model.fansState == .absent ? "Off" : "On")
             } footer: {
-                Text("Once enabled, turn it on for each game in NotProton's options for that game, under MacGameFix / Performance: Max fan speed. A game that runs hot can also be shown fewer processors there. For the games NotProton runs. Apple silicon only.")
-                    .font(.appNote).foregroundStyle(.secondary)
+                if model.fansState != .noFans {
+                    Text("To leave one game to macOS, switch on \"Leave the fans to macOS\" in its NotProton options, under MacGameFix / Performance. Apple silicon Macs with fans only.")
+                        .font(.appNote).foregroundStyle(.secondary)
+                }
             }
 
             Section {

@@ -2,7 +2,7 @@
 
 What MacGameFix does for the games NotProton runs: the fans, the rows it keeps for every game, its plugins, the shaders, a mod installer in a game's prefix, and Game Mode.
 
-## Fans at full speed for the games that ask
+## Fans at full speed for every game
 
 macOS raises the fans about a minute after a game starts to load its world. By
 then the chip is at 73-78 °C, and the kernel's power manager sets a thermal power
@@ -13,16 +13,19 @@ logs it once a second
 (`log show --predicate 'process == "kernel" AND eventMessage CONTAINS "Thermal Budget"'`).
 
 With **Improvements › Fans › Enable Fans at full speed** on, MacGameFix installs a
-small helper that turns both fans to their maximum when a game that asks for it
-starts, and hands them back to macOS when it closes. The switch turns the
-function on, and each game is switched in NotProton: its *Fans at full speed*
-option needs the helper, and is not offered without. What it puts on the Mac, with your password: the helper in
+small helper that turns the fans to their maximum while any game NotProton runs
+is open, recomps included, and hands them back to macOS when it closes. On a Mac
+with fans and no helper, the window offers it once above the tabs: **Enable…**
+installs it, **Not Now** hides the offer for good, and the switch stays in
+Improvements. What it puts on the Mac, with your password: the helper in
 `/Library/PrivilegedHelperTools/io.github.macgamefix.fans`, which runs as
 administrator; `/Library/LaunchDaemons/io.github.macgamefix.fans.plist`, which
-starts it with the Mac; and the option's row in NotProton's plugins folder. Off
-removes the three; the helper's log, `/var/log/io.github.macgamefix.fans.log`,
-stays. Measured on 2026-11-14 with Forza Horizon 6 on a MacBook
-Pro M4 Max, under NotProton:
+starts it with the Mac; and the row **Leave the fans to macOS** in NotProton's
+plugins folder. Off removes the three; the helper's log,
+`/var/log/io.github.macgamefix.fans.log`, stays. Turn it off before you delete
+MacGameFix: only the app can remove the helper, and a helper left behind keeps
+running the fans at full speed for every game. Measured on 2026-11-14 with Forza
+Horizon 6 on a MacBook Pro M4 Max, under NotProton:
 
 | | Fans as macOS runs them | Fans at full speed from launch |
 | --- | --- | --- |
@@ -39,25 +42,43 @@ run each, standing still. The fans are loud at their maximum.
 The helper is a LaunchDaemon, `/Library/PrivilegedHelperTools/io.github.macgamefix.fans`,
 because only root can set the fans; macOS asks for your password when the switch
 installs or removes it. It can only raise the fans, and puts them back to
-automatic when no such game is running, when it is stopped, and when it is
-removed. Apple silicon only.
+automatic when no game is running, when it is stopped, and when it is removed.
+If one fan refuses the forced mode, every fan goes back to automatic, so none is
+left forced until the Mac restarts. Apple silicon Macs with fans only.
 
-A game asks for the fans with the row **Fans at full speed** switched on in its
-NotProton options, under MacGameFix / Performance; this is for the games
-NotProton runs. MacGameFix puts the row into NotProton's plugins folder
-(`mgf-fans.conf`); switched on for a game it writes `NOTPROTON_MGF_FANS=1` into
-that game's launch options, which the helper (version 2 or later) reads. The
-fans start within a few seconds of the game's launch. In a NotProton whose
-panel does not list such rows, `MGF_FANS=max` in the game's launch options in
-Steam, before `%command%`, asks the same. The Improvements tab no longer shows
-the variables to type: both it and the processor count are NotProton rows.
+Every game counts from helper version 5 (2026-12-14): each game Steam starts
+through a compatibility tool, Steam's own games and shortcuts alike, and each
+recomp listed in `nsr_proton/games.conf`, also one opened from the Finder. The
+fans start within a few seconds of the game's launch. A launcher that stays
+open, as a shortcut to another store's launcher may, keeps them at full speed
+while it is open. Games in CrossOver's bottles and Steam's native Mac games are
+not counted: no compatibility tool starts them.
 
-Either works for any game NotProton starts, also when the launch options put a
+To leave one game to macOS, switch on **Leave the fans to macOS** in its
+NotProton options, under MacGameFix / Performance. MacGameFix puts the row into
+NotProton's plugins folder (`mgf-fans.conf`); switched on for a game it writes
+`NOTPROTON_MGF_FANS=0` into that game's launch options, which the helper reads
+from NotProton's log. `MGF_FANS=0` in the game's launch options in Steam, before
+`%command%`, does the same. When a line carries both `=0` and `=1`, `=0` wins.
+`MGF_FANS=max` and `NOTPROTON_MGF_FANS=1`, which a game needed before, are no
+longer needed, and do no harm where they are left.
+
+The row is written only once the helper in place is version 5 or later. With an
+older helper the row stays **Max fan speed**, which writes `NOTPROTON_MGF_FANS=1`,
+because that helper only runs the fans for a game that asks. **Improvements ›
+Fans** offers the update when the installed helper is older.
+
+Both work for any game NotProton starts, also when the launch options put a
 script of their own before `%command%` and that script starts something else in
-the game's place, as a mod launcher's does. That takes the helper at version 3:
-an earlier one looked for the program being run in the line NotProton logged,
-found another name there, and left the fans alone. **Improvements › Fans**
-offers the update when the installed helper is older.
+the game's place, as a mod launcher's does: the line NotProton logged when the
+game's script started decides, not the program's name.
+
+A Mac with no fans, such as a MacBook Air, gets no switch: Improvements says
+"This Mac has no fans: macOS cools it by slowing the chip. Nothing to install."
+The helper refuses to install there (it exits with 3), the agent writes no row,
+and the one-time offer is not shown. A helper already there, as one brought over
+by Migration Assistant, is offered for removal. On a Mac with one fan, only that
+fan is set.
 
 The fans raise what the Mac can shed; they do not lower what a game draws. A
 game that drew about 96 W uncapped was cut all the same after 2 min 40 s. With
@@ -109,13 +130,14 @@ NotProton's own rows are not shown for a tool that is not its own.
   start took 597 s and the next 8.7 s (2026-12-08). Off compiles them at every
   start, for when a cached shader is suspected. Only ports whose runtime has
   the cache read it (Detroit, from Recomp-Framework's detroit-port branch).
-- **Max fan speed** (`mgf-fans.conf`, in MacGameFix / Performance, with the fan
-  helper in place): names NotProton's Rosetta and FEX tools and `nsr_proton`.
-  For a recomp the panel writes the row's env line, `MGF_FANS=max`. The helper
-  (version 4) finds the port's own process by `nsr_proton/games.conf`, as the
-  tool's `run` becomes the app. It counts only a launch line of NotProton's log
-  stamped near the port's start, handing `nsr_proton` a Windows program that
-  game's glob names: a port opened from the Finder never asks.
+- **Leave the fans to macOS** (`mgf-fans.conf`, in MacGameFix / Performance,
+  with the fan helper in place): names NotProton's Rosetta and FEX tools and
+  `nsr_proton`. For a recomp the panel writes the row's env line, `MGF_FANS=0`.
+  The helper (version 5) finds the port's own process by
+  `nsr_proton/games.conf`, as the tool's `run` becomes the app, and runs the
+  fans at full speed for it, also when the port is opened from the Finder. Only
+  a launch line of NotProton's log stamped near the port's start, handing
+  `nsr_proton` a Windows program that game's glob names, can leave it to macOS.
 
 A port shows the HUD with everything unless a game's row says otherwise. For a
 tool that is not its own, NotProton's panel writes a row's variable without
@@ -547,7 +569,7 @@ this repository names the game by its Steam app:
 The other rows name no game. NotProton allows neither field on a row with a
 type, which **Processors the game sees**, **Frame rate cap**, **Play opens**
 and **Mod profile** have. **Start through the mod tool** is a way to start a
-game, not a fix, and **Fans at full speed** is for whichever game runs hot. The
+game, not a fix, and **Leave the fans to macOS** is for whichever game is too loud. The
 **Unreal video**, **D3DMetal freeze** and **D3DMetal video crash** rows are for
 games this repository names by title only, or does not name: no Steam app was
 guessed for them. Engine fixes, Xbox sign-in window and the two Rosetta rows
