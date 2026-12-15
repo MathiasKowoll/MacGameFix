@@ -367,13 +367,13 @@ Below the rows:
 - For each kept game whose folder is gone: "<name>: folder gone" in orange, with a **"Stop Keeping It"** button that removes the game from the kept list (2118-2124).
 
 **"Fans"** (Improvements tab)
-- Header: fan symbol, "Fans", "macOS raises the fans about a minute late; by then it has cut the processor to less than half its speed. With the fans already turning, it does not.", and "On" or "Off" ("—" on a Mac with no fans).
+- Header: fan symbol, "Fans", "macOS raises the fans about a minute late; by then it has cut the processor to less than half its speed. With the fans already turning, it does not.", and "On" or "Off". On a Mac with no fans the summary is "Fans at full speed while a game runs, on a Mac that has them." and the count "—".
 - Toggle **"Enable Fans at full speed"** (default off): it turns the fans at full speed on for every game NotProton runs (helper version 5; the user, 2026-12-14). Under it, always: "Runs the fans at full speed for every game NotProton runs, recomps included. It installs a helper that runs as administrator from the Mac's start, in /Library/PrivilegedHelperTools with its LaunchDaemon. macOS asks for your password. Off removes it." On installs the helper and off removes it; either way macOS shows its own password prompt ("MacGameFix installs the helper that runs the fans at full speed while a game runs.", or "removes"), and cancelling it changes nothing. Disabled while the app is busy.
   - Tooltip: "Installs a small helper that turns the fans to their maximum while any game NotProton runs is open, and back to automatic when it closes. macOS asks for your password, because only an administrator can set the fans. It can only raise them."
 - **"This MacGameFix carries a newer helper"** with **"Update…"**, in orange, when the installed helper's version is older than the one in the app (the helper answers `--version`; another build of the same version is left alone). Below it, with a helper older than version 5: "Until it is updated, the fans run at full speed only for the games with Max fan speed switched on."
 - With the helper in place, its last log line when there is one ("a game is running: full speed on", "no game wants full speed: automatic").
 - An error from installing or removing, in red.
-- Footer: "To leave one game to macOS, switch on "Leave the fans to macOS" in its NotProton options, under MacGameFix / Performance. Apple silicon Macs with fans only." Until 2026-12-14 it said to turn on Max fan speed for each game. The two lines that gave the variables to type (`MGF_FANS=max`, `NOTPROTON_ENV_WINENCPU=8`) went on 2026-11-28: both are NotProton rows now.
+- Footer: "To leave one game to macOS, switch on "Leave the fans to macOS" in its NotProton options, under MacGameFix / Performance. Apple silicon Macs with fans only." With no helper in place, or a helper of version 4 (whose row is still Max fan speed), only "Apple silicon Macs with fans only."; on a Mac with no fans, no footer. Until 2026-12-14 it said to turn on Max fan speed for each game. The two lines that gave the variables to type (`MGF_FANS=max`, `NOTPROTON_ENV_WINENCPU=8`) went on 2026-11-28: both are NotProton rows now.
 - On a Mac with no fans (the bundled helper's `--fans` says `fans: 0`; `--fans-state` prints `nofans`): no switch and no footer, only "This Mac has no fans: macOS cools it by slowing the chip. Nothing to install." If a helper is installed there anyway: "A fan helper is installed, with nothing to do here" with **"Remove…"**.
 
 **"Shaders"** (Improvements tab, after Fans)
@@ -419,7 +419,7 @@ Below the rows:
 - Fan symbol, "Fans at full speed for every game", **"Not Now"** and **"Enable…"**.
 - **"Not Now"** hides it for good. Tooltip: "Hides this notice. The switch stays in Improvements, Fans."
 - **"Enable…"** opens Improvements and installs the helper, as the Fans switch does; macOS asks for the password. Tooltip: "Installs a small helper that turns the fans to their maximum while any game NotProton runs is open, so macOS does not slow the chip while it heats. macOS asks for your password."
-- Either button, or a helper found in place, records `fansOfferOff` in `automatic.json`, and it does not come back, also after the helper is removed.
+- **"Not Now"**, or a helper found in place (after **"Enable…"** or the switch installed it, or one an earlier MacGameFix installed), records `fansOfferOff` in `automatic.json`, and it does not come back, also after the helper is removed. A cancelled password prompt or a failed install leaves the offer there.
 
 **"Recent"**. Only shown when the agent has recorded events (2169-2185).
 - Up to 5 of the newest events, as "<game>: <message>" (orange if it failed), with the abbreviated date.

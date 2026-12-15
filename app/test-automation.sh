@@ -2113,7 +2113,7 @@ FHOME="$(cd "$T" && pwd -P)/fanhome"
 FTOOL="$FHOME/Library/Application Support/Steam/compatibilitytools.d/NotProton"
 FLOG="$FHOME/Library/Application Support/notproton/notproton.log"
 mkdir -p "$FTOOL" "$(dirname "$FLOG")" "$FHOME/games"; : > "$FLOG"
-smc() { printf "$1" > "$FS"; rm -f "$FS.writes" "$FS.forced"; }
+smc() { printf "$1" > "$FS"; rm -f "$FS.writes" "$FS.forced" "$FS.refused"; }
 smc2() { smc 'FNum ui8 2\nF0Md ui8 0 locked\nF1Md ui8 0 locked\nF0Mx flt 5777\nF1Mx flt 5777\nF0Tg flt 0\nF1Tg flt 0\nFtst ui8 0\n'; }
 once() { MGF_FANS_HOME="$FHOME" "$FH" --once 2>&1; }
 # A game as Steam starts it through a compatibility tool: NotProton's launch line, with the variables
@@ -2157,9 +2157,22 @@ check 'out="$(once)"; has "$out" "full speed on" && [ "$(cat "$FS.writes")" = "$
 # A Mac whose SMC names the mode F<i>md, as Stats reads it where F0md exists.
 smc 'FNum ui8 2\nF0md ui8 0\nF1md ui8 0\nF0Mx flt 5777\nF1Mx flt 5777\nF0Tg flt 0\nF1Tg flt 0\n'
 check '[ "$("$FH" --fans)" = "fans: 2, mode key: md" ] && out="$(once)" && has "$out" "full speed on" && /usr/bin/grep -qx "F0md ui8 1" "$FS" && /usr/bin/grep -qx "F1md ui8 1" "$FS" && out="$(once)" && ! has "$out" "taken back"' "a lowercase mode key (F0md) is found and used, and its forced mode is not read as taken back"
+closed
+check 'out="$(once)"; has "$out" "no game wants full speed: automatic" && /usr/bin/grep -qx "F0md ui8 0" "$FS" && /usr/bin/grep -qx "F1md ui8 0" "$FS" && [ ! -e "$FS.forced" ]' "and when the game closes, the fans go back to automatic through the same lowercase key"
+# A game with no NotProton log at all (deleted, or not written yet) has the fans too.
+rm -f "$FLOG"; smc2
+playing "Fan Game/game.exe"; rm -f "$FLOG"
+check 'out="$(once)"; has "$out" "a game is running: full speed on" && [ -e "$FS.forced" ]' "a game counts when there is no NotProton log at all"
+closed; once >/dev/null; : > "$FLOG"
+playing "Fan Game/game.exe"
 # One fan refuses its forced mode: the one forced before goes back to automatic, and Ftst to 0.
 smc 'FNum ui8 2\nF0Md ui8 0 locked\nF1Md ui8 0 refuse\nF0Mx flt 5777\nF1Mx flt 5777\nF0Tg flt 0\nF1Tg flt 0\nFtst ui8 0\n'
-check 'out="$(once)"; has "$out" "fan 1: the forced mode was refused" && has "$out" "every fan back to automatic" && has "$out" "full speed REFUSED" && /usr/bin/grep -qx "F0Md 1" "$FS.writes" && /usr/bin/grep -q "^F0Md ui8 0" "$FS" && /usr/bin/grep -qx "Ftst ui8 0" "$FS" && [ ! -e "$FS.forced" ]' "when one fan refuses, no fan is left forced and Ftst goes back to 0"
+check 'out="$(once)"; has "$out" "fan 1: the forced mode was refused" && has "$out" "every fan back to automatic" && has "$out" "full speed REFUSED" && has "$out" "the fans are left to macOS until no game runs" && /usr/bin/grep -qx "F0Md 1" "$FS.writes" && ! /usr/bin/grep -q "Tg " "$FS.writes" && /usr/bin/grep -q "^F0Md ui8 0" "$FS" && /usr/bin/grep -qx "Ftst ui8 0" "$FS" && [ ! -e "$FS.forced" ]' "when one fan refuses, no fan is left forced, no target was raised meanwhile, and Ftst goes back to 0"
+check 'rm -f "$FS.writes"; out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.writes" ]' "and the fans are not tried again while the game runs, so they are not raised and dropped over and over"
+closed
+check 'out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.refused" ] && [ ! -e "$FS.writes" ]' "once no game runs the refusal is forgotten"
+playing "Fan Game/game.exe"
+check 'out="$(once)"; has "$out" "full speed REFUSED"' "and the next game tries again"
 # No fans, as on a MacBook Air: FNum 0, or no FNum at all.
 smc 'FNum ui8 0\n'; touch "$FS.forced"
 check 'out="$(once)"; has "$out" "no fans: nothing to do" && ! has "$out" "taken back" && ! has "$out" "full speed" && [ ! -e "$FS.writes" ] && [ "$("$FH" --fans)" = "fans: 0, mode key: Md" ]' "on a Mac with no fans (FNum 0) a running game writes nothing, and a mark left from before is not read as taken back"

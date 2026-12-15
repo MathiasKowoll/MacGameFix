@@ -476,8 +476,8 @@ final class Model: ObservableObject {
 
     /// The fan helper, installed (or brought up to date) or removed: macOS asks for the password.
     func setFans(_ on: Bool) {
-        // Enabled once, from anywhere: the offer above the tabs does not come back.
-        if on { dismissFansOffer() }
+        // The offer above the tabs goes once the helper is in place (refreshFans), not before: a
+        // cancelled password prompt or a failed install leaves it there.
         busy = true
         Task {
             let error = await Task.detached { Fans.change(install: on) }.value
@@ -493,7 +493,8 @@ final class Model: ObservableObject {
         fansLine = Fans.lastLine()
         fansPresent = Fans.present
         fansOldRule = fansPresent && (Fans.version(of: Fans.installed) ?? 0) < Fans.everyGameVersion
-        // A helper an earlier MacGameFix installed counts as enabled: no offer for it.
+        // A helper in place counts as enabled, this one installed or an earlier MacGameFix's: the offer
+        // above the tabs does not come back, also after it is removed.
         if fansPresent && !settings.fansOfferOff { dismissFansOffer() }
     }
 
@@ -2947,8 +2948,8 @@ struct PluginsBanner: View {
 
 /// The fans at full speed for every game, offered once above the tabs on a Mac with fans and no
 /// helper (the user, 2026-12-14): installing it needs the password, so "every game" begins only
-/// when the person says so. Not Now and Enable… both send it away for good; Improvements › Fans
-/// keeps the switch.
+/// when the person says so. Not Now sends it away for good, and so does Enable… once the helper is
+/// in place (a cancelled password prompt leaves it); Improvements › Fans keeps the switch.
 struct FansBanner: View {
     @ObservedObject var model: Model
 
@@ -3853,12 +3854,19 @@ struct EngineView: View {
                     Text(model.fansError).font(.appNote).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 }
             } header: {
+                // A Mac with no fans has no fans to raise: its summary says what the section is for.
                 ImprovementHeader(symbol: "fan", title: "Fans",
-                                  summary: "macOS raises the fans about a minute late; by then it has cut the processor to less than half its speed. With the fans already turning, it does not.",
+                                  summary: model.fansState == .noFans
+                                      ? "Fans at full speed while a game runs, on a Mac that has them."
+                                      : "macOS raises the fans about a minute late; by then it has cut the processor to less than half its speed. With the fans already turning, it does not.",
                                   count: model.fansState == .noFans ? "—" : model.fansState == .absent ? "Off" : "On")
             } footer: {
+                // The row is in NotProton's panel only while a helper of version 5 or later is in place:
+                // with none, or a version 4 one, the footer does not name it.
                 if model.fansState != .noFans {
-                    Text("To leave one game to macOS, switch on \"Leave the fans to macOS\" in its NotProton options, under MacGameFix / Performance. Apple silicon Macs with fans only.")
+                    Text((model.fansPresent && !model.fansOldRule
+                          ? "To leave one game to macOS, switch on \"Leave the fans to macOS\" in its NotProton options, under MacGameFix / Performance. "
+                          : "") + "Apple silicon Macs with fans only.")
                         .font(.appNote).foregroundStyle(.secondary)
                 }
             }

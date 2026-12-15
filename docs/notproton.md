@@ -44,7 +44,8 @@ because only root can set the fans; macOS asks for your password when the switch
 installs or removes it. It can only raise the fans, and puts them back to
 automatic when no game is running, when it is stopped, and when it is removed.
 If one fan refuses the forced mode, every fan goes back to automatic, so none is
-left forced until the Mac restarts. Apple silicon Macs with fans only.
+left forced until the Mac restarts, and the helper does not try again until no
+game runs. Apple silicon Macs with fans only.
 
 Every game counts from helper version 5 (2026-12-14): each game Steam starts
 through a compatibility tool, Steam's own games and shortcuts alike, and each

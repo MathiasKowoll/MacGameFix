@@ -57,7 +57,9 @@
 // It can only raise the fans. SMC keys: FNum, F<i>Md (0 automatic, 1 forced; F<i>md on a Mac
 // whose SMC has F0md, as Stats reads it), F<i>Tg (target rpm), F<i>Mx (maximum), Ftst (the
 // unlock some Apple Silicon needs before a forced mode is taken). When one fan refuses, every
-// fan goes back to automatic and Ftst back to 0: none is left forced until the Mac restarts.
+// fan goes back to automatic and Ftst back to 0: none is left forced until the Mac restarts. They
+// are not tried again until no game runs, so a refusing fan does not raise and drop the others
+// over and over through a game.
 // With no fans (FNum 0 or absent: a MacBook Air) nothing is written.
 //
 // The tests: MGF_FANS_FAKE_SMC names a file that stands in for the SMC (see fake_load), and
@@ -91,6 +93,9 @@ static io_connect_t smc;
 static volatile sig_atomic_t quit;
 // The file that says the fans were forced, for a helper started again while a game runs.
 static char mark[1100] = "/var/run/io.github.macgamefix.fans.forced";
+// The file that says the fans refused full speed while the games that run now were running: they
+// are not tried again until no game runs. /var/run is emptied when the Mac starts.
+static char refused_mark[1100] = "/var/run/io.github.macgamefix.fans.refused";
 // The tests' SMC, a file, or NULL for the Mac's own.
 static const char *fake;
 
@@ -215,21 +220,24 @@ static void set_auto(void) {
   unlink(mark);
 }
 
-// Every fan forced to its maximum, or none: when one refuses, those forced before it go back to
-// automatic, and Ftst to 0, so no fan is left forced with no mark to undo it. With no fans,
-// nothing is written. Whether the fans were forced.
+// Every fan forced to its maximum, or none. The forced mode is set on every fan first, and the
+// targets only once all have taken it, so no fan runs at its maximum while another is still being
+// tried. When one refuses, those forced before it go back to automatic, and Ftst to 0, so no fan
+// is left forced with no mark to undo it. With no fans, nothing is written. Whether the fans were
+// forced.
 static int set_max(void) {
   unsigned char one = 1; int n = fans(), lower = lower_mode(), ok = 1;
   if (!n) return 0;
   for (int i = 0; i < n && ok; i++) {
     char md[8]; mode_key(md, i, lower);
-    if (smc_write(md, &one, 1)) {
-      // Apple Silicon: the forced mode is refused until Ftst says the fans are under test.
-      if (bytekey("Ftst") >= 0) smc_write("Ftst", &one, 1);
-      int tries = 0;
-      while (smc_write(md, &one, 1) && ++tries < 100) if (!fake) usleep(100000);
-      if (tries >= 100) { say("fan %d: the forced mode was refused", i); ok = 0; break; }
-    }
+    if (!smc_write(md, &one, 1)) continue;
+    // Apple Silicon: the forced mode is refused until Ftst says the fans are under test.
+    if (bytekey("Ftst") >= 0) smc_write("Ftst", &one, 1);
+    int tries = 0;
+    while (smc_write(md, &one, 1) && ++tries < 100) if (!fake) usleep(100000);
+    if (tries >= 100) { say("fan %d: the forced mode was refused", i); ok = 0; }
+  }
+  for (int i = 0; i < n && ok; i++) {
     char tg[8], mx[8]; snprintf(tg, 8, "F%dTg", i); snprintf(mx, 8, "F%dMx", i);
     float top = (float)fltkey(mx);
     if (top < 1000 || smc_write(tg, &top, 4)) { say("fan %d: the target was refused", i); ok = 0; }
@@ -495,7 +503,7 @@ static int install(const char *self, int remove_it) {
   snprintf(plist, sizeof plist, "%s/Library/LaunchDaemons/" LABEL ".plist", prefix ? prefix : "");
   if (!prefix) launchctl("bootout", plist);
   if (remove_it) {
-    if (!prefix) set_auto();
+    if (!prefix) { set_auto(); unlink(refused_mark); }
     unlink(bin); unlink(plist);
     return 0;
   }
@@ -515,12 +523,21 @@ static int install(const char *self, int remove_it) {
   return 0;
 }
 
+// The fans refused full speed: they are left to macOS, and not tried again, until no game runs.
+// Trying again every few seconds would raise and drop them over and over.
+static void refuse(int *refused) {
+  *refused = 1;
+  FILE *f = fopen(refused_mark, "w"); if (f) fclose(f);
+  say("the fans are left to macOS until no game runs");
+}
+
 int main(int argc, char **argv) {
   const char *mode = argc > 1 ? argv[1] : "";
   // The tests' stand-ins, never for root unless MGF_FANS_PREFIX says it is a test.
   if (!geteuid() && !getenv("MGF_FANS_PREFIX")) { unsetenv("MGF_FANS_FAKE_SMC"); unsetenv("MGF_FANS_HOME"); }
   if ((fake = getenv("MGF_FANS_FAKE_SMC")) && *fake) {
     snprintf(mark, sizeof mark, "%s.forced", fake);
+    snprintf(refused_mark, sizeof refused_mark, "%s.refused", fake);
     test_home = getenv("MGF_FANS_HOME");
   } else fake = NULL;
   if (!strcmp(mode, "--version")) { printf("%d\n", VERSION); return 0; }
@@ -575,17 +592,21 @@ int main(int argc, char **argv) {
     while (!quit && !fans()) sleep(60);
     if (quit) { say("stopped"); return 0; }
   }
-  int forced = access(mark, F_OK) == 0, checks = 0;
+  int forced = access(mark, F_OK) == 0, refused = access(refused_mark, F_OK) == 0, checks = 0;
   if (!once) say("started; fans %d, forced before: %d", fans(), forced);
   while (!quit) {
     int want = wanted();
-    if (want && !forced) { forced = set_max(); say("a game is running: full speed %s", forced ? "on" : "REFUSED"); if (!forced && !once) sleep(30); }
+    if (want && !forced && !refused) {
+      forced = set_max(); say("a game is running: full speed %s", forced ? "on" : "REFUSED");
+      if (!forced) refuse(&refused);
+    }
     else if (!want && forced) { set_auto(); forced = 0; say("no game wants full speed: automatic"); }
+    else if (!want && refused) { refused = 0; unlink(refused_mark); }
     else if (forced && (once || ++checks % 5 == 0)) {
       char md[8]; mode_key(md, 0, lower_mode());
       if (bytekey(md) != 1) {
         say("the forced mode was taken back; setting it again");
-        if (!(forced = set_max())) say("full speed REFUSED");
+        if (!(forced = set_max())) { say("full speed REFUSED"); refuse(&refused); }
       }
     }
     if (once) return 0;
