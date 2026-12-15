@@ -935,14 +935,20 @@ the device's own rate.
   period is their length.
 - **Checked:** `tests/coreaudio-period/run.sh` (run with `/bin/bash`) takes
   `period_at_device_rate` out of the patch and `muldiv` out of the CrossOver sources, and
-  makes streams of 44.1, 48 and 96 kHz on devices of 22.05, 44.1, 48 and 96 kHz, with
-  ranges that clamp, as mmdevapi makes them: the device's size stays as the first stream left
+  makes streams of 44.1, 48 and 96 kHz on devices of 22.05, 44.1, 48, 88.2, 96, 176.4 and
+  192 kHz, with ranges that clamp, as mmdevapi makes them: the device's size stays as the first stream left
   it, every stream is asked for one period, two streams' periods differ by less than a frame,
   and each stream gets its rate in frames a second. The arithmetic before `0045` must fail it
   on a 44.1 kHz device, with the issue's numbers (116100 and 126304, 557 and 606 frames).
 - **Where it reaches a game:** a CrossOver Preview app with the controllers' improvement
   gets `winecoreaudio.so` with it. NotProton's 41428 runner keeps CodeWeavers'
   `winecoreaudio.so` (`LEAVE` in `engine-modules.sh`), so nothing carries `0045` there yet.
+- **Left as it was:** a stream made with `IAudioClient3::InitializeSharedAudioStream` asks for
+  its own period (mmdevapi's `stream_init` without `force_def_period`), and that period still
+  becomes the device's buffer frame size. A stream opened before it keeps its own period, so
+  two streams can still differ. Windows answers such a call with
+  `AUDCLNT_E_ENGINE_PERIODICITY_LOCKED` when its engine already runs at another period. The issue's log has no such call: Horizon
+  Forbidden West opens its streams with `Initialize`.
 
 ## Measured
 
