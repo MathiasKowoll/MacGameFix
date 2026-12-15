@@ -60,7 +60,7 @@ CrossOver or D3DMetal version.
 | FATAL FURY: City of the Wolves | Startup video plays with sound, no picture, and the game closes | D3DMetal, NotProton |
 | DYNASTY WARRIORS: ORIGINS | Cutscenes with sound and no picture | D3DMetal, CrossOver Preview 27 |
 | Forza Horizon 5 | Never leaves the loading screen after Xbox sign-in | D3DMetal 4, a prefix |
-| Forza Horizon 6 | Sign-in, online, open world and races played at 60 fps; needs the launch options in its instructions | D3DMetal 4, Preview 41073 Rosetta improvement, a prefix |
+| Forza Horizon 6 | Sign-in, online, open world and races played at 60 fps; needs the launch options in its instructions | D3DMetal 4, NotProton's CrossOver Preview 41303 or 41428 runner on Rosetta, a prefix |
 | God of War | White specks on characters in dim light | D3DMetal or DXMT |
 | God of War Ragnarök | Adaptive triggers never reach the pad | A DualSense or DualSense Edge, Bluetooth as a cable over Bluetooth |
 | KINGDOM HEARTS Dream Drop Distance | Cutscenes with a solid green picture; a crash dialog on exit | D3DMetal, a prefix |
