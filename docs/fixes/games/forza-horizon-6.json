@@ -78,5 +78,5 @@
       "note": "Rewrites SRC1 blend factors to single-source when a pixel shader does not output both SV_Target0 and SV_Target1, eliminating 8 no-op PSO failures on D3DMetal 4.0b3."
     }
   ],
-  "crossover": "CrossOver Preview 27 (27.0.0.41303 and 27.0.0.41428), NotProton runner on Rosetta, Steam Play prefix: 41303 on 2026-11-25, by NotProton's plugins from 2026-12-05; 41428 on 2026-12-12"
+  "crossover": "CrossOver Preview 27 (27.0.0.41303 and 27.0.0.41428), NotProton runner on Rosetta, Steam Play prefix: 41303 on 2026-11-25, by NotProton's plugins from 2026-12-05; 41428 by NotProton's plugins on 2026-12-12"
 }
