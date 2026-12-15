@@ -43,6 +43,7 @@ usage() { sed -n '3,11p' "$0" >&2; exit 1; }
 
 . "$HERE/bottles.sh"
 . "$HERE/np-prefix-build.sh"
+. "$HERE/np-runner-copies.sh"
 
 PFX="${MGVF_BOTTLE:-}"
 PFX="${PFX%/}"
@@ -351,7 +352,7 @@ parts() {
   else
     is_proxy "$LIVE" && pieces=$((pieces + 1))
     is_alias "$P_ALIAS" && pieces=$((pieces + 1))
-    pair_ok "$RUNNER" "$BACKEND" && pieces=$((pieces + 1))
+    pair_ok "$RUNNER" "$BACKEND" && copies_ok && pieces=$((pieces + 1))
     override_present && pieces=$((pieces + 1)) || true
     if [ -n "$CLONE" ]; then
       total=5
@@ -435,6 +436,7 @@ own_out() {
     [ -L "$cu" ] && [ "$(readlink "$cu")" = "../../$CLONE_BACKEND/wine/x86_64-unix/d3d12.so" ] && rm -f "$cu"
   fi
   drop_owner
+  copies_follow || true
   return 0
 }
 
@@ -491,6 +493,40 @@ place_pair() {
 fh6_cache_want() {
   fh6_rosetta || return 0
   np_plugin_want NOTPROTON_MGF_PIPELINE_CACHE 2483190 "Pipeline cache"
+}
+
+# NotProton's copies of the runner (np-runner-copies.sh): each one a game with a runner variant
+# runs from, Audio at any output rate's for one. Each has the runner's carrier, and loses it with
+# the runner's; a copy made after this is a clone of the runner, so it has it already.
+copies_fit() {
+  local copy
+  while IFS= read -r copy; do
+    cmp -s "$copy/lib/$BACKEND/wine/x86_64-windows/d3d12.dll" "$REAL" || {
+      echo "error: NotProton's copy of the runner has another D3DMetal: $copy" >&2
+      echo "       Nothing was changed." >&2
+      return 1
+    }
+    if [ -e "$copy/lib/wine/x86_64-windows/apd12.dll" ] && ! is_alias "$copy/lib/wine/x86_64-windows/apd12.dll"; then
+      echo "error: $copy/lib/wine/x86_64-windows/apd12.dll is a different file. Nothing was changed." >&2
+      return 1
+    fi
+    if [ -e "$copy/lib/wine/x86_64-unix/apd12.so" ] || [ -L "$copy/lib/wine/x86_64-unix/apd12.so" ]; then
+      [ -L "$copy/lib/wine/x86_64-unix/apd12.so" ] && [ "$(readlink "$copy/lib/wine/x86_64-unix/apd12.so")" = "$U_TARGET" ] || {
+        echo "error: $copy/lib/wine/x86_64-unix/apd12.so is a different link. Nothing was changed." >&2
+        return 1
+      }
+    fi
+  done < <(np_runner_copies "$RUNNER")
+}
+copies_follow() {
+  local rc=0
+  np_copies_follow "$RUNNER" lib/wine/x86_64-windows/apd12.dll "$EXPECTED" || rc=1
+  np_copies_follow "$RUNNER" lib/wine/x86_64-unix/apd12.so "link:$U_TARGET" || rc=1
+  return "$rc"
+}
+copies_ok() {
+  local copy
+  while IFS= read -r copy; do pair_ok "$copy" "$BACKEND" || return 1; done < <(np_runner_copies "$RUNNER")
 }
 
 case "$MODE" in
@@ -584,6 +620,7 @@ if [ -f "$P_ALIAS" ] && ! is_alias "$P_ALIAS" && [ -f "$P_KEPT" ]; then
   echo "error: both a different system32 apd12.dll and a kept original exist." >&2
   exit 1
 fi
+copies_fit || exit 1
 
 fh6_install_runtime
 
@@ -593,6 +630,7 @@ made_dll=0; made_so=0
 place_pair "$RUNNER" "$BACKEND"
 add_owner "$made_dll" "$made_so" || { echo "error: runner ownership record is malformed" >&2; exit 1; }
 if [ -n "$CLONE" ]; then place_pair "$CLONE" "$CLONE_BACKEND"; fi
+copies_follow || { echo "error: the runner has the carrier, but a copy of it could not get it" >&2; exit 1; }
 
 if [ -f "$P_ALIAS" ] && ! is_alias "$P_ALIAS"; then mv -f "$P_ALIAS" "$P_KEPT"; fi
 cp -p "$EXPECTED" "$P_ALIAS.mgf-new" && mv -f "$P_ALIAS.mgf-new" "$P_ALIAS"
@@ -605,7 +643,7 @@ user_reg_edit "$PFX" set "$KEY" "$VALUE" native || {
   exit 1
 }
 
-is_proxy "$LIVE" && is_alias "$P_ALIAS" && pair_ok "$RUNNER" "$BACKEND" && override_present || {
+is_proxy "$LIVE" && is_alias "$P_ALIAS" && pair_ok "$RUNNER" "$BACKEND" && copies_ok && override_present || {
   echo "error: the D3D installation did not verify; --status reports the missing part" >&2
   exit 1
 }

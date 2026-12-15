@@ -76,12 +76,16 @@ MODULES_MIN_APP="2.1.0"
 # The NotProton plugins' catalog (plugins.json): no app before the one that first reads it looks
 # for it, so this only has to rise when the definitions ask more of the app than their "schema" says.
 # 2.1.0 with the other two (the user, 2026-12-12): its plugins are for NotProton 1.3.1 and its app.
-# 2.1.1 from the Pipeline cache plugin on (2026-12-15): an app before it asks only whether another
+# 2.1.1 from Audio at any output rate (2026-12-15): its variant lays a second file ("also"), which
+# 2.1.0 does not read, and its row goes on for every game only where RowsByGame.everyGame names it.
+# A 2.1.0 app that took these definitions would put the Rosetta side's file alone, show the plugin
+# in place, and leave the row off with notes that say it goes on by itself. Refused, it keeps the
+# plugins' catalog it has until it updates to 2.1.1, which carries this code. So this catalog goes
+# out with that app, not before: until VERSION is 2.1.1 no released app takes it.
+# The Pipeline cache plugin (2026-12-15) needs 2.1.1 too: an app before it asks only whether another
 # file has the plugin's id, so 2.1.0 would write the plugin's row beside Phantom Blade Zero's own
 # row for the same library from an earlier install, two switches for one cache on the game's page;
-# it also takes up neither the plugins a game's fix asks for (notproton-plugins.wanted) nor a row
-# past a play script of MacGameFix's (RowsByGame.ourWrapper). Refused, 2.1.0 keeps the plugins
-# catalog it has until it updates. The app that carries this has to be 2.1.1 or later.
+# nor does it take up the plugins a game's fix asks for (notproton-plugins.wanted).
 PLUGINS_MIN_APP="2.1.1"
 # The private half of the key whose public half Automation.swift carries. It
 # never enters the repository; without it the build writes no release catalog.
@@ -355,7 +359,8 @@ while IFS= read -r n; do PLUGINS+=("$n"); done < <(/usr/bin/python3 -I - "$ROOT/
 import json, sys
 names = set()
 for p in json.load(open(sys.argv[1]))["plugins"]:
-    names.update(n for n in [p.get("library"), (p.get("companion") or {}).get("program")] if n)
+    c = p.get("companion") or {}
+    names.update(n for n in [p.get("library"), c.get("program")] + [f["program"] for f in c.get("also", [])] if n)
     names.update((p.get("codecs") or {}).get("files", []))
 print("\n".join(sorted(names)))
 PY

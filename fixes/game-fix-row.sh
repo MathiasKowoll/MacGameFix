@@ -146,10 +146,11 @@ gfr_knows_groups() {
 }
 
 # The shared row is for NotProton's Rosetta tools: its record says "tools = notproton-fex-rosetta*"
-# (np-plugin-shared.conf), and NotProton matches that against the name of the tool the game runs
-# under. On another tool it neither shows the row nor loads its DLL, and a fix installed by it
-# would be in place and do nothing. (Found on 2026-12-04: Persona 5 Strikers, mapped to the FEX
-# tool, read "installed" and its videos' fix was never loaded.)
+# and "tools = notproton-preview*" (plus "tools = notproton-26*", np-plugin-shared.conf), and
+# NotProton matches those against the name of the tool the game runs under. On another tool it
+# neither shows the row nor loads its DLL, and a fix installed by it would be in place and do
+# nothing. (Found on 2026-12-04: Persona 5 Strikers, mapped to the FEX tool, read "installed" and
+# its videos' fix was never loaded.)
 #
 # So the question is asked the way NotProton answers it: the tool Steam maps the game to
 # (config.vdf, CompatToolMapping: the game's own entry, else the entry "0", Steam's default for

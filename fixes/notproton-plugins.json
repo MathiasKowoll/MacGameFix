@@ -151,7 +151,8 @@
       "rest": [
         "on = 1",
         "inject = 1",
-        "tools = notproton-fex-rosetta*"
+        "tools = notproton-fex-rosetta*",
+        "tools = notproton-preview*"
       ],
       "improves": [
         "4115450 About 40% of the game's shaders are compiled again at every start."
@@ -187,6 +188,50 @@
           "libgstopus.dylib",
           "libgstvpx.dylib",
           "libgstlibav.dylib"
+        ]
+      }
+    },
+    {
+      "id": "NOTPROTON_MGF_AUDIO_RATE",
+      "name": "Audio at any output rate",
+      "version": "1.0.0",
+      "worksWith": {
+        "crossover": [
+          "27.0.0.41428"
+        ]
+      },
+      "file": "mgf-audio-rate.conf",
+      "group": "MacGameFix / Game fixes",
+      "label": "Audio at any output rate",
+      "description": "Game audio crackles when the Mac's sound output does not run at 48 kHz.",
+      "fields": [
+        "variants"
+      ],
+      "rest": [
+        "tools = notproton-fex-rosetta-41428",
+        "tools = notproton-fex-41428",
+        "tools = notproton-preview-41428"
+      ],
+      "improves": [
+        "2420110 The game's audio crackles when the Mac's output is not at 48 kHz.",
+        "1259420 The game's audio crackles when the Mac's output is not at 48 kHz."
+      ],
+      "companion": {
+        "folder": "audio-rate",
+        "lands": "x86_64-unix/winecoreaudio.so",
+        "program": "mgf-winecoreaudio-41428-x86_64.so",
+        "also": [
+          {
+            "lands": "aarch64-unix/winecoreaudio.so",
+            "program": "mgf-winecoreaudio-41428-aarch64.so"
+          }
+        ],
+        "slot": "Audio driver",
+        "variant": "mgf-audio-rate",
+        "variantLabel": "Audio at any output rate",
+        "builds": [
+          "27.0.0.41428",
+          "27.0.0.41428-fex"
         ]
       }
     },

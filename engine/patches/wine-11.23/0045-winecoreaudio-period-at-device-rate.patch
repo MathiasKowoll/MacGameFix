@@ -1,0 +1,96 @@
+From: MacGameFix
+Subject: winecoreaudio: the device's buffer frame size is counted at the device's rate
+
+unix_create_stream turns the stream's period into frames at the stream's rate, clamps that
+number against kAudioDevicePropertyBufferFrameSizeRange and writes it as
+kAudioDevicePropertyBufferFrameSize. The device counts both properties in frames at its own
+nominal rate, and unix_get_device_period reads the size back with that rate, so whenever the
+two rates differ every new stream changes the device's period.
+
+mmdevapi gives a shared stream the device's period (adjust_timing, force_def_period). With the
+Mac's output at 44.1 kHz and a game's streams at 48 kHz, the device's 512 frames are 116100,
+which a stream writes back as 557 frames; the next stream reads 126304 and writes 606. The two
+streams then have periods of 557 and 606 frames at 48 kHz. mmdevapi's spatial audio stream
+fills exactly its own period's frames once per update (spatialaudio.c, GetBuffer of
+period_frames), and Horizon Forbidden West updates it once every period of its other stream:
+44,119 frames a second where 48,000 are played. The render callback fills the rest with
+silence, and the game crackles. At 48 kHz the two rates are the same and nothing changes.
+CrossOver Preview 20261006 and later have this code; CrossOver 26.3 gave every stream 10 ms
+and never wrote the device's buffer size.
+
+The device's frames now come from the period at the device's rate. A stream that asks for the
+device's period writes back the size it read, so the device keeps its period and every shared
+stream gets the same one, as on Windows, where the shared streams of one endpoint run at the
+engine's period. A period outside the device's range becomes the nearest one it can take, and
+the stream's frames follow it. The stream's frames stay at the stream's rate and its period is
+their length, so it gets its rate in frames every second.
+
+Reproduced on 2026-12-15: MacBook Pro speakers at 44,100 Hz, Horizon Forbidden West on
+NotProton's 41428 Rosetta tool, the main menu crackles; at 48,000 Hz it is clean. The issue's
+log (MacGameFix issue 359) shows the 116100 and 126304 periods and the spatial stream's 557
+frames. engine/tests/coreaudio-period checks the arithmetic on the host. A +coreaudio log
+says each stream's period, its frames and the device's buffer size.
+
+--- a/dlls/winecoreaudio.drv/coreaudio.c
++++ b/dlls/winecoreaudio.drv/coreaudio.c
+@@ -1251,11 +1251,37 @@
+     *n_samples_per_sec = rate;
+     return S_OK;
+ }
++
++/* MacGameFix: a device counts its buffer frame size, and its range, in frames at its own
++ * nominal rate. The period was turned into frames at the stream's rate and written there. With a
++ * 44.1 kHz device and 48 kHz streams, each new stream then made the device's period longer
++ * (512 frames, then 557, then 606), and two streams on one device had different periods.
++ * Horizon Forbidden West filled its spatial stream, 11.6 ms a period, once every 12.6 ms period
++ * of its other stream, and about 8% of the spatial sound was silence.
++ * The device's frames now come from the period at the device's rate. A stream that asks for the
++ * device's period, as every shared stream does, writes back the size it read, so all such
++ * streams get the same period. A period the device cannot take becomes the nearest one it can.
++ * The stream's frames stay at the stream's rate, and its period is their length, so a stream
++ * gets its own rate in frames every second. */
++static unsigned int period_at_device_rate(REFERENCE_TIME period, unsigned int stream_rate,
++                                          unsigned int device_rate, unsigned int min_frames,
++                                          unsigned int max_frames, UINT32 *stream_frames,
++                                          REFERENCE_TIME *stream_period)
++{
++    unsigned int frames = muldiv(period, device_rate, 10000000);
++    unsigned int device_frames = max(min_frames, min(frames, max_frames));
+ 
++    *stream_frames = muldiv(period, stream_rate, 10000000);
++    if (device_frames != frames)
++        *stream_frames = max(1, muldiv(device_frames, stream_rate, device_rate));
++    *stream_period = muldiv(*stream_frames, 10000000, stream_rate);
++    return device_frames;
++}
++
+ static NTSTATUS unix_create_stream(void *args)
+ {
+     struct create_stream_params *params = args;
+-    unsigned int min_period_frames, max_period_frames;
++    unsigned int min_period_frames, max_period_frames, device_rate, device_frames;
+     struct coreaudio_stream *stream;
+     AURenderCallbackStruct input;
+     OSStatus sc;
+@@ -1291,11 +1317,18 @@
+                                                               &max_period_frames)))
+         goto end;
+ 
+-    stream->period_frames = max(min_period_frames, min(stream->period_frames, max_period_frames));
+-    stream->period = muldiv(stream->period_frames, 10000000, stream->fmt->nSamplesPerSec);
+-    if (FAILED(params->result = set_device_period_frame_size(stream->dev_id, stream->flow, stream->period_frames)))
++    if (FAILED(params->result = get_device_sample_rate(stream->dev_id, stream->flow, &device_rate)))
+         goto end;
++    if (!device_rate) device_rate = stream->fmt->nSamplesPerSec;
+ 
++    device_frames = period_at_device_rate(params->period, stream->fmt->nSamplesPerSec, device_rate,
++                                          min_period_frames, max_period_frames,
++                                          &stream->period_frames, &stream->period);
++    TRACE("Period %u (%u frames at %u Hz); device buffer %u frames at %u Hz\n", (unsigned int)stream->period,
++          stream->period_frames, (unsigned int)stream->fmt->nSamplesPerSec, device_frames, device_rate);
++    if (FAILED(params->result = set_device_period_frame_size(stream->dev_id, stream->flow, device_frames)))
++        goto end;
++
+     stream->bufsize_frames = muldiv(params->duration, stream->fmt->nSamplesPerSec, 10000000);
+     if(params->share == AUDCLNT_SHAREMODE_EXCLUSIVE)
+         stream->bufsize_frames -= stream->bufsize_frames % stream->period_frames;

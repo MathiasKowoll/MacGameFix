@@ -31,24 +31,30 @@
   [list of games played for vibration](vibration.md).
 - **A game fix does not work.** Copy the lines about the game from **Settings › Log** into the form.
 - **A game fix works**, for the list of verified games. Play the moment the fix is for with the fix
-  installed and close the game. In **Games**, select the game (its state *Installed*) and click **It
-  Works…**, under the table. It saves the game's fix report and opens the form with the game, the
-  versions and the fix's own log filled in, where it runs when the game's folder shows it (a Steam Play
-  prefix of its own with a NotProton runner on the Mac, CrossOver bottles alone, or a macOS game), and the
-  game's build when it is known. Choose the graphics backend the game ran on, which MacGameFix does not
-  read, say what you played and whether it was tried without the fix, and attach the file. The fix's own
-  log and the **Settings › Log** lines each go into the form when they fit in the link; what does not fit
-  is in the report, and the form says so. The report is the **Report** tab's for the game with a section
-  on the fix: what its installer's `--status` says, the files where it goes that are the catalog's by
-  their SHA-256, the CrossOver apps or NotProton runners of the kind the game runs in with the D3DMetal
-  builds each carries, this Mac's model, chip and macOS, the last 200 lines of the log the fix writes
-  beside its DLL (Mortal Kombat 11's, Marvel's Spider-Man 2's and God of War's write one), and the
-  window's **Settings › Log** lines for the game, which it keeps only while it is open. It writes your
-  home folder as `~`, leaves your Mac's name out, and names no CrossOver bottle but one that holds the
-  game or that the fix went into. A game is verified from what was played, not from what should work.
+  installed and close the game. In **Games**, open the game's **⋯** menu, beside its state *Installed*,
+  or right-click its row, and choose **It Works…** (in the **CrossOver** tab, and in MacGameFix 2.1.0,
+  select the game and click **It Works…** under the table). It saves the game's fix report and opens the
+  form with the game, the versions and the fix's own log filled in, where it runs when the game's folder
+  shows it (a Steam Play prefix of its own with a NotProton runner on the Mac, CrossOver bottles alone,
+  or a macOS game), and the game's build when it is known. Choose the graphics backend the game ran on,
+  which MacGameFix does not read, say what you played and whether it was tried without the fix, and
+  attach the file. The fix's own log and the **Settings › Log** lines each go into the form when they fit
+  in the link; what does not fit is in the report, and the form says so. The report is the **Report**
+  tab's for the game with a section on the fix: what its installer's `--status` says, the files where it
+  goes that are the catalog's by their SHA-256, the CrossOver apps or NotProton runners of the kind the
+  game runs in with the D3DMetal builds each carries, this Mac's model, chip and macOS, the last 200
+  lines of the log the fix writes beside its DLL (Mortal Kombat 11's, Marvel's Spider-Man 2's and God of
+  War's write one), and the window's **Settings › Log** lines for the game, which it keeps only while it
+  is open. It writes your home folder as `~`, leaves your Mac's name out, and names no CrossOver bottle
+  but one that holds the game or that the fix went into. A game is verified from what was played, not
+  from what should work.
 - **A game works without its fix**, on a newer Game Porting Toolkit or CrossOver. Remove the fix first
-  (**Remove Selected** in the **CrossOver** tab, or **Remove Fix…** in the row's context menu in
-  **Games** for a fix installed from the window only), play the moment it was for, close the game, then select it (now
-  *Not installed*) and click **Works Without the Fix…**. It saves the same report and opens the form with
-  the game and the versions filled in, and the Game Porting Toolkit when the places it runs from carry one
-  D3DMetal only. Reports like this are what mark a fix as no longer needed from a toolkit on.
+  (**Remove Fix…** in the row's **⋯** menu or its right-click menu in **Games**, or turn its **Keep**
+  off there; **Remove Selected** in the **CrossOver** tab), play the moment it was for and close the game.
+  Each of them also stops keeping the game, so MacGameFix does not put the fix back while you play
+  (until MacGameFix 2.1.1, **Remove Selected** did not, and the agent put the fix back at its next look). Then choose **Works Without
+  the Fix…** in the same menu, now that the row says *Not installed* (in the **CrossOver** tab, and in
+  MacGameFix 2.1.0, select the game and click **Works Without the Fix…** under the table). It saves the
+  same report and opens the form with the game and the versions filled in, and the Game Porting Toolkit
+  when the places it runs from carry one D3DMetal only. Reports like this are what mark a fix as no
+  longer needed from a toolkit on.

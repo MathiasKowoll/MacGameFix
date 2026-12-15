@@ -552,7 +552,7 @@ npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && say ok "pbz in NotProton
 # of rows). The fix changes none of it, by the install or the removal, and says the row is there.
 npplugrow() { printf '%s\n' '[NOTPROTON_MGF_PIPELINE_CACHE]' 'label = Pipeline cache' 'group = MacGameFix / Performance' \
   "description = Games on D3DMetal compile their shaders again at every start once Metal's own shader cache is full; games not on D3DMetal are not helped." \
-  'on = 1' 'inject = 1' 'tools = notproton-fex-rosetta*' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$nplug/mgf-pipeline-cache.conf"
+  'on = 1' 'inject = 1' 'tools = notproton-fex-rosetta*' 'tools = notproton-preview*' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$nplug/mgf-pipeline-cache.conf"
   cp "$FIX/$nplib" "$nplug/$nplib"; }
 npplugrow; sed -i '' 's/"NOTPROTON_MGF_ENGINE=1 /"NOTPROTON_MGF_PIPELINE_CACHE=1 NOTPROTON_MGF_ENGINE=1 /' "$nvdf"
 npplug0="$(cat "$nplug/mgf-pipeline-cache.conf"; shasum -a 256 "$nplug/$nplib"; /usr/bin/grep -o 'NOTPROTON_MGF_PIPELINE_CACHE=1' "$nvdf")"
@@ -614,7 +614,7 @@ mv "$nphost.away" "$nphost"
 nshared0="$(printf '%s\n' '# MacGameFix writes this file for the games whose fixes use its rows, and removes it with the last of them; edits do not last.' \
   '[NOTPROTON_MGF_ENGINE]' 'label = Engine fixes (MacGameFix)' \
   "description = Denuvo games released in October 2026 or later don't run under Rosetta CrossOver." \
-  'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/mgf-engine.dylib' 'tools = notproton-fex-rosetta*')"
+  'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/mgf-engine.dylib' 'tools = notproton-fex-rosetta*' 'tools = notproton-preview*')"
 nshared="$nplug/mgf-shared.conf"
 [ "$(cat "$nshared")" = "$nshared0" ] && [ ! -e "$ncache" ] \
   && say ok "pbz in NotProton: with no NotProton that reads needed_for and improves, the rows are written as before the fields" \
@@ -1225,6 +1225,20 @@ f1 > /dev/null 2>&1; echo '{}' > "$fprof/wet.json"
   && rm -f "$fprof/wet.json" && [ "$(f1st)" = half ] && f1 > /dev/null 2>&1 && ! /usr/bin/grep -q 'choice = wet' "$fplug/mgf-shared.conf" \
   && say ok "f1 25 in NotProton: a Swofty profile made or removed since reads half, and installing again offers what is there" || say FAIL "f1 25: profiles followed ($(f1st))"
 f1 --restore > /dev/null 2>&1
+# A row MacGameFix switches on for every game goes in front of the play script, which stays
+# (RowsByGame, steam-launch-options.pl --keep, 2026-12-15): the fix still reads installed, its
+# restore takes out only what it put in, and the row's own restore then gives the options back.
+frow() { HOME="$fhome" MGVF_STEAM_RUNNING=0 /usr/bin/perl "$fc/fixes/steam-launch-options.pl" "$1" 3059520 "$W/f125-row.json" --keep "$fstore/f125-swofty-play.sh" NOTPROTON_MGF_AUDIO_RATE=1; }
+f1 > /dev/null 2>&1; frow install > /dev/null 2>&1
+fo="$(/usr/bin/sed -n 's/.*"LaunchOptions" "\(.*\)".*/\1/p' "$fvdf")"
+case "$fo" in "NOTPROTON_MGF_AUDIO_RATE=1 "*) true ;; *) false ;; esac && fswitched NOTPROTON_MGF_AUDIO_RATE NOTPROTON_MGF_MODTOOL NOTPROTON_MGF_ENGINE && [ "$(f1st)" = installed ] \
+  && f1 > /dev/null 2>&1 && [ "$(f1st)" = installed ] && fswitched NOTPROTON_MGF_AUDIO_RATE \
+  && [ "$(f1 --restore 2>/dev/null | tail -1)" = restored ] && [ "$(f1st)" = absent ] \
+  && [ "$(/usr/bin/sed -n 's/.*"LaunchOptions" "\(.*\)".*/\1/p' "$fvdf")" = "NOTPROTON_MGF_AUDIO_RATE=1 MGF_FANS=max %command%" ] \
+  && frow restore > /dev/null 2>&1 && [ "$(cat "$fvdf")" = "$fvdf0" ] \
+  && say ok "f1 25 in NotProton: a row put in front of the play script leaves the fix installed, its restore takes out only its own, and the row's restore gives the options back" \
+  || say FAIL "f1 25: a row in front of the play script ($(f1st)): $(/usr/bin/sed -n 's/.*"LaunchOptions" "\(.*\)".*/\1/p' "$fvdf")"
+rm -f "$W/f125-row.json"
 # Two games on the shared rows: each row's apps are the games that use it (Engine fixes has none:
 # it shows on every game), and removing one leaves the rows, their library and the other game's
 # app. A stand-in descriptor plays FC 27's part.
@@ -1312,7 +1326,7 @@ rm -f "$egp/mgf-every-game.uses" "$egp/mgf-shared.conf"
 # install, the upkeep, the adoption and the removal leave the plugin's three as they are: one row for
 # the cache, the plugin's (the user, 2026-12-15).
 egpc() { printf '%s\n' '[NOTPROTON_MGF_PIPELINE_CACHE]' 'label = Pipeline cache' 'group = MacGameFix / Performance' 'on = 1' 'inject = 1' \
-  'tools = notproton-fex-rosetta*' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$egp/mgf-pipeline-cache.conf"
+  'tools = notproton-fex-rosetta*' 'tools = notproton-preview*' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$egp/mgf-pipeline-cache.conf"
   cp "$FIX/notproton-rosetta-pipeline-cache.dylib" "$egp/notproton-rosetta-pipeline-cache.dylib"; }
 egpcsum() { cat "$egp/mgf-pipeline-cache.conf" 2>/dev/null; shasum -a 256 "$egp/notproton-rosetta-pipeline-cache.dylib" 2>/dev/null; }
 egpc; egpc0="$(egpcsum)"
@@ -1438,6 +1452,12 @@ fout="$(fplay NOTPROTON_MGF_MODTOOL=1)"; case "$fout" in "waitforexitandrun|cmd.
   && fout="$(fplay NOTPROTON_MGF_MODTOOL=1 NOTPROTON_RUNNER_VARIANT=other)" && case "$fout" in *" variant=other+mgf-f125-swofty-window") true ;; *) false ;; esac \
   && fout="$(fplay)" && case "$fout" in *variant=*) false ;; *) true ;; esac && rm -f "$fnp/variants/mgf-f125-swofty.conf" \
   && say ok "f1 25's play script: the batch file takes the command's place; with the window's variant written, NotProton is asked for it, after any other; Mod profile's vanilla or a profile's name reaches Swofty as its profile (active and a name it could not carry do not); Play opens' window opens its window and notes turns Wine's exception notes on" || say FAIL "f1 25 play: rows: $fout"
+# The variables in front of the script reach what it starts, the game's command or the tool: it
+# does not reset its environment, so a row MacGameFix puts in front of it still works.
+printf '#!/bin/sh\nprintf "%%s audio=%%s\\n" "$1" "${NOTPROTON_MGF_AUDIO_RATE:-}"\n' > "$fc/tool-env"; chmod +x "$fc/tool-env"
+fenv() { env -i HOME="$fhome" PATH=/usr/bin:/bin STEAM_COMPAT_APP_ID=3059520 STEAM_COMPAT_DATA_PATH="$fc/playpfx" NOTPROTON_MGF_AUDIO_RATE=1 "$@" "$fc/play/f125-swofty-play.sh" "$fc/tool-env" waitforexitandrun /lib/steamapps/common/F1/F1_25.exe; }
+[ "$(fenv)" = "waitforexitandrun audio=1" ] && [ "$(fenv NOTPROTON_MGF_MODTOOL=1)" = "waitforexitandrun audio=1" ] \
+  && say ok "f1 25's play script: a row's variable in front of it reaches the command it starts, with the mod tool off or on" || say FAIL "f1 25 play: variables passed on: $(fenv) / $(fenv NOTPROTON_MGF_MODTOOL=1)"
 touch "$fpfx/cxbottle.conf"; fout="$(f1 --status 2>&1)"
 [ "$(f1st)" = blocked ] && case "$fout" in *"Why: The game runs in a CrossOver bottle, and this works only with NotProton."*) true ;; *) false ;; esac \
   && say ok "f1 25: a CrossOver bottle is blocked, and says why" || say FAIL "f1 25: bottle ($(f1st)): $fout"; rm -f "$fpfx/cxbottle.conf"
@@ -1512,7 +1532,7 @@ esw="$ec/compatdata/4080220/.mgf-notproton-plugins-switched"
 # MacGameFix's Pipeline cache plugin in place, as the app installs it and switches it on for FC 27
 # (notproton-rows.json): the game's install, a reinstall and its removal leave its file, its library
 # and its switch as they are, and add no row of their own for the cache (the user, 2026-12-15).
-printf '%s\n' '[NOTPROTON_MGF_PIPELINE_CACHE]' 'label = Pipeline cache' 'on = 1' 'inject = 1' 'tools = notproton-fex-rosetta*' \
+printf '%s\n' '[NOTPROTON_MGF_PIPELINE_CACHE]' 'label = Pipeline cache' 'on = 1' 'inject = 1' 'tools = notproton-fex-rosetta*' 'tools = notproton-preview*' \
   'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$eplug/mgf-pipeline-cache.conf"
 cp "$FIX/notproton-rosetta-pipeline-cache.dylib" "$eplug/notproton-rosetta-pipeline-cache.dylib"
 /usr/bin/sed -i '' 's/"LaunchOptions" "/"LaunchOptions" "NOTPROTON_MGF_PIPELINE_CACHE=1 /' "$evdf"
@@ -1663,6 +1683,11 @@ case "$eout" in *"opens=window trace= log="*) true ;; *) false ;; esac && /usr/b
   && say ok "fc 27's play script: Play opens' window asks for the launcher's window with the settings as they are, and its notes choice starts the game with Wine's exception notes on" || say FAIL "fc 27 play: window and notes: $eout"
 eout="$(env -i HOME="$ehome" PATH=/usr/bin:/bin STEAM_COMPAT_APP_ID=4080220 NOTPROTON_MGF_MODTOOL=1 "$estore/fc27-le-play.sh" "$ec/tool" waitforexitandrun /some/installer.exe)"
 case "$eout" in "waitforexitandrun|/some/installer.exe|"*) true ;; *) false ;; esac && say ok "fc 27's play script: anything else Steam runs through the tool goes through unchanged" || say FAIL "fc 27 play: other: $eout"
+printf '#!/bin/sh\nprintf "%%s audio=%%s\\n" "$1" "${NOTPROTON_MGF_AUDIO_RATE:-}"\n' > "$ec/tool-env"; chmod +x "$ec/tool-env"
+eenv() { env -i HOME="$ehome" PATH=/usr/bin:/bin STEAM_COMPAT_APP_ID=4080220 STEAM_COMPAT_DATA_PATH="$ec/compatdata/4080220" MGF_FC27_SQUADS_URL="file://$ec/no-squads" NOTPROTON_MGF_AUDIO_RATE=1 "$@" "$estore/fc27-le-play.sh" "$ec/tool-env" waitforexitandrun "$elink"; }
+eo1="$(eenv)"; eo2="$(eenv NOTPROTON_MGF_MODTOOL=1)"; squads_quiet
+[ "$eo1" = "waitforexitandrun audio=1" ] && [ "$eo2" = "waitforexitandrun audio=1" ] \
+  && say ok "fc 27's play script: a row's variable in front of it reaches the command it starts, with the mod tool off or on" || say FAIL "fc 27 play: variables passed on: $eo1 / $eo2"
 # Groups, where NotProton knows them: both rows carry the game's own, and the library still goes in.
 e1 --restore > /dev/null 2>&1
 MGVF_NOTPROTON_GROUPS=1 e1 > /dev/null 2>&1
@@ -2043,7 +2068,7 @@ cp "$FIX/ws2_32-fh5.dll" "$fnrun/lib/wine/x86_64-windows/ws2_32.dll"; touch "$fn
 printf 'WINE REGISTRY Version 2\n' > "$fnpfx/user.reg"; printf 'WINE REGISTRY Version 2\n' > "$fnpfx/system.reg"
 printf 'fake executable\n' > "$fngame/ForzaHorizon5.exe"
 printf '27.0.0.41303-fex\nCrossOver Preview 20261111 - Rosetta\n' > "$fn/compatdata/1551360/notproton-build"
-for n in install-fh5-fix.sh install-fh5-netfix.sh bottles.sh np-prefix-build.sh pe.pl d3d12-fh5.dll ws2_32-fh5.dll fh5-THIRD-PARTY-LICENCES.md notproton-plugins.sh np-plugin-fh5.conf steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf np-plugin-shared.conf mgf-game-fixes.dll fh5-plugin.dll; do cp "$FIX/$n" "$fnfix/$n"; done
+for n in install-fh5-fix.sh install-fh5-netfix.sh bottles.sh np-prefix-build.sh np-runner-copies.sh pe.pl d3d12-fh5.dll ws2_32-fh5.dll fh5-THIRD-PARTY-LICENCES.md notproton-plugins.sh np-plugin-fh5.conf steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf np-plugin-shared.conf mgf-game-fixes.dll fh5-plugin.dll; do cp "$FIX/$n" "$fnfix/$n"; done
 sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$fnfix/steam-launch-options.pl"
 fnvdf="$fnhome/Library/Application Support/Steam/userdata/1/config/localconfig.vdf"; mkdir -p "$(dirname "$fnvdf")"
 printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"1551360"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"NOTPROTON_ENV_D3DM_VENDOR_ID=4318 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$fnvdf"
@@ -2066,7 +2091,7 @@ fnrun_with " patch"
   && say ok "fh5 in NotProton: with the plugin host and patch, a fix without its row reads half and says why" || say FAIL "fh5 NotProton: half before the row ($(fnst))"
 fnp --install > "$fn/install.log" 2>&1 && [ "$(fnst)" = installed ] \
   && /usr/bin/grep -qx '\[NOTPROTON_MGF_FH5_SIGNIN_1551360\]' "$fnconf" && /usr/bin/grep -qx 'label = Xbox Live sign in' "$fnconf" \
-  && /usr/bin/grep -qx 'group = MacGameFix / Game fixes' "$fnconf" && ! /usr/bin/grep -q '^subgroup' "$fnconf" && /usr/bin/grep -qx 'apps = 1551360' "$fnconf" && /usr/bin/grep -qx 'tools = notproton-fex-rosetta\*' "$fnconf" \
+  && /usr/bin/grep -qx 'group = MacGameFix / Game fixes' "$fnconf" && ! /usr/bin/grep -q '^subgroup' "$fnconf" && /usr/bin/grep -qx 'apps = 1551360' "$fnconf" && /usr/bin/grep -qx 'tools = notproton-fex-rosetta\*' "$fnconf" && /usr/bin/grep -qx 'tools = notproton-preview\*' "$fnconf" \
   && [ "$(/usr/bin/grep -c '^patch = win32u.so/x86_64: .* e9=c3 ?? ?? ?? ??$' "$fnconf")" = 1 ] && [ "$(/usr/bin/grep -c 'MacGameFix' "$fnconf")" = 2 ] \
   && /usr/bin/grep -qF '"NOTPROTON_MGF_FH5_SIGNIN_1551360=1 NOTPROTON_ENV_D3DM_VENDOR_ID=4318 %command%"' "$fnvdf" \
   && say ok "fh5 in NotProton: the sign-in row for this game alone, in MacGameFix's group, patching win32u.so, switched on in front of the player's options" \
@@ -2083,7 +2108,7 @@ fnp --install > /dev/null 2>&1
 # read it, the descriptor is what it was before the field existed.
 fnconf0="$(printf '%s\n' '# MacGameFix writes this file for app 1551360 and removes it with the fix; edits do not last.' \
   '[NOTPROTON_MGF_FH5_SIGNIN_1551360]' 'label = Xbox Live sign in' 'group = MacGameFix / Game fixes' \
-  'on = 1' 'tools = notproton-fex-rosetta*' \
+  'on = 1' 'tools = notproton-fex-rosetta*' 'tools = notproton-preview*' \
   'patch = win32u.so/x86_64: 48 8d 7b 38 e8 ?? ?? ?? ?? 48 89 df 48 83 c4 08 5b 41 5e 41 5f 5d e9=c3 ?? ?? ?? ??' 'apps = 1551360')"
 [ "$(cat "$fnconf")" = "$fnconf0" ] && say ok "fh5 in NotProton: a NotProton that does not read needed_for gets the row as before the field" \
   || say FAIL "fh5 NotProton: the row without needed_for ($(cat "$fnconf" | tr '\n' '|'))"
@@ -2100,6 +2125,28 @@ mkdir -p "$fntool/../notproton-b"; printf '      split("label description sectio
 rm -rf "$fntool/../notproton-b"; fnrun_with " patch"
 fnp --restore > "$fn/restore.log" 2>&1 && [ "$(fnst)" = absent ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
   && say ok "fh5 in NotProton: restored, the row gone and the launch options as they were" || say FAIL "fh5 NotProton: restore ($(fnst), $(tail -2 "$fn/restore.log" | tr '\n' ' '))"
+# NotProton's copy of the runner for a runner variant (np-runner-copies.sh): with Audio at any
+# output rate every game on a 41428 tool runs from one, made once from the runner. The D3D12
+# carrier and the network fix's aliases go into it with the runner's, and come out with them.
+fncopy="${fnrun%/CrossOver}+mgf-audio-rate@0123456789ab/CrossOver"
+cp -R "${fnrun%/CrossOver}" "${fncopy%/CrossOver}"
+fncw="$fncopy/lib/wine/x86_64-windows"; fncu="$fncopy/lib/wine/x86_64-unix"
+fnp --install > "$fn/copy.log" 2>&1 && [ "$(fnst)" = installed ] \
+  && cmp -s "$fncw/apd12.dll" "$fnrun/lib/wine/x86_64-windows/apd12.dll" && [ "$(readlink "$fncu/apd12.so")" = ../../apple_gptk/wine/x86_64-unix/d3d12.so ] \
+  && cmp -s "$fncw/ws2_o.dll" "$fnrun/lib/wine/x86_64-windows/ws2_o.dll" && [ "$(readlink "$fncu/ws2_o.so")" = ws2_32.so ] \
+  && say ok "fh5 in the prefix: NotProton's copy of the runner for a variant gets the D3D12 carrier and the network fix's aliases too" \
+  || say FAIL "fh5: the runner's copy ($(fnst), $(tail -2 "$fn/copy.log" | tr '\n' ' '))"
+rm -f "$fncu/ws2_o.so"
+[ "$(fnst)" = half ] && fnp --install > /dev/null 2>&1 && [ "$(fnst)" = installed ] && [ "$(readlink "$fncu/ws2_o.so")" = ws2_32.so ] \
+  && say ok "fh5 in the prefix: a copy without one of them reads half, and installing again puts it back" || say FAIL "fh5: a copy missing a piece ($(fnst))"
+fnp --restore > "$fn/copy-restore.log" 2>&1 && [ "$(fnst)" = absent ] && [ ! -e "$fncw/apd12.dll" ] && [ ! -L "$fncu/apd12.so" ] \
+  && [ ! -e "$fncw/ws2_o.dll" ] && [ ! -L "$fncu/ws2_o.so" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
+  && say ok "fh5 in the prefix: restored, they come out of the copy with the runner's" || say FAIL "fh5: restore of the copy ($(fnst), $(tail -2 "$fn/copy-restore.log" | tr '\n' ' '))"
+printf 'another file\n' > "$fncw/apd12.dll"
+! fnp --install > "$fn/copy-other.log" 2>&1 && /usr/bin/grep -q "apd12.dll is a different file. Nothing was changed." "$fn/copy-other.log" \
+  && [ "$(fnst)" = absent ] && [ ! -e "$fnrun/lib/wine/x86_64-windows/apd12.dll" ] && [ "$(cat "$fncw/apd12.dll")" = "another file" ] \
+  && say ok "fh5 in the prefix: a copy with another apd12.dll stops the install before anything changes" || say FAIL "fh5: a copy with another file ($(fnst), $(tail -2 "$fn/copy-other.log" | tr '\n' ' '))"
+rm -rf "${fncopy%/CrossOver}"
 
 # BY NOTPROTON'S PLUGINS. The D3D12 fixes and the Xbox UDP fix as one DLL the Game fix row loads
 # (fh5-plugin.dll, the hooks by NotProton's author): then nothing of them is in the game's folder,
@@ -2287,7 +2334,7 @@ rm -f "$nb/lib/steamapps/compatdata/42/notproton-build"
   && say ok "neither a tool with its runner nor notproton-build: np_prefix_build says nothing" \
   || say FAIL "np_prefix_build made a runner up: $(npb "$nb/lib/steamapps/compatdata/42/pfx")"
 
-for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6fix/$n"; done
+for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh np-runner-copies.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6fix/$n"; done
 # The prefix's own advapi32.dll stands for 41073's: that build's hash is the fake's. The
 # runner's must stay as it is.
 printf "CodeWeavers' advapi32\n" > "$f6pfx/drive_c/windows/system32/advapi32.dll"
@@ -2416,6 +2463,26 @@ f6do --install > "$f6/keptproxy.log" 2>&1 && [ "$(f6st)" = installed ] \
   && say ok "fh6 on a fake prefix: a kept copy of its own DLL is no original: dropped at install, nothing left at restore" \
   || say FAIL "fh6: kept copy of its own DLL ($(f6st), $(tail -2 "$f6/keptproxy.log" | tr '\n' ' '))"
 cp "$f6/orig-d3d12" "$f6game/d3d12.dll"
+# NotProton's copy of the runner for a runner variant (np-runner-copies.sh): with Audio at any
+# output rate every game on a 41428 tool runs from one, made once from the runner. The carrier
+# goes into it with the runner's, and comes out with it.
+f6copy="${f6run%/CrossOver}+mgf-audio-rate@0123456789ab/CrossOver"
+cp -R "${f6run%/CrossOver}" "${f6copy%/CrossOver}"
+f6cw="$f6copy/lib/wine/x86_64-windows"; f6cu="$f6copy/lib/wine/x86_64-unix"
+f6do --install > "$f6/copy.log" 2>&1 && [ "$(f6st)" = installed ] \
+  && cmp -s "$f6cw/apd12.dll" "$f6run/lib/wine/x86_64-windows/apd12.dll" && [ "$(readlink "$f6cu/apd12.so")" = "$(readlink "$f6run/lib/wine/x86_64-unix/apd12.so")" ] \
+  && say ok "fh6 on a fake prefix: NotProton's copy of the runner for a variant gets the carrier too" \
+  || say FAIL "fh6: the runner's copy ($(f6st), $(tail -2 "$f6/copy.log" | tr '\n' ' '))"
+rm -f "$f6cu/apd12.so"
+[ "$(f6st)" = half ] && f6do --install > /dev/null 2>&1 && [ "$(f6st)" = installed ] && [ -L "$f6cu/apd12.so" ] \
+  && say ok "fh6 on a fake prefix: a copy without it reads half, and installing again puts it back" || say FAIL "fh6: a copy missing its link ($(f6st))"
+f6do --restore > "$f6/copy-restore.log" 2>&1 && [ "$(f6st)" = absent ] && [ ! -e "$f6cw/apd12.dll" ] && [ ! -L "$f6cu/apd12.so" ] \
+  && say ok "fh6 on a fake prefix: restored, it comes out of the copy with the runner's" || say FAIL "fh6: restore of the copy ($(f6st), $(tail -2 "$f6/copy-restore.log" | tr '\n' ' '))"
+printf 'another file\n' > "$f6cw/apd12.dll"
+! f6do --install > "$f6/copy-other.log" 2>&1 && /usr/bin/grep -q "apd12.dll is a different file. Nothing was changed." "$f6/copy-other.log" \
+  && [ "$(f6st)" = absent ] && [ ! -e "$f6run/lib/wine/x86_64-windows/apd12.dll" ] && [ "$(cat "$f6cw/apd12.dll")" = "another file" ] \
+  && say ok "fh6 on a fake prefix: a copy with another apd12.dll stops the install before anything changes" || say FAIL "fh6: a copy with another file ($(f6st), $(tail -2 "$f6/copy-other.log" | tr '\n' ' '))"
+rm -rf "${f6copy%/CrossOver}"
 
 # The priority plugin: an earlier MacGameFix build is replaced by the one beside the installer,
 # a user's own is kept. The fixture's "earlier build" is a fake whose hash stands for 28315251.
@@ -2549,7 +2616,7 @@ mkdir -p "$f6rrun/lib/wine/aarch64-unix" "$f6rrun/lib/wine/aarch64-windows"
 printf "CodeWeavers' aarch64-unix/ntdll.so wine-11.21\n" > "$f6rrun/lib/wine/aarch64-unix/ntdll.so"
 echo host > "$f6rnp/plugin-host.dylib"
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$f6r/notproton-build"
-for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6rfix/$n"; done
+for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh np-runner-copies.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6rfix/$n"; done
 # The prefix's advapi32.dll stands for 41303's here.
 sed -i '' "s/^    8790c1b25ce4805c6f5fe1f5f103ea51c9439869c04297763652f2970b94febc)/    $(shasum -a 256 "$f6rpfx/drive_c/windows/system32/advapi32.dll" | cut -d' ' -f1))/" "$f6rfix/fh6-signin.sh"
 sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$f6rfix/fh6-launch-options.pl" "$f6rfix/steam-launch-options.pl"
@@ -2576,7 +2643,7 @@ f6rdo --install > "$f6r/install.log" 2>&1 && [ "$(f6rst)" = installed ] \
 # this was made on, plugins/rosetta-pipeline-cache.conf), and MacGameFix's Pipeline cache plugin beside
 # it: the game's install leaves both files and the library alone and writes no cache row of its own.
 printf '%s\n' '[NOTPROTON_ROSETTA_PIPELINE_CACHE]' 'label = by hand' 'section = dev' 'inject = 1' "requires = $f6rplug/notproton-rosetta-pipeline-cache.dylib" > "$f6rplug/rosetta-pipeline-cache.conf"
-printf '%s\n' '[NOTPROTON_MGF_PIPELINE_CACHE]' 'label = Pipeline cache' 'inject = 1' 'tools = notproton-fex-rosetta*' \
+printf '%s\n' '[NOTPROTON_MGF_PIPELINE_CACHE]' 'label = Pipeline cache' 'inject = 1' 'tools = notproton-fex-rosetta*' 'tools = notproton-preview*' \
   'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$f6rplug/mgf-pipeline-cache.conf"
 printf 'a build by hand' > "$f6rplug/notproton-rosetta-pipeline-cache.dylib"
 f6pc() { cat "$f6rplug/rosetta-pipeline-cache.conf" "$f6rplug/mgf-pipeline-cache.conf" "$f6rplug/notproton-rosetta-pipeline-cache.dylib"; }
@@ -2735,7 +2802,7 @@ for f in x86_64-unix/ntdll.so x86_64-windows/ntdll.dll aarch64-unix/ntdll.so; do
 mkdir -p "$f6qrun/lib/wine/aarch64-windows"; rm -f "$f6qrun/lib/wine/aarch64-windows/"*
 echo host > "$f6qnp/plugin-host.dylib"
 printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - Rosetta\n' > "$f6q/notproton-build"
-for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6qfix/$n"; done
+for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh np-runner-copies.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6qfix/$n"; done
 # The prefix's advapi32.dll stands for 41428's here.
 sed -i '' "s/^    73c37dde328e9721d26ca5e49db4d7eb1702bd9fb145214b0a62141eb96892d0)/    $(shasum -a 256 "$f6qpfx/drive_c/windows/system32/advapi32.dll" | cut -d' ' -f1))/" "$f6qfix/fh6-signin.sh"
 sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$f6qfix/fh6-launch-options.pl" "$f6qfix/steam-launch-options.pl"
@@ -3073,8 +3140,12 @@ gmap "$(gown notproton-fex-41303)"
 printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$gc/notproton-build"; gmap ""
 gfr --install --plugin > "$W/gfr10.log" 2>&1 && [ "$(gfrst)" = installed ] && [ "$(gfr --status 2>/dev/null | /usr/bin/grep -cx 'tool: notproton-fex-rosetta-41303')" = 1 ] \
   && say ok "game fix row: installed for a game on Steam's default, a Rosetta tool, though the prefix's record still says FEX" || say FAIL "game fix row: stale record ($(gfrst), $(tail -2 "$W/gfr10.log"))"
+gmap "$(gown notproton-preview-41303)"
+[ "$(gfrst)" = installed ] && [ "$(/usr/bin/grep -c '^tools = notproton-preview\*$' "$gplug/mgf-shared.conf")" = 2 ] \
+  && [ "$(gfr --status 2>/dev/null | /usr/bin/grep -cx 'tool: notproton-preview-41303')" = 1 ] \
+  && say ok "game fix row: installed under NotProton's x86 CrossOver Preview Rosetta tool (notproton-preview-*)" || say FAIL "game fix row: Preview Rosetta tool ($(gfrst))"
 gmap "$(gown notproton-26.3)"
-[ "$(gfrst)" = installed ] && [ "$(/usr/bin/grep -c '^tools = notproton-26\*$' "$gplug/mgf-shared.conf")" = 1 ] && [ "$(/usr/bin/grep -c '^tools = ' "$gplug/mgf-shared.conf")" = 3 ] \
+[ "$(gfrst)" = installed ] && [ "$(/usr/bin/grep -c '^tools = notproton-26\*$' "$gplug/mgf-shared.conf")" = 1 ] && [ "$(/usr/bin/grep -c '^tools = ' "$gplug/mgf-shared.conf")" = 5 ] \
   && say ok "game fix row: installed under NotProton's CrossOver 26 tool, which the row is for too" || say FAIL "game fix row: CrossOver 26 tool ($(gfrst))"
 gfr --restore > /dev/null 2>&1
 # A game never started: nothing of NotProton beside where its prefix will be. Steam's mapping to a
@@ -3968,7 +4039,8 @@ ahother="$(HOME="$W/ahead/rowfor" /bin/bash -c '. "$1/game-fix-row.sh"; GFR_EXES
 whybad="$(cd "$FIX" && /usr/bin/grep -n -E '(Why: |miss ").*[Ii]nstall(ing)? again' install-*.sh game-fix-row.sh notproton-plugins.sh)"
 [ -z "$whybad" ] && say ok "no installer's reason under a row says to install again" || say FAIL "reasons that say to install again: $whybad"
 # THE PIPELINE CACHE IS ONE PLUGIN (the user, 2026-12-15): its row is defined once, in the plugins
-# catalog, for NotProton's Rosetta tools alone (never FEX, never 26.3, where D3DMetal 3 only reads);
+# catalog, for NotProton's Rosetta tools alone, CrossOver Preview x86's included (never FEX, never 26.3,
+# where D3DMetal 3 only reads);
 # the table switches it on for Phantom Blade Zero, EA SPORTS FC 27 and Forza Horizon 6 alone; no
 # installer template or shared row carries it; and the library it loads is the classic-only build.
 /usr/bin/python3 - "$FIX" <<'PYPC' && say ok "the pipeline cache is one row, the plugins catalog's: Rosetta tools only, on by the table for PBZ, FC 27 and FH6 alone, in no installer's template, classic only by default" || say FAIL "the pipeline cache's one row"
@@ -3978,7 +4050,7 @@ plugins = [p for p in json.load(open(fix / "notproton-plugins.json"))["plugins"]
 assert len(plugins) == 1
 p = plugins[0]
 assert p["library"] == "notproton-rosetta-pipeline-cache.dylib" and p["version"] == "1.0.0" and p["label"] == "Pipeline cache"
-assert [r for r in p["rest"] if r.startswith("tools")] == ["tools = notproton-fex-rosetta*"]
+assert [r for r in p["rest"] if r.startswith("tools")] == ["tools = notproton-fex-rosetta*", "tools = notproton-preview*"]
 assert "notproton" not in p.get("worksWith", {}) and p.get("worksWith", {}).get("crossover") == ["27.0.0.41303", "27.0.0.41428"]
 assert p["description"].count(".") == 1 and "not on D3DMetal are not helped" in p["description"]
 rows = json.load(open(fix / "notproton-rows.json"))["games"]

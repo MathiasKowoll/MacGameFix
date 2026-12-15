@@ -13,6 +13,7 @@
 //   mgf-shaders.conf           Shader cache              mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
 //   mgf-pipeline-cache.conf    Pipeline cache            notproton-rosetta-pipeline-cache.dylib (fixes/pbz-pipeline-cache)
 //   45-opus-vp9.conf           Video codecs              libgstopus.dylib, libgstvpx.dylib, libgstlibav.dylib
+//   mgf-audio-rate.conf        Audio at any output rate  a runner variant: winecoreaudio.so with engine patch 0045
 //   mgf-utawarerumono.conf     Utawarerumono             patches the i386 imm32.dll in memory, three games only
 //
 // A CATALOG OF THEIR OWN. What each row says is data, fixes/notproton-plugins.json, and it
@@ -219,6 +220,17 @@ enum NotProtonPlugins {
         let program: String
         let folder: String
         let lands: String
+        /// More files laid from the same folder, each from the catalog to its place in it: the
+        /// Audio at any output rate variant's winecoreaudio.so for the FEX side, beside the one
+        /// for Rosetta's side. An app before 2.1.1 reads the first file alone.
+        let also: [File]?
+
+        struct File: Decodable {
+            let program: String
+            let lands: String
+        }
+        /// Every file the variant lays, the first one first.
+        var files: [File] { [File(program: program, lands: lands)] + (also ?? []) }
     }
 
     /// Every row MacGameFix writes names it: in its group, or in its label where there is none.
@@ -299,6 +311,28 @@ enum NotProtonPlugins {
     ///   user's decision of 2026-12-07: a game whose videos want one of these decoders then
     ///   plays them without being named first. The fixes that carry MacGameFix's own reader
     ///   leave it out where this row is on (game-fix-row.sh, gfr_codecs_drop).
+    /// - Audio at any output rate (2026-12-15, issue 359): CodeWeavers' winecoreaudio.so from
+    ///   CrossOver Preview 20261006 on writes the device's buffer frame size counted at the
+    ///   stream's rate, so at an output that does not run at 48 kHz each new stream lengthens
+    ///   the device's period, and two streams of one game end up with different periods: Horizon
+    ///   Forbidden West and Days Gone crackle (engine patch 0045, engine/README.md). NotProton's
+    ///   41428 runner keeps CodeWeavers' file (engine-modules.sh, LEAVE), and the Wine modules'
+    ///   own winecoreaudio.so also carries the controls' patches, which must reach a game only
+    ///   with the DualSense controllers row. So the row brings a runner variant of its own: a
+    ///   winecoreaudio.so with 0045 alone on CodeWeavers' sources, for each side
+    ///   (VARIANT=audio-rate engine/build.sh: mgf-winecoreaudio-41428-x86_64.so and
+    ///   -aarch64.so), laid over lib/wine of the 41428 runners alone (its "build" lines; the
+    ///   26.3 runner and older Previews are never touched). One variant holds both files:
+    ///   NotProton lays each where the runner has its folder, in a copy of the runner for each
+    ///   set of variants a game has on: on the FEX tool one with the controls' winedevice.exe
+    ///   (mgf-controls-fex) as well, on the Rosetta tool another with this one alone. A copy is
+    ///   made once, so what FH5's and FH6's prefix way put into the runner later goes into each
+    ///   copy too (fixes/np-runner-copies.sh). The file exports and imports what CodeWeavers'
+    ///   does, binds each CoreAudio call the controls library takes once, and has no
+    ///   "/tmp/macgamefix-", so with both rows on the controls still take its calls
+    ///   (engine/tests/audio-rate-variant). The row brings nothing else, so it needs no
+    ///   plugin host. MacGameFix switches it on for every Steam game on a 41428 tool
+    ///   (RowsByGame.everyGame), the user's decision of 2026-12-15. Not played with yet.
     /// - Shaders kept whole: ShaderCache.swift's work, done by the game as it starts (mgf-shaders.c):
     ///   the first process of a start clones the latest full Metal cache file over the others while
     ///   none is held, so the game gets them all whatever file it takes. The agent still does it
@@ -431,7 +465,7 @@ enum NotProtonPlugins {
     /// variant's file. A NotProton that skips the row there gets the row without its variant.
     static func companion(_ p: Plugin) -> Companion? {
         guard var c = p.companion, NotProtonRow.knows("variants"), NotProtonRow.runsRowWithoutVariant(),
-              carried(c.program) != nil else { return nil }
+              c.files.allSatisfy({ carried($0.program) != nil }) else { return nil }
         // The FEX variant of the controls: for the builds whose FEX side passed their checks.
         if p.id == ControlsRow.id, let builds = ControlsChecks.builds(.fex) {
             guard !builds.isEmpty else { return nil }
@@ -456,20 +490,25 @@ enum NotProtonPlugins {
     /// Whether the variant's file and its descriptor are the ones this MacGameFix carries.
     static func variantInPlace(_ c: Companion) -> Bool {
         let fm = FileManager.default
-        guard let source = carried(c.program), let carried = fm.contents(atPath: source.path) else { return false }
-        return fm.contents(atPath: variantFolder(c).appendingPathComponent(c.lands).path) == carried
-            && (try? String(contentsOf: variantFile(c), encoding: .utf8)) == variantText(c)
+        return c.files.allSatisfy { file in
+            guard let source = carried(file.program), let carried = fm.contents(atPath: source.path) else { return false }
+            return fm.contents(atPath: variantFolder(c).appendingPathComponent(file.lands).path) == carried
+        } && (try? String(contentsOf: variantFile(c), encoding: .utf8)) == variantText(c)
     }
 
     /// The variant's file and descriptor put in place; what was done, or why not.
     static func keepVariant(_ c: Companion, name: String) -> [String] {
-        guard let source = carried(c.program) else { return [] }
-        var said: [String] = []
-        switch place(source, as: variantFolder(c).appendingPathComponent(c.lands)) {
-        case .some(.success): said.append("\(name) variant: its file put in place")
-        case .some(.failure(let error)): return ["\(name) variant: \(error.localizedDescription)"]
-        case .none: break
+        let sources = c.files.compactMap { file in carried(file.program).map { (file, $0) } }
+        guard sources.count == c.files.count else { return [] }
+        var said: [String] = [], placed = 0
+        for (file, source) in sources {
+            switch place(source, as: variantFolder(c).appendingPathComponent(file.lands)) {
+            case .some(.success): placed += 1
+            case .some(.failure(let error)): return ["\(name) variant: \(error.localizedDescription)"]
+            case .none: break
+            }
         }
+        if placed > 0 { said.append("\(name) variant: \(placed == 1 ? "its file" : "its files") put in place") }
         let text = variantText(c)
         if (try? String(contentsOf: variantFile(c), encoding: .utf8)) != text {
             do {
@@ -514,7 +553,22 @@ enum NotProtonPlugins {
         if (p.library != nil || patches) && !FileManager.default.fileExists(atPath: host.path) {
             return "NotProton's plugin host is not installed"
         }
+        // A row whose runner variant is all it brings (Audio at any output rate) does nothing
+        // without it, so it is not offered where the variant cannot be.
+        if let c = p.companion, variantOnly(p), companion(p) == nil {
+            if let missing = c.files.first(where: { carried($0.program) == nil }) {
+                return "this build of MacGameFix carries no \(missing.program)"
+            }
+            return "the NotProton in Steam cannot lay its runner variant"
+        }
         return nil
+    }
+
+    /// Whether a row's runner variant is all it brings: no library, no decoders, no patch and no
+    /// environment line (Audio at any output rate).
+    static func variantOnly(_ p: Plugin) -> Bool {
+        p.companion != nil && p.library == nil && p.codecs == nil
+            && !p.rest.contains { $0.hasPrefix("patch = ") || $0.hasPrefix("env = ") }
     }
 
     /// How a plugin stands on this Mac, for the window; nothing is written.
@@ -887,6 +941,8 @@ enum NotProtonPlugins {
                     try? fm.removeItem(at: path)
                     said.append("\(p.name) row: taken out, \(why)")
                 }
+                // A variant that is all the row brings goes with it: nothing else asks for it.
+                if variantOnly(p), let c = p.companion { said += removeVariant(c, name: p.name) }
                 list.waiting[p.id] = true
                 continue
             }
@@ -911,6 +967,9 @@ enum NotProtonPlugins {
                 list.waiting[p.id] = nil
                 list.versions[p.id] = nil
                 said.append("\(p.name) row: deleted from NotProton's plugins, left out until it is installed again")
+                // NotProton deletes the row's file alone, never a variant (Plugins.swift): the
+                // row's goes with it, or NotProton's variant picker would still offer it.
+                if let c = p.companion { said += removeVariant(c, name: p.name) }
                 continue
             }
             if let library = p.library {
@@ -971,6 +1030,32 @@ enum NotProtonPlugins {
         return said
     }
 
+    /// What one of the catalog's scripts said of an install or a removal (EveryGameRows.run,
+    /// GameFixesAhead.run), each line named with the label. A line set in under an error goes on
+    /// with it, so the error says what to do in one line ("error: NotProton reads at most 512
+    /// plugin rows, ..." and "Remove a plugin you do not use ..." under it). A script that failed
+    /// with no error of its own says so with its last line, its reason, as
+    /// "<label>: its installer failed: <reason>", so the plugins section shows why (PluginsOutcome).
+    static func scriptSaid(_ code: Int32, _ text: String, label: String, removal: Bool) -> [String] {
+        var lines: [String] = []
+        for raw in text.split(separator: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty, line != "Installed.", line != "Restored." else { continue }
+            if raw.first?.isWhitespace == true, let last = lines.last, last.hasPrefix("error:") || last.hasPrefix("Why:") {
+                lines[lines.count - 1] = last + " " + line
+                continue
+            }
+            lines.append(line)
+        }
+        guard let reason = lines.last else {
+            return code != 0 ? ["\(label): its installer failed"] : removal ? ["\(label): removed"] : []
+        }
+        guard code != 0, !lines.contains(where: { $0.hasPrefix("error:") || $0.hasPrefix("Why:") }) else {
+            return lines.map { "\(label): \($0)" }
+        }
+        return lines.dropLast().map { "\(label): \($0)" } + ["\(label): its installer failed: \(reason)"]
+    }
+
     /// A command's exit status and its output, trimmed; -1 when it could not be started.
     static func command(_ executable: String, _ arguments: [String], _ environment: [String: String]) -> (Int32, String) {
         let proc = Process()
@@ -1007,6 +1092,80 @@ enum NotProtonPlugins {
             try? fm.removeItem(at: staged)
             return .failure(error)
         }
+    }
+}
+
+/// What an install or a removal of the NotProton plugins leaves under the plugins list, and what
+/// the window's Log keeps of it. The list's states and versions already say how it went, so an
+/// install or removal that went through leaves one line, which says where the rest is (the user,
+/// 2026-12-15: what was done belongs in Settings › Log). A refusal, what failed, and a game whose
+/// launch options start with a program stay under the list, because the person has to do
+/// something about them.
+enum PluginsOutcome {
+    /// Where the window lists what it did: Settings, its "Log" section.
+    static let log = "Settings › Log"
+
+    /// The lines under the plugins list. Nothing said is "Nothing to do."; a refusal is said as
+    /// it is. With nothing failed: "Installed." (or "Removed.") and where the rest is, then the
+    /// games whose launch options start with a program. Else what failed and those games, as
+    /// RowsByGame.summary says them, then where the rest is when there is more.
+    static func section(_ said: [String], refused: Bool, remove: Bool) -> [String] {
+        guard !said.isEmpty else { return ["Nothing to do."] }
+        if refused { return RowsByGame.summary(said) }
+        let shown = said.filter { failed($0) || program($0) }
+        guard said.contains(where: failed) else {
+            return ["\(remove ? "Removed" : "Installed"). What was done is in \(log)."] + RowsByGame.summary(shown)
+        }
+        return RowsByGame.summary(shown) + (shown.count < said.count ? ["The rest is in \(log)."] : [])
+    }
+
+    /// The Log's lines: the sentences for the rows first (RowsByGame.summary), then the plugins'
+    /// own lines, then each game's line, so a report still names every game.
+    static func entry(_ said: [String]) -> [String] {
+        guard !said.isEmpty else { return ["Nothing to do."] }
+        let games = said.filter { RowsByGame.parse($0) != nil }
+        return RowsByGame.summary(games) + said.filter { RowsByGame.parse($0) == nil } + games
+    }
+
+    /// The section as the notice above the tabs shows it, in three lines at most: past three, the
+    /// first two and where the rest is, so the last line is never cut off.
+    static func notice(_ section: [String]) -> [String] {
+        section.count <= 3 ? section : Array(section.prefix(2)) + ["The rest is in Improvements › NotProton plugins."]
+    }
+
+    /// A game whose launch options start with a program: the row is not switched on there, and
+    /// MacGameFix does not try that game again (RowsByGame.pass notes it as refused). Nothing
+    /// else says so, not the Games tab either, and the Log is gone once the app quits, so it
+    /// stays under the list: the person can put the row's variable in those options by hand.
+    static func program(_ line: String) -> Bool {
+        if let (_, _, kind) = RowsByGame.parse(line), case .program = kind { return true }
+        return false
+    }
+
+    /// Whether a line of an install or a removal that went through says something failed. A
+    /// line not known to say that something was done counts as failed, so a new error shows.
+    static func failed(_ line: String) -> Bool {
+        if let (_, _, kind) = RowsByGame.parse(line) {
+            if case .notBack = kind { return true }
+            return false
+        }
+        // The catalog's scripts: their own words, an error said as "error:" or "Why:", a script
+        // that failed (NotProtonPlugins.scriptSaid), and a row left out because the NotProton in
+        // Steam does not read it, which says to update NotProton.
+        for label in [EveryGameRows.label, GameFixesAhead.label] where line.hasPrefix(label + ": ") {
+            let rest = line.dropFirst(label.count + 2)
+            return rest.hasPrefix("error:") || rest.hasPrefix("Why:") || rest.hasPrefix("its installer failed")
+                || rest.contains(" is left out: ")
+        }
+        // Taken out where it cannot work, or left out after it was deleted in NotProton: the
+        // list's state says so.
+        if line.contains(" row: taken out, ") { return false }
+        let done = [" row: written", " row: removed", " library: put in place", " library: removed",
+                    " decoders: put in place", " decoders: removed", " variant: its file put in place",
+                    " variant: its files put in place",  // a variant of more than one file, PR 397's audio row
+                    " variant: written", " variant: removed",
+                    " row: deleted from NotProton's plugins, left out until it is installed again"]
+        return !done.contains { line.hasSuffix($0) }
     }
 }
 
@@ -1050,12 +1209,7 @@ enum EveryGameRows {
     /// The script's install, or its removal with ["--restore"]: what it said, each line named.
     static func run(_ arguments: [String]) -> [String] {
         let (code, text) = script(arguments)
-        let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && $0 != "Installed." && $0 != "Restored." }
-        if lines.isEmpty {
-            return code != 0 ? ["\(label): its installer failed"] : arguments.isEmpty ? [] : ["\(label): removed"]
-        }
-        return lines.map { "\(label): \($0)" }
+        return NotProtonPlugins.scriptSaid(code, text, label: label, removal: !arguments.isEmpty)
     }
 }
 
@@ -1130,12 +1284,7 @@ enum GameFixesAhead {
     /// The script's install, or its removal with ["--restore"]: what it said, each line named.
     static func run(_ arguments: [String]) -> [String] {
         let (code, text) = script(arguments)
-        let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && $0 != "Installed." && $0 != "Restored." }
-        if lines.isEmpty {
-            return code != 0 ? ["\(label): its installer failed"] : arguments.isEmpty ? [] : ["\(label): removed"]
-        }
-        return lines.map { "\(label): \($0)" }
+        return NotProtonPlugins.scriptSaid(code, text, label: label, removal: !arguments.isEmpty)
     }
 }
 

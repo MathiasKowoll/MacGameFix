@@ -23,8 +23,10 @@ and notarised, and the app updates itself.
 - **NotProton plugins.** *Engine fixes* for games with copy protection under
   Rosetta, *DualSense controllers*, each game's compiled shaders kept whole,
   and rows for any game: the processors it sees, a frame rate cap, ray tracing
-  off, the fans at full speed. Most game fixes can also be loaded as a plugin,
-  with nothing put in the game's folder.
+  off. Most game fixes can also be loaded as a plugin, with nothing put in the
+  game's folder.
+- **Fans at full speed.** For every game NotProton runs, recomps included, on a
+  Mac with fans, once the helper is installed. A game can be left to macOS.
 - **Game Feel.** A DualSense or DualSense Edge as on a PS5: haptics on a cable
   and over Bluetooth, adaptive triggers and XInput, set for every game or for
   one.

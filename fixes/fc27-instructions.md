@@ -52,7 +52,9 @@ The fix adds no row of its own. It uses three of MacGameFix's rows, in the group
 |---|---|
 | **Engine fixes** | Loads one MacGameFix library that, for FC 27, gives the game the Windows function its activation asks for and lets Live Editor's window work on a Mac. Off, the game says "There is a problem with your game's setup", or closes when Live Editor's window goes in. The install switches it on; leave it on. |
 | **Start through the mod tool** | On: Play starts the game with Live Editor. Off: Play starts the game's own launcher, which starts nothing. The first install switches it on. |
-| **Play opens** | **The game**; **The game, with exception notes for a report**, for one start when you report a game that closes; or **The mod tool's window**, Live Editor's launcher alone. **The game without mods** opens the game. |
+| **Play opens** | **The game**; **The game, with exception notes for a report**, for one start when you report a game that closes; or **The mod tool's window**, Live Editor's launcher alone. |
+
+FC 27 has no start without Live Editor: EA AntiCheat's own launcher starts nothing on a Mac. The row **Mod profile**, with its **Vanilla, without mods**, is F1 25's: FC 27's start does not read it.
 
 Choose **The mod tool's window** to look at the launcher's settings before a session. Its own "Run Game" button starts nothing here; close the window, set the row back to **The game** and press Play.
 
