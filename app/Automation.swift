@@ -556,7 +556,8 @@ enum Agent {
             if let steam = SteamApp.of(folder: hit.folder), !steam.settled { continue }
             if hit.game.needsPrefix && hit.chosen.isEmpty { continue }
             let word = await Fixer.status(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path), catalog: dir)
-            let name = hit.game.name, hint = Hint.of(hit, declined: declined.contains(hit.key))
+            let name = hit.game.name, hint = Hint.of(hit, declined: declined.contains(hit.key),
+                                                          entry: settings.gameFixes == true)
             if word == .outdated, !behind.contains(where: { $0.name == name }) { behind.append((name, hint)) }
             if word == .absent, !known.contains(name), !added.contains(where: { $0.name == name }) { added.append((name, hint)) }
         }
@@ -585,13 +586,17 @@ enum Agent {
     /// A game whose Keep is off is told to turn it on whatever its fix: from 2.1.1 installing
     /// Game fixes leaves such a game out (Model.gameFixes), so "Game fixes installs it" is not
     /// true of it. Until then only a fix NotProton's Game fix row loads was.
+    /// With the entry installed (`entry`), a fix NotProton's plugins do not load (not adoptable,
+    /// Cyberpunk 2077's among them) is told to turn Keep on too (2.1.1): Game
+    /// fixes installed the fixes of the games found when it went in, and installs nothing for a game
+    /// Steam installs later; only Keep does.
     enum Hint: CaseIterable {
         case crossOver, byHand, keepOff, gameFixes
 
-        static func of(_ hit: Hit, declined: Bool) -> Hint {
+        static func of(_ hit: Hit, declined: Bool, entry: Bool) -> Hint {
             if hit.crossOver { return .crossOver }
             if hit.game.byHand != nil { return .byHand }
-            return declined ? .keepOff : .gameFixes
+            return declined || (entry && !adoptable(hit)) ? .keepOff : .gameFixes
         }
 
         /// After a CrossOver notice, unless the person turned the tab on.
