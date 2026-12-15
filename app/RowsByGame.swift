@@ -45,7 +45,8 @@
 // Game Feel's own switch for the controls row (ControlsRow, NotProtonPlugins.swift) writes
 // through the same journal and the same record, so the two never disagree about a game.
 // Removing the plugin gives each game's launch options back as they were, through its journal.
-// Options that start with a program rather than variables are not touched, and that is noted.
+// Options that start with a program rather than variables are not touched, and that is noted,
+// unless the program is a play script of a game's fix of MacGameFix's (ourWrapper).
 //
 // The JSON has a schema version, and the app says in its Info.plist which one it reads
 // (MacGameFixRowsSchemaVersion), so another program can tell what this app understands without
@@ -235,10 +236,43 @@ enum RowsByGame {
     }
 
     /// `create`: an entry is made for a game Steam's settings have none for (an ahead row's game,
-    /// installed or not: Steam makes a game's entry only at its first start).
-    static func options(_ mode: String, _ appid: String, _ id: String, create: Bool = false) -> (Int32, String) {
-        NotProtonPlugins.command("/usr/bin/perl", [writer.path, mode, appid, journal(appid, id).path] + (create ? ["--create"] : []) + ["\(id)=1"],
+    /// installed or not: Steam makes a game's entry only at its first start). `wrapper`: a play
+    /// script of MacGameFix's that stands before %command% (ourWrapper), taken for ours rather
+    /// than refused as the player's program.
+    static func options(_ mode: String, _ appid: String, _ id: String, create: Bool = false, wrapper: String? = nil) -> (Int32, String) {
+        NotProtonPlugins.command("/usr/bin/perl", [writer.path, mode, appid, journal(appid, id).path] + (create ? ["--create"] : [])
+                                    + (wrapper.map { ["--wrapper", $0] } ?? []) + ["\(id)=1"],
                                  ["HOME": Paths.home.path])
+    }
+
+    /// The play script of a game's fix of MacGameFix's that stands right before %command% in the
+    /// game's launch options in every Steam account that has the game: EA SPORTS FC 27's Live
+    /// Editor fix (fc27-live-editor/fc27-le-play.sh) and F1 25's (swofty/f125-swofty-play.sh) put
+    /// theirs there, in a folder of MacGameFix's own. Such options start with a program, which the
+    /// writer refuses unless it is named to it; refused, the row stayed off for good, so a table's
+    /// row never went in for FC 27 with its fix (the review of 2026-12-15, Pipeline cache). Named
+    /// only where it is in the options (as notproton-plugins.sh's np_options does): a wrapper the
+    /// writer is given and does not find, an install puts in. nil where there is none.
+    static func ourWrapper(_ appid: String, _ id: String) -> String? {
+        let fm = FileManager.default
+        let folders = ((try? fm.contentsOfDirectory(atPath: Paths.support.path)) ?? []).sorted()
+        for folder in folders {
+            let dir = Paths.support.appendingPathComponent(folder)
+            for name in ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).sorted() where name.hasSuffix("-play.sh") {
+                let path = dir.appendingPathComponent(name).path
+                let (status, _) = NotProtonPlugins.command("/usr/bin/perl", [writer.path, "status", appid, journal(appid, id).path, "--wrapper", path],
+                                                           ["HOME": Paths.home.path])
+                if status == 0 { return path }
+            }
+        }
+        return nil
+    }
+
+    /// `options`, and once more past a play script of MacGameFix's where the options start with one.
+    static func optionsPast(_ mode: String, _ appid: String, _ id: String, create: Bool = false) -> (Int32, String) {
+        let first = options(mode, appid, id, create: create)
+        guard first.0 != 0, first.1.contains("start with a program"), let wrapper = ourWrapper(appid, id) else { return first }
+        return options(mode, appid, id, create: create, wrapper: wrapper)
     }
 
     /// The rows whose plugin is installed and in place, by id.
@@ -271,7 +305,7 @@ enum RowsByGame {
                 done[key] = "refused the player took it out of the launch options"
                 continue
             }
-            let (status, output) = options("restore", parts[0], parts[1])
+            let (status, output) = optionsPast("restore", parts[0], parts[1])
             guard status == 0 else {
                 said.append("\(key): launch options not given back, \(output.split(separator: "\n").last.map(String.init) ?? "it failed")")
                 continue
@@ -288,7 +322,9 @@ enum RowsByGame {
             // 2026-12-14). A test with the real Steam that day showed it keeps an entry made for a
             // game never on the Mac; that it keeps one made for a game it has and never started is
             // inferred from that, not tested.
-            let (status, output) = options("install", want.appid, want.id, create: want.why == "ahead")
+            // Past a play script of MacGameFix's in front of %command% (ourWrapper): the player's
+            // own program alone is refused.
+            let (status, output) = optionsPast("install", want.appid, want.id, create: want.why == "ahead")
             let key = "\(want.appid) \(want.id)"
             if status == 0 {
                 // An ahead row of a game Steam does not have is not looked at again either: a test
@@ -318,7 +354,7 @@ enum RowsByGame {
         for key in done.keys.sorted() where key.hasSuffix(" \(id)") {
             let appid = String(key.split(separator: " ")[0])
             if done[key] == "on" {
-                let (status, output) = options("restore", appid, id)
+                let (status, output) = optionsPast("restore", appid, id)
                 guard status == 0 else {
                     said.append("\(key): launch options not given back, \(output.split(separator: "\n").last.map(String.init) ?? "it failed")")
                     continue
@@ -392,6 +428,10 @@ enum LaunchRows {
         case DriverVersionRow.id: return "NVIDIA driver version"
         case EveryGameRows.id: return "Engine fixes"
         case "NOTPROTON_MGF_FANS": return "Max fan speed"
+        // The Pipeline cache plugin (2026-12-15): its label comes from the plugins catalog (labels,
+        // below), which an app from before reads too; this names it where the catalog in use is
+        // older than the plugin, and would call it "Game fix".
+        case "NOTPROTON_MGF_PIPELINE_CACHE": return "Pipeline cache"
         default: break
         }
         if let label = labels[key] { return label }

@@ -847,3 +847,33 @@ np_every_restore() {
   np_lib_named "$NP_SHARED_LIBRARY" || ! np_lib_ours "$NP_SHARED_LIBRARY" || /bin/rm -f "$NP_PLUGINS/$(basename "$NP_SHARED_LIBRARY")"
   return 0
 }
+
+# A PLUGIN OF MACGAMEFIX'S NOTPROTON PLUGINS that a game's fix asks the app for (2026-12-15): the
+# Pipeline cache plugin, which Phantom Blade Zero's, EA SPORTS FC 27's and Forza Horizon 6's
+# installers ask for on NotProton, as the user decided the cache is on by default for those three.
+# The plugin's row and library are the app's alone, one row on every game's page however the
+# plugin came (NotProtonPlugins.swift), so an installer writes neither: it notes "<id> <app id>"
+# in MacGameFix's notproton-plugins.wanted, and the app takes the plugin up as installed, puts it
+# in, and switches it on for the game from the catalog's table (RowsByGame). The app marks a line
+# it took up "done". A line is written only where none is for the game, and a removal of the fix
+# leaves it: so a game's fix asks once, and a plugin the player removed is not asked for again
+# by a later install. An app from before 2.1.1 does not read the file.
+NP_MGF_SUPPORT="$HOME/Library/Application Support/MacGameFix"
+NP_WANTED="$NP_MGF_SUPPORT/notproton-plugins.wanted"
+# The app's note of the plugins installed: "<id>", "<id> waiting" or "<id> <version>" a line.
+NP_INSTALLED_NOTE="$NP_MGF_SUPPORT/notproton-plugins.installed"
+np_plugin_listed() { [ -f "$NP_INSTALLED_NOTE" ] && /usr/bin/grep -Eq "^$1( |\$)" "$NP_INSTALLED_NOTE"; }
+np_plugin_asked() { [ -f "$NP_WANTED" ] && /usr/bin/grep -Eq "^$1 $2( |\$)" "$NP_WANTED"; }
+# Asked, and said how it stands: installed, removed by the player since it was asked, or to come.
+np_plugin_want() {  # <id> <app id> <name>
+  if ! np_plugin_asked "$1" "$2"; then
+    mkdir -p "$NP_MGF_SUPPORT" && printf '%s %s\n' "$1" "$2" >> "$NP_WANTED" || return 1
+  fi
+  if np_plugin_listed "$1"; then
+    echo "  $3: MacGameFix's NotProton plugin is installed, and MacGameFix switches it on for the game once"
+  elif /usr/bin/grep -Eq "^$1 $2 done\$" "$NP_WANTED"; then
+    echo "note: $3, MacGameFix's NotProton plugin, was removed since the fix asked for it; installing it again with MacGameFix's NotProton plugins switches it on for the game"
+  else
+    echo "  $3: MacGameFix installs its NotProton plugin at its next look with Steam and NotProton closed, and switches it on for the game"
+  fi
+}

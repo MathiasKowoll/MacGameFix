@@ -402,6 +402,9 @@ cp "$SQUADS" "$STORE/fc27-squads.pl.new" && mv -f "$STORE/fc27-squads.pl.new" "$
 echo "[3/3] setting up Steam's Play: NotProton's rows and library, and Steam's launch options"
 np_plugins_install || exit 1
 options install >/dev/null || exit 1
+# The Pipeline cache plugin, on by default for this game (the user, 2026-12-15): asked of the app,
+# which puts it in and switches it on past the play script (notproton-plugins.sh, np_plugin_want).
+np_plugin_want NOTPROTON_MGF_PIPELINE_CACHE "$APPID" "Pipeline cache" || exit 1
 
 echo "installed"
 # What the player needs before the first Play. The window shows these lines in "Before you play"

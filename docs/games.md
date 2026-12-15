@@ -151,13 +151,13 @@ Engine fixes row shows the game the CPU, so nothing of the fix is in the
 prefix's registry. Wherever the Engine fixes row does not show the game the
 CPU (any other runner, the FEX side, or 41303 without the plugin host), the
 row's way still writes the CPUID value for `PBZ.exe` into the prefix's
-registry, and reads half until it is there. MacGameFix lays this row, Engine
-fixes and the pipeline cache down before Steam has the game
-(`fixes/game-fixes-ahead.txt`), and switches the rows on once the game is
-installed; the cache's switch follows with the agent's install after the
-first start, except on NotProton's 41428 runner, where the game fell over
-twice while compiling with the cache (2026-12-12) and an install takes the
-switch out. An install made the registry way, as the one played on
+registry, and reads half until it is there. MacGameFix lays this row and Engine
+fixes down before Steam has the game (`fixes/game-fixes-ahead.txt`), and
+switches the rows on once the game is installed. The pipeline cache is the
+Pipeline cache plugin's since 2026-12-15 (`docs/notproton.md`), which the fix
+asks the app to install and switch on for the game; the cache row and switches
+earlier installs put in stay until the app has the plugin, and an install
+then takes them out. An install made the registry way, as the one played on
 2026-11-25, reads installed and is left as it is while it does. Once it reads
 half (a prefix update puts CrossOver's decoder back, or a catalog brings
 another build of the Engine fixes library), the agent's repair, or an install
@@ -205,8 +205,8 @@ bottle's settings:
    under `[EnvironmentVariables]` in the bottle's `cxbottle.conf`, and open
    CrossOver again.
 
-NotProton's pipeline cache (`NOTPROTON_ROSETTA_PIPELINE_CACHE`), on in every run
-played, does not exist in a bottle. These steps have not been played yet.
+NotProton's pipeline cache (the Pipeline cache plugin, `NOTPROTON_MGF_PIPELINE_CACHE`;
+`NOTPROTON_ROSETTA_PIPELINE_CACHE` before 2026-12-15), on in every run played, does not exist in a bottle. These steps have not been played yet.
 
 It needs the Wine modules on for the CrossOver that runs it (CrossOver's own
 `ntdll.so` ignores the value), the Intel side, and D3DMetal 4: CrossOver Preview

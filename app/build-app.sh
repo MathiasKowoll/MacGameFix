@@ -76,7 +76,13 @@ MODULES_MIN_APP="2.1.0"
 # The NotProton plugins' catalog (plugins.json): no app before the one that first reads it looks
 # for it, so this only has to rise when the definitions ask more of the app than their "schema" says.
 # 2.1.0 with the other two (the user, 2026-12-12): its plugins are for NotProton 1.3.1 and its app.
-PLUGINS_MIN_APP="2.1.0"
+# 2.1.1 from the Pipeline cache plugin on (2026-12-15): an app before it asks only whether another
+# file has the plugin's id, so 2.1.0 would write the plugin's row beside Phantom Blade Zero's own
+# row for the same library from an earlier install, two switches for one cache on the game's page;
+# it also takes up neither the plugins a game's fix asks for (notproton-plugins.wanted) nor a row
+# past a play script of MacGameFix's (RowsByGame.ourWrapper). Refused, 2.1.0 keeps the plugins
+# catalog it has until it updates. The app that carries this has to be 2.1.1 or later.
+PLUGINS_MIN_APP="2.1.1"
 # The private half of the key whose public half Automation.swift carries. It
 # never enters the repository; without it the build writes no release catalog.
 SIGNING_KEY="${MACGAMEFIX_SIGNING_KEY:-$HOME/.config/macgamefix/catalog-signing.key}"
@@ -301,6 +307,15 @@ done
 # The rows kept for every game have no game's installer to name their script (NotProtonPlugins.swift
 # runs it); what it names is already what the games' installers name.
 PAYLOAD+=("notproton-every-game.sh")
+# The Pipeline cache plugin's library has kept classic pipelines only by default since 2026-12-15,
+# and nothing passes _CLASSIC_ONLY=1 for it: a build from before would run the full mode, with which
+# Phantom Blade Zero fell over twice on 41428 while compiling (2026-12-12). Neither catalog carries
+# one. The name of the variable that asks for the full mode is in every build with the new default
+# (check-builds.sh asks the same).
+if ! LC_ALL=C grep -aqF NOTPROTON_ROSETTA_PIPELINE_CACHE_FULL "$ROOT/fixes/notproton-rosetta-pipeline-cache.dylib"; then
+  echo "error: fixes/notproton-rosetta-pipeline-cache.dylib is from before classic only was its default; fixes/build-pbz-pipeline-cache.sh --sign builds it" >&2
+  exit 1
+fi
 # The game fixes laid down before their games (GameFixesAhead in NotProtonPlugins.swift): the script
 # and its tables (game-switches-ahead.txt: the games whose switch alone goes in ahead); the
 # installers it runs are the games' own, carried above.
@@ -312,8 +327,10 @@ PAYLOAD+=("native-installers.json")
 # The NotProton versions MacGameFix was tested with (NotProtonVersion.swift).
 PAYLOAD+=("notproton-versions.json")
 # The NotProton plugins' libraries (NotProtonPlugins.swift), built and signed in fixes/ by
-# build-plugins.sh and tools/sign-payload.sh: part of the catalog, so a change to one needs no new app.
-PAYLOAD+=("d3dmetal-freeze.dylib" "d3dmetal-notifier.dylib" "tcp-noopt.dylib" "mgf-shaders.dylib" "mgf-controls.dylib")
+# build-plugins.sh (the pipeline cache's by build-pbz-pipeline-cache.sh) and tools/sign-payload.sh:
+# part of the catalog, so a change to one needs no new app.
+PAYLOAD+=("d3dmetal-freeze.dylib" "d3dmetal-notifier.dylib" "tcp-noopt.dylib" "mgf-shaders.dylib" "mgf-controls.dylib"
+  "notproton-rosetta-pipeline-cache.dylib")
 # The winedevice.exe the DualSense controllers plugin brings to a game on the FEX tool, as a runner
 # variant (fixes/controls/fex, build-controls.sh): a Windows program, so nothing signs it.
 PAYLOAD+=("mgf-winedevice-fex.exe")

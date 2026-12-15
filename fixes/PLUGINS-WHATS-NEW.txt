@@ -3,6 +3,4 @@
 # as "notes"; the app shows them with the update and the agent in its notification. Rewrite
 # them with every change to a plugin: what stays here is said again with the next catalog.
 # Lines that start with # are not carried.
-Utawarerumono: a new plugin for Mask of Deception, Mask of Truth and Prelude to the Fallen, which stopped at start with a SendMessage() error. On the game's Compatibility page in NotProton, Apply it under Fixes for This Game. Cuteshy found the cause and the fix (issue 363).
-DualSense controllers: Ghost of Tsushima finds the pad's audio output, which its haptics play through on a cable. sbhaleraoopen found the cause and the fix (issue 380).
-Unreal video, Video codecs and DualSense controllers: now offered for games on NotProton's runner for CrossOver Preview 41428, on Rosetta and on FEX.
+Pipeline cache: a new plugin for games on D3DMetal, which compile their shaders again at every start once Metal's own shader cache is full; games not on D3DMetal are not helped. Its row is on every game's page in NotProton, off until you switch it on; MacGameFix switches it on for Phantom Blade Zero, EA SPORTS FC 27 and Forza Horizon 6, and installs it by itself where one of their fixes is in. On NotProton's runners for CrossOver Preview 41303 and 41428, on Rosetta. It needs MacGameFix 2.1.1.
