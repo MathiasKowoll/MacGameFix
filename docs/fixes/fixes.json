@@ -1966,10 +1966,10 @@
           "symbol": null,
           "note": "Ten values, for PBZ.exe only: the CPUID bits the Rosetta improvement's ntdll adds when asked, Microsoft's Visual C++ runtime loaded before Wine's, and the H.264 decoder below loaded native.",
           "language": "bash",
-          "startLine": 372,
-          "endLine": 378,
-          "commit": "622ef5e87e0b0a5a918f33847900ef9a486deb4d",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/622ef5e87e0b0a5a918f33847900ef9a486deb4d/fixes/install-pbz-fix.sh#L372-L378",
+          "startLine": 377,
+          "endLine": 383,
+          "commit": "d19bf8ee21e2157ea3673b6f50e44f2ec1812c3a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d19bf8ee21e2157ea3673b6f50e44f2ec1812c3a/fixes/install-pbz-fix.sh#L377-L383",
           "code": "values() {\n  printf '%s|%s|%s\\n' \"$ENV_KEY\" \"$CPUID_NAME\" \"$CPUID_DATA\"\n  local d\n  for d in $DLLS; do printf '%s|*%s|native,builtin\\n' \"$DLL_KEY\" \"$d\"; done\n  # native,builtin: should the prefix lose our file, CrossOver's decoder loads.\n  printf '%s|*msmpeg2vdec|native,builtin\\n' \"$DLL_KEY\"\n}"
         },
         {
@@ -1999,10 +1999,10 @@
           "symbol": null,
           "note": "In a NotProton prefix: the signed plugin renamed into NotProton's plugins folder, a descriptor only when none names its id, and the switch in front of PBZ's own launch options; on 41428 on Rosetta the classic-only mode's switch beside it, and back on 41303 that switch taken out again.",
           "language": "bash",
-          "startLine": 515,
-          "endLine": 534,
-          "commit": "622ef5e87e0b0a5a918f33847900ef9a486deb4d",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/622ef5e87e0b0a5a918f33847900ef9a486deb4d/fixes/install-pbz-fix.sh#L515-L534",
+          "startLine": 520,
+          "endLine": 539,
+          "commit": "d19bf8ee21e2157ea3673b6f50e44f2ec1812c3a",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d19bf8ee21e2157ea3673b6f50e44f2ec1812c3a/fixes/install-pbz-fix.sh#L520-L539",
           "code": "cache_install() {\n  if [ \"$CACHE_HERE\" = 0 ]; then\n    cache_restore || return 1\n    if cache_any; then\n      echo \"note: the pipeline cache's switch is on in the game's launch options, and not by MacGameFix: it is left as it is, though on this runner the game falls over while it compiles with it\"\n    else\n      echo \"  pipeline cache: not switched on, as on this runner the game falls over while it compiles with it\"\n    fi\n    return 0\n  fi\n  cache_lay || return 1\n  # Back from 41428: the classic-only switch out, with the rest of what the journal says an install put\n  # in, then this runner's switch in.\n  if cache_changed_runner; then cache_options restore >/dev/null || return 1; fi\n  cache_options install >/dev/null || return 1\n  if [ \"$CACHE_CLASSIC\" = 1 ]; then\n    echo \"  pipeline cache: classic only (Metal 4 archives disabled) on this runner, $CACHE_CLASSIC_ID=1 beside its switch\"\n  fi\n  echo \"  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options\"\n}"
         },
         {
