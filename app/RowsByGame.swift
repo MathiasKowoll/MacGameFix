@@ -365,6 +365,158 @@ enum RowsByGame {
         return said
     }
 
+    /// What the window shows of an install or a removal: the lines pass() and undo() give, one
+    /// for each game and row ("<app id> <id>: switched on (every game)"), said as one sentence
+    /// for each row and outcome, with the games named where there are three or fewer and counted
+    /// where there are more. With the Audio at any output rate row on 41 games, an install wrote
+    /// 41 such lines under the plugins list (the user, 2026-12-15: "that big text cannot stay
+    /// there"). A refusal and a launch option given back are said once for all rows, since both
+    /// are the game's options and not the row's. A launch option not given back keeps its row,
+    /// every game's name and the reason. Every other line is kept as it is. The
+    /// activity log, the agent and the command line keep the lines of each game. Names come from
+    /// Steam's appmanifests and the catalog's tables (gameNames); a game with no name is counted,
+    /// never named by its app id, except in a failure, which says "Steam app <id>".
+    static func summary(_ lines: [String]) -> [String] {
+        guard lines.contains(where: { parse($0) != nil }) else { return lines }
+        let labels = Dictionary(NotProtonPlugins.all.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a })
+        return summary(lines, names: gameNames(), label: { rowLabel($0, appid: $1, labels: labels) })
+    }
+
+    /// The summary from the names (app id to name) and the row labels (row id, app id) given.
+    /// The sentences stand together where the first game's line stood: each row's in the order the
+    /// rows came, every game first, then ahead, then the catalog and Game Feel, then what was
+    /// not given back; after the rows, the refusals and the launch options given back.
+    static func summary(_ lines: [String], names: [String: String], label: (String, String) -> String) -> [String] {
+        var out: [String] = [], at: Int?
+        var groups: [(kind: Outcome, label: String, games: [String])] = [], index: [String: Int] = [:], rows: [String] = []
+        for line in lines {
+            guard let (appid, id, kind) = parse(line) else { out.append(line); continue }
+            if at == nil { at = out.count }
+            // Refusals and options given back are the game's, so one sentence covers every row.
+            let name = kind.rank >= 4 ? "" : label(id, appid)
+            if !rows.contains(name) { rows.append(name) }
+            let key = "\(kind)|\(name)"
+            if let i = index[key] {
+                if !groups[i].games.contains(appid) { groups[i].games.append(appid) }
+            } else {
+                index[key] = groups.count
+                groups.append((kind, name, [appid]))
+            }
+        }
+        guard let at else { return out }
+        func games(_ ids: [String], always: Bool = false) -> String {
+            let named = ids.map { names[$0] ?? (always ? SteamGames.label($0) : "") }
+            guard always || (ids.count <= 3 && !named.contains("")) else { return ids.count == 1 ? "1 game" : "\(ids.count) games" }
+            return named.count < 2 ? named.joined() : named.dropLast().joined(separator: ", ") + " and " + named.last!
+        }
+        let order = groups.indices.sorted {
+            let a = groups[$0], b = groups[$1]
+            return (a.kind.rank >= 4 ? 1 : 0, a.kind.rank >= 4 ? a.kind.rank : rows.firstIndex(of: a.label)!, a.kind.rank, $0)
+                < (b.kind.rank >= 4 ? 1 : 0, b.kind.rank >= 4 ? b.kind.rank : rows.firstIndex(of: b.label)!, b.kind.rank, $1)
+        }
+        let sentences = order.map { i -> String in
+            let g = groups[i], one = g.games.count == 1
+            switch g.kind {
+            case .on(let why):
+                switch why {
+                case "every game": return "\(g.label): switched on for \(games(g.games))."
+                case "ahead": return "\(g.label): switched on ahead for \(games(g.games))."
+                default: return "\(g.label): switched on for \(games(g.games)), from \(why == "catalog" ? "the catalog" : why)."
+                }
+            case .notBack(let reason):
+                // The reason is the last line steam-launch-options.pl wrote, most often a sentence
+                // with its own capital and full stop, so it stands after a colon, a stop added if missing.
+                let stop = reason.hasSuffix(".") || reason.hasSuffix("!") || reason.hasSuffix("?") ? "" : "."
+                return "\(g.label): launch options not given back for \(games(g.games, always: true)): \(reason)\(stop)"
+            case .program:
+                return "Not switched on for \(games(g.games)): \(one ? "its" : "their") launch options start with a program."
+            case .back:
+                return "Launch options given back for \(games(g.games))."
+            case .backRecomp:
+                return "Launch options given back for \(games(g.games)), which \(one ? "is a recomp" : "are recomps") now."
+            }
+        }
+        out.insert(contentsOf: sentences, at: at)
+        return out
+    }
+
+    /// What a line of pass() or undo() says, as summary() groups it.
+    enum Outcome: CustomStringConvertible {
+        case on(String), program, back, backRecomp, notBack(String)
+        /// Where its sentence stands: a row's switched on for every game, ahead, from another
+        /// source, not given back; then, from 4, the game's own: refused, given back.
+        var rank: Int {
+            switch self {
+            case .on(let why): return why == "every game" ? 0 : why == "ahead" ? 1 : 2
+            case .notBack: return 3
+            case .program: return 4
+            case .back: return 5
+            case .backRecomp: return 6
+            }
+        }
+        var description: String {
+            switch self {
+            case .on(let why): return "on \(why)"
+            case .program: return "program"
+            case .back: return "back"
+            case .backRecomp: return "recomp"
+            case .notBack(let reason): return "not back \(reason)"
+            }
+        }
+    }
+
+    /// "<app id> <id>: <outcome>", or nil for any other line, which summary() keeps as it is.
+    static func parse(_ line: String) -> (appid: String, id: String, kind: Outcome)? {
+        let words = line.split(separator: " ", maxSplits: 1).map(String.init)
+        guard words.count == 2, !words[0].isEmpty, words[0].allSatisfy(\.isNumber),
+              let colon = words[1].range(of: ": ") else { return nil }
+        let id = String(words[1][..<colon.lowerBound]), rest = String(words[1][colon.upperBound...])
+        guard !id.isEmpty, id.allSatisfy({ $0.isUppercase || $0.isNumber || $0 == "_" }) else { return nil }
+        let kind: Outcome
+        if rest.hasPrefix("switched on ("), rest.hasSuffix(")") {
+            kind = .on(String(rest.dropFirst("switched on (".count).dropLast()))
+        } else if rest.hasPrefix("not switched on, the game's launch options start with a program") {
+            // Also "... a program that is not ours", the words once the rows go in front of MacGameFix's own play scripts.
+            kind = .program
+        } else if rest == "launch options given back" {
+            kind = .back
+        } else if rest == "launch options given back, the game is a recomp now" {
+            kind = .backRecomp
+        } else if rest.hasPrefix("launch options not given back, ") {
+            kind = .notBack(String(rest.dropFirst("launch options not given back, ".count)))
+        } else {
+            return nil
+        }
+        return (words[0], id, kind)
+    }
+
+    /// A row's name as the Games tab says it (LaunchRows.name): the plugin's label, Engine fixes,
+    /// Game fix for the rows a game's fix brings; else the label its record in NotProton's
+    /// plugins folder gives it, without " (MacGameFix)"; else its variable.
+    static func rowLabel(_ id: String, appid: String, labels: [String: String]) -> String {
+        if let label = labels[id] { return label }
+        if id == EveryGameRows.id { return EveryGameRows.label }
+        // A retired row is the controls' FEX row, which the catalog no longer lists: it is said
+        // as the controls row, not as a game's fix.
+        if retired.contains(id) { return rowLabel(controls, appid: appid, labels: labels) }
+        if id.hasPrefix("NOTPROTON_MGF_") { return "Game fix" }
+        if let line = recordLines(appid, id).first(where: { $0.hasPrefix("label = ") }) {
+            let label = String(line.dropFirst("label = ".count)).replacingOccurrences(of: " (MacGameFix)", with: "")
+            if !label.isEmpty { return label }
+        }
+        return id
+    }
+
+    /// App id to the game's name: Steam's appmanifests (and the games added to Steam), then the
+    /// catalog's table of rows and the titles of the game fixes laid down ahead, for a game Steam
+    /// does not have.
+    static func gameNames() -> [String: String] {
+        var out = GameFixesAhead.titles()
+        for game in table()?.games ?? [] where !game.title.isEmpty { out[game.appid] = game.title }
+        for game in SteamGames.installed() where !game.name.isEmpty { out[game.appid] = game.name }
+        return out
+    }
+
     /// One line for each wanted row, for --rows-by-game-report and the tests.
     static func report() -> String {
         let ready = ready(), done = done(), map = PrefixRunner.toolMap(), keeps = keeps

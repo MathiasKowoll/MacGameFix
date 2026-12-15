@@ -2864,6 +2864,35 @@ NPS="$NPP/mgf-shared.conf"; NPE="$NPP/mgf-engine.dylib"; NPRES="$HERE/MacGameFix
 check 'has "$("$BIN" --plugins-report)" "Engine fixes: not offered, this catalog of fixes has no installer for it"' "a downloaded catalog from before the installer existed does not offer Engine fixes"
 # The app's own catalog from here: the downloaded one of the tests above is put back after.
 mv "$SUPPORT/MacGameFix/catalog" "$T/catalog-aside"
+# What the window makes of the script's own words (NotProtonPlugins.scriptSaid), with a catalog whose
+# installer of Engine fixes says what "$T/every-mode" asks for: an error with the line set in under
+# it is one line, a script that exits with an error and says none ends with its reason, and a row
+# left out for an older NotProton stays under the list. The catalog is taken out after.
+mkdir -p "$SUPPORT/MacGameFix/catalog/4999999999"
+printf '{"version": 4999999999, "minimumApp": "1.0.0", "files": {}}\n' > "$SUPPORT/MacGameFix/catalog/4999999999/catalog.json"
+for f in notproton-versions.json notproton-rows.json steam-launch-options.pl; do [ -f "$NPRES/$f" ] && cp "$NPRES/$f" "$SUPPORT/MacGameFix/catalog/4999999999/"; done
+cat > "$SUPPORT/MacGameFix/catalog/4999999999/notproton-every-game.sh" <<FAKE
+#!/bin/bash
+case "\$1" in --status) echo absent; exit 0 ;; --adopt|--list) exit 0 ;; esac
+case "\$(cat "$T/every-mode")" in
+  rows) echo "error: NotProton reads at most 512 plugin rows, and with these there would be more." >&2
+        echo "       Remove a plugin you do not use in NotProton's Plugins page; nothing was changed." >&2; exit 1 ;;
+  cp) echo "NotProton: 1 row(s) for every game"; echo "cp: mgf-engine.dylib: Permission denied" >&2; exit 1 ;;
+  old) echo "  NotProton: the row Engine fixes is left out: the NotProton in Steam does not read requires. Update NotProton, then install again."; echo "Installed." ;;
+esac
+FAKE
+chmod +x "$SUPPORT/MacGameFix/catalog/4999999999/notproton-every-game.sh"
+ln -s 4999999999 "$SUPPORT/MacGameFix/catalog/current"
+echo rows > "$T/every-mode"
+OUT=$("$BIN" --plugins-install NOTPROTON_MGF_ENGINE 2>&1 || true)
+check 'has "$OUT" "Engine fixes: error: NotProton reads at most 512 plugin rows, and with these there would be more. Remove a plugin you do not use in NotProton'"'"'s Plugins page; nothing was changed." && [ "$(printf "%s\n" "$OUT" | /usr/bin/grep -c "^Engine fixes: ")" = 1 ] && has "$(printf "%s\n" "$OUT" | "$BIN" --plugins-outcome install done)" "Remove a plugin you do not use"' "a script's error and the line set in under it are one line, and the plugins section says both"
+echo cp > "$T/every-mode"
+OUT=$("$BIN" --plugins-install NOTPROTON_MGF_ENGINE 2>&1 || true)
+check 'has "$OUT" "Engine fixes: NotProton: 1 row(s) for every game" && has "$OUT" "Engine fixes: its installer failed: cp: mgf-engine.dylib: Permission denied" && ! has "$OUT" "Engine fixes: cp: " && has "$(printf "%s\n" "$OUT" | "$BIN" --plugins-outcome install done)" "Engine fixes: its installer failed: cp: mgf-engine.dylib: Permission denied"' "a script that exits with an error and says none is named as failed, with its last line as the reason, and the section shows it"
+echo old > "$T/every-mode"
+OUT=$("$BIN" --plugins-install NOTPROTON_MGF_ENGINE 2>&1 || true)
+check 'has "$OUT" "Engine fixes: NotProton: the row Engine fixes is left out:" && [ "$(printf "%s\n" "$OUT" | "$BIN" --plugins-outcome install done | head -n 1)" = "Engine fixes: NotProton: the row Engine fixes is left out: the NotProton in Steam does not read requires. Update NotProton, then install again." ]' "a row the script left out for an older NotProton stays under the plugins list, with what to do"
+rm -rf "$SUPPORT/MacGameFix/catalog"
 check '[ -x "$NPRES/notproton-every-game.sh" ] && [ -f "$NPRES/mgf-engine.dylib" ] && has "$("$BIN" --plugins-report)" "Engine fixes: not installed" && [ ! -e "$NPS" ]' "the app carries the installer of the rows for every game, and nothing of them is there before an install"
 check 'has "$(MGVF_STEAM_RUNNING=1 "$BIN" --plugins-install || true)" "Steam is open" && [ ! -e "$NPS" ] && [ ! -e "$NPE" ]' "with every other plugin installed, Engine fixes alone still waits for Steam to close"
 OUT=$("$BIN" --plugins-install)
@@ -3010,6 +3039,50 @@ check 'has "$OUT" "5555 NOTPROTON_MGF_CONTROLS: switched on (every game)" && [ "
 check 'has "$OUT" "1174180 NOTPROTON_MGF_CONTROLS: switched on (Game Feel)" && [ "$(opts 1174180)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 %command%" ]' "a game set up in Game Feel gets the DualSense controllers row"
 check 'has "$OUT" "4115450 NOTPROTON_MGF_SHADERS: not switched on, the game'"'"'s launch options start with a program" && has "$(opts 4115450)" "wrap.sh"' "options that start with a program are left as they are, and that is said"
 check 'has "$OUT" "387290 NOTPROTON_OPUS_VP9: switched on (every game)" && has "$OUT" "5555 NOTPROTON_OPUS_VP9: switched on (every game)" && has "$OUT" "1174180 NOTPROTON_OPUS_VP9: switched on (every game)" && has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_OPUS_VP9 (every game): switched on"' "the Video codecs row goes into every Steam game on a Preview tool, Rosetta or FEX, as the controls row does"
+# What the window shows of that install (RowsByGame.summary): one sentence for each row and outcome,
+# the games named up to three and counted past that, never by an app id; the activity log, the agent
+# and the command line keep the lines of each game (the user, 2026-12-15).
+SUM="$(printf '%s\n' "$OUT" | "$BIN" --plugins-summary)"
+printf '%s\n' "$SUM" > "$T/plugins-summary.txt"
+# Each sentence is looked for on its own, not by its place, and the every-game counts are the
+# install's own lines, so games another test adds above (PR 397's 6666 and 7777) move no check;
+# the DualSense one names its games while there are three or fewer and counts them past that.
+VCN="$(printf '%s\n' "$OUT" | /usr/bin/grep -c -E '^[0-9]+ NOTPROTON_OPUS_VP9: switched on \(every game\)$')"
+DSN="$(printf '%s\n' "$OUT" | /usr/bin/grep -c -E '^[0-9]+ NOTPROTON_MGF_CONTROLS: switched on \(every game\)$')"
+if [ "$DSN" -gt 3 ]; then DSGAMES="$DSN games"; else DSGAMES="Game 387290 and Game 5555"; fi
+check '! /usr/bin/grep -q -E "^[0-9]+ NOTPROTON_" "$T/plugins-summary.txt" && /usr/bin/grep -q -x "DualSense controllers: switched on for $DSGAMES." "$T/plugins-summary.txt" && /usr/bin/grep -q -x "DualSense controllers: switched on for Game 1174180 and Game 3333, from Game Feel." "$T/plugins-summary.txt" && [ "$VCN" -gt 3 ] && /usr/bin/grep -q -x "Video codecs: switched on for $VCN games." "$T/plugins-summary.txt" && /usr/bin/grep -q -E -x ".+: switched on for Game 387290, from the catalog\." "$T/plugins-summary.txt" && [ "$(/usr/bin/grep -c "^DualSense controllers: " "$T/plugins-summary.txt")" = 2 ] && [ "$(/usr/bin/grep -c "^Video codecs: " "$T/plugins-summary.txt")" = 1 ]' "the window says the rows switched on as one sentence for each row and source, not a line for each game"
+check '[ "$(tail -n 1 "$T/plugins-summary.txt")" = "Not switched on for Game 4115450: its launch options start with a program." ] && [ "$(/usr/bin/grep -c "start with a program" "$T/plugins-summary.txt")" = 1 ]' "a game whose launch options start with a program is named once, for every row"
+check 'printf "%s\n" "$OUT" | /usr/bin/grep -q -v -E "^[0-9]+ NOTPROTON_" && [ "$(printf "%s\n" "$OUT" | /usr/bin/grep -v -E "^[0-9]+ NOTPROTON_")" = "$(head -n "$(printf "%s\n" "$OUT" | /usr/bin/grep -c -v -E "^[0-9]+ NOTPROTON_")" "$T/plugins-summary.txt")" ]' "every other line of the install is kept as it is, before the sentences"
+SUM="$(printf '%s\n' "Some plugin row: written" "9001 NOTPROTON_MGF_CONTROLS: switched on (every game)" "9002 NOTPROTON_MGF_CONTROLS: switched on (every game)" "387290 NOTPROTON_MGF_CONTROLS: launch options given back" "5555 NOTPROTON_OPUS_VP9: launch options given back" "9003 NOTPROTON_MGF_CONTROLS: launch options not given back, the journal is gone" "387290 NOTPROTON_MGF_CONTROLS: launch options given back, the game is a recomp now" | "$BIN" --plugins-summary)"
+check '[ "$SUM" = "$(printf "%s\n" "Some plugin row: written" "DualSense controllers: switched on for 2 games." "DualSense controllers: launch options not given back for Steam app 9003: the journal is gone." "Launch options given back for Game 387290 and Game 5555." "Launch options given back for Game 387290, which is a recomp now.")" ]' "a game with no name is counted; a launch option not given back names its row, the game and the reason"
+# The reason is steam-launch-options.pl's last line, most often a sentence of its own with its stop;
+# and the controls' retired FEX row, which the catalog no longer lists, is said as the controls row.
+SUM="$(printf '%s\n' "9004 NOTPROTON_MGF_CONTROLS: launch options not given back, Steam's settings changed meanwhile; try again with Steam closed." "9005 NOTPROTON_MGF_CONTROLS_FEX: launch options not given back, The launch options have no %command%" | "$BIN" --plugins-summary)"
+check '[ "$SUM" = "$(printf "%s\n" "DualSense controllers: launch options not given back for Steam app 9004: Steam'"'"'s settings changed meanwhile; try again with Steam closed." "DualSense controllers: launch options not given back for Steam app 9005: The launch options have no %command%.")" ]' "a reason that ends with a full stop gets no second one, and the retired FEX row of the controls is said as the controls row"
+# With the rows in front of MacGameFix's own play scripts (PR 397), a refusal says "a program that is not ours".
+SUM="$(printf '%s\n' "9006 NOTPROTON_MGF_CONTROLS: not switched on, the game's launch options start with a program that is not ours" | "$BIN" --plugins-summary)"
+check '[ "$SUM" = "Not switched on for 1 game: its launch options start with a program." ]' "a refusal for a program that is not MacGameFix's reads as the same sentence"
+# A variant of two files (Audio at any output rate's, one for each tool) says "its files": done, not a failure.
+check '[ "$(printf "%s\n" "Audio at any output rate variant: its files put in place" "Audio at any output rate variant: written" "Audio at any output rate row: written" | "$BIN" --plugins-outcome install done | head -n 1)" = "Installed. What was done is in Settings › Log." ]' "a variant whose files were put in place is a thing done, said in the Log"
+# What the window shows under the plugins list (PluginsOutcome, the user, 2026-12-15): no list of
+# what was done, which the list's states say; one line that says where the rest is. The Log has the
+# sentences for the rows first, then the plugins' own lines, then the line of each game. A game whose
+# launch options start with a program (4115450 here) stays under the list as well: it is not tried
+# again, and nothing else in the window says why its row is not on.
+PO="$(printf '%s\n' "$OUT" | "$BIN" --plugins-outcome install done)"
+GL="$(printf '%s\n' "$OUT" | /usr/bin/grep -E '^[0-9]+ NOTPROTON_')"
+check 'has "$OUT" "4115450 NOTPROTON_MGF_SHADERS: not switched on" && [ "$(printf "%s\n" "$PO" | head -n 3)" = "$(printf "%s\n" "Installed. What was done is in Settings › Log." "Not switched on for Game 4115450: its launch options start with a program." "--")" ]' "after an install that went through, the plugins section says where the rest is, and names a game whose options start with a program"
+check '[ "$(printf "%s\n" "$PO" | /usr/bin/sed "1,3d")" = "$(printf "%s\n" "$GL" | "$BIN" --plugins-summary; printf "%s\n" "$OUT" | /usr/bin/grep -v -E "^[0-9]+ NOTPROTON_"; printf "%s\n" "$GL")" ]' "and the Log's entry has the sentences for the rows first, then the plugins' own lines, then every game's line"
+check '[ "$(printf "%s\n" "Audio at any output rate variant: its file put in place" "Audio at any output rate variant: written" "Audio at any output rate row: written" "9001 NOTPROTON_MGF_AUDIO_RATE: switched on (every game)" "9002 NOTPROTON_MGF_AUDIO_RATE: switched on (every game)" | "$BIN" --plugins-outcome install done | head -n 2)" = "$(printf "%s\n" "Installed. What was done is in Settings › Log." "--")" ]' "with no game whose options start with a program, an install that went through leaves the one line"
+# What failed stays under the list, as the summary says it, with where the rest is; a script's own
+# words stay in the Log, its error under the list.
+PO="$(printf '%s\n' "Some plugin row: written" "Some plugin library: Operation not permitted" "Engine fixes: NotProton: 1 row(s) for every game, in plugins/mgf-shared.conf, off until switched on for a game" "Engine fixes: error: the shared row could not be written" "9001 NOTPROTON_MGF_CONTROLS: switched on (every game)" "9003 NOTPROTON_MGF_CONTROLS: launch options not given back, the journal is gone" "9006 NOTPROTON_MGF_CONTROLS: not switched on, the game's launch options start with a program that is not ours" | "$BIN" --plugins-outcome install done)"
+check '[ "$PO" = "$(printf "%s\n" "Some plugin library: Operation not permitted" "Engine fixes: error: the shared row could not be written" "DualSense controllers: launch options not given back for Steam app 9003: the journal is gone." "Not switched on for 1 game: its launch options start with a program." "The rest is in Settings › Log." "--" "DualSense controllers: switched on for 1 game." "DualSense controllers: launch options not given back for Steam app 9003: the journal is gone." "Not switched on for 1 game: its launch options start with a program." "Some plugin row: written" "Some plugin library: Operation not permitted" "Engine fixes: NotProton: 1 row(s) for every game, in plugins/mgf-shared.conf, off until switched on for a game" "Engine fixes: error: the shared row could not be written" "9001 NOTPROTON_MGF_CONTROLS: switched on (every game)" "9003 NOTPROTON_MGF_CONTROLS: launch options not given back, the journal is gone" "9006 NOTPROTON_MGF_CONTROLS: not switched on, the game'"'"'s launch options start with a program that is not ours")" ]' "what failed stays under the plugins list with where the rest is, and the Log has it all"
+# The notice above the tabs shows three lines at most: past three, two and where the rest is.
+check '[ "$(printf "%s\n" "$PO" | /usr/bin/sed "/^--$/,\$d" | "$BIN" --plugins-notice)" = "$(printf "%s\n" "Some plugin library: Operation not permitted" "Engine fixes: error: the shared row could not be written" "The rest is in Improvements › NotProton plugins.")" ] && [ "$(printf "%s\n" "a" "b" "c" | "$BIN" --plugins-notice)" = "$(printf "%s\n" a b c)" ]' "the notice above the tabs shows two lines and where the rest is past three, and three as they are"
+check '[ "$(printf "%s\n" "Engine fixes: its installer failed" | "$BIN" --plugins-outcome install done)" = "$(printf "%s\n" "Engine fixes: its installer failed" "--" "Engine fixes: its installer failed")" ] && [ "$(printf "%s\n" "Engine fixes: its installer failed: cp: x: Permission denied" | "$BIN" --plugins-outcome install done | head -n 2)" = "$(printf "%s\n" "Engine fixes: its installer failed: cp: x: Permission denied" "--")" ] && [ "$(printf "%s\n" "Some plugin row: NotProton'"'"'s 512 rows are taken" | "$BIN" --plugins-outcome install done | head -n 1)" = "Some plugin row: NotProton'"'"'s 512 rows are taken" ]' "a failure alone is said alone, with no line about the rest, and a line not known to say that something was done counts as failed"
+check '[ "$(printf "%s\n" "Engine fixes: NotProton: the row Windows Steam is left out: the NotProton in Steam does not read steam_client. Update NotProton, then install again." "Some plugin row: written" | "$BIN" --plugins-outcome install done | head -n 3)" = "$(printf "%s\n" "Engine fixes: NotProton: the row Windows Steam is left out: the NotProton in Steam does not read steam_client. Update NotProton, then install again." "The rest is in Settings › Log." "--")" ]' "a row a script left out, which says to update NotProton, stays under the list"
+check '[ "$(printf "%s\n" "Steam is open. Quit it, then install. Nothing was changed." | "$BIN" --plugins-outcome install refused)" = "$(printf "%s\n" "Steam is open. Quit it, then install. Nothing was changed." "--" "Steam is open. Quit it, then install. Nothing was changed.")" ] && [ "$(printf "" | "$BIN" --plugins-outcome install done)" = "$(printf "%s\n" "Nothing to do." "--" "Nothing to do.")" ]' "a refusal stays under the plugins list as it is, and nothing done is Nothing to do."
 check '[ "$(opts 2222)" = "" ] && ! has "$OUT" "2222" && has "$("$BIN" --rows-by-game-report)" "2222 NOTPROTON_MGF_CONTROLS (Game Feel): the game does not run on a NotProton tool the row is for"' "a game set up in Game Feel that runs on a tool the row is not for is left alone, and the report says why"
 check 'has "$OUT" "6666 NOTPROTON_MGF_AUDIO_RATE: switched on (every game)" && has "$OUT" "7777 NOTPROTON_MGF_AUDIO_RATE: switched on (every game)" && [ "$(opts 6666)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 NOTPROTON_MGF_AUDIO_RATE=1 %command%" ] && [ "$(opts 7777)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 NOTPROTON_MGF_AUDIO_RATE=1 %command%" ] && has "$("$BIN" --rows-by-game-report)" "6666 NOTPROTON_MGF_AUDIO_RATE (every game): switched on"' "the Audio at any output rate row goes into every Steam game on a 41428 tool, Rosetta or FEX, beside the controls and the codecs"
 check '[ "$(printf "%s\n" "$OUT" | /usr/bin/grep -c "NOTPROTON_MGF_AUDIO_RATE: switched on")" = 2 ] && ! has "$(opts 387290)$(opts 5555)$(opts 2222)$(opts 1174180)$(opts 3333)" "NOTPROTON_MGF_AUDIO_RATE" && ! has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_AUDIO_RATE"' "and into no game on a 41303 or 26.3 tool, where its variant has nothing to lay"
@@ -3054,6 +3127,7 @@ RGVDF1="$(cat "$RGVDF")"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-by-game)
 check '[ "$(cat "$RGVDF")" = "$RGVDF1" ] && ! has "$OUT" ": switched on ("' "with Steam open no ahead row is written"
 OUT=$("$BIN" --rows-by-game)
+check '[ "$(printf "%s\n" "$OUT" | "$BIN" --plugins-summary | head -n 3)" = "$(printf "%s\n" "Game fix: switched on ahead for NINJA GAIDEN 3: Razor'"'"'s Edge, Persona 5 Strikers and Rayman Legends Retold." "Engine fixes: switched on ahead for Rayman Legends Retold." "Not switched on for Game 4115450: its launch options start with a program.")" ]' "the window says the rows switched on ahead by row, a game's own row under Game fix, named by the fixes' titles where Steam does not have the game"
 check 'has "$OUT" "1382330 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && [ "$(opts 1382330)" = "NOTPROTON_MGF_GAME_FIX=1 %command%" ] && /usr/bin/grep -q "\"created\" : true" "$SUPPORT/MacGameFix/notproton-rows/1382330-NOTPROTON_MGF_GAME_FIX.json"' "with Steam closed, a game Steam does not have gets its Game fix row in an entry of its own"
 check 'has "$OUT" "4084710 NOTPROTON_MGF_ENGINE: switched on (ahead)" && has "$OUT" "4084710 NOTPROTON_MGF_GAME_FIX: switched on (ahead)" && has "$(opts 4084710)" "NOTPROTON_MGF_ENGINE=1" && has "$(opts 4084710)" "NOTPROTON_MGF_GAME_FIX=1"' "and Rayman Legends Retold's Engine fixes row with its Game fix row, which it does not start without"
 check 'has "$OUT" "1369760 NOTPROTON_MGF_NG3_DLLS_1369760: switched on (ahead)" && has "$(opts 1369760)" "NOTPROTON_MGF_NG3_DLLS_1369760=1"' "and NINJA GAIDEN 3's row of its own"
@@ -3121,6 +3195,7 @@ RGVDF1="$(cat "$RGVDF")"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-by-game)
 check '[ "$(cat "$RGVDF")" = "$RGVDF1" ] && has "$(opts 1057090)" "NOTPROTON_MGF_CONTROLS=1"' "a game moved to the recomp tool keeps its switches while Steam is open"
 OUT=$("$BIN" --rows-by-game)
+check '[ "$(printf "%s\n" "$OUT" | "$BIN" --plugins-summary | head -n 1)" = "Launch options given back for Game 1057090, which is a recomp now." ]' "and the launch options given back to a recomp once for its rows"
 check 'has "$OUT" "1057090 NOTPROTON_MGF_CONTROLS: launch options given back, the game is a recomp now" && ! has "$(opts 1057090)" "NOTPROTON_" && [ "$(opts 387290)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 MINE=1 %command%" ]' "with Steam closed, the rows the pass switched on are taken out of its launch options, and no other game's"
 # Its Shaders row the player had taken out in Steam (above): nothing to give back, and noted so.
 check '! has "$OUT" "1057090 NOTPROTON_MGF_SHADERS: launch options given back" && has "$(cat "$SUPPORT/MacGameFix/notproton-rows.applied")" "1057090 NOTPROTON_MGF_SHADERS refused the player took it out of the launch options"' "a row the player had taken out is not given back, and is noted as theirs"
@@ -3128,6 +3203,8 @@ check '[ -z "$("$BIN" --rows-by-game | /usr/bin/grep 1057090)" ] && ! has "$(opt
 mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
 OUT=$("$BIN" --rows-by-game)
 check 'has "$OUT" "1057090 NOTPROTON_MGF_CONTROLS: switched on" && ! has "$(opts 1057090)" "NOTPROTON_MGF_SHADERS"' "back on a NotProton tool, the rows go in again, and the one the player took out stays out"
+RF=$(MGVF_STEAM_RUNNING=1 "$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS) && RC=0 || RC=$?
+check '[ "$RC" != 0 ] && has "$RF" "Steam is open" && [ "$(printf "%s\n" "$RF" | "$BIN" --plugins-outcome remove refused | head -n 1)" = "$RF" ]' "a refused removal is said under the plugins list as it is"
 # A game on CrossOver 26.3's tool that nobody set up: not a game the row is for, so nothing names it.
 printf '"AppState"\n{\n\t"appid"\t\t"4444"\n\t"name"\t\t"Game 4444"\n}\n' > "$RG/steamapps/appmanifest_4444.acf"
 mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3)"
@@ -3172,6 +3249,11 @@ check '! has "$OUT" "4080220 NOTPROTON_MGF_CONTROLS:" && [ "$(opts 4080220)" = "
 OUT=$("$BIN" --rows-by-game)
 check 'has "$OUT" "4080220 NOTPROTON_MGF_CONTROLS: switched on (every game)" && [ "$(opts 4080220)" = "$RGFC2" ] && ! /usr/bin/grep -q "^4080220 .* refused" "$SUPPORT/MacGameFix/notproton-rows.applied"' "with a writer that keeps it, the row goes in: FC 27 had it in its own options already, which stay as they were"
 OUT=$("$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS)
+BACKN="$(printf '%s\n' "$OUT" | /usr/bin/grep -c -E '^[0-9]+ NOTPROTON_MGF_CONTROLS: launch options given back$')"
+# The plugin's own lines (row, library, a variant where it has one) stay as they are, first.
+RMSUM="$(printf '%s\n' "$OUT" | "$BIN" --plugins-summary)"
+check '[ "$BACKN" -gt 3 ] && [ "$(printf "%s\n" "$RMSUM" | tail -n 1)" = "Launch options given back for $BACKN games." ] && ! printf "%s\n" "$RMSUM" | /usr/bin/grep -q -E "^[0-9]+ NOTPROTON_" && [ "$(printf "%s\n" "$RMSUM" | /usr/bin/sed \$d)" = "$(printf "%s\n" "$OUT" | /usr/bin/grep -v -E "^[0-9]+ NOTPROTON_")" ] && has "$RMSUM" "DualSense controllers row: removed"' "the window says a removal's launch options given back in one sentence"
+check '[ "$(printf "%s\n" "$OUT" | "$BIN" --plugins-outcome remove done | head -n 2)" = "$(printf "%s\n" "Removed. What was done is in Settings › Log." "--")" ] && [ "$(printf "%s\n" "$OUT" | "$BIN" --plugins-outcome remove done | /usr/bin/sed "1,2d" | tail -n "$BACKN" | /usr/bin/grep -c -E "^[0-9]+ NOTPROTON_MGF_CONTROLS: launch options given back$")" = "$BACKN" ]' "after a removal that went through, the section says only where the rest is, and the Log keeps every game's line"
 check 'has "$OUT" "387290 NOTPROTON_MGF_CONTROLS: launch options given back" && [ "$(opts 387290)" = "NOTPROTON_OPUS_VP9=1 MINE=1 %command%" ] && ! has "$(opts 1057090)" "NOTPROTON_MGF_CONTROLS"' "removing the plugin takes the row out of every game it went into, and leaves each game its own options"
 check '[ "$(opts 5555)" = "NOTPROTON_OPUS_VP9=1 %command%" ]' "and out of a game on the FEX tool"
 check 'has "$OUT" "1174180 NOTPROTON_MGF_CONTROLS: launch options given back" && [ "$(opts 1174180)" = "NOTPROTON_OPUS_VP9=1 %command%" ] && [ ! -e "$SUPPORT/MacGameFix/notproton-rows/1174180-NOTPROTON_MGF_CONTROLS.json" ] && ! /usr/bin/grep -q "1174180 NOTPROTON_MGF_CONTROLS" "$SUPPORT/MacGameFix/notproton-rows.applied"' "removing the plugin gives each game its launch options back as they were"

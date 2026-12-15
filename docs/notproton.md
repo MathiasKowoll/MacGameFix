@@ -309,6 +309,46 @@ turned off in Game Feel is not switched on again, and neither switches a row
 on for a game that runs on a tool the row is not for. Removing the plugin
 gives every game its launch options back.
 
+After an install or a removal that went through, Improvements shows one line
+under the plugins list: "Installed. What was done is in Settings › Log." (or
+"Removed. …"). The list's states and versions already say how it went (the
+user, 2026-12-15: what was done belongs in the Log). What the person has to act
+on stays under the list: a refusal (Steam or NotProton open, a NotProton too
+old, a row MacGameFix did not write) as it is, and what failed (a launch option
+not given back, a writer's error, a script's "error:" line with the line set in
+under it, a row a script left out because the NotProton in Steam does not read
+it, or "Engine fixes: its installer failed: <reason>" for a script that exited
+with an error and said none), followed by "The rest is in Settings › Log." when
+something else was said. A line not known to say that something was done counts
+as failed, so a new error shows. A game whose launch options start with a
+program stays under the list too, as one sentence: MacGameFix does not try that
+game again, nothing else in the window says why the row is not on there (the
+Games tab only lists the rows that are on), and the Log is gone once the app
+quits, while the person can put the row's variable in those options by hand.
+Nothing done is "Nothing to do." (`PluginsOutcome`). The notice above the tabs
+shows the same lines, three at most: past three, the first two and "The rest is
+in Improvements › NotProton plugins."
+
+The Log's entry has what the install or the removal did to the games first, in
+one sentence for each row and outcome, not a line for each game
+(`RowsByGame.summary`, since 2026-12-15: with a row on 41 games the install
+wrote 41 lines). The games are named where there are three or fewer and
+counted where there are more, by the names in Steam's appmanifests or the
+catalog's titles, never by an app id: "DualSense controllers: switched on for
+41 games.", "Game fix: switched on ahead for 23 games.", "Not switched on for
+F1 25 and EA SPORTS FC 27: their launch options start with a program.",
+"Launch options given back for 41 games." A refusal and a launch option given
+back are said once for every row, since both are the game's options. A launch
+option not given back names its row, each game and the reason, after a
+colon: "DualSense controllers: launch options not given back for F1 25: Steam's
+settings changed meanwhile; try again with Steam closed." Then come the
+plugins' own lines as they are, then a line for each game and row, so a report
+still names every game. The agent's log and `--plugins-install`,
+`--plugins-remove` and `--rows-by-game` keep a line for each game and row.
+Since 2026-12-15 a script's error and the line set in under it are one line
+there as well, and a script that exits with an error and says none ends with
+"<label>: its installer failed: <its last line>" in place of that last line.
+
 One brings decoders instead of a library of its own:
 
 - **Video codecs** (`45-opus-vp9.conf`, `libgstopus.dylib`, `libgstvpx.dylib`
