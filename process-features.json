@@ -378,6 +378,14 @@
       "env": {},
       "symptom": "Cutscene runs with sound, picture black",
       "codec_shipped_by": "CrossOver Preview 27"
+    },
+    "grandia.exe": {
+      "title": "GRANDIA HD Remaster",
+      "backend": "dxmt",
+      "codec": "",
+      "gptk": "",
+      "env": {},
+      "symptom": "Pre-rendered cutscenes play as a black screen"
     }
   }
 }

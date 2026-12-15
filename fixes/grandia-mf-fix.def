@@ -1,0 +1,7 @@
+LIBRARY mf.dll
+EXPORTS
+  MFCreateMediaSession
+  MFCreateTopology
+  MFCreateTopologyNode
+  MFCreateSampleGrabberSinkActivate
+  MFCreateAudioRendererActivate
