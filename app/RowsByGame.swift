@@ -255,11 +255,18 @@ enum RowsByGame {
         return Catalog.active().dir.appendingPathComponent("steam-launch-options.pl")
     }
 
+    /// Whether the writer knows --keep. The one of a catalog from before 2026-12-15 does not and
+    /// dies on it, and a catalog published later from a branch without it is newer than the one
+    /// this app carries, so it is the active one (the review of 2026-12-15).
+    static var keeps: Bool { (try? String(contentsOf: writer, encoding: .utf8))?.contains("'--keep'") == true }
+
     /// `create`: an entry is made for a game Steam's settings have none for (an ahead row's game,
     /// installed or not: Steam makes a game's entry only at its first start).
     /// The game's play script of ours, where it has one, is kept before %command% (`playScripts`).
+    /// Not for status, which reads only the variables in front of any program, and not with a
+    /// writer that does not know --keep (`keeps`).
     static func options(_ mode: String, _ appid: String, _ id: String, create: Bool = false) -> (Int32, String) {
-        let keep = playScript(appid).map { ["--keep", $0.path] } ?? []
+        let keep = mode == "status" || !keeps ? [] : playScript(appid).map { ["--keep", $0.path] } ?? []
         return NotProtonPlugins.command("/usr/bin/perl", [writer.path, mode, appid, journal(appid, id).path] + keep + (create ? ["--create"] : []) + ["\(id)=1"],
                                         ["HOME": Paths.home.path])
     }
@@ -277,9 +284,13 @@ enum RowsByGame {
         var done = Self.done()
         // A game fix laid down ahead is there by the script's word: its row is not a plugin of the list.
         // Its rows go in whether Steam has the game or not (2026-12-14); every other row waits for it.
+        // A game with a play script of ours waits for a writer that keeps it: without one its rows
+        // would be refused as starting with a program, and never tried again.
+        let keeps = keeps
         let todo = wanted().filter {
             (ready.contains($0.id) || $0.why == "ahead") && done["\($0.appid) \($0.id)"] == nil
                 && ($0.why == "ahead" || installed($0.appid)) && runsOn($0.appid, $0.id)
+                && (keeps || playScript($0.appid) == nil)
         }
         let recomps = onRecomps(done)
         guard !todo.isEmpty || !stale.isEmpty || !recomps.isEmpty, !NotProtonHost.open().contains("Steam") else { return [] }
@@ -356,7 +367,7 @@ enum RowsByGame {
 
     /// One line for each wanted row, for --rows-by-game-report and the tests.
     static func report() -> String {
-        let ready = ready(), done = done(), map = PrefixRunner.toolMap()
+        let ready = ready(), done = done(), map = PrefixRunner.toolMap(), keeps = keeps
         // A recomp's rows are its own three: the others are not named for it, unless one is still
         // switched on there, to be given back.
         let lines = wanted().filter {
@@ -371,6 +382,7 @@ enum RowsByGame {
             else if !ready.contains(want.id) && want.why != "ahead" { state = "waits for its plugin" }
             else if want.why != "ahead" && !installed(want.appid) { state = "the game is not installed" }
             else if !runsOn(want.appid, want.id) { state = "the game does not run on a NotProton tool the row is for" }
+            else if !keeps && playScript(want.appid) != nil { state = "waits for a catalog of fixes that keeps the game's play script" }
             else { state = "to switch on while Steam is closed" }
             return "\(key) (\(want.why)): \(state)"
         }

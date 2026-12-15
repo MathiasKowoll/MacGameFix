@@ -274,7 +274,8 @@ off gives the options back with the script in them
 (`steam-launch-options.pl --keep`). Only that game's own script counts, at
 that path and in the double quotes its installer writes; any other program is
 refused. A game such a script was refused for before 2026-12-15 is tried once
-more. The variables before the script reach it and the game, since the script
+more. With a catalog of fixes whose writer does not know `--keep`, from before
+that day, the two games' rows wait for a newer catalog. The variables before the script reach it and the game, since the script
 hands its own environment on. It is offered for a Steam game on one of the
 tools the row is for, with the plugin installed. MacGameFix also switches the row on by itself, once, for every
 Steam game that runs on a tool the row is for (`app/RowsByGame.swift`), while

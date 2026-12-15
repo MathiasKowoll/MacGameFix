@@ -2951,7 +2951,21 @@ check '! /usr/bin/grep -q "^3059520 .* refused" "$SUPPORT/MacGameFix/notproton-r
 RGMAP="$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3; for a in 4080220 4090000; do maprow $a notproton-fex-rosetta-41428; done)"
 mkmap "$RGMAP$(maprow 3059520 notproton-fex-rosetta-41303)"
 check '[ "$("$BIN" --controls-row status 3059520)" = "on, switched on here" ] && [ "$("$BIN" --controls-row off 3059520)" = off ] && [ "$(opts 3059520)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_AUDIO_RATE=1 $RGF1" ] && [ "$("$BIN" --controls-row on 3059520)" = "on, switched on here" ] && [ "$(opts 3059520)" = "NOTPROTON_MGF_CONTROLS=1 NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_AUDIO_RATE=1 $RGF1" ]' "Game Feel switches the controls row off and on in front of F1 25's play script too"
+# A catalog of fixes from before 2026-12-15 has a writer that dies on --keep, and a catalog
+# published later from a branch without it is the active one (the review of 2026-12-15). Game
+# Feel still reads the row in front of the script, and the pass leaves the two games waiting.
+sed 's/'"'"'--keep'"'"'/'"'"'--keep-unknown'"'"'/g' "$T/slo.pl" > "$T/slo-old.pl"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333 3059520 4080220; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3; maprow 4090000 notproton-fex-rosetta-41428)"
+RGS1="$("$BIN" --controls-row status 3059520)"; RGSC="$("$BIN" --controls-row status 4080220)"
+check '[ "$RGS1" = "on, switched on here" ] && has "$RGSC" "on" && [ "$(MACGAMEFIX_LAUNCH_OPTIONS="$T/slo-old.pl" "$BIN" --controls-row status 3059520)" = "$RGS1" ] && [ "$(MACGAMEFIX_LAUNCH_OPTIONS="$T/slo-old.pl" "$BIN" --controls-row status 4080220)" = "$RGSC" ] && has "$(MACGAMEFIX_LAUNCH_OPTIONS="$T/slo-old.pl" /usr/bin/perl "$T/slo-old.pl" status 3059520 "$T/j-old.json" --keep "$RGF1S" NOTPROTON_MGF_CONTROLS=1 2>&1)" "not KEY=VALUE: --keep"' "with a writer that does not know --keep, Game Feel reads the rows in front of F1 25's and FC 27's play scripts as before"
 mkmap "$RGMAP$(maprow 3059520 notproton-fex-rosetta-41428)"
+sed -i '' '/^4080220 NOTPROTON_MGF_CONTROLS /d' "$SUPPORT/MacGameFix/notproton-rows.applied"; rm -f "$SUPPORT/MacGameFix/notproton-rows/4080220-NOTPROTON_MGF_CONTROLS.json"
+printf '4080220 NOTPROTON_MGF_CONTROLS refused the launch options start with a program\n' >> "$SUPPORT/MacGameFix/notproton-rows.applied"
+RGFC2="$(opts 4080220)"
+OUT=$(MACGAMEFIX_LAUNCH_OPTIONS="$T/slo-old.pl" "$BIN" --rows-by-game)
+check '! has "$OUT" "4080220 NOTPROTON_MGF_CONTROLS:" && [ "$(opts 4080220)" = "$RGFC2" ] && has "$(MACGAMEFIX_LAUNCH_OPTIONS="$T/slo-old.pl" "$BIN" --rows-by-game-report)" "4080220 NOTPROTON_MGF_CONTROLS (every game): waits for a catalog of fixes that keeps the game'"'"'s play script" && ! /usr/bin/grep -q "^4080220 .* not ours" "$SUPPORT/MacGameFix/notproton-rows.applied"' "with that writer, a row of FC 27's refused before waits, untouched and not refused again"
+OUT=$("$BIN" --rows-by-game)
+check 'has "$OUT" "4080220 NOTPROTON_MGF_CONTROLS: switched on (every game)" && [ "$(opts 4080220)" = "$RGFC2" ] && ! /usr/bin/grep -q "^4080220 .* refused" "$SUPPORT/MacGameFix/notproton-rows.applied"' "with a writer that keeps it, the row goes in: FC 27 had it in its own options already, which stay as they were"
 OUT=$("$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS)
 check 'has "$OUT" "387290 NOTPROTON_MGF_CONTROLS: launch options given back" && [ "$(opts 387290)" = "NOTPROTON_OPUS_VP9=1 MINE=1 %command%" ] && ! has "$(opts 1057090)" "NOTPROTON_MGF_CONTROLS"' "removing the plugin takes the row out of every game it went into, and leaves each game its own options"
 check '[ "$(opts 5555)" = "NOTPROTON_OPUS_VP9=1 %command%" ]' "and out of a game on the FEX tool"
