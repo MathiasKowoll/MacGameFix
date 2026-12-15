@@ -23,12 +23,12 @@ D3DMetal reads it, not the build. For example
 `PBZ_exe/Apple_M4_Max-macos27.3.0-d3dm8e9588fc682d9697/`. In it:
 
 - `manifest.json`: schema 1, the plugin, exe, GPU, macOS version and build, D3DMetal's path
-  and UUID, the IR converter's UUID, the arch, when the folder was made and last used, and
-  the bytes kept. Written as a temporary file and renamed, at start and when the game ends.
+  and UUID, the IR converter's UUID, the arch, the mode (`full` or `classic only`), when the
+  folder was made and last used, and the bytes kept. Written as a temporary file and renamed, at start and when the game ends.
 - `.inuse`: every process using the folder holds a shared `flock` on it for as long as it
   lives.
 - `archive-<pid>-<n>.bin`: what Metal 4's compiler captured, written every 2,000 pipelines
-  and when the game ends; the two most recent sessions' are kept.
+  and when the game ends; the two most recent sessions' are kept. Full mode only (below).
 - While a file is written it is `<name>.part` (Metal's own temporary is a `<UUID>.metallib`),
   and `manifest.json.tmp-<pid>`. A start removes those of processes that are gone, and a
   `.metallib` once it is 10 minutes old; another process of the same exe may be writing.
@@ -50,6 +50,51 @@ first version failed and this one has run only in a test harness. On any other i
 and says so in the log; `NOTPROTON_ROSETTA_PIPELINE_CACHE_WRITE_ANY=1` writes anyway. As that
 build's folder is written only by such a run, a lookups-only start in practice uses no cache, and
 it moves and deletes nothing: other folders stay until a start that writes.
+
+## Two modes
+
+The plugin has a full mode and a classic-only mode. The folder is the same for both.
+
+- **Full mode**, the default: the classic calls' cache and the Metal 4 cache, as described above.
+- **Classic-only mode**, with `NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1` beside the switch
+  (the switch's name with `_CLASSIC_ONLY`). The plugin probes and hooks no Metal 4 compiler, makes
+  no serializer, loads no Metal 4 archive and writes none, also not when the game ends. It does not
+  remove older sessions' `archive-*.bin` files either: those already in the folder stay as they
+  are, unless the whole folder goes to the trash by the rules above. It keeps the classic calls'
+  cache, the folder, its manifest (which says `classic only`), `.inuse`, the pruning of the other
+  folders, the cap, the leftover cleanup and the gpuarchiver sweep. The cap counts the classic
+  pipelines only: the `archive-*.bin` files left in the folder are not in it, as nothing in this
+  mode removes them, and counted they could keep every classic pipeline out. The manifest's
+  `archive_bytes` still gives their size, so the folder can hold up to 10 GB of classic pipelines
+  plus those files. The start log says `classic only (Metal 4 archives disabled)`, and the end
+  still prints its summary.
+
+`install-pbz-fix.sh` picks the mode by runner: the full mode on 41303, the classic-only mode on
+41428 on Rosetta when the library beside it has the mode (the variable's name is in the file), and
+no cache on 41428's FEX side. When the game moves between the two runners, an install takes out
+what the journal says an earlier install put in and puts in that runner's switches.
+
+The classic-only mode comes from PR 392 by tlzxsun, which was written against the first version
+of this code and is merged here into the second.
+
+What tlzxsun reported (their measurements, not repeated here): PBZ on an M5, macOS 27.2.1,
+CrossOver Preview 41428 CrossArch with its arm64 D3DMetal 4.0b4, through a CrossOver setup of
+their own. With the first version's full mode the precompile stalled at 68-69% with a worker in
+`flush_serializers`, and they saw XPC interruptions, "Failed to generate machO" and crashes of
+Metal's compiler service in `MTLCompilerObject::generateMachO`. In classic-only mode the precompile
+finished, the next start was quick, play was smooth and the game exited with 0. 26,632 to 26,636
+classic files were kept, and three starts counted 27,680, 27,674 and 29,734 classic pipelines made
+with archives supplied.
+
+What that shows: on that setup, leaving Metal 4 alone avoided the stall and the compiler crashes,
+and the classic cache was used. What it does not show: how the game runs on NotProton's 41428
+Rosetta side, where D3DMetal is the x86_64 build inside the game, as this installer sets it up;
+that has not been played. It does not show how many compiles the classic archives saved, either:
+Metal can still compile a pipeline it is given archives for, so the counter is of pipelines made
+with archives supplied. And it says nothing of this version's full mode on 41428, which keeps
+Metal 4 writes apart from compiles and has not been played there. Inferred, not measured: D3DMetal
+4.0b4 makes most of its render pipelines through Metal 4 (above), so in classic-only mode those are
+compiled again at every start, as without the cache.
 
 ## Measured
 
@@ -141,8 +186,32 @@ compiles 3,000 Metal 4 pipelines (a quarter of them render) and 600 classic comp
 Compiles with the cache on took 29-42 ms each against 6-8 ms with it off, also with only 3
 writes in the run. The serializer's capture seems to cost that rather than the lock; that was not
 measured cleanly, and its cost in the game is not measured. The new version has not been played
-yet. `install-pbz-fix.sh` keeps it off on 41428 until it is tried by hand; on 41303 it switches
-it on, as it did the first version.
+yet. `install-pbz-fix.sh` switches the full mode on on 41303, as it did the first version, and the
+classic-only mode on 41428 on Rosetta.
+
+On 2026-12-15, same Mac and harness, the classic-only mode: per arch, 2 cold runs (the second
+with `classic/` and Metal's cache emptied) and 2 warm runs (Metal's cache emptied first), with
+`_WRITE_ANY=1`. Before the second cold run three dummy `archive-*.bin` files of three sessions,
+which the full mode would try to load and prune, were put in the folder:
+
+- All 8 runs exited with 0. Each start logged the classic-only line, and no run logged a Metal 4
+  write, load, prune or compile through the cache; the summary counted 0 Metal 4 pipelines through
+  the cache and 0 archives written. The harness's own Metal 4 compiler had no serializer.
+- Each cold run kept all 600 classic pipelines; each warm run made all 600 with archives, and none
+  was compiled or kept again.
+- The dummies' bytes and modification times were the same after the four runs, and the manifest
+  said `classic only`.
+- Then a 30 MB dummy archive went in, `classic/` was emptied and the cap was set to 20 MB
+  (`NOTPROTON_BRIDGE_PIPELINE_CACHE_MAX_MB=20`): the run kept all 600 classic pipelines (8.3 MB)
+  and logged no cap line, so the archives left in the folder are not in the cap. The manifest's
+  `archive_bytes` said 31.5 MB. That run was not repeated with a build that counts them.
+- The stand-in's Metal 4 compiles took 5.9-7.0 ms each, against 32-54 ms in the full mode's runs
+  below.
+
+The full mode, run again after the change (one cold and one warm run per arch, writes every 100
+pipelines): exit 0, 27 writes a run, no failed write; the warm runs had 2,584 (arm64) and 2,574
+(x86_64) of 3,000 Metal 4 pipelines in under 2 ms and all 600 classic ones made with archives. Its
+manifest said `full`.
 
 ## Where it comes from
 
@@ -157,5 +226,6 @@ matches the experiment's build (389defc2...).
 `~/Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib`,
 writes the descriptor `rosetta-pipeline-cache.conf` beside it if there is none, and adds
 `NOTPROTON_ROSETTA_PIPELINE_CACHE=1` to PBZ's Steam launch options (`../steam-launch-options.pl`),
-except on 41428 for now. A CrossOver bottle gets none of this: CrossOver has no way to load the
+with `NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1` beside it on 41428 on Rosetta, and neither on
+41428's FEX side. A CrossOver bottle gets none of this: CrossOver has no way to load the
 plugin.

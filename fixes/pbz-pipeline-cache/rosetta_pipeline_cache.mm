@@ -22,7 +22,9 @@
  * absolute path, puts the whole cache there instead of the user cache, and
  * NOTPROTON_ROSETTA_PIPELINE_CACHE_FLUSH_EVERY writes Metal 4 archives every so many
  * pipelines instead of 2,000: both for a test harness, so that it never touches a game's
- * cache and can write often.
+ * cache and can write often. NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 keeps the
+ * classic calls' cache alone and leaves Metal 4 untouched (pipeline_cache.mm); MacGameFix's
+ * installer finds that name in this library to know the library has the mode.
  *
  * This is MacGameFix's copy and the source of the plugin (ORIGIN.md).
  */
@@ -43,6 +45,10 @@ extern "C" void pbz_pipeline_cache_finish_within(const char *why, double seconds
 namespace {
 
 std::atomic<bool> started;
+
+/* pipeline_cache.mm makes the same name from the off variable; this one is for the log line
+ * and for the installer, which looks for it in the library. */
+const char kClassicOnly[] = "NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY";
 
 /* wineserver kills a Wine process about a second after it starts to end, so the end
  * waits a little for pipelines still being written; what is cut off is compiled and
@@ -68,7 +74,10 @@ void start_for(const void *caller)
                                  test_root && test_root[0] == '/' ? test_root : "notproton-rosetta");
     /* The folder is keyed on this D3DMetal image's build (its LC_UUID). */
     pbz_pipeline_cache_identify(info.dli_fbase, info.dli_fname);
-    std::fprintf(stderr, "notproton-rosetta: pipeline cache: starting for %s\n", getprogname());
+    const char *only = std::getenv(kClassicOnly);
+    const bool classic = only && !std::strcmp(only, "1");
+    std::fprintf(stderr, "notproton-rosetta: pipeline cache: starting for %s%s%s%s\n", getprogname(),
+                 classic ? " (" : "", classic ? kClassicOnly : "", classic ? "=1)" : "");
     pbz_pipeline_cache_start(getprogname());
     std::atexit(finish_at_exit);
 }

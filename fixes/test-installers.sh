@@ -470,6 +470,78 @@ npbzr > "$W/pbzrows.install.log" 2>&1 && [ "$(npstr)" = installed ] \
 rm -f "$nplug/mgf-shared.conf"
 [ "$(npstr)" = half ] && say ok "pbz in NotProton on 41303 Rosetta: the shared row missing is half" || say FAIL "pbz rows: missing row ($(npstr))"
 npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && say ok "pbz in NotProton on 41303 Rosetta: installing again puts it back" || say FAIL "pbz rows: repair ($(npstr))"
+# 41428 on Rosetta takes the pipeline cache in its classic-only mode, with a library beside the
+# installer that has the mode (its variable's name is in the file); without one, or on the FEX side,
+# the cache stays off. Moving back to 41303 takes the mode's switch out and leaves the full mode.
+# Stand-in libraries: nothing here loads one, and the signed build need not have the mode yet.
+npbzr --restore > /dev/null 2>&1 || say FAIL "pbz: restore before the classic-only cases"
+npbuild="$npc/compatdata/4115450/notproton-build"
+nplib=notproton-rosetta-pipeline-cache.dylib
+printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - Rosetta\n' > "$npbuild"
+printf 'old plugin\n' > "$npc/fixes/$nplib"
+npbzr > "$W/pbzold.log" 2>&1 && [ "$(npstr)" = installed ] && ! /usr/bin/grep -q PIPELINE_CACHE "$nvdf" \
+  && say ok "pbz 41428 Rosetta: a library without the classic-only mode keeps the cache off" || say FAIL "pbz 41428: old library ($(npstr), $(tail -2 "$W/pbzold.log" | tr '\n' ' '))"
+printf 'fixture\000NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY\000' > "$npc/fixes/$nplib"
+printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - FEX\n' > "$npbuild"
+npbzr > /dev/null 2>&1 && ! /usr/bin/grep -q PIPELINE_CACHE "$nvdf" \
+  && say ok "pbz 41428 FEX: a library with the mode still keeps the cache off" || say FAIL "pbz 41428 FEX: cache ($(npstr))"
+printf '27.0.0.41428\nCrossOver 2026 12 11 - Rosetta\n' > "$npbuild"
+npclassicwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEAM_RUNNING=0 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1 >/dev/null)"
+[ "$(npstr)" = half ] && case "$npclassicwhy" in *"in its classic-only mode (NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1), which this runner needs"*) true ;; *) false ;; esac \
+  && npbzr > "$W/pbzclassic.log" 2>&1 && [ "$(npstr)" = installed ] \
+  && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 ' "$nvdf" \
+  && /usr/bin/grep -qF 'pipeline cache: classic only (Metal 4 archives disabled)' "$W/pbzclassic.log" \
+  && cmp -s "$npc/fixes/$nplib" "$nplug/$nplib" \
+  && say ok "pbz 41428 Rosetta: a library with the mode turns the cache on in classic-only mode" \
+  || say FAIL "pbz 41428: classic only ($(npstr), $(printf '%s' "$npclassicwhy" | tr '\n' ' '), $(tail -2 "$W/pbzclassic.log" | tr '\n' ' '))"
+printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - Rosetta\n' > "$npbuild"
+[ "$(npstr)" = installed ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] \
+  && say ok "pbz 41428-fex on Rosetta: the same classic-only mode" || say FAIL "pbz 41428 Rosetta: reinstall ($(npstr))"
+# The classic-only mode needs the library beside the installer: an earlier build of ours is not enough.
+cp "$npc/fixes/install-pbz-fix.sh" "$W/pbz-installer.saved"
+cp "$FIX/$nplib" "$nplug/$nplib"; sed -i '' "s/^CACHE_EARLIER=\"/CACHE_EARLIER=\"$(shasum -a 256 "$FIX/$nplib" | cut -d' ' -f1) /" "$npc/fixes/install-pbz-fix.sh"
+[ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && cmp -s "$npc/fixes/$nplib" "$nplug/$nplib" \
+  && say ok "pbz 41428 Rosetta: an earlier build in NotProton's plugins folder is half, and installing again puts the one with the mode in" \
+  || say FAIL "pbz 41428 Rosetta: earlier build ($(npstr))"
+# Back to 41303 with Steam open: the mode's switch would come out, so the install refuses first,
+# in its preflight: the decoder, taken out here, is not put back (steam-launch-options.pl's own
+# refusal comes later, after the decoder and the values went in).
+printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$npbuild"
+rm -f "$npfx/drive_c/windows/system32/msmpeg2vdec.dll"
+npback="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEAM_RUNNING=1 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" 2>&1)" && npbackrc=0 || npbackrc=$?
+[ "$npbackrc" != 0 ] && case "$npback" in *"Quit Steam first: on this runner the pipeline cache's switch comes out"*) true ;; *) false ;; esac \
+  && [ ! -e "$npfx/drive_c/windows/system32/msmpeg2vdec.dll" ] \
+  && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 ' "$nvdf" \
+  && say ok "pbz back on 41303 with Steam open: an install that would take the classic-only switch out refuses before it changes anything" \
+  || say FAIL "pbz back on 41303: Steam open ($npbackrc, $(printf '%s' "$npback" | tail -2 | tr '\n' ' '))"
+[ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] \
+  && ! /usr/bin/grep -q 'CLASSIC_ONLY' "$nvdf" && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
+  && npbzr --restore > /dev/null 2>&1 && [ "$(cat "$nvdf")" = "$nvdf0" ] \
+  && say ok "pbz: back on 41303 the full mode, and a restore gives the person's options back" || say FAIL "pbz: back to 41303 ($(npstr))"
+# From a full-mode install on 41303 to 41428 on Rosetta: half, with the classic-only reason; with
+# Steam open the install refuses (it would put a switch in); with Steam closed the mode's switch goes
+# in beside the one already journaled, and a restore takes both out.
+npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && ! /usr/bin/grep -q 'CLASSIC_ONLY' "$nvdf" \
+  || say FAIL "pbz 41303 full mode before moving to 41428 ($(npstr))"
+printf '27.0.0.41428\nCrossOver 2026 12 11 - Rosetta\n' > "$npbuild"
+npupwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEAM_RUNNING=0 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1 >/dev/null)"
+npup="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEAM_RUNNING=1 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" 2>&1)" && npuprc=0 || npuprc=$?
+[ "$(npstr)" = half ] && case "$npupwhy" in *"in its classic-only mode (NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1), which this runner needs"*) true ;; *) false ;; esac \
+  && [ "$npuprc" != 0 ] && case "$npup" in *"Quit Steam first"*) true ;; *) false ;; esac && ! /usr/bin/grep -q 'CLASSIC_ONLY' "$nvdf" \
+  && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] \
+  && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 ' "$nvdf" \
+  && npbzr --restore > /dev/null 2>&1 && [ "$(cat "$nvdf")" = "$nvdf0" ] \
+  && say ok "pbz from 41303 to 41428 Rosetta: half and says why, refused with Steam open, then the classic-only switch beside the cache's, and a restore takes both out" \
+  || say FAIL "pbz 41303 to 41428 ($(npstr), $npuprc, $(printf '%s' "$npupwhy" | tr '\n' ' '), $(printf '%s' "$npup" | tail -2 | tr '\n' ' '))"
+printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$npbuild"
+# A classic-only switch the person put in themselves is theirs: an install on 41303 leaves it.
+sed -i '' 's/"D3DM_SUPPORT_DXR=0 %command%"/"NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 D3DM_SUPPORT_DXR=0 %command%"/' "$nvdf"
+npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 ' "$nvdf" \
+  && npbzr --restore > /dev/null 2>&1 && /usr/bin/grep -qF '"NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
+  && say ok "pbz on 41303: a classic-only switch the person put in is left, by the install and the restore" || say FAIL "pbz 41303: the person's classic-only switch ($(npstr))"
+sed -i '' 's/NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 //' "$nvdf"
+cp "$FIX/$nplib" "$npc/fixes/$nplib"; cp "$W/pbz-installer.saved" "$npc/fixes/install-pbz-fix.sh"
+npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] || say FAIL "pbz: reinstall after the classic-only cases ($(npstr))"
 # No release of NotProton has the plugin host yet (1.2.9): without it the row's library
 # arms nothing, so the fix is not complete and says so, rather than reading installed.
 nphost="$nhome/Library/Application Support/notproton/plugin-host.dylib"; mv "$nphost" "$nphost.away"

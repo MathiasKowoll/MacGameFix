@@ -6,11 +6,12 @@ The line to play with, in the game's launch options in Steam. Under NotProton Ma
 NOTPROTON_ROSETTA_PIPELINE_CACHE=1 NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 NOTPROTON_MGF_PBZ_DLLS_4115450=1 D3DM_SUPPORT_DXR=0 %command%
 ```
 
-On any other NotProton runner, `NOTPROTON_MGF_ENGINE=1` and `NOTPROTON_MGF_GAME_FIX=1` are not there. A fix installed before 2026-12-08, the registry way, has no `NOTPROTON_MGF_PBZ_DLLS_4115450=1` either, until MacGameFix next installs it.
+On the 41428 runner on Rosetta, `NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1` is there too, and on its FEX side the cache's switches are not. On any other NotProton runner, `NOTPROTON_MGF_ENGINE=1` and `NOTPROTON_MGF_GAME_FIX=1` are not there. A fix installed before 2026-12-08, the registry way, has no `NOTPROTON_MGF_PBZ_DLLS_4115450=1` either, until MacGameFix next installs it.
 
 | Variable and value | What it does |
 |---|---|
-| `NOTPROTON_ROSETTA_PIPELINE_CACHE=1` | Needed in NotProton, except on its 41428 runner (see Shaders). Turns the pipeline cache on. MacGameFix writes it itself when you install the fix and keeps the options you already had. Quit Steam first, or it cannot save them, and do not remove it afterwards: without it the game compiles its shaders again at every start. |
+| `NOTPROTON_ROSETTA_PIPELINE_CACHE=1` | Needed in NotProton, except on the FEX side of its 41428 runner (see Shaders). Turns the pipeline cache on. MacGameFix writes it itself when you install the fix and keeps the options you already had. Quit Steam first, or it cannot save them, and do not remove it afterwards: without it the game compiles its shaders again at every start. |
+| `NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1` | Only on NotProton's 41428 runner on Rosetta (see Shaders). MacGameFix writes it beside the cache's switch, and takes it out again when the game goes back to the 41303 runner. The cache then keeps the classic pipelines only and leaves Metal 4 alone. |
 | `NOTPROTON_MGF_PBZ_DLLS_4115450=1` | Needed in NotProton when the fix is installed by its row (see Its own row). MacGameFix writes it. Without it the game quits on Wine's Visual C++ runtime and its menu video stays black. |
 | `NOTPROTON_MGF_ENGINE=1` | Needed on NotProton's 41428 or 41303 runner on Rosetta (see Engine fixes row). MacGameFix writes it. Without it the game never opens a window. |
 | `NOTPROTON_MGF_GAME_FIX=1` | On the same runner, where NotProton loads a Windows DLL from a row (see Raw input row). MacGameFix writes it. It loads the raw-input part; the game plays without it. |
@@ -35,7 +36,9 @@ With the cache, the first start compiles everything once and keeps it: on a MacB
 - The cache is in your user cache folder, `notproton-rosetta/pipelines/PBZ_exe/`, in a folder for each GPU, macOS version and D3DMetal build. Each folder is limited to 10 GB.
 - After a macOS update, on another GPU or with another D3DMetal (another runner, or another GPTK chosen), the cache starts over in a folder of its own, because the compiled code is not valid there. The first start after such a change is a slow one again. At that start the older folders are deleted, except the most recently used one for the same GPU and macOS, so two runners used in turn keep theirs: up to about 20 GB in all.
 - Removing the fix takes the launch option out, but leaves the cache folder where it is.
-- On NotProton's 41428 runner the fix does not turn the cache on, and installing it takes out a switch an earlier install put in. There, with the cache on, the game fell over twice while compiling its shaders, about a minute into the start; with the switch off it compiled and played for 8 minutes (2026-12-12). The cache was measured with 41303's D3DMetal 4.0b3 and 41428 has D3DMetal 4.0b4. On 41428 the game compiles part of its shaders again at every start, as it does without the cache.
+- On NotProton's 41428 runner on Rosetta the fix turns the cache on in its classic-only mode: `NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1` goes in beside the cache's switch. The cache then keeps the pipelines D3DMetal makes through Metal's classic calls and leaves those it makes through Metal 4 to Metal. So, we expect (not measured), the shaders it makes through Metal 4 are still compiled again at every start, as without the cache. With the cache's first version the game fell over twice there while compiling its shaders, about a minute into the start; with the switch off it compiled and played for 8 minutes (2026-12-12). In classic-only mode the game compiled, played and quit cleanly for another player, on 41428 with its arm64 D3DMetal through their own CrossOver setup (PR 392). It has not been played on NotProton's Rosetta side yet.
+- On the FEX side of the 41428 runner the fix does not turn the cache on, and installing it takes out a switch an earlier install put in.
+- When the game moves between the 41303 and 41428 runners, install the fix again with Steam closed: it puts in the switches that runner takes and takes out those it does not. A switch you put in yourself stays.
 
 # Raw input row
 

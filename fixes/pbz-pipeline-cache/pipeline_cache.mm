@@ -33,6 +33,15 @@
  * Any other D3DMetal gets lookups only, which find what a <prefix>_WRITE_ANY=1 run wrote
  * in that build's own folder and nothing else, and leaves every folder as it is.
  *
+ * <prefix>_CLASSIC_ONLY=1 keeps the classic calls' cache and leaves Metal 4 alone: no
+ * Metal 4 compiler is probed or hooked, no serializer is made, no Metal 4 archive is loaded
+ * or written (not at the end either) and no older session's archive is removed. The
+ * archive-*.bin files already in the folder stay as they are, and do not count toward the
+ * cap, which nothing in this mode could bring them under. The folder, its manifest (which
+ * names the mode), .inuse, the pruning of the other folders, the cap on the classic
+ * pipelines, the leftovers and the gpuarchiver sweep are as in the full mode. It came from
+ * PR 392 (ORIGIN.md).
+ *
  * It also counts and times every pipeline Metal is asked for, by the call D3DMetal
  * used, so a run says which path D3DMetal takes and whether the cache helped.
  */
@@ -95,6 +104,8 @@ bool cache_on;
 /* Off on a D3DMetal not in kKnownD3DMetal: then archives already in its folder are looked
  * up and nothing is written, pruned or moved (<prefix>_WRITE_ANY=1 turns it on anyway). */
 bool writer_on;
+/* <prefix>_CLASSIC_ONLY=1: the classic calls only; nothing of Metal 4 is touched. */
+bool classic_only;
 NSString *cache_directory;            /* retained */
 NSArray *lookup_archives;             /* retained; read only once set */
 
@@ -270,6 +281,9 @@ std::vector<Flight> &in_flight = *new std::vector<Flight>;        /* under fligh
 std::mutex &sweep_mutex = *new std::mutex;
 std::atomic<uint64_t> swept, let_go, over_cap, stuck_seen;
 std::atomic<uint64_t> classic_kept_bytes, archive_kept_bytes;
+/* Classic-only mode: the Metal 4 archives left in the folder. Not in the cap, as nothing in
+ * this mode loads or removes them; only the manifest's archive_bytes says how big they are. */
+uint64_t left_archive_bytes;
 constexpr double kStuckAfter = 300;
 uint64_t cap_bytes = 10240ull << 20;
 const char *cap_variable = "NOTPROTON_BRIDGE_PIPELINE_CACHE_MAX_MB";
@@ -1172,10 +1186,11 @@ void write_manifest()
 #else
             @"arch" : @"arm64",
 #endif
+            @"mode" : classic_only ? @"classic only" : @"full",
             @"created" : @(static_cast<long long>(manifest_created ? manifest_created : now)),
             @"last_used" : @(static_cast<long long>(now)),
             @"classic_bytes" : @(classic_kept_bytes.load()),
-            @"archive_bytes" : @(archive_kept_bytes.load()),
+            @"archive_bytes" : @(classic_only ? left_archive_bytes : archive_kept_bytes.load()),
         };
         NSData *data = [NSJSONSerialization dataWithJSONObject:manifest
                                                        options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys
@@ -1381,18 +1396,25 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
         {
             const char *setting = std::getenv(off_variable);
             cache_on = !(setting && !std::strcmp(setting, "0"));
-            MTL4CompilerDescriptor *probe_descriptor = [[MTL4CompilerDescriptor alloc] init];
-            id<MTL4Compiler> probe = [device newCompilerWithDescriptor:probe_descriptor error:nil];
-            [probe_descriptor release];
-            if (!probe)
+            const std::string only = std::string(off_variable) + "_CLASSIC_ONLY";
+            const char *only_setting = std::getenv(only.c_str());
+            classic_only = only_setting && !std::strcmp(only_setting, "1");
+            /* In classic-only mode not even a probe: Metal 4's compilers stay as D3DMetal makes them. */
+            if (!classic_only)
             {
-                std::fprintf(stderr, "%s: pipeline cache: no Metal 4 compiler\n", log_prefix);
-                cache_on = false;
-            }
-            else
-            {
-                compiler_class = object_getClass(probe);
-                [probe release];
+                MTL4CompilerDescriptor *probe_descriptor = [[MTL4CompilerDescriptor alloc] init];
+                id<MTL4Compiler> probe = [device newCompilerWithDescriptor:probe_descriptor error:nil];
+                [probe_descriptor release];
+                if (!probe)
+                {
+                    std::fprintf(stderr, "%s: pipeline cache: no Metal 4 compiler\n", log_prefix);
+                    cache_on = false;
+                }
+                else
+                {
+                    compiler_class = object_getClass(probe);
+                    [probe release];
+                }
             }
 
             if (cache_on)
@@ -1448,7 +1470,8 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                                  attributes:nil];
                     manifest_created = manifest_number(manifest_of(cache_directory), @"created");
                     prune_others(pipelines, name, key);
-                    prune_sessions();
+                    /* Removes Metal 4 archives: not in classic-only mode, which leaves them as they are. */
+                    if (!classic_only) prune_sessions();
                     /* Metal writes an archive through a <UUID>.metallib beside it; a process
                      * killed while writing leaves that, empty, and this code's .part. */
                     for (NSString *relative in [files enumeratorAtPath:cache_directory])
@@ -1461,11 +1484,20 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                     hold_in_use(cache_directory, false);
 
                 NSMutableArray *archives = [NSMutableArray array];
-                uint64_t bytes = 0;
+                uint64_t bytes = 0, left_files = 0;
                 for (NSString *file in [files contentsOfDirectoryAtPath:cache_directory error:nil])
                 {
                     if (![file hasPrefix:@"archive-"] || ![file hasSuffix:@".bin"]) continue;
                     NSString *path = [cache_directory stringByAppendingPathComponent:file];
+                    /* Classic-only: not opened, only counted for the manifest and the log. They
+                     * are not in the cap: nothing in this mode lowers them, so counted they could
+                     * keep every classic pipeline out until the folder changes. */
+                    if (classic_only)
+                    {
+                        bytes += size_of(path);
+                        ++left_files;
+                        continue;
+                    }
                     NSError *error = nil;
                     id<MTL4Archive> archive = [device newArchiveWithURL:[NSURL fileURLWithPath:path] error:&error];
                     if (!archive)
@@ -1493,7 +1525,8 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                     ++classic_files;
                 }
                 classic_kept_bytes = classic_bytes;
-                archive_kept_bytes = bytes;
+                archive_kept_bytes = classic_only ? 0 : bytes;
+                left_archive_bytes = classic_only ? bytes : 0;
                 const char *cap = std::getenv(cap_variable);
                 if (cap && std::atoll(cap) > 0) cap_bytes = static_cast<uint64_t>(std::atoll(cap)) << 20;
                 const char *every = std::getenv((std::string(off_variable) + "_FLUSH_EVERY").c_str());
@@ -1503,8 +1536,10 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                     flush_why = std::to_string(flush_every) + " pipelines";
                 }
                 write_at = flush_every;
-                write_queue = dispatch_queue_create("pipeline cache write", dispatch_queue_attr_make_with_qos_class(
-                                                        DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+                /* Metal 4 writes only: none in classic-only mode, which has no queue for them. */
+                if (!classic_only)
+                    write_queue = dispatch_queue_create("pipeline cache write", dispatch_queue_attr_make_with_qos_class(
+                                                            DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
                 cache_device = [device retain];
                 capture_queues[0] = dispatch_queue_create("pipeline cache capture 1", dispatch_queue_attr_make_with_qos_class(
                                                               DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
@@ -1516,9 +1551,13 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                     write_manifest();
                     sweep();
                 }
+                if (classic_only)
+                    std::fprintf(stderr, "%s: pipeline cache: classic only (Metal 4 archives disabled), as %s=1; "
+                                 "%llu Metal 4 archives (%.1f MB) in the folder are left as they are, not loaded\n",
+                                 log_prefix, only.c_str(), static_cast<unsigned long long>(left_files), bytes / 1e6);
                 std::fprintf(stderr, "%s: pipeline cache: %lu Metal 4 archives (%.1f MB) and %llu "
                              "classic pipelines in %zu keys (%.1f MB) in %s; D3DMetal %s, IR converter %s\n", log_prefix,
-                             static_cast<unsigned long>(lookup_archives.count), bytes / 1e6,
+                             static_cast<unsigned long>(lookup_archives.count), classic_only ? 0.0 : bytes / 1e6,
                              static_cast<unsigned long long>(classic_files), classic_index.size(), classic_bytes / 1e6,
                              cache_directory.UTF8String, d3dmetal_uuid.empty() ? "unknown" : d3dmetal_uuid.c_str(),
                              converter_uuid.empty() ? "not found" : converter_uuid.c_str());
@@ -1538,7 +1577,8 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                                 reinterpret_cast<IMP>(hook_mesh), &original_mesh);
         if (@available(macOS 26.0, *))
         {
-            if (compiler_class)
+            /* No compiler class in classic-only mode (no probe), so none of the three goes in. */
+            if (compiler_class && !classic_only)
             {
                 replace(compiler_class, "newRenderPipelineStateWithDescriptor:compilerTaskOptions:error:",
                                                reinterpret_cast<IMP>(hook_mtl4_render), &original_mtl4_render);
@@ -1547,7 +1587,7 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
             }
             /* A compiler made before the compile hooks were in would go through them with
              * its serializer all the same, so the compiler hook goes in after them. */
-            if (cache_on && original_mtl4_render && original_mtl4_compute)
+            if (cache_on && !classic_only && original_mtl4_render && original_mtl4_compute)
                 replace(device_class, "newCompilerWithDescriptor:error:",
                                                 reinterpret_cast<IMP>(hook_new_compiler), &original_new_compiler);
             if (cache_on)
@@ -1568,7 +1608,7 @@ extern "C" void pbz_pipeline_cache_finish_within(const char *why, double seconds
     /* On write_queue, after any write still going, so the end waits for it at most
      * kWriteWaitAtEnd and never takes the write lock on the thread that ends the game. */
     if (@available(macOS 26.0, *))
-        if (cache_on && writer_on && write_queue)
+        if (cache_on && writer_on && !classic_only && write_queue)
         {
             const std::string reason(why ? why : "the end");
             dispatch_semaphore_t done = dispatch_semaphore_create(0);

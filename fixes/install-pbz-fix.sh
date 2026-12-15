@@ -104,7 +104,7 @@
 # MGVF-SCOPE: prefix
 # MGVF-INSTRUCTIONS: pbz-instructions.md
 # MGVF-GAME: Phantom Blade Zero | PBZ.exe | platform/steam
-# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start; not on NotProton's 41428 runner, where the game fell over twice while compiling with it and played without it (2026-12-12). On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. There, by NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1), a DLL also keeps Wine's rescan of the raw input devices, which the game's own calls set off in its game thread about every two seconds, on a thread of its own; whether play as a whole is smoother was not measured. Under NotProton the runtime and the decoder go in by a row of the game's own, which NotProton applies at each start and which is laid down before Steam has the game; not played that way yet.
+# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start. On NotProton's 41428 runner on Rosetta the cache keeps the classic pipelines only and leaves Metal 4 alone (NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1): with the first version of the cache the game fell over twice while compiling there (2026-12-12). In that mode the game compiled, played and quit cleanly for PR 392's author, on Preview 41428 with its arm64 D3DMetal through their own CrossOver setup; it has not been played on NotProton's Rosetta side yet. Not on that runner's FEX side. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. There, by NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1), a DLL also keeps Wine's rescan of the raw input devices, which the game's own calls set off in its game thread about every two seconds, on a thread of its own; whether play as a whole is smoother was not measured. Under NotProton the runtime and the decoder go in by a row of the game's own, which NotProton applies at each start and which is laid down before Steam has the game; not played that way yet.
 # MGVF-LOG: rawinput-fix.log
 # MGVF-WAYS: folder plugin
 #
@@ -182,9 +182,11 @@ APPID=4115450
 JOURNAL="$PFX/.mgf-pbz-launch-options.json"
 # Earlier builds of the plugin, any of which is replaced by the one beside this script: the
 # experiment's own build, the copy its install script signed ad hoc, the first build MacGameFix
-# signed (the experiment's code, shipped up to 2.1.0), and the ad-hoc build of the current source
-# (build-pbz-pipeline-cache.sh --out), which is put in NotProton's plugins folder by hand to try it.
-CACHE_EARLIER="389defc20850ff9fdc43cfc87b804f15c5243ef738202de559717bdd3229f1d6 0d19abb364a827508b695300bcb85ceafadcf916f210a4a9b9c662366c48b9a2 3747e2b589eb4e41b980b127372ff2d496dd84a46200a96d4bbc6afb3c33d937 364e4aadc8fb024f1e70a50606608c978deec6eb1f0e3108e3e3bc2e6d276083"
+# signed (the experiment's code, shipped up to 2.1.0), the first signed build of the second version
+# (PR 393, 17f2040c...), and ad-hoc builds of the newer source (build-pbz-pipeline-cache.sh --out),
+# which are put in NotProton's plugins folder by hand to try them: before the classic-only mode
+# (364e4aad...) and with it.
+CACHE_EARLIER="389defc20850ff9fdc43cfc87b804f15c5243ef738202de559717bdd3229f1d6 0d19abb364a827508b695300bcb85ceafadcf916f210a4a9b9c662366c48b9a2 3747e2b589eb4e41b980b127372ff2d496dd84a46200a96d4bbc6afb3c33d937 364e4aadc8fb024f1e70a50606608c978deec6eb1f0e3108e3e3bc2e6d276083 17f2040cad5a0eb55a608625b641da17e6edfdaced5650e8c9b5188e441fd691 b36cd00aff20f0952e4eceb500684c8661c7a0489e78160eb697c761eb7b3d14"
 NOTPROTON=0
 if [ -n "$PFX" ] && { [ -f "$(dirname "$PFX")/notproton-build" ] || [ "$AHEAD" = 1 ]; } && [ -d "$NP_SUPPORT" ]; then NOTPROTON=1; fi
 
@@ -255,9 +257,18 @@ pbz_rows_setup() {
 # faulted in libdispatch, then D3DMetal in CreatePipelineState, and a nested exception ended it. With
 # its switch off in NotProton it compiled and played for 8 minutes (2026-12-12, M4 Max, macOS 27.2.1,
 # build 26B131). The plugin now keeps Metal 4 writes apart from compiles, the cause a standalone probe
-# found, but the game has not been played with that build yet: until it is tried by hand on 41428, the
-# cache is not switched on there, and an install takes out a switch an earlier one put in.
+# found, but the game has not been played with that full mode on 41428. Its classic-only mode
+# (CACHE_CLASSIC_ID=1 beside the switch) keeps the classic pipelines and leaves Metal 4 alone: in PR
+# 392's author's runs (an M5, macOS 27.2.1, Preview 41428 with its arm64 D3DMetal 4.0b4 through their
+# own CrossOver setup, not NotProton's Rosetta side) the game compiled, played and quit with exit 0
+# that way (pbz-pipeline-cache/ORIGIN.md). So on 41428 on Rosetta, with a library beside
+# this script that has the mode (its name is in the file), the cache goes on in classic-only mode.
+# On 41428's FEX side, or with a library that has no such mode, it stays off there, and an install
+# takes out a switch an earlier one put in. On 41303 the full mode, as before. Moving between the two
+# runners, an install takes out what the journal says an earlier one put in and puts in this runner's.
 CACHE_HERE=1
+CACHE_CLASSIC=0
+CACHE_CLASSIC_ID="${CACHE_ID}_CLASSIC_ONLY"
 if [ "$NOTPROTON" = 1 ]; then
   . "$HERE/notproton-plugins.sh"
   . "$HERE/np-prefix-build.sh"
@@ -272,7 +283,14 @@ if [ "$NOTPROTON" = 1 ]; then
     # notproton-build: the runner's build, then what it runs on ("... - Rosetta" or "... - FEX").
     { IFS= read -r pbz_build || true; IFS= read -r pbz_side || true; } < <(np_prefix_build "$PFX" || true)
   fi
-  case "$pbz_build" in 27.0.0.41428|27.0.0.41428-fex) CACHE_HERE=0 ;; esac
+  case "$pbz_build" in 27.0.0.41428|27.0.0.41428-fex)
+    CACHE_HERE=0
+    case "$pbz_side" in *Rosetta*)
+      if [ -f "$CACHE_LIB" ] && LC_ALL=C /usr/bin/grep -aqF "$CACHE_CLASSIC_ID" "$CACHE_LIB"; then
+        CACHE_HERE=1; CACHE_CLASSIC=1
+      fi ;;
+    esac ;;
+  esac
   case "$pbz_build" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex)
     case "$pbz_side" in *Rosetta*)
       # Without the plugin host the row's library loads and arms nothing, and nothing else on this runner
@@ -405,19 +423,44 @@ cache_lib_ours() {
 }
 # A descriptor for the plugin's id, ours or one the user wrote, and a library for it.
 cache_plugin_ok() { [ -f "$CACHE_CONF" ] && /usr/bin/grep -qx "\[$CACHE_ID\]" "$CACHE_CONF" && cache_lib_ours; }
-cache_options() { /usr/bin/perl "$OPTIONS" "$1" "$APPID" "$JOURNAL" "$CACHE_ID=1"; }
-cache_on() { cache_plugin_ok && cache_options status >/dev/null 2>&1; }
+# The switch, and in classic-only mode the mode's beside it. A restore takes out every switch the
+# journal says an install put in, whichever are named here (steam-launch-options.pl).
+cache_options() {
+  local mode="$1"
+  set -- "$CACHE_ID=1"
+  [ "$CACHE_CLASSIC" = 0 ] || set -- "$@" "$CACHE_CLASSIC_ID=1"
+  /usr/bin/perl "$OPTIONS" "$mode" "$APPID" "$JOURNAL" "$@"
+}
+# An install for 41428's classic-only mode put the mode's switch in, and this runner wants the full
+# mode: it comes out (cache_install). One the person put in themselves is not in the journal, and stays.
+cache_changed_runner() {
+  [ "$CACHE_CLASSIC" = 0 ] && [ -f "$JOURNAL" ] && /usr/bin/grep -qF "\"$CACHE_CLASSIC_ID\"" "$JOURNAL"
+}
+# In classic-only mode the library in NotProton's plugins folder must be the one beside this script,
+# which has the mode: an earlier build of ours that does not (CACHE_EARLIER) would run the full mode.
+cache_on() {
+  cache_plugin_ok && ! cache_changed_runner && cache_options status >/dev/null 2>&1 || return 1
+  [ "$CACHE_CLASSIC" = 0 ] || cmp -s "$CACHE_LIVE" "$CACHE_LIB"
+}
 # The plugin can serve other games too: only PBZ's switch says the fix is partly here.
-cache_any() { cache_options status >/dev/null 2>&1; }
-# The cache as this runner wants it: on, or on 41428 not on by an install of ours (CACHE_HERE). Only a
+cache_any() { /usr/bin/perl "$OPTIONS" status "$APPID" "$JOURNAL" "$CACHE_ID=1" >/dev/null 2>&1; }
+# The cache as this runner wants it: on, in this runner's mode, or on 41428's FEX side (or with a library
+# that has no classic-only mode) not on by an install of ours (CACHE_HERE). Only a
 # switch the journal says an install put in counts: one the person switched on in NotProton, or that
 # was there before an install, is theirs, and an install could not take it out (steam-launch-options.pl
 # restores from its journal alone).
 cache_ours_on() { [ -f "$JOURNAL" ] && cache_any; }
 cache_right() { if [ "$CACHE_HERE" = 1 ]; then cache_on; else ! cache_ours_on; fi; }
 cache_why() {
-  if [ "$CACHE_HERE" = 1 ]; then echo "the pipeline cache is not on in NotProton"
-  else echo "an earlier install switched the pipeline cache on, and on this runner the game falls over while it compiles with it; installing again takes it out"; fi
+  if [ "$CACHE_HERE" = 0 ]; then
+    echo "an earlier install switched the pipeline cache on, and on this runner the game falls over while it compiles with it; installing again takes it out"
+  elif cache_changed_runner; then
+    echo "an earlier install switched the pipeline cache on in its classic-only mode, for NotProton's 41428 runner; this runner takes the full mode, and installing again switches that on"
+  elif [ "$CACHE_CLASSIC" = 1 ] && cache_plugin_ok && cache_options status >/dev/null 2>&1; then
+    echo "the pipeline cache's library in NotProton's plugins folder is not the one with the classic-only mode this runner needs; installing again puts it in"
+  elif [ "$CACHE_CLASSIC" = 1 ]; then
+    echo "the pipeline cache is not on in NotProton in its classic-only mode ($CACHE_CLASSIC_ID=1), which this runner needs"
+  else echo "the pipeline cache is not on in NotProton"; fi
 }
 
 # The plugin's descriptor. With 1 it names this game ("improves"), so NotProton offers the row on
@@ -480,7 +523,13 @@ cache_install() {
     return 0
   fi
   cache_lay || return 1
-  cache_options install >/dev/null
+  # Back from 41428: the classic-only switch out, with the rest of what the journal says an install put
+  # in, then this runner's switch in.
+  if cache_changed_runner; then cache_options restore >/dev/null || return 1; fi
+  cache_options install >/dev/null || return 1
+  if [ "$CACHE_CLASSIC" = 1 ]; then
+    echo "  pipeline cache: classic only (Metal 4 archives disabled) on this runner, $CACHE_CLASSIC_ID=1 beside its switch"
+  fi
   echo "  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options"
 }
 
@@ -610,9 +659,10 @@ pbz_preflight() {
   if [ "$NOTPROTON" = 1 ]; then
     [ -f "$CACHE_LIB" ] && [ -f "$OPTIONS" ] || { echo "error: the pipeline cache's files are not beside this script" >&2; return 1; }
     cache_options preflight >/dev/null || return 1
-    # On 41428 the install takes an earlier install's switch out (cache_install), an edit the
-    # preflight above, which asks about putting it in, does not see.
-    if [ "$CACHE_HERE" = 0 ] && cache_ours_on && np_steam_running; then
+    # On 41428's FEX side, or back on 41303 from 41428's classic-only mode, the install takes an earlier
+    # install's switch out (cache_install), an edit the preflight above, which asks about putting
+    # switches in, does not see.
+    if { { [ "$CACHE_HERE" = 0 ] && cache_ours_on; } || cache_changed_runner; } && np_steam_running; then
       echo "error: Quit Steam first: on this runner the pipeline cache's switch comes out of the game's launch options, which Steam rewrites when it quits. Nothing was changed." >&2
       return 1
     fi

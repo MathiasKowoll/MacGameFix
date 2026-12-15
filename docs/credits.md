@@ -98,6 +98,11 @@ Whose work each part of MacGameFix stands on, in detail. The short list is in th
   found why the three Utawarerumono games stop at start on CrossOver 25 and
   later (Wine's IME answers 1 where they need 0), and made the NotProton row
   that patches it, with which all three started.
+- **[tlzxsun](https://github.com/tlzxsun)** ([PR 392](https://github.com/MathiasKowoll/MacGameFix/pull/392))
+  found Phantom Blade Zero's precompile stalling on CrossOver Preview 41428 with the
+  pipeline cache's Metal 4 half, and made its classic-only mode, the installer's
+  choice of mode by runner and their tests, measured on their M5. They are merged
+  into the cache's second version.
 - **Everyone who opened an issue**: a report of a game that does not work, of
   one that does, of settings that felt right, is what the lists here are made
   from.
