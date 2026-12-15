@@ -32,10 +32,10 @@ The game compiles about 66,000 Metal pipelines while it loads, about 8 GB of GPU
 
 With the cache, the first start compiles everything once and keeps it: on a MacBook Pro M4 Max that took about 15 minutes and wrote 7.9 GB. From the next start on, only the few pipelines the game has never asked for before are compiled (113 and 133 in the two starts measured, on 2026-11-20), and the game loads quickly.
 
-- The cache is in your user cache folder, `notproton-rosetta/pipelines/PBZ_exe/`. It is limited to 10 GB.
-- After a macOS update or on another GPU, the cache starts over in a folder of its own, because the compiled code is not valid there. The first start after an update is a slow one again.
+- The cache is in your user cache folder, `notproton-rosetta/pipelines/PBZ_exe/`, in a folder for each GPU, macOS version and D3DMetal build. Each folder is limited to 10 GB.
+- After a macOS update, on another GPU or with another D3DMetal (another runner, or another GPTK chosen), the cache starts over in a folder of its own, because the compiled code is not valid there. The first start after such a change is a slow one again. At that start the older folders are deleted, except the most recently used one for the same GPU and macOS, so two runners used in turn keep theirs: up to about 20 GB in all.
 - Removing the fix takes the launch option out, but leaves the cache folder where it is.
-- On NotProton's 41428 runner the fix does not turn the cache on, and installing it takes out a switch an earlier install put in. There, with the cache on, the game fell over twice while compiling its shaders, about a minute into the start; with the switch off it compiled and played for 8 minutes (2026-12-12). The cache was measured with 41303's D3DMetal 3 and 41428 has D3DMetal 4. On 41428 the game compiles part of its shaders again at every start, as it does without the cache.
+- On NotProton's 41428 runner the fix does not turn the cache on, and installing it takes out a switch an earlier install put in. There, with the cache on, the game fell over twice while compiling its shaders, about a minute into the start; with the switch off it compiled and played for 8 minutes (2026-12-12). The cache was measured with 41303's D3DMetal 4.0b3 and 41428 has D3DMetal 4.0b4. On 41428 the game compiles part of its shaders again at every start, as it does without the cache.
 
 # Raw input row
 

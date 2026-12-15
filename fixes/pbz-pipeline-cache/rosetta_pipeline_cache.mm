@@ -14,8 +14,17 @@
  * starts the cache, after the call has returned, outside any loader lock. Other
  * processes, and the bridge's worker, which keeps its own cache, are left alone.
  *
- * Archives go to <user cache>/notproton-rosetta/pipelines/<exe>/<GPU>-<OS build>/.
- * NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB caps what is written (10240).
+ * Archives go to <user cache>/notproton-rosetta/pipelines/<exe>/<GPU>-macos<version>-d3dm<ids>/,
+ * a folder for each D3DMetal build and macOS version (pipeline_cache.mm).
+ * NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB caps what is kept (10240).
+ * NOTPROTON_ROSETTA_PIPELINE_CACHE_WRITE_ANY=1 writes on a D3DMetal the cache does not
+ * know, which otherwise only looks up. NOTPROTON_ROSETTA_PIPELINE_CACHE_TEST_ROOT, an
+ * absolute path, puts the whole cache there instead of the user cache, and
+ * NOTPROTON_ROSETTA_PIPELINE_CACHE_FLUSH_EVERY writes Metal 4 archives every so many
+ * pipelines instead of 2,000: both for a test harness, so that it never touches a game's
+ * cache and can write often.
+ *
+ * This is MacGameFix's copy and the source of the plugin (ORIGIN.md).
  */
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
@@ -27,6 +36,7 @@
 #include <mach-o/dyld.h>
 
 extern "C" void pbz_pipeline_cache_configure(const char *prefix, const char *off, const char *cap, const char *root);
+extern "C" void pbz_pipeline_cache_identify(const void *d3dmetal, const char *path);
 extern "C" void pbz_pipeline_cache_start(const char *game);
 extern "C" void pbz_pipeline_cache_finish_within(const char *why, double seconds);
 
@@ -52,8 +62,12 @@ void start_for(const void *caller)
     const char *main_image = _dyld_get_image_name(0);
     if (main_image && std::strstr(main_image, "pbz-d3dmetal-worker")) return;
     if (started.exchange(true)) return;
+    const char *test_root = std::getenv("NOTPROTON_ROSETTA_PIPELINE_CACHE_TEST_ROOT");
     pbz_pipeline_cache_configure("notproton-rosetta", "NOTPROTON_ROSETTA_PIPELINE_CACHE",
-                                 "NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB", "notproton-rosetta");
+                                 "NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB",
+                                 test_root && test_root[0] == '/' ? test_root : "notproton-rosetta");
+    /* The folder is keyed on this D3DMetal image's build (its LC_UUID). */
+    pbz_pipeline_cache_identify(info.dli_fbase, info.dli_fname);
     std::fprintf(stderr, "notproton-rosetta: pipeline cache: starting for %s\n", getprogname());
     pbz_pipeline_cache_start(getprogname());
     std::atexit(finish_at_exit);

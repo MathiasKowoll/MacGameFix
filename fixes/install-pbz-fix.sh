@@ -55,9 +55,10 @@
 # file, so every start compiled some 40% of them again. NotProton loads
 # notproton-rosetta-pipeline-cache.dylib (pbz-pipeline-cache/ORIGIN.md) into the game
 # when NOTPROTON_ROSETTA_PIPELINE_CACHE=1 is in its launch options, and it keeps each
-# pipeline D3DMetal compiles in a cache of its own, up to 10 GB. So this copies the
-# library into NotProton's plugins folder with its descriptor, and puts that variable
-# in front of PBZ's Steam launch options, which needs Steam closed. Measured on
+# pipeline D3DMetal compiles in a cache of its own, up to 10 GB for each D3DMetal
+# build and macOS version. So this copies the library into NotProton's plugins
+# folder with its descriptor, and puts that variable in front of PBZ's Steam launch
+# options, which needs Steam closed. Measured on
 # 2026-11-20 with the 41303 runner: the first start with it compiled 65,685 and wrote
 # 7.9 GB; the next one compiled 113. A CrossOver bottle has no way to load it.
 #
@@ -179,9 +180,11 @@ CACHE_CONF="$PLUGINS/rosetta-pipeline-cache.conf"
 CACHE_LIVE="$PLUGINS/notproton-rosetta-pipeline-cache.dylib"
 APPID=4115450
 JOURNAL="$PFX/.mgf-pbz-launch-options.json"
-# The same code built before MacGameFix signed it: the experiment's own build and the
-# copy its install script signed ad hoc. Either is replaced by the signed one.
-CACHE_EARLIER="389defc20850ff9fdc43cfc87b804f15c5243ef738202de559717bdd3229f1d6 0d19abb364a827508b695300bcb85ceafadcf916f210a4a9b9c662366c48b9a2"
+# Earlier builds of the plugin, any of which is replaced by the one beside this script: the
+# experiment's own build, the copy its install script signed ad hoc, the first build MacGameFix
+# signed (the experiment's code, shipped up to 2.1.0), and the ad-hoc build of the current source
+# (build-pbz-pipeline-cache.sh --out), which is put in NotProton's plugins folder by hand to try it.
+CACHE_EARLIER="389defc20850ff9fdc43cfc87b804f15c5243ef738202de559717bdd3229f1d6 0d19abb364a827508b695300bcb85ceafadcf916f210a4a9b9c662366c48b9a2 3747e2b589eb4e41b980b127372ff2d496dd84a46200a96d4bbc6afb3c33d937 364e4aadc8fb024f1e70a50606608c978deec6eb1f0e3108e3e3bc2e6d276083"
 NOTPROTON=0
 if [ -n "$PFX" ] && { [ -f "$(dirname "$PFX")/notproton-build" ] || [ "$AHEAD" = 1 ]; } && [ -d "$NP_SUPPORT" ]; then NOTPROTON=1; fi
 
@@ -247,11 +250,13 @@ pbz_rows_setup() {
   case "${MGVF_NOTPROTON_GROUPS:-}" in 0) NP_SHARED_GROUP="" ;; 1) NP_SHARED_GROUP="MacGameFix" ;; esac
   return 0
 }
-# The pipeline cache (pbz-pipeline-cache/ORIGIN.md) was measured on 41303's D3DMetal 3. On 41428's
+# The pipeline cache (pbz-pipeline-cache/ORIGIN.md) was measured on 41303's D3DMetal 4.0b3. On 41428's
 # D3DMetal 4.0b4, Rosetta side, the game fell over twice while compiling with it: Metal's compiler
 # faulted in libdispatch, then D3DMetal in CreatePipelineState, and a nested exception ended it. With
-# its switch off in NotProton it compiled and played for 8 minutes (2026-12-12, M4 Max, macOS 26B131).
-# There it is not switched on, and an install takes out a switch an earlier one put in.
+# its switch off in NotProton it compiled and played for 8 minutes (2026-12-12, M4 Max, macOS 27.2.1,
+# build 26B131). The plugin now keeps Metal 4 writes apart from compiles, the cause a standalone probe
+# found, but the game has not been played with that build yet: until it is tried by hand on 41428, the
+# cache is not switched on there, and an install takes out a switch an earlier one put in.
 CACHE_HERE=1
 if [ "$NOTPROTON" = 1 ]; then
   . "$HERE/notproton-plugins.sh"
