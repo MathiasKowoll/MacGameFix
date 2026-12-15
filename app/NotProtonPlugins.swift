@@ -1022,6 +1022,7 @@ enum PluginsOutcome {
         if line.contains(" row: taken out, ") { return false }
         let done = [" row: written", " row: removed", " library: put in place", " library: removed",
                     " decoders: put in place", " decoders: removed", " variant: its file put in place",
+                    " variant: its files put in place",  // a variant of more than one file, PR 397's audio row
                     " variant: written", " variant: removed",
                     " row: deleted from NotProton's plugins, left out until it is installed again"]
         return !done.contains { line.hasSuffix($0) }

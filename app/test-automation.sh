@@ -2821,6 +2821,8 @@ check '[ "$SUM" = "$(printf "%s\n" "DualSense controllers: launch options not gi
 # With the rows in front of MacGameFix's own play scripts (PR 397), a refusal says "a program that is not ours".
 SUM="$(printf '%s\n' "9006 NOTPROTON_MGF_CONTROLS: not switched on, the game's launch options start with a program that is not ours" | "$BIN" --plugins-summary)"
 check '[ "$SUM" = "Not switched on for 1 game: its launch options start with a program." ]' "a refusal for a program that is not MacGameFix's reads as the same sentence"
+# A variant of two files (Audio at any output rate's, one for each tool) says "its files": done, not a failure.
+check '[ "$(printf "%s\n" "Audio at any output rate variant: its files put in place" "Audio at any output rate variant: written" "Audio at any output rate row: written" | "$BIN" --plugins-outcome install done | head -n 1)" = "Installed. What was done is in Settings › Log." ]' "a variant whose files were put in place is a thing done, said in the Log"
 # What the window shows under the plugins list (PluginsOutcome, the user, 2026-12-15): no list of
 # what was done, which the list's states say; one line that says where the rest is. The Log has the
 # sentences for the rows first, then the plugins' own lines, then the line of each game. A game whose
