@@ -441,7 +441,8 @@ enum RowsByGame {
         let kind: Outcome
         if rest.hasPrefix("switched on ("), rest.hasSuffix(")") {
             kind = .on(String(rest.dropFirst("switched on (".count).dropLast()))
-        } else if rest == "not switched on, the game's launch options start with a program" {
+        } else if rest.hasPrefix("not switched on, the game's launch options start with a program") {
+            // Also "... a program that is not ours", the words once the rows go in front of MacGameFix's own play scripts.
             kind = .program
         } else if rest == "launch options given back" {
             kind = .back
