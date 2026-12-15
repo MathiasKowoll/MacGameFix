@@ -525,9 +525,10 @@ final class Model: ObservableObject {
                 let (said, refused) = remove && id != nil ? NotProtonPlugins.remove(id!) : NotProtonPlugins.install(only: id)
                 return (refused, PluginsOutcome.section(said, refused: refused, remove: remove), PluginsOutcome.entry(said))
             }.value
-            // Under the list, a refusal or what failed, which the person has to act on; else one
-            // line that says the rest is in Settings › Log, which has the sentences for the rows
-            // first, then every line said, each game's too, for a report (PluginsOutcome).
+            // Under the list, a refusal, what failed, and a game whose launch options start with a
+            // program, which the person has to act on; else one line that says the rest is in
+            // Settings › Log, which has the sentences for the rows first, then every line said,
+            // each game's too, for a report (PluginsOutcome).
             pluginsLine = shown.joined(separator: "\n")
             let name = id.map { id in plugins?.first { $0.id == id }?.label ?? id }
             WindowLog.shared.note("NotProton plugins — " + (name.map { (remove ? "remove " : "install ") + $0 } ?? "install all"),
@@ -2914,9 +2915,11 @@ struct PluginsBanner: View {
                     .help("Puts every plugin into NotProton. Quit Steam and NotProton first.")
             }
             // What the install said when it could not go ahead (Steam open, or a NotProton too old)
-            // or what failed; else one line that says the rest is in Settings › Log.
+            // or what failed; else one line that says the rest is in Settings › Log. Past three
+            // lines, two and where the rest is (PluginsOutcome.notice), so no line is cut off.
             if !model.pluginsLine.isEmpty {
-                Text(model.pluginsLine).font(.appNote).foregroundStyle(.secondary)
+                Text(PluginsOutcome.notice(model.pluginsLine.components(separatedBy: "\n")).joined(separator: "\n"))
+                    .font(.appNote).foregroundStyle(.secondary)
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -5906,6 +5909,14 @@ enum Entry {
             while let line = readLine(strippingNewline: true) { lines.append(line) }
             let section = PluginsOutcome.section(lines, refused: args[i + 2] == "refused", remove: args[i + 1] == "remove")
             (section + ["--"] + PluginsOutcome.entry(lines)).forEach { print($0) }
+            exit(0)
+        }
+        if args.contains("--plugins-notice") {
+            // The plugins section as the notice above the tabs shows it (PluginsOutcome.notice),
+            // for the tests: the section's lines, as --plugins-outcome prints them, on standard input.
+            var lines: [String] = []
+            while let line = readLine(strippingNewline: true) { lines.append(line) }
+            PluginsOutcome.notice(lines).forEach { print($0) }
             exit(0)
         }
         if args.contains("--rows-by-game") || args.contains("--rows-by-game-report") {

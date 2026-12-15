@@ -283,12 +283,19 @@ under the plugins list: "Installed. What was done is in Settings › Log." (or
 user, 2026-12-15: what was done belongs in the Log). What the person has to act
 on stays under the list: a refusal (Steam or NotProton open, a NotProton too
 old, a row MacGameFix did not write) as it is, and what failed (a launch option
-not given back, a writer's error, a script's "error:" line), followed by "What
-else was done is in Settings › Log." A line not known to say that something
-was done counts as failed, so a new error shows. A game whose launch options
-start with a program is not one: its options are the player's own, MacGameFix
-does not try that game again, and the Games tab says how each row stands, so it
-goes to the Log alone. Nothing done is "Nothing to do." (`PluginsOutcome`).
+not given back, a writer's error, a script's "error:" line with the line set in
+under it, a row a script left out because the NotProton in Steam does not read
+it, or "Engine fixes: its installer failed: <reason>" for a script that exited
+with an error and said none), followed by "The rest is in Settings › Log." when
+something else was said. A line not known to say that something was done counts
+as failed, so a new error shows. A game whose launch options start with a
+program stays under the list too, as one sentence: MacGameFix does not try that
+game again, nothing else in the window says why the row is not on there (the
+Games tab only lists the rows that are on), and the Log is gone once the app
+quits, while the person can put the row's variable in those options by hand.
+Nothing done is "Nothing to do." (`PluginsOutcome`). The notice above the tabs
+shows the same lines, three at most: past three, the first two and "The rest is
+in Improvements › NotProton plugins."
 
 The Log's entry has what the install or the removal did to the games first, in
 one sentence for each row and outcome, not a line for each game
@@ -306,6 +313,9 @@ settings changed meanwhile; try again with Steam closed." Then come the
 plugins' own lines as they are, then a line for each game and row, so a report
 still names every game. The agent's log and `--plugins-install`,
 `--plugins-remove` and `--rows-by-game` keep a line for each game and row.
+Since 2026-12-15 a script's error and the line set in under it are one line
+there as well, and a script that exits with an error and says none ends with
+"<label>: its installer failed: <its last line>" in place of that last line.
 
 One brings decoders instead of a library of its own:
 
