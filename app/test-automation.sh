@@ -2916,7 +2916,9 @@ mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fe
 check '! has "$("$BIN" --rows-by-game)" "4444"' "a game on a tool the row is not for, and not set up in Game Feel, is not named at all"
 OUT=$("$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS)
 BACKN="$(printf '%s\n' "$OUT" | /usr/bin/grep -c -E '^[0-9]+ NOTPROTON_MGF_CONTROLS: launch options given back$')"
-check '[ "$BACKN" -gt 3 ] && [ "$(printf "%s\n" "$OUT" | "$BIN" --plugins-summary)" = "$(printf "%s\n" "DualSense controllers row: removed" "DualSense controllers library: removed" "Launch options given back for $BACKN games.")" ]' "the window says a removal's launch options given back in one sentence"
+# The plugin's own lines (row, library, a variant where it has one) stay as they are, first.
+RMSUM="$(printf '%s\n' "$OUT" | "$BIN" --plugins-summary)"
+check '[ "$BACKN" -gt 3 ] && [ "$(printf "%s\n" "$RMSUM" | tail -n 1)" = "Launch options given back for $BACKN games." ] && ! printf "%s\n" "$RMSUM" | /usr/bin/grep -q -E "^[0-9]+ NOTPROTON_" && [ "$(printf "%s\n" "$RMSUM" | /usr/bin/sed \$d)" = "$(printf "%s\n" "$OUT" | /usr/bin/grep -v -E "^[0-9]+ NOTPROTON_")" ] && has "$RMSUM" "DualSense controllers row: removed"' "the window says a removal's launch options given back in one sentence"
 check 'has "$OUT" "387290 NOTPROTON_MGF_CONTROLS: launch options given back" && [ "$(opts 387290)" = "NOTPROTON_OPUS_VP9=1 MINE=1 %command%" ] && ! has "$(opts 1057090)" "NOTPROTON_MGF_CONTROLS"' "removing the plugin takes the row out of every game it went into, and leaves each game its own options"
 check '[ "$(opts 5555)" = "NOTPROTON_OPUS_VP9=1 %command%" ]' "and out of a game on the FEX tool"
 check 'has "$OUT" "1174180 NOTPROTON_MGF_CONTROLS: launch options given back" && [ "$(opts 1174180)" = "NOTPROTON_OPUS_VP9=1 %command%" ] && [ ! -e "$SUPPORT/MacGameFix/notproton-rows/1174180-NOTPROTON_MGF_CONTROLS.json" ] && ! /usr/bin/grep -q "1174180 NOTPROTON_MGF_CONTROLS" "$SUPPORT/MacGameFix/notproton-rows.applied"' "removing the plugin gives each game its launch options back as they were"
