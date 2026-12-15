@@ -3273,13 +3273,13 @@ struct GamesView: View {
                     // Wider than Requires and Goes into (2.1.1): its orange lines were cut after three
                     // lines at 120 pt. The table puts 17 pt beside each of its five columns (85 pt),
                     // and the window is 720 pt wide at least, 688 pt inside its padding: the ideal
-                    // widths add up to 599 pt (684 pt with the spacing), the minimums to 544 pt (629 pt).
+                    // widths add up to 599 pt (684 pt with the spacing), the minimums to 559 pt (644 pt).
                     // In 2.1.0 the ideal widths were 644 pt (729 pt), and Goes into was cut at 720 pt.
                     TableColumn("Status") { row in
                         if let hit = row.hit { GameStatusCell(hit: hit, model: model) }
                         else { Text("Not on this Mac").foregroundStyle(.secondary) }
                     }
-                    .width(min: 140, ideal: 170)
+                    .width(min: 140, ideal: 150)
                     TableColumn("Keep") { row in
                         // A fix installed from the window only is never kept: a hand, not a greyed box
                         // (the column is 44 pt, too narrow for words).
@@ -3315,7 +3315,7 @@ struct GamesView: View {
                         if let hit = row.hit { GamePrefixCell(hit: hit, model: model) }
                         else { Text("—").font(.appNote).foregroundStyle(.secondary) }
                     }
-                    .width(min: 110, ideal: 115)
+                    .width(min: 125, ideal: 135)
                 }
                 .frame(minHeight: 260)
                 .contextMenu(forSelectionType: String.self) { ids in
