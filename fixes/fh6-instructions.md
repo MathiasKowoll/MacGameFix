@@ -3,13 +3,12 @@
 The line to play with, in the game's launch options in Steam:
 
 ```
-MGF_FANS=max NOTPROTON_ENV_WINENCPU=8 D3DM_MAX_FPS=60 MGF_FH6_ROSETTA_PACER=60 NOTPROTON_ROSETTA_TRAP_BOOST=1 %command%
+NOTPROTON_ENV_WINENCPU=8 D3DM_MAX_FPS=60 MGF_FH6_ROSETTA_PACER=60 NOTPROTON_ROSETTA_TRAP_BOOST=1 %command%
 ```
 
 | Variable and value | What it does |
 |---|---|
 | `NOTPROTON_ROSETTA_TRAP_BOOST=1` | Needed. Turns on the priority plugin, which cuts scheduling waits while exceptions are handled under Rosetta. MacGameFix writes it itself when you install the improvement, and keeps the options you already had. Quit Steam first, or it cannot save them, and do not remove it afterwards. |
-| `MGF_FANS=max` | Runs both fans at full speed while the game runs, so macOS does not cut the processor's speed (see Heat). Turn **Improvements › Fans** on in MacGameFix first: it installs the helper that does it. |
 | `NOTPROTON_ENV_WINENCPU=8` | Shows the game 8 processors, so its engine starts fewer worker threads and the Mac runs cooler. |
 | `D3DM_MAX_FPS=60` | Caps the frame rate (see Frame rate). |
 | `MGF_FH6_ROSETTA_PACER=60` | Shortens the stop of 0.1 to 0.17 s the game makes every ten seconds or so (see Stutter). The number is not a setting to copy: it has to be tried on each Mac. `40` to `60` is the range that was played on this one. |
@@ -47,7 +46,7 @@ Measured on a MacBook Pro M5 Pro (macOS 27.3, D3DMetal 4.0b3, Tokyo Ultra), GPU 
 - **VSync off, frame rate set to 120 / unlimited (in-game):** avoids 14–16 ms missed-VSync stalls when a frame runs just past 16.67 ms.
 - **Skip Steam's overlay library (`STEAM_DYLD_INSERT_LIBRARIES=""`):** Steam still injects its overlay dylib even when the overlay is switched off in settings, bridging every D3DMetal 4 frame through an extra Metal 3 pass. Clearing `STEAM_DYLD_INSERT_LIBRARIES` removes that pass.
 - **Keep Metal 4 on (do not set `D3DM_MTL4=0`):** Metal 3 uses ~31% more render encoders per frame in Tokyo (~120 vs ~79–92) and drops GPU pace significantly in dense scenes.
-- **Cooling:** either `MGF_FANS=max` or a manual fan curve keeps `thermalmonitord` from stepping the GPU down from Maximum to Medium performance state. On an 18-core M5 Pro, leaving `NOTPROTON_ENV_WINENCPU` unset also avoided CPU-starvation gaps that `=8` introduced.
+- **Cooling:** either the fans at full speed (**Improvements › Fans**) or a manual fan curve keeps `thermalmonitord` from stepping the GPU down from Maximum to Medium performance state. On an 18-core M5 Pro, leaving `NOTPROTON_ENV_WINENCPU` unset also avoided CPU-starvation gaps that `=8` introduced.
 
 # Stutter
 
@@ -100,7 +99,7 @@ To find a case like that, a file `interp-sites.txt` in the same `mgf` folder lim
 
 # Heat
 
-Entering the world heats the Mac faster than macOS raises its fans. Near 75 °C macOS cuts the processor to less than half its speed for minutes, and the game stutters. `MGF_FANS=max`, `NOTPROTON_ENV_WINENCPU=8` and the frame-rate cap, all in the line above, keep FH6 under that.
+Entering the world heats the Mac faster than macOS raises its fans. Near 75 °C macOS cuts the processor to less than half its speed for minutes, and the game stutters. The fans at full speed, `NOTPROTON_ENV_WINENCPU=8` and the frame-rate cap keep FH6 under that. The fans need no variable: with **Improvements › Fans** on in MacGameFix, the helper runs them at full speed for every game (`MGF_FANS=max` is no longer needed, and does no harm if it is still there). The processor count and the cap are in the line above.
 
 In the game's video settings, turn the upscaler (DLSS) on in a performance mode as well. It takes load off the graphics, and under macOS's limit that goes to the processor.
 

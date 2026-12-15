@@ -25,6 +25,11 @@ export MACGAMEFIX_STORE_DIR="$T/store"
 # Where macOS keeps each game's compiled shaders: a folder of the test's, never the real one.
 export MACGAMEFIX_CACHE_DIR="$T/cache"
 mkdir -p "$MACGAMEFIX_STORE_DIR"
+# The SMC the fan helper reads (app/fans/mgf-fans.c): a file of the test's with two fans, so that
+# nothing here reads or writes the Mac's own, also where the app asks the helper how many fans
+# there are.
+export MGF_FANS_FAKE_SMC="$T/fake-smc"
+printf 'FNum ui8 2\nF0Md ui8 0 locked\nF1Md ui8 0 locked\nF0Mx flt 5777\nF1Mx flt 5777\nF0Tg flt 0\nF1Tg flt 0\nFtst ui8 0\n' > "$MGF_FANS_FAKE_SMC"
 # Every pass of the agent asks whether there is a newer MacGameFix: a release of this
 # very version answers, so none of them asks the site or GitHub.
 APPV="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$HERE/MacGameFix.app/Contents/Info.plist")"
@@ -2135,25 +2140,30 @@ echo "== The App Management notice"
 check '[ "$("$BIN" --blocked-names "" "CrossOver A;CrossOver A;CrossOver B;CrossOver B" "CrossOver A;CrossOver A;CrossOver B;CrossOver B")" = "CrossOver A;CrossOver B" ]' "a CrossOver refused for two improvements is named once"
 check '[ "$("$BIN" --blocked-names "CrossOver A;CrossOver C" "CrossOver A;CrossOver B" "CrossOver B")" = "CrossOver C;CrossOver B" ]' "one allowed now leaves the notice, one not looked at stays"
 
-echo "== Fans at full speed for the games that ask"
+echo "== Fans at full speed for every game"
 FH="$HERE/MacGameFix.app/Contents/Resources/fans/io.github.macgamefix.fans"
 FR="$T/fansroot"; mkdir -p "$FR/Library/PrivilegedHelperTools" "$FR/Library/LaunchDaemons" "$SUPPORT/notproton/plugins"
 export MACGAMEFIX_FANS_PREFIX="$FR"
 check '[ -x "$FH" ] && [ "$("$BIN" --fans-state)" = absent ]' "the app carries the helper, and nothing is installed before"
 "$BIN" --fans-install >/dev/null 2>&1
 check 'cmp -s "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans" "$FH" && plutil -lint "$FR/Library/LaunchDaemons/io.github.macgamefix.fans.plist" >/dev/null && [ "$("$BIN" --fans-state)" = installed ]' "installing puts the helper and its LaunchDaemon in place"
-check 'has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "[NOTPROTON_MGF_FANS]" && has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "on = 1" && ! has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "[MGF_FANS]"' "and the row for NotProton's panel, with an id NotProton takes (NOTPROTON_)"
+FROW="$SUPPORT/notproton/plugins/mgf-fans.conf"
+check 'has "$(cat "$FROW")" "[NOTPROTON_MGF_FANS]" && /usr/bin/grep -qx "on = 0" "$FROW" && /usr/bin/grep -q "^label = Leave the fans to macOS" "$FROW" && /usr/bin/grep -qx "description = The fans wait for macOS, so a hot game may slow down." "$FROW" && ! has "$(cat "$FROW")" "[MGF_FANS]"' "and the row for NotProton's panel that leaves one game to macOS, with an id NotProton takes (NOTPROTON_), switched on as 0"
 # The row is for recomps too: NotProton's two tools and nsr_proton by name (a row naming none is
 # NotProton's alone), and an env line, which is what the panel writes for a tool not its own.
-FROW="$SUPPORT/notproton/plugins/mgf-fans.conf"
-check '/usr/bin/grep -qx "tools = rosetta" "$FROW" && /usr/bin/grep -qx "tools = fex" "$FROW" && /usr/bin/grep -qx "tools = nsr_proton" "$FROW" && /usr/bin/grep -qx "env = MGF_FANS=max" "$FROW"' "the fans row names NotProton's tools and the recomp tool, and sets MGF_FANS=max"
+check '/usr/bin/grep -qx "tools = rosetta" "$FROW" && /usr/bin/grep -qx "tools = fex" "$FROW" && /usr/bin/grep -qx "tools = nsr_proton" "$FROW" && /usr/bin/grep -qx "env = MGF_FANS=0" "$FROW" && /usr/bin/grep -qx "section = dev" "$FROW"' "the fans row names NotProton's tools and the recomp tool, and sets MGF_FANS=0"
 printf '#!/bin/sh\necho 0\n' > "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans"
 check '[ "$("$BIN" --fans-state)" = outdated ]' "a helper of an older version reads as outdated"
 printf '#!/bin/sh\necho this needs root >&2; exit 1\n' > "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans"
 check '[ "$("$BIN" --fans-state)" = outdated ]' "and so does one from before it said its version"
+# A helper of version 4 forces the fans only for a game that asks: while it is there the agent keeps
+# the Max fan speed row, or a game would read as having the fans while it had not.
+printf '#!/bin/sh\necho 4\n' > "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans"
+check '[ "$("$BIN" --fans-state)" = outdated ] && [ "$("$BIN" --fans-row-keep)" = "fans row: written" ] && /usr/bin/grep -qx "on = 1" "$FROW" && /usr/bin/grep -qx "env = MGF_FANS=max" "$FROW" && /usr/bin/grep -q "^label = Max fan speed" "$FROW" && [ "$("$BIN" --fans-row-keep)" = "fans row: nothing to do" ]' "with a helper of version 4 in place the agent keeps the Max fan speed row"
 printf '#!/bin/sh\n# another build of the same helper\n"%s" "$@"\n' "$FH" > "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans"
 check '[ "$("$BIN" --fans-state)" = installed ] && ! cmp -s "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans" "$FH"' "another build of the same version is not asked to be replaced"
 "$BIN" --fans-install >/dev/null 2>&1
+check '/usr/bin/grep -qx "on = 0" "$FROW" && /usr/bin/grep -qx "env = MGF_FANS=0" "$FROW"' "the update to version 5 turns the row into Leave the fans to macOS"
 FG="$T/Fans Library/steamapps/common/FanGame"
 NL="$T/np.log"
 printf '2026-11-14 10:00:00 [notproton] info [launch] handed to /bin/sh -c: MGF_FANS=max D3DM_MAX_FPS=60 %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/a.exe'" > "$NL"
@@ -2176,7 +2186,17 @@ printf '2026-11-23 21:10:00 [notproton] info [launch] handed to /bin/sh -c: MGF_
 printf '2026-11-23 21:20:00 [notproton] info [launch] handed to /bin/sh -c: "/w/play.sh" %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/i.exe'" >> "$NL"
 check '[ "$("$FH" --asked "$NL" cmd.exe)" = yes ] && [ "$("$FH" --asked "$NL" cmd.exe "2026-11-23 21:20:01")" = no ]' "the line of its own time decides over an earlier one that happens to name the program"
 check '[ "$("$FH" --asked "$NL" "$FG/d.exe" "2026-11-23 23:00:00")" = yes ] && [ "$("$FH" --asked "$NL" "$FG/e.exe" "2026-11-23 23:00:00")" = no ]' "with no line near the start, the last line naming the program decides, as before"
-check '! "$FH" --asked "$NL" cmd.exe "yesterday" >/dev/null 2>&1 && [ "$("$FH" --version)" -ge 4 ]' "a start that is no time is refused, and this helper says version 4"
+check '! "$FH" --asked "$NL" cmd.exe "yesterday" >/dev/null 2>&1 && [ "$("$FH" --version)" -ge 4 ]' "a start that is no time is refused, and this helper says version 4 or later"
+# Version 5: every game has the fans, and a game opts out with MGF_FANS=0 (the panel's env line, and
+# what NotProton's own tools carry too) or NOTPROTON_MGF_FANS=0 (the row's id). =0 wins over =1.
+check '[ "$("$FH" --version)" -ge 5 ]' "this helper says version 5, so an installed older one is offered the update"
+printf '2026-12-14 10:00:00 [notproton] info [launch] handed to /bin/sh -c: MGF_FANS=0 %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/j.exe'" >> "$NL"
+printf '2026-12-14 10:01:00 [notproton] info [launch] handed to /bin/sh -c: NOTPROTON_MGF_FANS=0 %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/k.exe'" >> "$NL"
+printf '2026-12-14 10:02:00 [notproton] info [launch] handed to /bin/sh -c: NOTPROTON_MGF_FANS=1 MGF_FANS=max MGF_FANS=0 %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/l.exe'" >> "$NL"
+printf '2026-12-14 10:03:00 [notproton] info [launch] handed to /bin/sh -c: NOTPROTON_MGF_FANS=1 MGF_FANS=max %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/m.exe'" >> "$NL"
+printf '2026-12-14 10:04:00 [notproton] info [launch] handed to /bin/sh -c: XMGF_FANS=0 MGF_FANS=00 %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/n.exe'" >> "$NL"
+check '[ "$("$FH" --opted-out "$NL" "$FG/j.exe")" = yes ] && [ "$("$FH" --opted-out "$NL" "$FG/k.exe")" = yes ] && [ "$("$FH" --opted-out "$NL" "$FG/m.exe")" = no ] && [ "$("$FH" --opted-out "$NL" "$FG/n.exe")" = no ] && [ "$("$FH" --opted-out "$NL" "$FG/none.exe")" = no ]' "a game leaves its fans to macOS with MGF_FANS=0 or NOTPROTON_MGF_FANS=0, as a word of its own; one with no line, or asking for them, does not"
+check '[ "$("$FH" --opted-out "$NL" "$FG/l.exe")" = yes ] && [ "$("$FH" --asked "$NL" "$FG/l.exe")" = yes ] && [ "$("$FH" --opted-out "$NL" cmd.exe "2026-12-14 10:02:01")" = yes ] && [ "$("$FH" --opted-out "$NL" cmd.exe "2026-12-14 10:03:01")" = no ]' "=0 wins over =1 and max on the same line, and the line of the launch's own time decides"
 # A recomp: nsr_proton's run becomes the port's app, so the helper knows its process by
 # games.conf, and its line by the tool it hands the launch to and the time.
 GC="$T/nsr-games.conf"
@@ -2186,13 +2206,94 @@ printf '2026-12-09 12:00:00 [notproton] info [launch] handed to /bin/sh -c: MGF_
 printf '2026-12-09 12:30:00 [notproton] info [launch] handed to /bin/sh -c: NOTPROTON_OPUS_VP9=1 %s/run waitforexitandrun  %s\n' "'/Users/u/Library/Application Support/Steam/compatibilitytools.d/nsr_proton/.'" "'/lib/OriDE/oriDE.exe'" >> "$NL"
 check '[ "$("$FH" --asked-recomp "$NL" DetroitBecomeHuman.exe "2026-12-09 12:00:01")" = yes ] && [ "$("$FH" --asked-recomp "$NL" "detroit*.EXE" "2026-12-09 12:00:01")" = yes ] && [ "$("$FH" --asked-recomp "$NL" "oriDE*.exe" "2026-12-09 12:30:01")" = no ]' "a recomp asks with the panel's MGF_FANS=max on its launch line, its program matched as nsr_proton matches it, and one launched without it does not"
 check '[ "$("$FH" --asked-recomp "$NL" "oriDE*.exe" "2026-12-09 12:00:01")" = no ] && [ "$("$FH" --asked-recomp "$NL" DetroitBecomeHuman.exe "2026-12-09 18:00:00")" = no ]' "another game's line does not speak for a recomp, nor does an old one: a port opened from the Finder asks nothing"
+printf '2026-12-14 11:00:00 [notproton] info [launch] handed to /bin/sh -c: MGF_FANS=0 %s/run waitforexitandrun  %s\n' "'/Users/u/Library/Application Support/Steam/compatibilitytools.d/nsr_proton/.'" "'/lib/Detroit/DetroitBecomeHuman.exe'" >> "$NL"
+check '[ "$("$FH" --opted-out-recomp "$NL" DetroitBecomeHuman.exe "2026-12-14 11:00:01")" = yes ] && [ "$("$FH" --opted-out-recomp "$NL" DetroitBecomeHuman.exe "2026-12-09 12:00:01")" = no ] && [ "$("$FH" --opted-out-recomp "$NL" DetroitBecomeHuman.exe "2026-12-14 18:00:00")" = no ]' "a recomp opts out with the panel's MGF_FANS=0 on its own launch line; one opened from the Finder has no line and does not"
 mkdir -p "$T/odd"; ln -sf /dev/zero "$T/odd/zero.conf"; mkfifo "$T/odd/fifo.conf"
 check '[ "$(/usr/bin/perl -e "alarm 5; exec @ARGV" "$FH" --recomp "$T/odd/zero.conf" /x)" = no ] && [ "$(/usr/bin/perl -e "alarm 5; exec @ARGV" "$FH" --recomp "$T/odd/fifo.conf" /x)" = no ] && [ "$(/usr/bin/perl -e "alarm 5; exec @ARGV" "$FH" --asked-recomp "$T/odd/fifo.conf" x.exe "2026-12-09 12:00:01")" = no ]' "a games.conf or log that is no plain file is not read, and does not stop the helper"
+# The daemon itself, one round at a time (--once), on the fake SMC and with a home of the test's
+# (MGF_FANS_HOME): only a tool under it counts, so a game being played on this Mac is never seen.
+FS="$MGF_FANS_FAKE_SMC"
+FHOME="$(cd "$T" && pwd -P)/fanhome"
+FTOOL="$FHOME/Library/Application Support/Steam/compatibilitytools.d/NotProton"
+FLOG="$FHOME/Library/Application Support/notproton/notproton.log"
+mkdir -p "$FTOOL" "$(dirname "$FLOG")" "$FHOME/games"; : > "$FLOG"
+smc() { printf "$1" > "$FS"; rm -f "$FS.writes" "$FS.forced" "$FS.refused"; }
+smc2() { smc 'FNum ui8 2\nF0Md ui8 0 locked\nF1Md ui8 0 locked\nF0Mx flt 5777\nF1Mx flt 5777\nF0Tg flt 0\nF1Tg flt 0\nFtst ui8 0\n'; }
+once() { MGF_FANS_HOME="$FHOME" "$FH" --once 2>&1; }
+# A game as Steam starts it through a compatibility tool: NotProton's launch line, with the variables
+# given, and the run script, waiting.
+playing() {
+  printf '%s [notproton] info [launch] handed to /bin/sh -c: %s %s/run waitforexitandrun %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${2:-}" "'$FTOOL'" "'$FHOME/games/$1'" >> "$FLOG"
+  /bin/bash -c 'sleep 60; :' "$FTOOL/run" waitforexitandrun "$FHOME/games/$1" & FPID=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do ps -o args= -p "$FPID" | /usr/bin/grep -q waitforexitandrun && break; sleep 0.1; done; }
+# Only the test's own processes are stopped: the script, then what it was waiting for.
+closed() { local kids; kids="$(pgrep -P "$FPID" || true)"; kill "$FPID" 2>/dev/null || true; wait "$FPID" 2>/dev/null || true
+  [ -z "$kids" ] || kill $kids 2>/dev/null || true; }
+smc2
+check 'out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.writes" ]' "with no game running the daemon writes nothing"
+playing "Fan Game/game.exe"
+check 'out="$(once)"; has "$out" "a game is running: full speed on" && /usr/bin/grep -q "^F0Md ui8 1" "$FS" && /usr/bin/grep -q "^F1Md ui8 1" "$FS" && /usr/bin/grep -qx "F0Tg flt 5777" "$FS" && /usr/bin/grep -qx "F1Tg flt 5777" "$FS" && [ -e "$FS.forced" ]' "every game NotProton runs has the fans at full speed, with nothing in its launch line: each fan forced to its maximum"
+/usr/bin/sed -i '' 's/^F0Md ui8 1/F0Md ui8 0/' "$FS"
+check 'out="$(once)"; has "$out" "the forced mode was taken back; setting it again" && /usr/bin/grep -q "^F0Md ui8 1" "$FS"' "a forced mode macOS took back is set again"
+closed
+check 'out="$(once)"; has "$out" "no game wants full speed: automatic" && /usr/bin/grep -q "^F0Md ui8 0" "$FS" && /usr/bin/grep -q "^F1Md ui8 0" "$FS" && /usr/bin/grep -qx "Ftst ui8 0" "$FS" && [ ! -e "$FS.forced" ]' "when it closes, the fans go back to automatic and Ftst to 0"
+smc2
+playing "Quiet Game/quiet.exe" "NOTPROTON_MGF_FANS=1 MGF_FANS=0"
+check 'out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.writes" ]' "a game whose launch line leaves its fans to macOS is left alone, NOTPROTON_MGF_FANS=1 beside MGF_FANS=0 included"
+closed
+# A recomp: its own app, listed in nsr_proton's games.conf, opened from the Finder with no launch line.
+FPORT="$FHOME/Apps/Port.app/Contents/MacOS/port"; mkdir -p "$(dirname "$FPORT")" "$FHOME/Library/Application Support/Steam/compatibilitytools.d/nsr_proton"
+printf '#include <unistd.h>\nint main(void) { sleep(60); return 0; }\n' | clang -x c -o "$FPORT" - 2>/dev/null
+printf '387290\t%s\tport*.exe\n' "$FPORT" > "$FHOME/Library/Application Support/Steam/compatibilitytools.d/nsr_proton/games.conf"
+"$FPORT" & RPID=$!; sleep 0.3
+check 'out="$(once)"; has "$out" "a game is running: full speed on" && /usr/bin/grep -q "^F0Md ui8 1" "$FS"' "a recomp in games.conf has the fans at full speed too, also opened from the Finder"
+kill "$RPID" 2>/dev/null; wait "$RPID" 2>/dev/null || true
+check 'out="$(once)"; has "$out" "no game wants full speed: automatic"' "and back to automatic when it closes"
+smc2
+printf '%s [notproton] info [launch] handed to /bin/sh -c: MGF_FANS=0 %s/run waitforexitandrun  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "'$FHOME/Library/Application Support/Steam/compatibilitytools.d/nsr_proton/.'" "'/lib/Port/port_x64.exe'" >> "$FLOG"
+"$FPORT" & RPID=$!; sleep 0.3
+check 'out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.writes" ]' "a recomp whose own launch line has MGF_FANS=0 is left to macOS"
+kill "$RPID" 2>/dev/null; wait "$RPID" 2>/dev/null || true
+# One fan: only fan 0's keys are written.
+smc 'FNum ui8 1\nF0Md ui8 0\nF0Mx flt 6000\nF0Tg flt 0\nFtst ui8 0\n'
+playing "Fan Game/game.exe"
+check 'out="$(once)"; has "$out" "full speed on" && [ "$(cat "$FS.writes")" = "$(printf "F0Md 1\nF0Tg 6000")" ]' "on a Mac with one fan only F0Md and F0Tg are written"
+# A Mac whose SMC names the mode F<i>md, as Stats reads it where F0md exists.
+smc 'FNum ui8 2\nF0md ui8 0\nF1md ui8 0\nF0Mx flt 5777\nF1Mx flt 5777\nF0Tg flt 0\nF1Tg flt 0\n'
+check '[ "$("$FH" --fans)" = "fans: 2, mode key: md" ] && out="$(once)" && has "$out" "full speed on" && /usr/bin/grep -qx "F0md ui8 1" "$FS" && /usr/bin/grep -qx "F1md ui8 1" "$FS" && out="$(once)" && ! has "$out" "taken back"' "a lowercase mode key (F0md) is found and used, and its forced mode is not read as taken back"
+closed
+check 'out="$(once)"; has "$out" "no game wants full speed: automatic" && /usr/bin/grep -qx "F0md ui8 0" "$FS" && /usr/bin/grep -qx "F1md ui8 0" "$FS" && [ ! -e "$FS.forced" ]' "and when the game closes, the fans go back to automatic through the same lowercase key"
+# A game with no NotProton log at all (deleted, or not written yet) has the fans too.
+rm -f "$FLOG"; smc2
+playing "Fan Game/game.exe"; rm -f "$FLOG"
+check 'out="$(once)"; has "$out" "a game is running: full speed on" && [ -e "$FS.forced" ]' "a game counts when there is no NotProton log at all"
+closed; once >/dev/null; : > "$FLOG"
+playing "Fan Game/game.exe"
+# One fan refuses its forced mode: the one forced before goes back to automatic, and Ftst to 0.
+smc 'FNum ui8 2\nF0Md ui8 0 locked\nF1Md ui8 0 refuse\nF0Mx flt 5777\nF1Mx flt 5777\nF0Tg flt 0\nF1Tg flt 0\nFtst ui8 0\n'
+check 'out="$(once)"; has "$out" "fan 1: the forced mode was refused" && has "$out" "every fan back to automatic" && has "$out" "full speed REFUSED" && has "$out" "the fans are left to macOS until no game runs" && /usr/bin/grep -qx "F0Md 1" "$FS.writes" && ! /usr/bin/grep -q "Tg " "$FS.writes" && /usr/bin/grep -q "^F0Md ui8 0" "$FS" && /usr/bin/grep -qx "Ftst ui8 0" "$FS" && [ ! -e "$FS.forced" ]' "when one fan refuses, no fan is left forced, no target was raised meanwhile, and Ftst goes back to 0"
+check 'rm -f "$FS.writes"; out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.writes" ]' "and the fans are not tried again while the game runs, so they are not raised and dropped over and over"
+closed
+check 'out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.refused" ] && [ ! -e "$FS.writes" ]' "once no game runs the refusal is forgotten"
+playing "Fan Game/game.exe"
+check 'out="$(once)"; has "$out" "full speed REFUSED"' "and the next game tries again"
+# No fans, as on a MacBook Air: FNum 0, or no FNum at all.
+smc 'FNum ui8 0\n'; touch "$FS.forced"
+check 'out="$(once)"; has "$out" "no fans: nothing to do" && ! has "$out" "taken back" && ! has "$out" "full speed" && [ ! -e "$FS.writes" ] && [ "$("$FH" --fans)" = "fans: 0, mode key: Md" ]' "on a Mac with no fans (FNum 0) a running game writes nothing, and a mark left from before is not read as taken back"
+smc ''
+check 'out="$(once)"; has "$out" "no fans: nothing to do" && [ ! -e "$FS.writes" ] && [ ! -e "$FS.forced" ]' "nor with no FNum at all"
+closed
+mkdir -p "$T/nofansroot/Library/PrivilegedHelperTools" "$T/nofansroot/Library/LaunchDaemons"
+check 'out="$(MGF_FANS_PREFIX="$T/nofansroot" "$FH" --install 2>&1)"; rc=$?; [ "$rc" = 3 ] && has "$out" "this Mac has no fans" && [ ! -e "$T/nofansroot/Library/PrivilegedHelperTools/io.github.macgamefix.fans" ]' "the helper will not install on a Mac with no fans (exit 3)"
+check '[ "$("$BIN" --fans-state)" = nofans ] && [ "$("$BIN" --fans-row-keep)" = "fans row: removed, this Mac has no fans" ] && [ ! -e "$FROW" ] && [ "$("$BIN" --fans-row-keep)" = "fans row: nothing to do" ] && [ ! -e "$FROW" ]' "the app reads a Mac with no fans as nofans, and writes no fans row there (one left there is taken away)"
+check 'out="$("$BIN" --fans-install 2>&1)"; has "$out" "this Mac has no fans" && [ "$("$BIN" --fans-state)" = nofans ]' "and installing there says why it cannot"
+smc2
 printf '[MGF_FANS]\nlabel = Fans at full speed\non = max\n' > "$SUPPORT/notproton/plugins/mgf-fans.conf"
 check '[ "$("$BIN" --fans-row-keep)" = "fans row: written" ] && has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "[NOTPROTON_MGF_FANS]" && [ "$("$BIN" --fans-row-keep)" = "fans row: nothing to do" ]' "the row an earlier MacGameFix wrote is rewritten once while the helper is in place"
 "$BIN" --fans-remove >/dev/null 2>&1
 check '[ ! -e "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans" ] && [ ! -e "$FR/Library/LaunchDaemons/io.github.macgamefix.fans.plist" ] && [ ! -e "$SUPPORT/notproton/plugins/mgf-fans.conf" ] && [ "$("$BIN" --fans-state)" = absent ]' "removing takes the helper, its LaunchDaemon and the row away"
 unset MACGAMEFIX_FANS_PREFIX
+smc2
 
 echo "== A program run in a game's NotProton prefix"
 PL="$T/prefixlib/steamapps"; PAPP=4242; PROOT="$PL/compatdata/$PAPP"; PPFX="$PROOT/pfx"

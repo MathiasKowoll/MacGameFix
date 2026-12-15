@@ -119,6 +119,10 @@ struct AutoSettings: Codable {
     var shaderCache = true
     /// The notice above the tabs that NotProton's plugins are not installed was sent away.
     var pluginsNoticeOff = false
+    /// The one-time offer above the tabs of the fans at full speed for every game was sent away,
+    /// or the helper was installed: it is not shown again (the user, 2026-12-14). The switch stays
+    /// in Improvements › Fans.
+    var fansOfferOff = false
     /// Settings › CrossOver: the CrossOver tab, with the fixes beside a game in a CrossOver
     /// bottle and the DualSense controllers for CrossOver apps (the user, 2026-12-08: CrossOver
     /// shows only where it is asked for). Nil until it is chosen, and then off for everyone
@@ -172,6 +176,7 @@ struct AutoSettings: Codable {
         testingFixes = try c.decodeIfPresent(Bool.self, forKey: .testingFixes) ?? false
         shaderCache = try c.decodeIfPresent(Bool.self, forKey: .shaderCache) ?? true
         pluginsNoticeOff = try c.decodeIfPresent(Bool.self, forKey: .pluginsNoticeOff) ?? false
+        fansOfferOff = try c.decodeIfPresent(Bool.self, forKey: .fansOfferOff) ?? false
         crossOver = try c.decodeIfPresent(Bool.self, forKey: .crossOver)
         gameFixes = try c.decodeIfPresent(Bool.self, forKey: .gameFixes)
         keepDeclined = try c.decodeIfPresent([String].self, forKey: .keepDeclined) ?? []
