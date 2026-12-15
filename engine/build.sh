@@ -29,6 +29,8 @@
 # winebus.sys, mmdevapi.dll, hidclass.sys, setupapi.dll, xaudio2_9.dll and xinput are PE (llvm-mingw); winecoreaudio.so is the unix half
 # (Wine 11 has no PE winecoreaudio.drv: mmdevapi loads the unix library itself).
 # PATCHES=none builds the same modules unpatched, to compare with CodeWeavers' own.
+# VARIANT=audio-rate builds one file alone, the winecoreaudio.so of NotProton's "Audio at any
+# output rate" row, and leaves modules/<id> as it is (see AUDIO_RATE below).
 set -eu
 [ $# -eq 3 ] || [ $# -eq 4 ] || { sed -n '5,10p' "$0"; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -49,6 +51,13 @@ arm64)
 *) echo "unknown architecture $ARCH"; exit 2 ;;
 esac
 suffix=""; [ "${PATCHES:-}" = none ] && suffix="-unpatched"
+case "${VARIANT:-}" in
+"") ;;
+audio-rate)
+  [ -z "$suffix" ] || { echo "VARIANT=audio-rate is built from its own patches: PATCHES=none does not go with it"; exit 2; }
+  [ -n "${AUDIO_RATE:-}" ] || { echo "$3 names no patches in AUDIO_RATE (build.conf), so it has no audio-rate variant"; exit 1; } ;;
+*) echo "unknown variant '$VARIANT'"; exit 2 ;;
+esac
 TREE="$here/.build/tree-$ID$suffix"   # a patched copy; the extracted sources stay pristine
 BUILD="$here/.build/build-$ID$suffix-$ARCH"
 if [ -n "$suffix" ]; then OUT="$here/.build/modules-$ID$suffix"; else OUT="$here/modules/$ID"; fi
@@ -60,7 +69,7 @@ BASELINE=""
 [ -f "$OUT/built-for.json" ] && BASELINE="$(sed -n 's/.*"ntdll_baseline": "\(.*\)".*/\1/p' "$OUT/built-for.json")"
 RETAIN="$here/.build/retained-$ID"
 PAIR="x86_64-unix/ntdll.so x86_64-windows/ntdll.dll"
-if [ -n "$BASELINE" ] && [ -z "$suffix" ]; then
+if [ -n "$BASELINE" ] && [ -z "$suffix" ] && [ -z "${VARIANT:-}" ]; then
   for f in $PAIR; do
     [ -f "$OUT/$f" ] || continue
     mkdir -p "$RETAIN/$(dirname "$f")" && cp -p "$OUT/$f" "$RETAIN/$f"
@@ -78,6 +87,96 @@ export SDKROOT="$(xcrun --show-sdk-path)"
 case "$here" in *\ *) echo "no spaces in $here"; exit 1 ;; esac
 MIN="-mmacosx-version-min=$MIN"
 CPU="${HOST%%-*}"; [ "$CPU" = aarch64 ] && CPU=arm64
+
+# A series whose CrossOver built ntdll.so with libunwind (UNWIND=yes in its build.conf,
+# 26.3's: nm -u shows unw_*) is built with it too; the others without, as theirs.
+# pipe2 is declared from macOS 27 only in its SDK and the minimum is older, so configure
+# is told it is missing, as CodeWeavers' build is (no pipe2 in their ntdll.so).
+UNWIND_FLAG=--without-unwind; [ "${UNWIND:-no}" = yes ] && UNWIND_FLAG=
+configure() {  # <tree> <build directory> [more LDFLAGS]
+  echo "==> configuring $ARCH in $(basename "$2") (log: $2/configure.log)"
+  mkdir -p "$2"
+  (cd "$2" && CC="/usr/bin/clang -arch $CPU -isysroot $SDKROOT $MIN" CXX="/usr/bin/clang++ -arch $CPU -isysroot $SDKROOT $MIN" \
+    LDFLAGS="-isysroot $SDKROOT $MIN${3:+ $3}" "$1/configure" --host=$HOST --enable-archs=$ARCHS \
+    --without-freetype --without-x --without-gstreamer --without-vulkan --without-opengl \
+    --without-cups --without-dbus --without-fontconfig --without-gnutls --without-krb5 --without-gssapi \
+    --without-opencl --without-pcap --without-usb --without-v4l2 --without-sane --without-capi \
+    --without-gphoto --without-netapi --without-pulse --without-alsa --without-oss --without-udev \
+    $UNWIND_FLAG --without-ffmpeg --without-inotify \
+    SDL2_CFLAGS="-I$SDL2_INCLUDE -D_THREAD_SAFE" ac_cv_lib_soname_SDL2=libSDL2-2.0.0.dylib \
+    ac_cv_func_pipe2=no \
+    >"$2/configure.log" 2>&1) || { tail -20 "$2/configure.log"; exit 1; }
+}
+
+# The shape the engine's own unix files have: CrossOver's second rpath, and signed.
+#
+# Signed with MACGAMEFIX_CODESIGN_IDENTITY when it is set: a Developer ID with a secure
+# timestamp, which notarising the app asks of every Mach-O in it, and the hardened
+# runtime, which it asks of executables and MacGameFix puts on every Mach-O so that all
+# are signed one way (tools/sign-payload.sh says why it is done here and not in the
+# app). The identifier stays the one the ad hoc signature gives, as tools/sign-payload.sh
+# keeps it. Without it, ad hoc as before, and tools/sign-payload.sh signs them before
+# they are committed.
+IDENTITY="${MACGAMEFIX_CODESIGN_IDENTITY:-}"
+[ "$IDENTITY" != - ] || IDENTITY=""
+say_signing() {  # <what is signed>
+  if [ -n "$IDENTITY" ]; then
+    echo "==> signing $1 with $IDENTITY, a secure timestamp and the hardened runtime"
+  else
+    echo "==> signing $1 ad hoc (MACGAMEFIX_CODESIGN_IDENTITY is not set): run tools/sign-payload.sh before committing them"
+  fi
+}
+ship_unix() {  # <built file> <where it goes>
+  cp "$1" "$2"
+  strip -x "$2"
+  install_name_tool -add_rpath "$RPATH2" "$2" 2>/dev/null
+  codesign -f -s - "$2"
+  if [ -n "$IDENTITY" ]; then
+    ident="$(codesign -dv "$2" 2>&1 | sed -n 's/^Identifier=//p')"
+    codesign -f -s "$IDENTITY" --timestamp --options runtime -i "$ident" "$2"
+  fi
+}
+
+# AUDIO_RATE (build.conf) names the patches of NotProton's "Audio at any output rate" row:
+# a winecoreaudio.so with those alone on CodeWeavers' sources, which the row lays over a copy
+# of NotProton's runner for this build (fixes/notproton-plugins.json, a runner variant). The
+# winecoreaudio.so in modules/<id> carries the controls' patches too (0002, 0005, 0012, 0042),
+# which a game gets only with the DualSense controllers row, so this one is built from a tree
+# of its own, as the FEX side's ntdll.so is: .build/tree-<id>-audio-rate, its patches' SHA-256
+# in .series, made again with its build directories when they change. Only
+# dlls/winecoreaudio.drv is built. The file goes to fixes/, flat, as the plugins catalog
+# carries its files: fixes/mgf-winecoreaudio-<build number>-<x86_64|aarch64>.so.
+if [ "${VARIANT:-}" = audio-rate ]; then
+  ATREE="$here/.build/tree-$ID-audio-rate"; ABUILD="$here/.build/build-$ID-audio-rate-$ARCH"
+  for p in $AUDIO_RATE; do [ -f "$SERIES/$p" ] || { echo "AUDIO_RATE names $p, which $(basename "$SERIES") does not have"; exit 1; }; done
+  aseries="$(for p in $AUDIO_RATE; do cat "$SERIES/$p"; done | shasum -a 256 | cut -d' ' -f1)"
+  if [ -d "$ATREE" ] && [ "$(cat "$ATREE/.series" 2>/dev/null)" != "$aseries" ]; then
+    echo "==> $(basename "$ATREE") does not carry AUDIO_RATE as it is now: making it again"
+    rm -rf "$ATREE" "$here/.build/build-$ID-audio-rate-x86_64" "$here/.build/build-$ID-audio-rate-arm64"
+  fi
+  if [ ! -d "$ATREE" ]; then
+    echo "==> copying $SRC for the audio-rate variant"
+    mkdir -p "$ATREE" && (cd "$SRC" && tar cf - .) | (cd "$ATREE" && tar xf -)
+    for p in $AUDIO_RATE; do
+      echo "==> applying $p"
+      (cd "$ATREE" && patch -p1 --forward <"$SERIES/$p")
+    done
+    echo "$aseries" >"$ATREE/.series"
+  fi
+  [ -f "$ABUILD/Makefile" ] || configure "$ATREE" "$ABUILD"
+  echo "==> building the audio-rate variant's winecoreaudio.so for $ARCH (log: $ABUILD/make.log)"
+  (cd "$ABUILD" && make -j10 dlls/winecoreaudio.drv/all >"$ABUILD/make.log" 2>&1) || { tail -30 "$ABUILD/make.log"; exit 1; }
+  side=x86_64; [ "$ARCH" = arm64 ] && side=aarch64
+  FIXES="$here/../fixes"; mkdir -p "$FIXES"
+  so="$(cd "$FIXES" && pwd)/mgf-winecoreaudio-${ID##*.}-$side.so"
+  say_signing "$(basename "$so")"
+  # Signed under its own name, so its identifier is the one the modules' winecoreaudio.so has.
+  rm -rf "$ABUILD/ship" && mkdir -p "$ABUILD/ship"
+  ship_unix "$ABUILD/dlls/winecoreaudio.drv/winecoreaudio.so" "$ABUILD/ship/winecoreaudio.so"
+  cp "$ABUILD/ship/winecoreaudio.so" "$so.new" && mv -f "$so.new" "$so"
+  echo "built: $so $(shasum -a 256 "$so" | cut -d' ' -f1)"
+  exit 0
+fi
 
 # A patched tree carries the series it was made from in .series: the SHA-256 of its
 # patches, in the order the loop below applies them. One with no .series or another one
@@ -116,30 +215,11 @@ if [ ! -d "$TREE" ]; then
   fi
 fi
 
-# A series whose CrossOver built ntdll.so with libunwind (UNWIND=yes in its build.conf,
-# 26.3's: nm -u shows unw_*) is built with it too; the others without, as theirs.
-# pipe2 is declared from macOS 27 only in its SDK and the minimum is older, so configure
-# is told it is missing, as CodeWeavers' build is (no pipe2 in their ntdll.so).
-UNWIND_FLAG=--without-unwind; [ "${UNWIND:-no}" = yes ] && UNWIND_FLAG=
 NTDLL=""; [ "$ARCH" = x86_64 ] && [ -z "$BASELINE" ] && NTDLL=dlls/ntdll/all
 # A series whose build.conf says NTDLL_DLL=yes ships the Intel side's ntdll.dll as well:
 # its patches change the PE half too (FH6's exception dispatcher), and the two halves
 # go together.
 NTDLL_DLL_PE=""; [ -n "$NTDLL" ] && [ "${NTDLL_DLL:-}" = yes ] && NTDLL_DLL_PE="dlls/ntdll/$PE/ntdll.dll"
-configure() {  # <tree> <build directory> [more LDFLAGS]
-  echo "==> configuring $ARCH in $(basename "$2") (log: $2/configure.log)"
-  mkdir -p "$2"
-  (cd "$2" && CC="/usr/bin/clang -arch $CPU -isysroot $SDKROOT $MIN" CXX="/usr/bin/clang++ -arch $CPU -isysroot $SDKROOT $MIN" \
-    LDFLAGS="-isysroot $SDKROOT $MIN${3:+ $3}" "$1/configure" --host=$HOST --enable-archs=$ARCHS \
-    --without-freetype --without-x --without-gstreamer --without-vulkan --without-opengl \
-    --without-cups --without-dbus --without-fontconfig --without-gnutls --without-krb5 --without-gssapi \
-    --without-opencl --without-pcap --without-usb --without-v4l2 --without-sane --without-capi \
-    --without-gphoto --without-netapi --without-pulse --without-alsa --without-oss --without-udev \
-    $UNWIND_FLAG --without-ffmpeg --without-inotify \
-    SDL2_CFLAGS="-I$SDL2_INCLUDE -D_THREAD_SAFE" ac_cv_lib_soname_SDL2=libSDL2-2.0.0.dylib \
-    ac_cv_func_pipe2=no \
-    >"$2/configure.log" 2>&1) || { tail -20 "$2/configure.log"; exit 1; }
-}
 [ -f "$BUILD/Makefile" ] || configure "$TREE" "$BUILD"
 
 echo "==> building $ARCH (log: $BUILD/make.log)"
@@ -241,15 +321,7 @@ if [ "$ARCH" = arm64 ] && [ -z "$suffix" ] && [ -n "${NTDLL_ARM64:-}" ]; then
 fi
 
 # The shape the engine's own files have: PE files stripped (winebuild already wrote the
-# 32-byte builtin signature), the unix half with CrossOver's second rpath and signed.
-#
-# Signed with MACGAMEFIX_CODESIGN_IDENTITY when it is set: a Developer ID with a secure
-# timestamp, which notarising the app asks of every Mach-O in it, and the hardened
-# runtime, which it asks of executables and MacGameFix puts on every Mach-O so that all
-# are signed one way (tools/sign-payload.sh says why it is done here and not in the
-# app). The identifier stays the one the ad hoc signature gives, as tools/sign-payload.sh
-# keeps it. Without it, ad hoc as before, and tools/sign-payload.sh signs them before
-# they are committed.
+# 32-byte builtin signature), the unix half as ship_unix leaves it.
 rm -rf "${OUT:?}/$PE" "${OUT:?}/$UNIX" && mkdir -p "$OUT/$PE" "$OUT/$UNIX"
 for f in dlls/winebus.sys/$PE/winebus.sys dlls/mmdevapi/$PE/mmdevapi.dll dlls/hidclass.sys/$PE/hidclass.sys dlls/setupapi/$PE/setupapi.dll dlls/xaudio2_9/$PE/xaudio2_9.dll \
          $(for x in $XINPUT; do printf 'dlls/%s/%s/%s.dll ' "$x" "$PE" "$x"; done) $NTDLL_DLL_PE \
@@ -257,24 +329,10 @@ for f in dlls/winebus.sys/$PE/winebus.sys dlls/mmdevapi/$PE/mmdevapi.dll dlls/hi
          ${WINDOW_PE:+dlls/dwrite/$PE/dwrite.dll dlls/directmanipulation/$PE/directmanipulation.dll}; do
   llvm-strip -o "$OUT/$PE/$(basename "$f")" "$BUILD/$f"
 done
-IDENTITY="${MACGAMEFIX_CODESIGN_IDENTITY:-}"
-if [ -n "$IDENTITY" ] && [ "$IDENTITY" != - ]; then
-  echo "==> signing $UNIX with $IDENTITY, a secure timestamp and the hardened runtime"
-else
-  IDENTITY=""
-  echo "==> signing $UNIX ad hoc (MACGAMEFIX_CODESIGN_IDENTITY is not set): run tools/sign-payload.sh before committing them"
-fi
+say_signing "$UNIX"
 for f in "$BUILD/dlls/winebus.sys/winebus.so" "$BUILD/dlls/winecoreaudio.drv/winecoreaudio.so" \
          ${NTDLL:+"$BUILD/dlls/ntdll/ntdll.so"} ${NTDLL_ARM64_SO:+"$NTDLL_ARM64_SO"} ${WIN32U_SO:+"$WIN32U_SO"}; do
-  so="$OUT/$UNIX/$(basename "$f")"
-  cp "$f" "$so"
-  strip -x "$so"
-  install_name_tool -add_rpath "$RPATH2" "$so" 2>/dev/null
-  codesign -f -s - "$so"
-  if [ -n "$IDENTITY" ]; then
-    ident="$(codesign -dv "$so" 2>&1 | sed -n 's/^Identifier=//p')"
-    codesign -f -s "$IDENTITY" --timestamp --options runtime -i "$ident" "$so"
-  fi
+  ship_unix "$f" "$OUT/$UNIX/$(basename "$f")"
 done
 
 # The retained pair goes back, over whatever a rebuild left in its place.

@@ -25,6 +25,11 @@ export MACGAMEFIX_STORE_DIR="$T/store"
 # Where macOS keeps each game's compiled shaders: a folder of the test's, never the real one.
 export MACGAMEFIX_CACHE_DIR="$T/cache"
 mkdir -p "$MACGAMEFIX_STORE_DIR"
+# The SMC the fan helper reads (app/fans/mgf-fans.c): a file of the test's with two fans, so that
+# nothing here reads or writes the Mac's own, also where the app asks the helper how many fans
+# there are.
+export MGF_FANS_FAKE_SMC="$T/fake-smc"
+printf 'FNum ui8 2\nF0Md ui8 0 locked\nF1Md ui8 0 locked\nF0Mx flt 5777\nF1Mx flt 5777\nF0Tg flt 0\nF1Tg flt 0\nFtst ui8 0\n' > "$MGF_FANS_FAKE_SMC"
 # Every pass of the agent asks whether there is a newer MacGameFix: a release of this
 # very version answers, so none of them asks the site or GitHub.
 APPV="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$HERE/MacGameFix.app/Contents/Info.plist")"
@@ -354,6 +359,15 @@ check 'has "$("$BIN" --games-rows 2>&1)" "The installer stopped before it could 
 check 'has "$(agent)" "FAILED Fake Game: The installer found nothing in the game folder for the fix to ride on."' "one that says nothing keeps the general reason"
 rm -f "$GAME/NOCARRIER"; steam 10 4
 check 'has "$(agent)" "ok Fake Game: The fix is in place."' "and once it answers again, the fix in place is said"
+# Kept again in the window after the fix was taken out (KeptGame.since, 2.1.1): looked at in the next
+# pass, though nothing changed. Until then it waited for a change or the six-hour recheck.
+rm -f "$GAME/fixed.marker"
+check '[ -z "$(agent)" ] && [ ! -f "$GAME/fixed.marker" ]' "a fix taken out with nothing changed is not looked at again before the recheck"
+SINCE="$(/usr/bin/python3 -c 'import time; print(time.time() - 978307200)')"
+printf '{"kept":[{"name":"Fake Game","folder":"%s","since":%s}],"updates":false}' "$GAME" "$SINCE" > "$SUPPORT/MacGameFix/automatic.json"
+check 'has "$(agent)" "ok Fake Game: The fix was missing and is back in place." && [ -f "$GAME/fixed.marker" ]' "kept again since the last look, it is looked at in the next pass and put back"
+check '[ -z "$(agent)" ]' "and not again in the pass after it"
+printf '{"kept":[{"name":"Fake Game","folder":"%s"}],"updates":false}' "$GAME" > "$SUPPORT/MacGameFix/automatic.json"
 
 echo "== a fix that writes registry keys, into more than one prefix"
 KEYS="$SUPPORT/Steam/steamapps/common/Fake Keys"; KEYS2="$T/elsewhere/Fake Keys"
@@ -837,6 +851,9 @@ json.dump(d, open(sys.argv[1], "w"))
 PY
 "$BIN" --make-catalog "$T/release2" --key "$T/test.key" --from "$T/res2" >/dev/null
 check '/usr/bin/grep -q "Fake Game, F.G. 2, runs its movies" "$T/release2/catalog.json"' "a release's catalog carries what it brings, under its signature"
+# A game's key as the app makes it (gameKey): its folder with symlinks resolved, which Foundation
+# writes without /private when that is the same place.
+fkey() { local p; p="$(cd "$1" && pwd -P)"; case "$p" in /private/*) [ -e "${p#/private}" ] && p="${p#/private}" ;; esac; printf '%s|%s' "$p" "$2"; }
 due() { /usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1])); d["lastUpdateCheck"] = -1e9; json.dump(d, open(sys.argv[1], "w"))
@@ -1148,6 +1165,24 @@ check 'out="$("$BIN" --updates-report 2>&1)"; has "$out" "games | A newer fix is
 rm -rf "$HANDGAME"
 due
 check '[ -z "$(thirdagent)" ]' "said once for a catalog"
+# A game whose Keep the person turned off is told to turn it on, whatever its fix (2.1.1, Hint.of):
+# Fake Game's fix is not one NotProton's Game fix row loads, and installing Game fixes leaves it out.
+/usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d["gamesCatalog"] = 4000000005; json.dump(d, open(sys.argv[1], "w"))
+PY
+printf '{"kept":[],"updates":true,"askFirst":false,"keepDeclined":["%s"]}' "$(fkey "$GAME" "Fake Game")" > "$SUPPORT/MacGameFix/automatic.json"; due
+out="$(thirdagent)"
+check 'has "$out" "A newer fix is ready for: Fake Game. Turn Keep on for the game in MacGameFix'"'"'s Games tab, and MacGameFix installs it." && ! has "$out" "Game fixes, in MacGameFix" && [ "$(cat "$GAME/fixed.marker")" = 2 ]' "a game whose Keep is off is told to turn it on, also one whose fix NotProton's plugins do not load, and nothing is installed"
+# With the Game fixes entry installed, a fix NotProton's plugins do not load is told to turn Keep on
+# too, not declined (2.1.1, Hint.of): Game fixes installs nothing for a game Steam installs later.
+/usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d["gamesCatalog"] = 4000000005; json.dump(d, open(sys.argv[1], "w"))
+PY
+printf '{"kept":[],"updates":true,"askFirst":false,"gameFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"; due
+out="$(thirdagent)"
+check 'has "$out" "A newer fix is ready for: Fake Game. Turn Keep on for the game in MacGameFix'"'"'s Games tab, and MacGameFix installs it." && ! has "$out" "Game fixes, in MacGameFix" && [ "$(cat "$GAME/fixed.marker")" = 2 ]' "with the Game fixes entry installed, a game whose fix the plugins do not load is told to turn Keep on, not to install Game fixes"
 # A fix being tested is named only while the testing switch is on: Fake Trial is the same folder's.
 printf '{"kept":[],"updates":false,"testingFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
 check 'has "$("$BIN" --updates-report 2>&1)" "games | A newer fix is ready for: Fake Game, Fake Trial."' "with the testing switch on, a fix being tested that is behind is named too"
@@ -1489,9 +1524,6 @@ printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":false}' > 
 OUT="$(games)"
 check 'L="$(printf "%s\n" "$OUT" | grep -F "Fake Row |")"; has "$L" "| library shared with CrossOver, can move there" && ! has "$L" "played in CrossOver"' "a game in a library both Steams list is NotProton's, and can move to CrossOver"
 check 'has "$(printf "%s\n" "$OUT" | grep -F "Fake Row Prefix |")" "played in CrossOver, works only with NotProton"' "a game only a bottle's Steam sees is CrossOver's, and its fix in a prefix works only with NotProton"
-# A game's key as the app makes it (gameKey): its folder with symlinks resolved, which Foundation
-# writes without /private when that is the same place.
-fkey() { local p; p="$(cd "$1" && pwd -P)"; case "$p" in /private/*) [ -e "${p#/private}" ] && p="${p#/private}" ;; esac; printf '%s|%s' "$p" "$2"; }
 CXKEY="$(fkey "$FR4" "Fake Row")"
 cxsettings() { # kept games (JSON), the games moved to CrossOver, more settings (",..." JSON)
   printf '{"kept":%s,"updates":false,"modulesUpdates":false,"gameFixes":true,"crossOverGames":%s%s}' "$1" "$2" "${3:-}" > "$SUPPORT/MacGameFix/automatic.json"
@@ -1623,13 +1655,32 @@ check 'has "$(grows)" "crossover tab | hidden"' "and stays hidden where MacGameF
 printf '{"kept":[],"updates":false,"modulesUpdates":false,"crossOver":true}' > "$SUPPORT/MacGameFix/automatic.json"
 check 'has "$(grows)" "crossover tab | shown"' "it shows once the person turned it on"
 rowset '[]' '[]' false
-check '[ "$(grow "Fake Row")" = "Fake Row | Not installed | orange: Install Game fixes, in Improvements, to fix it. [Open Improvements] | no button | Keep off | in All, Not fixed, All fixes" ]' "and a game whose fix goes in by itself says to install Game fixes, with no button of its own"
+# The bar says what is missing, once, with its button; each row says only what it waits for
+# (2.1.1: until then every row said it again, in orange).
+check '[ "$(grow "Fake Row")" = "Fake Row | Not installed | Goes in once Game fixes is installed. | no button | Keep off | in All, Not fixed, All fixes" ]' "and a game whose fix goes in by itself waits for Game fixes, in grey, with no button of its own"
 check '[ "$(grow "Fake Hand")" = "Fake Hand | Not installed | no line | button Install… | hand: You install this one yourself: It works for minutes. | in All, Not fixed, All fixes" ]' "a fix installed from the window only has its own Install… and a hand in Keep, with its reason"
 check '[ "$(grow "Fake Needless")" = "Fake Needless | Not needed here | Plays without a fix here. | no button | Keep off | in All fixes" ]' "a game that plays without its fix is listed under All fixes alone, greyed, and says so"
 check 'has "$(grow "Fake Row Prefix")" "Fake Row Prefix | Not installed | orange: Start the game once from Steam for macOS with NotProton, then Scan again. | no line | no button"' "a game waiting for its first start says so in orange, with nothing more"
+# Each row's ⋯ menu, which its right click shares (GameRowMenu, 2.1.1): the reports are there with no
+# selecting first, greyed where 2.1.0's buttons under the table were (FixReport.target on the row).
+gmenu() { grows | grep -F "row menu | $1 |" | head -1; }
+check '[ "$(gmenu "Fake Row")" = "row menu | Fake Row | It Works… (greyed) | Works Without the Fix…" ]' "a fix that is not installed has Works Without the Fix… in its row's ⋯ menu, and It Works… greyed"
+check '[ "$(gmenu "Fake Row Prefix")" = "row menu | Fake Row Prefix | It Works… (greyed) | Works Without the Fix… (greyed)" ]' "a row that cannot be selected, as one waiting for its first start, cannot report, as under the table in 2.1.0"
+# The line under the symptom that names a game's rows (GameRowWords.rowsLine, 2.1.1): that none is on
+# is said only for a fix that goes in with rows; for any other it is what is expected.
+check 'has "$(grows)" "rows line | Fake Row | No row of MacGameFix'"'"'s is on for it in NotProton" && ! has "$(grows)" "in NotProton."' "a game whose fix goes in with rows and has none on says so, in a whole sentence with no period, as the On: form"
+printf '"AppState"\n{\n\t"appid"\t\t"4647"\n\t"name"\t\t"Fake Needless"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Needless"\n\t"buildid"\t\t"1"\n}\n' > "$SUPPORT/Steam/steamapps/appmanifest_4647.acf"
+check 'has "$(grows)" "rows line | Fake Needless | no line"' "a game whose fix uses no row has no such line"
+# A row that is on is named for every game, one whose fix uses no row too (GameRowWords.rowsLine).
+RLV="$SUPPORT/Steam/userdata/1/config/localconfig.vdf"; mkdir -p "$(dirname "$RLV")"
+printf '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n\t\t\t\t{\n\t\t\t\t\t"4647"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LaunchOptions"\t\t"NOTPROTON_ENV_D3DM_MAX_FPS=60 %%command%%"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n' > "$RLV"
+# The catalog of these tests carries no launch-options writer: the app's own reads them.
+check 'has "$(MACGAMEFIX_LAUNCH_OPTIONS="$HERE/MacGameFix.app/Contents/Resources/steam-launch-options.pl" "$BIN" --games-rows 2>&1)" "rows line | Fake Needless | On: Frame cap 60"' "a game whose fix uses no row still names a row of MacGameFix's that is on for it"
+rm -rf "$SUPPORT/Steam/userdata"
+rm -f "$SUPPORT/Steam/steamapps/appmanifest_4647.acf"
 rowset '[]' '[]' true
 OUT="$(grows)"
-check 'has "$OUT" "bar | orange: Turn on Run from the menu bar, in Settings, and most fixes go in by themselves. [Open Settings]" && has "$(grow "Fake Row")" "| orange: Turn on Run from the menu bar, in Settings, and MacGameFix puts it in by itself. [Open Settings] |"' "with the entry and the agent off, the bar and the row send the person to Settings"
+check 'has "$OUT" "bar | orange: Turn on Run from the menu bar, in Settings, and most fixes go in by themselves. [Open Settings]" && has "$(grow "Fake Row")" "| Goes in once Run from the menu bar is on. | no button | Keep off |"' "with the entry and the agent off, the bar sends the person to Settings, and the row says what it waits for, in grey"
 # Keep is decided before the agent: turning the agent on does nothing for a game whose Keep is off.
 rowset '[]' "[\"$GRKEY\"]" true
 check 'has "$(grow "Fake Row")" "| Turn Keep on to have it installed. |"' "with the agent off and its Keep turned off, the row says to turn Keep on, not the agent"
@@ -1639,9 +1690,58 @@ check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | Or turn on Run fro
 rm -f "$GR/OLD" "$GR/row.marker"
 mkdir -p "$(dirname "$AGENTPLIST")"; touch "$AGENTPLIST"
 OUT="$(grows)"
-check 'has "$OUT" "bar | Most fixes go in by themselves. The few that need you have their own button." && has "$(grow "Fake Row")" "| Goes in by itself once Steam and NotProton are closed. |"' "with the entry and the agent on, a game not kept yet goes in by itself once Steam and NotProton are closed"
+check 'has "$OUT" "bar | Most fixes go in by themselves. The few that need you have their own button." && has "$(grow "Fake Row")" "| Goes in by itself with the game closed, at times after Steam quits. |"' "with the entry and the agent on, a game not kept yet goes in by itself with the game closed"
+# Keep is a switch that reads on for every game the agent takes up (2.1.1, GameRowWords.keepOn):
+# --games-rows prints "Keep on (agent)" for one not kept yet, as the window draws it on.
+check 'has "$(grow "Fake Row")" "| no button | Keep on (agent) |"' "with the entry and the agent on, a game the agent takes up reads Keep on before it is kept"
+check 'has "$(grow "Fake Needless")" "| Keep off |"' "a game whose fix NotProton's plugins do not load reads Keep off: the agent does not take it up"
+check 'has "$(grow "Fake Row Prefix")" "| Keep off |"' "a game waiting for its first start reads Keep off: the agent does not take it up yet"
+# A fix the agent does not take up by itself (no plugin way, as Cyberpunk 2077's app): only Keep
+# installs it, and it reads off until the person turns it on.
+FGMARK="$(cat "$GAME/fixed.marker" 2>/dev/null || true)"; rm -f "$GAME/fixed.marker"
+check 'L="$(grow "Fake Game")"; has "$L" "| Only Keep installs this one: turn it on. |" && has "$L" "| Keep off |"' "with the entry and the agent on, a fix only Keep installs says so, and reads Keep off"
+rowset '[]' "[\"$(fkey "$GAME" "Fake Game")\"]" true
+check 'L="$(grow "Fake Game")"; has "$L" "| Turn Keep on to have it installed. |" && has "$L" "| Keep off |"' "turned off by the person, it says to turn Keep on"
+rowset '[]' '[]' true
+if [ -n "$FGMARK" ]; then echo "$FGMARK" > "$GAME/fixed.marker"; fi
+rowset '[]' "[\"$GRKEY\"]" true
+check 'has "$(grow "Fake Row")" "| no button | Keep off |"' "a game whose Keep the person turned off reads off, with the entry and the agent on"
+rowset '[]' '[]' false
+check 'has "$(grow "Fake Row")" "| no button | Keep off |"' "with the Game fixes entry missing, a game not kept reads Keep off, the agent on or not"
 rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
-check 'has "$(grow "Fake Row")" "| MacGameFix puts it in by itself, with the game closed. | no button | Keep on |"' "kept, the agent puts it in with the game closed"
+check 'has "$(grow "Fake Row")" "| Goes in by itself with the game closed, at times after Steam quits. | no button | Keep on |" && ! has "$(grow "Fake Row")" "Keep on (agent)"' "kept, it reads Keep on as before, with the same sentence as a game the agent takes up"
+# Goes into names what really moves a fix found beside the game into the plugins (2.1.1,
+# GameRowWords.whatMoves): the agent, only with Run from the menu bar on; Keep for a game turned off;
+# Game fixes while the entry is out.
+echo folder > "$GR/row.marker"
+check 'has "$(grows)" "moves | Fake Row | MacGameFix moves it by itself"' "a kept game's fix beside the game is moved by MacGameFix by itself"
+rowset '[]' "[\"$GRKEY\"]" true
+check 'has "$(grows)" "moves | Fake Row | turning Keep on moves it" && ! has "$(grows)" "moves | Fake Row | turning Keep on moves it once"' "one whose Keep is off is moved by turning Keep on"
+rowset '[]' '[]' false
+check 'has "$(grows)" "moves | Fake Row | installing Game fixes, in Improvements, moves it"' "one not kept with the entry out is moved by installing Game fixes"
+rowset '[]' '[]' true
+check 'has "$(grows)" "moves | Fake Row | MacGameFix moves it by itself"' "one not kept with the entry installed is moved by MacGameFix by itself: the agent takes it up"
+rm -f "$AGENTPLIST"
+check 'has "$(grows)" "moves | Fake Row | MacGameFix moves it once Run from the menu bar is on"' "and with the agent off, once Run from the menu bar is on"
+rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
+check 'has "$(grows)" "moves | Fake Row | MacGameFix moves it once Run from the menu bar is on"' "with the agent off, a kept game's fix is moved once Run from the menu bar is on"
+rowset '[]' "[\"$GRKEY\"]" true
+check 'has "$(grows)" "moves | Fake Row | turning Keep on moves it once Run from the menu bar is on"' "and turning Keep on moves it only once Run from the menu bar is on"
+touch "$AGENTPLIST"; rm -f "$GR/row.marker"
+# The Testing capsule says how the row's fix goes in, as any fix of its kind (GameRowWords.testingHelp,
+# the review of PR 3): Fake Trial has no plugin way, so the agent does not take it up and only Keep
+# installs it; a fix the agent takes up goes in by itself.
+printf '{"kept":[],"keepDeclined":[],"updates":false,"modulesUpdates":false,"gameFixes":true,"testingFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
+check 'has "$(grows)" "testing | Fake Trial | Being tested: nobody has validated this fix yet. Only its Keep installs it: turn it on. Say how it went with It Works… or Report." && ! has "$(grows)" "testing | Fake Row"' "a fix being tested that the agent does not take up says only its Keep installs it, not that it goes in by itself"
+rowset '[]' '[]' true
+check '! has "$(grows)" "testing |"' "with Show fixes being tested off, no fix being tested is listed"
+check '! has "$(grows)" "moves | Fake Row"' "a fix not in place has nothing to move"
+# Installing Game fixes leaves a game whose Keep is off out (2.1.1, the user's decision 1): with the
+# entry out, neither a kept game nor one turned off is sent to install it.
+rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' false
+check 'has "$(grow "Fake Row")" "| Goes in by itself with the game closed, at times after Steam quits. |" && ! has "$(grow "Fake Row")" "Game fixes"' "with the entry out, a kept game is not sent to install Game fixes: the agent keeps it"
+rowset '[]' "[\"$GRKEY\"]" false
+check 'has "$(grow "Fake Row")" "| Turn Keep on to have it installed. |" && ! has "$(grow "Fake Row")" "Game fixes"' "with the entry out, a game whose Keep is off is told to turn Keep on, not to install Game fixes"
 # Where NotProton's row cannot load the fix, the agent does not take the game up (Agent.adoptFound):
 # an older build says why, and a fix beside the game is not followed after an update.
 rowset '[]' '[]' true
@@ -1657,6 +1757,7 @@ check 'has "$(grow "Fake Row")" "| Turn Keep on to have it installed. |"' "with 
 # Remove Fix… takes a fix that goes in by itself out and turns its Keep off; Install Now puts it
 # back now (the user, 2026-12-13: Games had no way to take PBZ's fix out).
 check 'has "$(grow "Fake Row")" "| menu Install Now |" && ! has "$(grow "Fake Row")" "menu Remove Fix"' "out, with its Keep turned off: Install Now in the menu, and nothing to remove"
+check '[ "$(gmenu "Fake Row")" = "row menu | Fake Row | Install Now | It Works… (greyed) | Works Without the Fix…" ]' "and its ⋯ menu, which its right click shares, has Install Now first, from the same list"
 echo plugin > "$GR/row.marker"
 check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |"' "installed with its Keep turned off, the row says an update is not followed"
 check 'has "$(grow "Fake Row")" "| menu Remove Fix… |" && ! has "$(grow "Fake Row")" "menu Install Now"' "in place, with its Keep turned off: Remove Fix… in the menu, and no Install Now"
@@ -1669,11 +1770,13 @@ check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | Or turn Keep on to
 rm -f "$GR/OLD"
 rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
 check 'has "$(grow "Fake Row")" "Fake Row | Installed | no line | no button | Keep on | menu Install Again | menu Remove Fix… | in All, Fixed, All fixes"' "installed and kept, nothing more is said, and the context menu puts it in again or takes it out"
+check '[ "$(gmenu "Fake Row")" = "row menu | Fake Row | Install Again | Remove Fix… | It Works… | Works Without the Fix… (greyed)" ]' "its ⋯ menu has the same items, then It Works…, and Works Without the Fix… greyed while the fix is in"
 touch "$GR/OLD"
-check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | MacGameFix puts the newer fix in by itself, with the game closed. |"' "an older build of a fix that goes in by itself reads Newer fix ready, not install to update"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | The newer fix goes in by itself with the game closed, at times after Steam quits. |"' "an older build of a fix that goes in by itself reads Newer fix ready, not install to update"
 rm -f "$GR/OLD" "$GR/row.marker"
 /bin/bash "$SUPPORT/MacGameFix/catalog/current/install-fake.sh" "$GH" >/dev/null 2>&1
 check '[ "$(grow "Fake Hand")" = "Fake Hand | Installed | no line | button Install Again… | hand: You install this one yourself: It works for minutes. | Remove Fix…: The test'"'"'s own folder stays. | in All, Fixed, All fixes" ]' "installed by hand, it can be installed again and removed, and the removal says what stays"
+check '[ "$(gmenu "Fake Hand")" = "row menu | Fake Hand | Remove Fix… | It Works… | Works Without the Fix… (greyed)" ]' "and its ⋯ menu has Remove Fix… and It Works…"
 rm -f "$GH/fixed.marker"
 # What an install or a removal asks about Steam (GameRowWords.steamAsk): a fix installed from the
 # window only is never offered "Install with Steam Open", which its installer refuses.
@@ -1685,6 +1788,12 @@ check '[ "$(sask hand installed install steam-closed game-running -)" = "gameRun
 check '[ "$(sask hand installed remove steam-closed game-running -)" = "gameRunning | OK | Quit it, then Steam, and remove the fix again." ]' "and from Remove Fix… it says to remove it again, not to install"
 check '[ "$(sask hand installed remove steam-open no-game -)" = "quitOrCancel | Quit Steam and Remove | Cancel" ]' "removing it with Steam open quits Steam first"
 check '[ "$(sask auto absent install steam-open no-game -)" = "three | Quit Steam and Install | Install with Steam Open | Cancel" ] && [ "$(sask auto absent install steam-open game-running -)" = "runningInstall | Install | Cancel" ]' "a fix that goes in by itself keeps its three answers"
+# A game with a Steam Play prefix has the prefix's item in its ⋯ menu, before the reports. Only a
+# fix that needs a prefix reads it (Fake Row Prefix's), once its appmanifest names the game's appid.
+printf '"AppState"\n{\n\t"appid"\t\t"4848"\n\t"name"\t\t"Fake Row Prefix"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Row Prefix"\n\t"buildid"\t\t"1"\n}\n' > "$SUPPORT/Steam/steamapps/appmanifest_4848.acf"
+mkdir -p "$SUPPORT/Steam/steamapps/compatdata/4848/pfx"; touch "$SUPPORT/Steam/steamapps/compatdata/4848/pfx/user.reg"
+check 'has "$(gmenu "Fake Row Prefix")" "| Run a Program in This Game'"'"'s Prefix… | It Works…"' "a game with a Steam Play prefix has Run a Program in This Game's Prefix… in its ⋯ menu"
+rm -rf "$SUPPORT/Steam/steamapps/compatdata/4848" "$SUPPORT/Steam/steamapps/appmanifest_4848.acf"
 rm -rf "$GR" "$GH" "$GN" "$GP" "$AGENTPLIST" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
 printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 
@@ -1798,7 +1907,7 @@ check 'has "$M" "needs you | Needs you: Fake Hand Word… | Its fix needs instal
 check '! has "$(agent)" "Fake Hand Word" && has "$(menu)" "Needs you: Fake Hand Word…"' "it is said once, and the menu keeps saying it"
 check 'has "$(menu)" "look now | on" && has "$(handset "[]"; menu)" "look now | off"' "Look at the Games Now is there for a fix installed by hand alone, with no game kept"
 handset "[{\"name\":\"Fake Hand Word\",\"folder\":\"$HW\"}]"
-check '[ "$("$BIN" --games-rows --review 2>&1 | grep "^review |")" = "review | Only the games that need you (1) | on | Fake Hand Word" ]' "opened from Needs you, the window lists that game alone, with the toggle on"
+check '[ "$("$BIN" --games-rows --review 2>&1 | grep "^review |")" = "review | Needs you (1) | on | Fake Hand Word" ]' "opened from Needs you, the window lists that game alone, with the toggle on"
 # Its folder gone (the game uninstalled, or its disk away): the menu leaves it out, and says it
 # again, with no second notification, once the folder is back.
 mv "$HW" "$HW.away"
@@ -2031,25 +2140,30 @@ echo "== The App Management notice"
 check '[ "$("$BIN" --blocked-names "" "CrossOver A;CrossOver A;CrossOver B;CrossOver B" "CrossOver A;CrossOver A;CrossOver B;CrossOver B")" = "CrossOver A;CrossOver B" ]' "a CrossOver refused for two improvements is named once"
 check '[ "$("$BIN" --blocked-names "CrossOver A;CrossOver C" "CrossOver A;CrossOver B" "CrossOver B")" = "CrossOver C;CrossOver B" ]' "one allowed now leaves the notice, one not looked at stays"
 
-echo "== Fans at full speed for the games that ask"
+echo "== Fans at full speed for every game"
 FH="$HERE/MacGameFix.app/Contents/Resources/fans/io.github.macgamefix.fans"
 FR="$T/fansroot"; mkdir -p "$FR/Library/PrivilegedHelperTools" "$FR/Library/LaunchDaemons" "$SUPPORT/notproton/plugins"
 export MACGAMEFIX_FANS_PREFIX="$FR"
 check '[ -x "$FH" ] && [ "$("$BIN" --fans-state)" = absent ]' "the app carries the helper, and nothing is installed before"
 "$BIN" --fans-install >/dev/null 2>&1
 check 'cmp -s "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans" "$FH" && plutil -lint "$FR/Library/LaunchDaemons/io.github.macgamefix.fans.plist" >/dev/null && [ "$("$BIN" --fans-state)" = installed ]' "installing puts the helper and its LaunchDaemon in place"
-check 'has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "[NOTPROTON_MGF_FANS]" && has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "on = 1" && ! has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "[MGF_FANS]"' "and the row for NotProton's panel, with an id NotProton takes (NOTPROTON_)"
+FROW="$SUPPORT/notproton/plugins/mgf-fans.conf"
+check 'has "$(cat "$FROW")" "[NOTPROTON_MGF_FANS]" && /usr/bin/grep -qx "on = 0" "$FROW" && /usr/bin/grep -q "^label = Leave the fans to macOS" "$FROW" && /usr/bin/grep -qx "description = The fans wait for macOS, so a hot game may slow down." "$FROW" && ! has "$(cat "$FROW")" "[MGF_FANS]"' "and the row for NotProton's panel that leaves one game to macOS, with an id NotProton takes (NOTPROTON_), switched on as 0"
 # The row is for recomps too: NotProton's two tools and nsr_proton by name (a row naming none is
 # NotProton's alone), and an env line, which is what the panel writes for a tool not its own.
-FROW="$SUPPORT/notproton/plugins/mgf-fans.conf"
-check '/usr/bin/grep -qx "tools = rosetta" "$FROW" && /usr/bin/grep -qx "tools = fex" "$FROW" && /usr/bin/grep -qx "tools = nsr_proton" "$FROW" && /usr/bin/grep -qx "env = MGF_FANS=max" "$FROW"' "the fans row names NotProton's tools and the recomp tool, and sets MGF_FANS=max"
+check '/usr/bin/grep -qx "tools = rosetta" "$FROW" && /usr/bin/grep -qx "tools = fex" "$FROW" && /usr/bin/grep -qx "tools = nsr_proton" "$FROW" && /usr/bin/grep -qx "env = MGF_FANS=0" "$FROW" && /usr/bin/grep -qx "section = dev" "$FROW"' "the fans row names NotProton's tools and the recomp tool, and sets MGF_FANS=0"
 printf '#!/bin/sh\necho 0\n' > "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans"
 check '[ "$("$BIN" --fans-state)" = outdated ]' "a helper of an older version reads as outdated"
 printf '#!/bin/sh\necho this needs root >&2; exit 1\n' > "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans"
 check '[ "$("$BIN" --fans-state)" = outdated ]' "and so does one from before it said its version"
+# A helper of version 4 forces the fans only for a game that asks: while it is there the agent keeps
+# the Max fan speed row, or a game would read as having the fans while it had not.
+printf '#!/bin/sh\necho 4\n' > "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans"
+check '[ "$("$BIN" --fans-state)" = outdated ] && [ "$("$BIN" --fans-row-keep)" = "fans row: written" ] && /usr/bin/grep -qx "on = 1" "$FROW" && /usr/bin/grep -qx "env = MGF_FANS=max" "$FROW" && /usr/bin/grep -q "^label = Max fan speed" "$FROW" && [ "$("$BIN" --fans-row-keep)" = "fans row: nothing to do" ]' "with a helper of version 4 in place the agent keeps the Max fan speed row"
 printf '#!/bin/sh\n# another build of the same helper\n"%s" "$@"\n' "$FH" > "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans"
 check '[ "$("$BIN" --fans-state)" = installed ] && ! cmp -s "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans" "$FH"' "another build of the same version is not asked to be replaced"
 "$BIN" --fans-install >/dev/null 2>&1
+check '/usr/bin/grep -qx "on = 0" "$FROW" && /usr/bin/grep -qx "env = MGF_FANS=0" "$FROW"' "the update to version 5 turns the row into Leave the fans to macOS"
 FG="$T/Fans Library/steamapps/common/FanGame"
 NL="$T/np.log"
 printf '2026-11-14 10:00:00 [notproton] info [launch] handed to /bin/sh -c: MGF_FANS=max D3DM_MAX_FPS=60 %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/a.exe'" > "$NL"
@@ -2072,7 +2186,17 @@ printf '2026-11-23 21:10:00 [notproton] info [launch] handed to /bin/sh -c: MGF_
 printf '2026-11-23 21:20:00 [notproton] info [launch] handed to /bin/sh -c: "/w/play.sh" %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/i.exe'" >> "$NL"
 check '[ "$("$FH" --asked "$NL" cmd.exe)" = yes ] && [ "$("$FH" --asked "$NL" cmd.exe "2026-11-23 21:20:01")" = no ]' "the line of its own time decides over an earlier one that happens to name the program"
 check '[ "$("$FH" --asked "$NL" "$FG/d.exe" "2026-11-23 23:00:00")" = yes ] && [ "$("$FH" --asked "$NL" "$FG/e.exe" "2026-11-23 23:00:00")" = no ]' "with no line near the start, the last line naming the program decides, as before"
-check '! "$FH" --asked "$NL" cmd.exe "yesterday" >/dev/null 2>&1 && [ "$("$FH" --version)" -ge 4 ]' "a start that is no time is refused, and this helper says version 4"
+check '! "$FH" --asked "$NL" cmd.exe "yesterday" >/dev/null 2>&1 && [ "$("$FH" --version)" -ge 4 ]' "a start that is no time is refused, and this helper says version 4 or later"
+# Version 5: every game has the fans, and a game opts out with MGF_FANS=0 (the panel's env line, and
+# what NotProton's own tools carry too) or NOTPROTON_MGF_FANS=0 (the row's id). =0 wins over =1.
+check '[ "$("$FH" --version)" -ge 5 ]' "this helper says version 5, so an installed older one is offered the update"
+printf '2026-12-14 10:00:00 [notproton] info [launch] handed to /bin/sh -c: MGF_FANS=0 %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/j.exe'" >> "$NL"
+printf '2026-12-14 10:01:00 [notproton] info [launch] handed to /bin/sh -c: NOTPROTON_MGF_FANS=0 %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/k.exe'" >> "$NL"
+printf '2026-12-14 10:02:00 [notproton] info [launch] handed to /bin/sh -c: NOTPROTON_MGF_FANS=1 MGF_FANS=max MGF_FANS=0 %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/l.exe'" >> "$NL"
+printf '2026-12-14 10:03:00 [notproton] info [launch] handed to /bin/sh -c: NOTPROTON_MGF_FANS=1 MGF_FANS=max %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/m.exe'" >> "$NL"
+printf '2026-12-14 10:04:00 [notproton] info [launch] handed to /bin/sh -c: XMGF_FANS=0 MGF_FANS=00 %s/run waitforexitandrun %s\n' "'/tool'" "'$FG/n.exe'" >> "$NL"
+check '[ "$("$FH" --opted-out "$NL" "$FG/j.exe")" = yes ] && [ "$("$FH" --opted-out "$NL" "$FG/k.exe")" = yes ] && [ "$("$FH" --opted-out "$NL" "$FG/m.exe")" = no ] && [ "$("$FH" --opted-out "$NL" "$FG/n.exe")" = no ] && [ "$("$FH" --opted-out "$NL" "$FG/none.exe")" = no ]' "a game leaves its fans to macOS with MGF_FANS=0 or NOTPROTON_MGF_FANS=0, as a word of its own; one with no line, or asking for them, does not"
+check '[ "$("$FH" --opted-out "$NL" "$FG/l.exe")" = yes ] && [ "$("$FH" --asked "$NL" "$FG/l.exe")" = yes ] && [ "$("$FH" --opted-out "$NL" cmd.exe "2026-12-14 10:02:01")" = yes ] && [ "$("$FH" --opted-out "$NL" cmd.exe "2026-12-14 10:03:01")" = no ]' "=0 wins over =1 and max on the same line, and the line of the launch's own time decides"
 # A recomp: nsr_proton's run becomes the port's app, so the helper knows its process by
 # games.conf, and its line by the tool it hands the launch to and the time.
 GC="$T/nsr-games.conf"
@@ -2082,13 +2206,94 @@ printf '2026-12-09 12:00:00 [notproton] info [launch] handed to /bin/sh -c: MGF_
 printf '2026-12-09 12:30:00 [notproton] info [launch] handed to /bin/sh -c: NOTPROTON_OPUS_VP9=1 %s/run waitforexitandrun  %s\n' "'/Users/u/Library/Application Support/Steam/compatibilitytools.d/nsr_proton/.'" "'/lib/OriDE/oriDE.exe'" >> "$NL"
 check '[ "$("$FH" --asked-recomp "$NL" DetroitBecomeHuman.exe "2026-12-09 12:00:01")" = yes ] && [ "$("$FH" --asked-recomp "$NL" "detroit*.EXE" "2026-12-09 12:00:01")" = yes ] && [ "$("$FH" --asked-recomp "$NL" "oriDE*.exe" "2026-12-09 12:30:01")" = no ]' "a recomp asks with the panel's MGF_FANS=max on its launch line, its program matched as nsr_proton matches it, and one launched without it does not"
 check '[ "$("$FH" --asked-recomp "$NL" "oriDE*.exe" "2026-12-09 12:00:01")" = no ] && [ "$("$FH" --asked-recomp "$NL" DetroitBecomeHuman.exe "2026-12-09 18:00:00")" = no ]' "another game's line does not speak for a recomp, nor does an old one: a port opened from the Finder asks nothing"
+printf '2026-12-14 11:00:00 [notproton] info [launch] handed to /bin/sh -c: MGF_FANS=0 %s/run waitforexitandrun  %s\n' "'/Users/u/Library/Application Support/Steam/compatibilitytools.d/nsr_proton/.'" "'/lib/Detroit/DetroitBecomeHuman.exe'" >> "$NL"
+check '[ "$("$FH" --opted-out-recomp "$NL" DetroitBecomeHuman.exe "2026-12-14 11:00:01")" = yes ] && [ "$("$FH" --opted-out-recomp "$NL" DetroitBecomeHuman.exe "2026-12-09 12:00:01")" = no ] && [ "$("$FH" --opted-out-recomp "$NL" DetroitBecomeHuman.exe "2026-12-14 18:00:00")" = no ]' "a recomp opts out with the panel's MGF_FANS=0 on its own launch line; one opened from the Finder has no line and does not"
 mkdir -p "$T/odd"; ln -sf /dev/zero "$T/odd/zero.conf"; mkfifo "$T/odd/fifo.conf"
 check '[ "$(/usr/bin/perl -e "alarm 5; exec @ARGV" "$FH" --recomp "$T/odd/zero.conf" /x)" = no ] && [ "$(/usr/bin/perl -e "alarm 5; exec @ARGV" "$FH" --recomp "$T/odd/fifo.conf" /x)" = no ] && [ "$(/usr/bin/perl -e "alarm 5; exec @ARGV" "$FH" --asked-recomp "$T/odd/fifo.conf" x.exe "2026-12-09 12:00:01")" = no ]' "a games.conf or log that is no plain file is not read, and does not stop the helper"
+# The daemon itself, one round at a time (--once), on the fake SMC and with a home of the test's
+# (MGF_FANS_HOME): only a tool under it counts, so a game being played on this Mac is never seen.
+FS="$MGF_FANS_FAKE_SMC"
+FHOME="$(cd "$T" && pwd -P)/fanhome"
+FTOOL="$FHOME/Library/Application Support/Steam/compatibilitytools.d/NotProton"
+FLOG="$FHOME/Library/Application Support/notproton/notproton.log"
+mkdir -p "$FTOOL" "$(dirname "$FLOG")" "$FHOME/games"; : > "$FLOG"
+smc() { printf "$1" > "$FS"; rm -f "$FS.writes" "$FS.forced" "$FS.refused"; }
+smc2() { smc 'FNum ui8 2\nF0Md ui8 0 locked\nF1Md ui8 0 locked\nF0Mx flt 5777\nF1Mx flt 5777\nF0Tg flt 0\nF1Tg flt 0\nFtst ui8 0\n'; }
+once() { MGF_FANS_HOME="$FHOME" "$FH" --once 2>&1; }
+# A game as Steam starts it through a compatibility tool: NotProton's launch line, with the variables
+# given, and the run script, waiting.
+playing() {
+  printf '%s [notproton] info [launch] handed to /bin/sh -c: %s %s/run waitforexitandrun %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${2:-}" "'$FTOOL'" "'$FHOME/games/$1'" >> "$FLOG"
+  /bin/bash -c 'sleep 60; :' "$FTOOL/run" waitforexitandrun "$FHOME/games/$1" & FPID=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do ps -o args= -p "$FPID" | /usr/bin/grep -q waitforexitandrun && break; sleep 0.1; done; }
+# Only the test's own processes are stopped: the script, then what it was waiting for.
+closed() { local kids; kids="$(pgrep -P "$FPID" || true)"; kill "$FPID" 2>/dev/null || true; wait "$FPID" 2>/dev/null || true
+  [ -z "$kids" ] || kill $kids 2>/dev/null || true; }
+smc2
+check 'out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.writes" ]' "with no game running the daemon writes nothing"
+playing "Fan Game/game.exe"
+check 'out="$(once)"; has "$out" "a game is running: full speed on" && /usr/bin/grep -q "^F0Md ui8 1" "$FS" && /usr/bin/grep -q "^F1Md ui8 1" "$FS" && /usr/bin/grep -qx "F0Tg flt 5777" "$FS" && /usr/bin/grep -qx "F1Tg flt 5777" "$FS" && [ -e "$FS.forced" ]' "every game NotProton runs has the fans at full speed, with nothing in its launch line: each fan forced to its maximum"
+/usr/bin/sed -i '' 's/^F0Md ui8 1/F0Md ui8 0/' "$FS"
+check 'out="$(once)"; has "$out" "the forced mode was taken back; setting it again" && /usr/bin/grep -q "^F0Md ui8 1" "$FS"' "a forced mode macOS took back is set again"
+closed
+check 'out="$(once)"; has "$out" "no game wants full speed: automatic" && /usr/bin/grep -q "^F0Md ui8 0" "$FS" && /usr/bin/grep -q "^F1Md ui8 0" "$FS" && /usr/bin/grep -qx "Ftst ui8 0" "$FS" && [ ! -e "$FS.forced" ]' "when it closes, the fans go back to automatic and Ftst to 0"
+smc2
+playing "Quiet Game/quiet.exe" "NOTPROTON_MGF_FANS=1 MGF_FANS=0"
+check 'out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.writes" ]' "a game whose launch line leaves its fans to macOS is left alone, NOTPROTON_MGF_FANS=1 beside MGF_FANS=0 included"
+closed
+# A recomp: its own app, listed in nsr_proton's games.conf, opened from the Finder with no launch line.
+FPORT="$FHOME/Apps/Port.app/Contents/MacOS/port"; mkdir -p "$(dirname "$FPORT")" "$FHOME/Library/Application Support/Steam/compatibilitytools.d/nsr_proton"
+printf '#include <unistd.h>\nint main(void) { sleep(60); return 0; }\n' | clang -x c -o "$FPORT" - 2>/dev/null
+printf '387290\t%s\tport*.exe\n' "$FPORT" > "$FHOME/Library/Application Support/Steam/compatibilitytools.d/nsr_proton/games.conf"
+"$FPORT" & RPID=$!; sleep 0.3
+check 'out="$(once)"; has "$out" "a game is running: full speed on" && /usr/bin/grep -q "^F0Md ui8 1" "$FS"' "a recomp in games.conf has the fans at full speed too, also opened from the Finder"
+kill "$RPID" 2>/dev/null; wait "$RPID" 2>/dev/null || true
+check 'out="$(once)"; has "$out" "no game wants full speed: automatic"' "and back to automatic when it closes"
+smc2
+printf '%s [notproton] info [launch] handed to /bin/sh -c: MGF_FANS=0 %s/run waitforexitandrun  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "'$FHOME/Library/Application Support/Steam/compatibilitytools.d/nsr_proton/.'" "'/lib/Port/port_x64.exe'" >> "$FLOG"
+"$FPORT" & RPID=$!; sleep 0.3
+check 'out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.writes" ]' "a recomp whose own launch line has MGF_FANS=0 is left to macOS"
+kill "$RPID" 2>/dev/null; wait "$RPID" 2>/dev/null || true
+# One fan: only fan 0's keys are written.
+smc 'FNum ui8 1\nF0Md ui8 0\nF0Mx flt 6000\nF0Tg flt 0\nFtst ui8 0\n'
+playing "Fan Game/game.exe"
+check 'out="$(once)"; has "$out" "full speed on" && [ "$(cat "$FS.writes")" = "$(printf "F0Md 1\nF0Tg 6000")" ]' "on a Mac with one fan only F0Md and F0Tg are written"
+# A Mac whose SMC names the mode F<i>md, as Stats reads it where F0md exists.
+smc 'FNum ui8 2\nF0md ui8 0\nF1md ui8 0\nF0Mx flt 5777\nF1Mx flt 5777\nF0Tg flt 0\nF1Tg flt 0\n'
+check '[ "$("$FH" --fans)" = "fans: 2, mode key: md" ] && out="$(once)" && has "$out" "full speed on" && /usr/bin/grep -qx "F0md ui8 1" "$FS" && /usr/bin/grep -qx "F1md ui8 1" "$FS" && out="$(once)" && ! has "$out" "taken back"' "a lowercase mode key (F0md) is found and used, and its forced mode is not read as taken back"
+closed
+check 'out="$(once)"; has "$out" "no game wants full speed: automatic" && /usr/bin/grep -qx "F0md ui8 0" "$FS" && /usr/bin/grep -qx "F1md ui8 0" "$FS" && [ ! -e "$FS.forced" ]' "and when the game closes, the fans go back to automatic through the same lowercase key"
+# A game with no NotProton log at all (deleted, or not written yet) has the fans too.
+rm -f "$FLOG"; smc2
+playing "Fan Game/game.exe"; rm -f "$FLOG"
+check 'out="$(once)"; has "$out" "a game is running: full speed on" && [ -e "$FS.forced" ]' "a game counts when there is no NotProton log at all"
+closed; once >/dev/null; : > "$FLOG"
+playing "Fan Game/game.exe"
+# One fan refuses its forced mode: the one forced before goes back to automatic, and Ftst to 0.
+smc 'FNum ui8 2\nF0Md ui8 0 locked\nF1Md ui8 0 refuse\nF0Mx flt 5777\nF1Mx flt 5777\nF0Tg flt 0\nF1Tg flt 0\nFtst ui8 0\n'
+check 'out="$(once)"; has "$out" "fan 1: the forced mode was refused" && has "$out" "every fan back to automatic" && has "$out" "full speed REFUSED" && has "$out" "the fans are left to macOS until no game runs" && /usr/bin/grep -qx "F0Md 1" "$FS.writes" && ! /usr/bin/grep -q "Tg " "$FS.writes" && /usr/bin/grep -q "^F0Md ui8 0" "$FS" && /usr/bin/grep -qx "Ftst ui8 0" "$FS" && [ ! -e "$FS.forced" ]' "when one fan refuses, no fan is left forced, no target was raised meanwhile, and Ftst goes back to 0"
+check 'rm -f "$FS.writes"; out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.writes" ]' "and the fans are not tried again while the game runs, so they are not raised and dropped over and over"
+closed
+check 'out="$(once)"; [ -z "$out" ] && [ ! -e "$FS.refused" ] && [ ! -e "$FS.writes" ]' "once no game runs the refusal is forgotten"
+playing "Fan Game/game.exe"
+check 'out="$(once)"; has "$out" "full speed REFUSED"' "and the next game tries again"
+# No fans, as on a MacBook Air: FNum 0, or no FNum at all.
+smc 'FNum ui8 0\n'; touch "$FS.forced"
+check 'out="$(once)"; has "$out" "no fans: nothing to do" && ! has "$out" "taken back" && ! has "$out" "full speed" && [ ! -e "$FS.writes" ] && [ "$("$FH" --fans)" = "fans: 0, mode key: Md" ]' "on a Mac with no fans (FNum 0) a running game writes nothing, and a mark left from before is not read as taken back"
+smc ''
+check 'out="$(once)"; has "$out" "no fans: nothing to do" && [ ! -e "$FS.writes" ] && [ ! -e "$FS.forced" ]' "nor with no FNum at all"
+closed
+mkdir -p "$T/nofansroot/Library/PrivilegedHelperTools" "$T/nofansroot/Library/LaunchDaemons"
+check 'out="$(MGF_FANS_PREFIX="$T/nofansroot" "$FH" --install 2>&1)"; rc=$?; [ "$rc" = 3 ] && has "$out" "this Mac has no fans" && [ ! -e "$T/nofansroot/Library/PrivilegedHelperTools/io.github.macgamefix.fans" ]' "the helper will not install on a Mac with no fans (exit 3)"
+check '[ "$("$BIN" --fans-state)" = nofans ] && [ "$("$BIN" --fans-row-keep)" = "fans row: removed, this Mac has no fans" ] && [ ! -e "$FROW" ] && [ "$("$BIN" --fans-row-keep)" = "fans row: nothing to do" ] && [ ! -e "$FROW" ]' "the app reads a Mac with no fans as nofans, and writes no fans row there (one left there is taken away)"
+check 'out="$("$BIN" --fans-install 2>&1)"; has "$out" "this Mac has no fans" && [ "$("$BIN" --fans-state)" = nofans ]' "and installing there says why it cannot"
+smc2
 printf '[MGF_FANS]\nlabel = Fans at full speed\non = max\n' > "$SUPPORT/notproton/plugins/mgf-fans.conf"
 check '[ "$("$BIN" --fans-row-keep)" = "fans row: written" ] && has "$(cat "$SUPPORT/notproton/plugins/mgf-fans.conf")" "[NOTPROTON_MGF_FANS]" && [ "$("$BIN" --fans-row-keep)" = "fans row: nothing to do" ]' "the row an earlier MacGameFix wrote is rewritten once while the helper is in place"
 "$BIN" --fans-remove >/dev/null 2>&1
 check '[ ! -e "$FR/Library/PrivilegedHelperTools/io.github.macgamefix.fans" ] && [ ! -e "$FR/Library/LaunchDaemons/io.github.macgamefix.fans.plist" ] && [ ! -e "$SUPPORT/notproton/plugins/mgf-fans.conf" ] && [ "$("$BIN" --fans-state)" = absent ]' "removing takes the helper, its LaunchDaemon and the row away"
 unset MACGAMEFIX_FANS_PREFIX
+smc2
 
 echo "== A program run in a game's NotProton prefix"
 PL="$T/prefixlib/steamapps"; PAPP=4242; PROOT="$PL/compatdata/$PAPP"; PPFX="$PROOT/pfx"
@@ -2268,6 +2473,7 @@ NPU="$NPP/40-unreal-video.conf"; NPZ="$NPP/50-d3dmetal-freeze.conf"; NPN="$NPP/5
 NPLIB="$HERE/MacGameFix.app/Contents/Resources"; NPHOST="$SUPPORT/notproton/plugin-host.dylib"
 NPO="$NPP/45-opus-vp9.conf"; NPG="$NPP/mgf-gstreamer"; rm -rf "$NPO" "$NPG"
 NPW="$NPP/mgf-utawarerumono.conf"
+NPA="$NPP/mgf-audio-rate.conf"; NPAV="$SUPPORT/notproton/variants/mgf-audio-rate.conf"; NPAF="$SUPPORT/MacGameFix/audio-rate"; rm -rf "$NPA" "$NPAV" "$NPAF"
 export MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240
 rm -f "$NPU" "$NPZ" "$NPN" "$NPT" "$NPC" "$NPH" "$NPW" "$NPP"/d3dmetal-freeze.dylib "$NPP"/d3dmetal-notifier.dylib "$NPP"/tcp-noopt.dylib "$NPP"/mgf-controls.dylib "$NPP"/mgf-shaders.dylib
 mkdir -p "$CT/notproton-a"
@@ -2299,7 +2505,7 @@ check 'has "$(MGVF_STEAM_RUNNING=1 MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-ins
 OUT=$("$BIN" --plugins-install)
 # A patch is the plugin host's work too: NotProton 1.3.1 skips every patch without plugin-host.dylib,
 # so the Unreal and Utawarerumono rows wait for it as the library rows do (2026-12-14).
-check '! has "$OUT" "Unreal video row: written" && [ ! -e "$NPU" ] && ! has "$OUT" "Utawarerumono row: written" && [ ! -e "$NPW" ] && [ ! -e "$NPZ" ] && [ ! -e "$NPN" ] && [ ! -e "$NPT" ] && [ ! -e "$NPC" ] && [ ! -e "$NPP/tcp-noopt.dylib" ] && [ ! -e "$NPP/mgf-controls.dylib" ] && [ ! -e "$NPH" ] && [ ! -e "$NPP/mgf-shaders.dylib" ] && [ -f "$NPO" ]' "without NotProton's plugin host, only the row that brings neither a library nor a patch, Video codecs: a library would load and do nothing, and NotProton skips every patch"
+check '! has "$OUT" "Unreal video row: written" && [ ! -e "$NPU" ] && ! has "$OUT" "Utawarerumono row: written" && [ ! -e "$NPW" ] && [ ! -e "$NPZ" ] && [ ! -e "$NPN" ] && [ ! -e "$NPT" ] && [ ! -e "$NPC" ] && [ ! -e "$NPP/tcp-noopt.dylib" ] && [ ! -e "$NPP/mgf-controls.dylib" ] && [ ! -e "$NPH" ] && [ ! -e "$NPP/mgf-shaders.dylib" ] && [ -f "$NPO" ] && [ -f "$NPA" ]' "without NotProton's plugin host, only the rows that bring neither a library nor a patch, Video codecs and Audio at any output rate: a library would load and do nothing, and NotProton skips every patch"
 OUT=$("$BIN" --plugins-report)
 check 'has "$OUT" "Video codecs: in place" && has "$OUT" "D3DMetal freeze fix: not offered, NotProton'"'"'s plugin host is not installed" && has "$OUT" "Unreal Engine videos: not offered, NotProton'"'"'s plugin host is not installed"' "the window says which plugins are in place and why one is not offered, a row of patches as well as a library"
 # The Utawarerumono row's one patch is for the i386 imm32.dll (issue 363). A NotProton that reads no
@@ -2350,6 +2556,30 @@ check '! /usr/bin/grep -q "^variants" "$NPC" && /usr/bin/grep -q "^\[NOTPROTON_M
 sed -i '' 's/has no variant here/has no variant for this tool/' "$CT/notproton-a/run"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
 check '/usr/bin/grep -q "^variants = mgf-controls-fex" "$NPC" && [ -f "$NPV" ]' "and gets it back once NotProton runs such a row without it"
+# Audio at any output rate: a row that brings a runner variant and nothing else, CodeWeavers'
+# winecoreaudio.so with engine patch 0045 alone, one file a side, for the 41428 runners alone.
+A6=$(cat "$NPA" 2>/dev/null)
+check 'has "$A6" "[NOTPROTON_MGF_AUDIO_RATE]" && has "$A6" "label = Audio at any output rate" && has "$A6" "group = MacGameFix / Game fixes" && has "$A6" "description = Game audio crackles when the Mac'"'"'s sound output does not run at 48 kHz." && [ "$(/usr/bin/grep -c "^tools = " "$NPA")" = 3 ] && /usr/bin/grep -qx "tools = notproton-fex-rosetta-41428" "$NPA" && /usr/bin/grep -qx "tools = notproton-fex-41428" "$NPA" && /usr/bin/grep -qx "tools = notproton-preview-41428" "$NPA" && /usr/bin/grep -qx "variants = mgf-audio-rate" "$NPA" && has "$A6" "improves = 2420110 " && ! /usr/bin/grep -Eq "^(inject|requires|env|patch|apps|on) " "$NPA" && [ "$(/usr/bin/grep -c "^\[" "$NPA")" = 1 ] && has "$("$BIN" --plugins-report)" "Audio at any output rate: in place"' "the Audio at any output rate row is on every game's page of the 41428 tools, brings its variant and nothing else: no library, no patch"
+check '/usr/bin/grep -qx "\[mgf-audio-rate\]" "$NPAV" && /usr/bin/grep -qx "variant = Audio driver" "$NPAV" && /usr/bin/grep -qx "src = $NPAF" "$NPAV" && /usr/bin/grep -qx "dst = lib/wine" "$NPAV" && [ "$(/usr/bin/grep "^build = " "$NPAV" | tr "\n" " ")" = "build = 27.0.0.41428 build = 27.0.0.41428-fex " ] && /usr/bin/grep -q "MacGameFix" "$NPAV"' "its variant is laid over lib/wine of the 41428 runners alone, Rosetta's and FEX's, and of no 26.3 or older runner"
+check 'cmp -s "$NPLIB/mgf-winecoreaudio-41428-x86_64.so" "$NPAF/x86_64-unix/winecoreaudio.so" && cmp -s "$NPLIB/mgf-winecoreaudio-41428-aarch64.so" "$NPAF/aarch64-unix/winecoreaudio.so" && [ "$(lipo -archs "$NPAF/x86_64-unix/winecoreaudio.so")" = x86_64 ] && [ "$(lipo -archs "$NPAF/aarch64-unix/winecoreaudio.so")" = arm64 ] && [ "$(ls "$NPAF" | tr "\n" " ")" = "aarch64-unix x86_64-unix " ]' "one variant holds both sides' winecoreaudio.so, the ones the app carries, each where NotProton lays it"
+printf 'an older build' > "$NPAF/aarch64-unix/winecoreaudio.so"
+check 'has "$("$BIN" --plugins-report)" "Audio at any output rate: update available" && has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Audio at any output rate variant: its file put in place" && cmp -s "$NPLIB/mgf-winecoreaudio-41428-aarch64.so" "$NPAF/aarch64-unix/winecoreaudio.so"' "a side's file that differs from the carried one is put back, Steam open or not"
+sed -i '' 's/ patch variants group / patch group /' "$CT/notproton-a/run"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
+check 'has "$OUT" "Audio at any output rate row: taken out, the NotProton in Steam does not read variants" && has "$OUT" "Audio at any output rate variant: removed" && [ ! -e "$NPA" ] && [ ! -e "$NPAV" ] && [ ! -e "$NPAF" ] && has "$("$BIN" --plugins-report)" "Audio at any output rate: not offered, the NotProton in Steam does not read variants"' "a NotProton that reads no variants does not get the row, which would do nothing there, nor its variant"
+sed -i '' 's/has no variant for this tool/has no variant here/' "$CT/notproton-a/run"; sed -i '' 's/ patch group / patch variants group /' "$CT/notproton-a/run"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
+check '[ ! -e "$NPA" ] && [ ! -e "$NPAV" ] && has "$("$BIN" --plugins-report)" "Audio at any output rate: not offered, the NotProton in Steam cannot lay its runner variant"' "nor one that skips a row whose variant has nothing for the tool"
+sed -i '' 's/has no variant here/has no variant for this tool/' "$CT/notproton-a/run"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
+check 'has "$OUT" "Audio at any output rate row: written" && [ -f "$NPA" ] && [ -f "$NPAV" ] && cmp -s "$NPLIB/mgf-winecoreaudio-41428-x86_64.so" "$NPAF/x86_64-unix/winecoreaudio.so" && cmp -s "$NPLIB/mgf-winecoreaudio-41428-aarch64.so" "$NPAF/aarch64-unix/winecoreaudio.so" && has "$("$BIN" --plugins-report)" "Audio at any output rate: in place"' "and once NotProton can lay it again, the row, its variant and both files come back at the next pass"
+# Deleted in NotProton, which takes the row's file alone and no variant: the variant goes with it,
+# or NotProton's variant picker would still offer it for every game.
+rm -f "$NPA"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
+check 'has "$OUT" "Audio at any output rate row: deleted from NotProton'"'"'s plugins" && has "$OUT" "Audio at any output rate variant: removed" && [ ! -e "$NPAV" ] && [ ! -e "$NPAF" ] && [ ! -e "$NPA" ]' "a row deleted in NotProton takes its variant and its files with it"
+"$BIN" --plugins-install NOTPROTON_MGF_AUDIO_RATE >/dev/null; MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep >/dev/null
+check '[ -f "$NPA" ] && [ -f "$NPAV" ] && cmp -s "$NPLIB/mgf-winecoreaudio-41428-aarch64.so" "$NPAF/aarch64-unix/winecoreaudio.so" && has "$("$BIN" --plugins-report)" "Audio at any output rate: in place"' "and installed again, all of it is back"
 S6=$(cat "$NPH")
 check 'has "$S6" "[NOTPROTON_MGF_SHADERS]" && has "$S6" "label = Shader cache" && has "$S6" "group = MacGameFix / Performance" && has "$S6" "inject = 1" && has "$S6" "requires = Library/Application Support/notproton/plugins/mgf-shaders.dylib" && has "$S6" "improves = 387290 " && has "$S6" "improves = 1057090 " && has "$S6" "improves = 4115450 " && ! /usr/bin/grep -q "^apps" "$NPH" && cmp -s "$NPLIB/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib"' "the shaders row is on every game's page, names Ori and Phantom Blade Zero to NotProton, and loads the library the app carries"
 # The library itself, loaded by a stand-in process on a stand-in cache (MGF_SHADERS_CACHE_DIR and
@@ -2374,7 +2604,7 @@ printf 12345678901234567890 > "$SD/functions3.data"; printf abcd > "$SD/function
 printf 123456789012 > "$SD/functions2.data"; printf abc > "$SD/functions2.list"
 HOME="$T" MGF_SHADERS_CACHE_DIR="$SC" MGF_SHADERS_BUNDLE=$SB "$T/load" "$NPLIB/mgf-shaders.dylib" 2>/dev/null
 check '( for k in "" 1 3; do [ "$(cat "$SD/functions$k.data")" = 123456789012 ] && [ "$(cat "$SD/functions$k.list")" = abc ] || exit 1; done )' "and the file written last wins over a larger one written before it"
-check '[ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 8 ]' "with the plugin host, the window shows all eight in place"
+check '[ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 9 ]' "with the plugin host, the window shows all nine in place"
 check 'has "$("$BIN" --plugins-report)" "button: none, "' "with every plugin in place there is no button"
 check '[ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "plugins already right are left as they are"
 check 'has "$T6" "improves = 1174180 Red Dead Online can'"'"'t connect to Rockstar'"'"'s servers." && has "$T6" "improves = 1404210 Red Dead Online can'"'"'t connect to Rockstar'"'"'s servers." && ! has "$T6" "needed_for"' "a NotProton that reads improves is told the Red Dead Online row is for Red Dead Redemption 2 and Red Dead Online"
@@ -2386,7 +2616,7 @@ printf '      split("label description description_on section on off depends req
 printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs without one"\n' >> "$CT/notproton-a/run"
 printf '    if (mod ~ /\\/(x86_64|arm64|i386)$/) sub(/\\/[a-z0-9_]+$/, "", mod)\n' >> "$CT/notproton-a/run"
 OUT=$("$BIN" --rows-keep)
-check 'has "$OUT" "Red Dead Online row: written" && ! has "$OUT" "Unreal" && ! has "$OUT" "D3DMetal freeze" && ! has "$OUT" "video crash" && has "$OUT" "Shaders kept whole row: written" && ! /usr/bin/grep -q "^improves" "$NPH" && has "$OUT" "Video codecs row: written" && ! /usr/bin/grep -q "^improves" "$NPO" && ! has "$OUT" "decoders" && ! has "$OUT" "DualSense" && ! has "$OUT" "library" && [ "$(cat "$NPT")" = "$RDO0" ] && has "$OUT" "Utawarerumono row: written" && ! /usr/bin/grep -q "^needed_for" "$NPW" && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 8 ]' "a NotProton that does not read improves gets the Red Dead Online, decoders, shaders and Utawarerumono rows without the fields, and no other carried plugin changes"
+check 'has "$OUT" "Red Dead Online row: written" && ! has "$OUT" "Unreal" && ! has "$OUT" "D3DMetal freeze" && ! has "$OUT" "video crash" && has "$OUT" "Shaders kept whole row: written" && ! /usr/bin/grep -q "^improves" "$NPH" && has "$OUT" "Video codecs row: written" && ! /usr/bin/grep -q "^improves" "$NPO" && ! has "$OUT" "decoders" && ! has "$OUT" "DualSense" && ! has "$OUT" "library" && [ "$(cat "$NPT")" = "$RDO0" ] && has "$OUT" "Utawarerumono row: written" && ! /usr/bin/grep -q "^needed_for" "$NPW" && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 9 ]' "a NotProton that does not read improves gets the Red Dead Online, decoders, shaders and Utawarerumono rows without the fields, and no other carried plugin changes"
 cp "$T/run-with-fields" "$CT/notproton-a/run"
 OUT=$("$BIN" --rows-keep)
 check 'has "$OUT" "Red Dead Online row: written" && [ "$(/usr/bin/grep -v "^improves = " "$NPT")" = "$RDO0" ] && [ "$(/usr/bin/grep -c "^improves = " "$NPT")" = 2 ] && [ "$(/usr/bin/grep -c "^improves = " "$NPH")" = 3 ] && [ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "and one that reads it again gets the two lines back, and nothing else"
@@ -2414,9 +2644,11 @@ t = json.load(open(sys.argv[1]))
 n = lambda v: [int(x) for x in v.split(\".\")]
 sys.exit(0 if t[\"schema\"] == 1 and n(t[\"oldest\"]) == [1, 3, 1] and n(t[\"newest\"]) and isinstance(t[\"notes\"], list) else 1)" "$HERE/MacGameFix.app/Contents/Resources/notproton-versions.json"' "the app carries the table of NotProton versions: the first one the plugins are for (1.3.1), the last one tested, and notes"
 # The catalogs ask for MacGameFix 2.1.0, so a 2.0.x app keeps its own, for NotProton 1.3.0 (the user, 2026-12-12).
+# The plugins' asks for 2.1.1 (2026-12-15): Audio at any output rate's variant lays two files, which 2.1.0 does not.
 check '/usr/bin/python3 -c "
 import json, sys
-sys.exit(0 if all(json.load(open(sys.argv[1] + \"/\" + n))[\"minimumApp\"] == \"2.1.0\" for n in (\"catalog.json\", \"modules.json\", \"plugins.json\")) else 1)" "$HERE/MacGameFix.app/Contents/Resources"' "the fixes', modules' and plugins' catalogs ask for MacGameFix 2.1.0, with the NotProton 1.3.1 their plugins need"
+m = lambda n: json.load(open(sys.argv[1] + \"/\" + n))[\"minimumApp\"]
+sys.exit(0 if m(\"catalog.json\") == m(\"modules.json\") == \"2.1.0\" and m(\"plugins.json\") == \"2.1.1\" else 1)" "$HERE/MacGameFix.app/Contents/Resources"' "the fixes' and modules' catalogs ask for MacGameFix 2.1.0, with the NotProton 1.3.1 their plugins need, and the plugins' for 2.1.1"
 NPVT="$T/notproton-versions.json"; export MACGAMEFIX_NOTPROTON_VERSIONS="$NPVT"
 printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
 check '[ "$(npv 1.2.8)" = "NotProton 1.2.8: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.2.7)" = "NotProton 1.2.7: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.2.9.4)" = "NotProton 1.2.9.4: these plugins are for NotProton 1.2.7 and later." ]' "a NotProton at the first version or later reads as one the plugins are for"
@@ -2468,7 +2700,7 @@ check '[ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] 
 "$BIN" --plugins-remove NOTPROTON_TCP_NOOPT >/dev/null
 OUT=$("$BIN" --plugins-install NOTPROTON_MGF_CONTROLS)
 check 'has "$OUT" "DualSense controllers row: written" && has "$OUT" "DualSense controllers variant: written" && [ -f "$NPC" ] && [ -f "$NPV" ] && [ -f "$NPX" ] && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib" && [ ! -e "$NPT" ] && has "$("$BIN" --plugins-report)" "Red Dead Online: not installed"' "installed by its id, that plugin alone comes back: another one removed stays out"
-check '! MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ ! -e "$NPT" ] && "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 8 ]' "one plugin's install waits for NotProton to close too, and with it back all eight are in place"
+check '! MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ ! -e "$NPT" ] && "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 9 ]' "one plugin's install waits for NotProton to close too, and with it back all nine are in place"
 OUT=$("$BIN" --plugins-remove NOTPROTON_NO_SUCH_PLUGIN) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "is no plugin of MacGameFix"' "an id that is no plugin of MacGameFix's is refused"
 cp "$NPZ" "$T/freeze-row"; printf '[NOTPROTON_D3DMETAL_NODEGUARD]\nlabel = Written by hand\non = 1\n' > "$NPZ"
@@ -2557,8 +2789,8 @@ by = {p["id"]: p for p in plugins}
 exec(edit)
 json.dump(d, open(out / "notproton-plugins.json", "w"))
 m["version"] = version
-# The built catalog asks for the release's app (2.1.0); this test app has the repository's number.
-m["minimumApp"] = "2.0.0"
+# The built catalog asks for the release's app (2.1.1); this test app has the repository's number.
+m["minimumApp"] = __import__("os").environ.get("PCAT_MIN", "2.0.0")
 m["notes"] = "Shader cache: a test's line."
 m["files"] = {n: hashlib.sha256((out / n).read_bytes()).hexdigest() for n in m["files"]}
 json.dump(m, open(out / "plugins.json", "w"))
@@ -2572,6 +2804,11 @@ check 'has "$OUT" "plugins catalog: $PVER" && has "$OUT" "version | Shader cache
 check 'has "$OUT" "works with | Unreal Engine videos | NotProton 1.3.1 and later; CrossOver 26.3, 27.0.0.41303, and 27.0.0.41428" && has "$OUT" "works with | Video codecs | NotProton 1.3.1 and later; CrossOver 27.0.0.41303 and 27.0.0.41428" && has "$OUT" "works with | Shader cache | NotProton 1.3.1 and later" && has "$OUT" "works with | DualSense controllers | NotProton 1.3.1 and later; CrossOver "' "and which NotProton and CrossOver each build is made for: from the first version of the table where it names no range, and the controls from their checks"
 check 'has "$("$BIN" --updates-report 2>&1)" "plugins | catalog $PVER"' "Settings shows the plugins catalog in use beside the fixes' and the modules'"
 check 'has "$(update "$T/release" --kind plugins --pubkey "$PUB")" "The NotProton plugins are up to date (catalog $PVER)." && [ ! -e "$PCAT" ]' "a release from before the plugins catalog has none: that reads as up to date, not as a failure"
+# One that asks for a newer MacGameFix than this one is refused, and nothing is taken: so a 2.1.0 app
+# keeps its plugins' catalog when the one for 2.1.1 comes (Audio at any output rate's two files).
+PNEXT="$(/usr/bin/python3 -c "import plistlib,sys; v=plistlib.load(open(sys.argv[1],'rb'))['CFBundleShortVersionString'].split('.'); v[-1]=str(int(v[-1])+1); print('.'.join(v))" "$HERE/MacGameFix.app/Contents/Info.plist")"
+PCAT_MIN="$PNEXT" pcatalog pcnext 4300000000 'pass'
+check 'has "$(ptake pcnext)" "need MacGameFix $PNEXT or later" && [ ! -e "$PCAT/current" ] && has "$("$BIN" --plugins-report)" "plugins catalog: $PVER"' "a plugins catalog that asks for a newer MacGameFix is refused, and the one in use stays"
 pcatalog pc1 4300000001 'by["NOTPROTON_MGF_SHADERS"].update(version="1.1.0", changes="Starts faster.", description=by["NOTPROTON_MGF_SHADERS"]["description"] + " Now.")'
 cp -R "$T/pc1.release" "$T/pc1-changed"; printf 'x' >> "$T/pc1-changed/plugins.zip"
 FIXESNOW="$(readlink "$SUPPORT/MacGameFix/catalog/current")"
@@ -2680,7 +2917,7 @@ rm -f "$NPP/mgf-every-game.uses"
 rm -f "$NPNOTE"
 printf '# MacGameFix writes this file for app 4080220 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE\n' > "$NPP/mgf-4080220.uses"
 ( HOME="$MACGAMEFIX_HOME"; . "$NPRES/notproton-plugins.sh"; NP_SHARED_TEMPLATE="$NPRES/np-plugin-shared.conf"; NP_SHARED_GROUP=""; np_shared_write ); cp "$NPRES/mgf-engine.dylib" "$NPE"
-check 'has "$("$BIN" --plugins-report)" "Engine fixes: not installed" && [ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] && [ -f "$NPP/mgf-every-game.uses" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 9 ]' "on a Mac from before the notes, what is already there is taken as installed: Engine fixes a game's fix put in, and the eight plugins"
+check 'has "$("$BIN" --plugins-report)" "Engine fixes: not installed" && [ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] && [ -f "$NPP/mgf-every-game.uses" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 10 ]' "on a Mac from before the notes, what is already there is taken as installed: Engine fixes a game's fix put in, and the nine plugins"
 rm -f "$NPP/mgf-4080220.uses" "$NPP/mgf-every-game.uses" "$NPS" "$NPE"
 mv "$T/catalog-aside" "$SUPPORT/MacGameFix/catalog"
 rm -f "$NPHOST"
@@ -2760,6 +2997,9 @@ echo "== NotProton rows switched on per game"
 export MGVF_STEAM_RUNNING=0 MGVF_NOTPROTON_RUNNING=0 MGVF_NOTPROTON_VERSION=1.3.1
 mkdir -p "$CT/notproton-a"
 printf '      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for", f, " ")\n' > "$CT/notproton-a/run"
+# A NotProton that runs a row whose variant has nothing for the tool (plugin-pt3): the Audio at any
+# output rate row, whose variant is all it brings, is offered only there.
+printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs without one"\n' >> "$CT/notproton-a/run"
 : > "$NPHOST"
 RG="$MACGAMEFIX_HOME/Library/Application Support/Steam"; RGVDF="$RG/userdata/1/config/localconfig.vdf"
 mktools
@@ -2768,11 +3008,12 @@ for a in 387290 4115450 1174180; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t
 printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"387290" { "LaunchOptions" "MINE=1 %%command%%" }\n\t\t"4115450" { "LaunchOptions" "\\"/x/wrap.sh\\" %%command%%" }\n\t\t"1174180" { "LaunchOptions" "" }\n\t} } } }\n}\n' > "$RGVDF"
 RGVDF0="$(cat "$RGVDF")"
 # Each game's tool: Preview 41303's Rosetta one, 5555 on its FEX one, and 2222 on CrossOver 26.3's,
-# where the controls row is not offered.
+# where the controls row is not offered; 6666 on Preview 41428's Rosetta tool and 7777 on its FEX
+# one, the tools the Audio at any output rate row is for.
 mkdir -p "$RG/config"
-mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
-for a in 2222 3333 5555; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
-/usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"2222" { "LaunchOptions" "" }\n\t\t"3333" { "LaunchOptions" "" }\n\t\t"5555" { "LaunchOptions" "" }\n$1/' "$RGVDF"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 6666 notproton-fex-rosetta-41428; maprow 7777 notproton-fex-41428)"
+for a in 2222 3333 5555 6666 7777; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
+/usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"2222" { "LaunchOptions" "" }\n\t\t"3333" { "LaunchOptions" "" }\n\t\t"5555" { "LaunchOptions" "" }\n\t\t"6666" { "LaunchOptions" "" }\n\t\t"7777" { "LaunchOptions" "" }\n$1/' "$RGVDF"
 RGVDF0="$(cat "$RGVDF")"
 cp "$NPRES/steam-launch-options.pl" "$T/slo.pl" && sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$T/slo.pl"
 export MACGAMEFIX_LAUNCH_OPTIONS="$T/slo.pl" MACGAMEFIX_ROWS_TABLE="$NPRES/notproton-rows.json"
@@ -2843,6 +3084,8 @@ check '[ "$(printf "%s\n" "Engine fixes: its installer failed" | "$BIN" --plugin
 check '[ "$(printf "%s\n" "Engine fixes: NotProton: the row Windows Steam is left out: the NotProton in Steam does not read steam_client. Update NotProton, then install again." "Some plugin row: written" | "$BIN" --plugins-outcome install done | head -n 3)" = "$(printf "%s\n" "Engine fixes: NotProton: the row Windows Steam is left out: the NotProton in Steam does not read steam_client. Update NotProton, then install again." "The rest is in Settings › Log." "--")" ]' "a row a script left out, which says to update NotProton, stays under the list"
 check '[ "$(printf "%s\n" "Steam is open. Quit it, then install. Nothing was changed." | "$BIN" --plugins-outcome install refused)" = "$(printf "%s\n" "Steam is open. Quit it, then install. Nothing was changed." "--" "Steam is open. Quit it, then install. Nothing was changed.")" ] && [ "$(printf "" | "$BIN" --plugins-outcome install done)" = "$(printf "%s\n" "Nothing to do." "--" "Nothing to do.")" ]' "a refusal stays under the plugins list as it is, and nothing done is Nothing to do."
 check '[ "$(opts 2222)" = "" ] && ! has "$OUT" "2222" && has "$("$BIN" --rows-by-game-report)" "2222 NOTPROTON_MGF_CONTROLS (Game Feel): the game does not run on a NotProton tool the row is for"' "a game set up in Game Feel that runs on a tool the row is not for is left alone, and the report says why"
+check 'has "$OUT" "6666 NOTPROTON_MGF_AUDIO_RATE: switched on (every game)" && has "$OUT" "7777 NOTPROTON_MGF_AUDIO_RATE: switched on (every game)" && [ "$(opts 6666)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 NOTPROTON_MGF_AUDIO_RATE=1 %command%" ] && [ "$(opts 7777)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 NOTPROTON_MGF_AUDIO_RATE=1 %command%" ] && has "$("$BIN" --rows-by-game-report)" "6666 NOTPROTON_MGF_AUDIO_RATE (every game): switched on"' "the Audio at any output rate row goes into every Steam game on a 41428 tool, Rosetta or FEX, beside the controls and the codecs"
+check '[ "$(printf "%s\n" "$OUT" | /usr/bin/grep -c "NOTPROTON_MGF_AUDIO_RATE: switched on")" = 2 ] && ! has "$(opts 387290)$(opts 5555)$(opts 2222)$(opts 1174180)$(opts 3333)" "NOTPROTON_MGF_AUDIO_RATE" && ! has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_AUDIO_RATE"' "and into no game on a 41303 or 26.3 tool, where its variant has nothing to lay"
 # Game Feel's own switch writes through the same journal and record: turned off there, the pass leaves it off.
 check '[ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 %command%" ] && [ "$("$BIN" --controls-row status 3333)" = "on, switched on here" ] && [ "$("$BIN" --controls-row off 3333)" = off ] && [ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 %command%" ] && [ -z "$("$BIN" --rows-by-game | /usr/bin/grep ": switched on (")" ] && [ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 %command%" ] && has "$("$BIN" --rows-by-game-report)" "3333 NOTPROTON_MGF_CONTROLS (Game Feel): switched off in Game Feel"' "a row the pass switched on reads in Game Feel as switched on here; turned off there, the pass does not switch it on again"
 check 'has "$("$BIN" --rows-by-game-report)" "1057090 NOTPROTON_MGF_SHADERS (catalog): the game is not installed" && ! has "$(cat "$RGVDF")" "1057090"' "a game no library has is left out"
@@ -2966,6 +3209,45 @@ check '[ "$RC" != 0 ] && has "$RF" "Steam is open" && [ "$(printf "%s\n" "$RF" |
 printf '"AppState"\n{\n\t"appid"\t\t"4444"\n\t"name"\t\t"Game 4444"\n}\n' > "$RG/steamapps/appmanifest_4444.acf"
 mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3)"
 check '! has "$("$BIN" --rows-by-game)" "4444"' "a game on a tool the row is not for, and not set up in Game Feel, is not named at all"
+# MacGameFix's own play scripts (the user, 2026-12-15): F1 25's and EA SPORTS FC 27's fixes put
+# theirs right before %command%, and the rows go in front of it, the script kept where it is. A
+# game's own script only, as its installer writes it: F1 25's script in another game's options is
+# a program that is not ours. Until 2026-12-15 those two games were refused as starting with a
+# program, and such a refusal is tried once more; another game's old refusal stays.
+export RGF1S="$SUPPORT/MacGameFix/swofty/f125-swofty-play.sh" RGFCS="$SUPPORT/MacGameFix/fc27-live-editor/fc27-le-play.sh"
+for a in 3059520 4080220 4090000; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
+/usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"3059520" { "LaunchOptions" "NOTPROTON_MGF_FANS=1 \\"$ENV{RGF1S}\\" %command%" }\n\t\t"4080220" { "LaunchOptions" "NOTPROTON_MGF_CONTROLS=1 NOTPROTON_MGF_FANS=1 \\"$ENV{RGFCS}\\" %command%" }\n\t\t"4090000" { "LaunchOptions" "\\"$ENV{RGF1S}\\" %command%" }\n$1/' "$RGVDF"
+RGF1="$(opts 3059520)"; RGFC="$(opts 4080220)"; RGFX="$(opts 4090000)"
+for r in NOTPROTON_MGF_AUDIO_RATE NOTPROTON_MGF_CONTROLS NOTPROTON_OPUS_VP9; do
+  printf '3059520 %s refused the launch options start with a program\n4080220 %s refused the launch options start with a program\n' "$r" "$r" >> "$SUPPORT/MacGameFix/notproton-rows.applied"
+done
+printf '4090000 NOTPROTON_MGF_AUDIO_RATE refused the launch options start with a program\n' >> "$SUPPORT/MacGameFix/notproton-rows.applied"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3; for a in 3059520 4080220 4090000; do maprow $a notproton-fex-rosetta-41428; done)"
+check 'has "$("$BIN" --rows-by-game-report)" "3059520 NOTPROTON_MGF_AUDIO_RATE (every game): to switch on while Steam is closed" && has "$("$BIN" --rows-by-game-report)" "4090000 NOTPROTON_MGF_AUDIO_RATE (every game): not switched on, the launch options start with a program"' "a game whose play script of ours was refused before is to be tried again, and another game's old refusal stays"
+OUT=$("$BIN" --rows-by-game)
+check 'has "$OUT" "3059520 NOTPROTON_MGF_AUDIO_RATE: switched on (every game)" && has "$OUT" "3059520 NOTPROTON_MGF_CONTROLS: switched on (every game)" && has "$OUT" "3059520 NOTPROTON_OPUS_VP9: switched on (every game)" && [ "$(opts 3059520)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 NOTPROTON_MGF_AUDIO_RATE=1 $RGF1" ]' "F1 25's rows go in front of its play script, which stays right before %command%, also where they were refused before"
+check 'has "$OUT" "4080220 NOTPROTON_MGF_AUDIO_RATE: switched on (every game)" && has "$OUT" "4080220 NOTPROTON_OPUS_VP9: switched on (every game)" && [ "$(opts 4080220)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_AUDIO_RATE=1 $RGFC" ]' "and EA SPORTS FC 27's in front of its own, a row it had already kept as it was"
+check 'has "$OUT" "4090000 NOTPROTON_MGF_CONTROLS: not switched on, the game'"'"'s launch options start with a program that is not ours" && ! has "$OUT" "4090000 NOTPROTON_MGF_AUDIO_RATE:" && [ "$(opts 4090000)" = "$RGFX" ] && /usr/bin/grep -qx "4090000 NOTPROTON_MGF_CONTROLS refused the launch options start with a program that is not ours" "$SUPPORT/MacGameFix/notproton-rows.applied" && /usr/bin/grep -qx "4090000 NOTPROTON_MGF_AUDIO_RATE refused the launch options start with a program" "$SUPPORT/MacGameFix/notproton-rows.applied"' "F1 25's script in another game's options is a program that is not ours: refused, recorded so, and its old refusal not tried again"
+check '! /usr/bin/grep -q "^3059520 .* refused" "$SUPPORT/MacGameFix/notproton-rows.applied" && ! /usr/bin/grep -q "^4080220 .* refused" "$SUPPORT/MacGameFix/notproton-rows.applied" && [ -z "$("$BIN" --rows-by-game | /usr/bin/grep -E "^(3059520|4080220|4090000) NOTPROTON_[A-Z0-9_]*:")" ]' "the old refusals are gone from the record, and the next pass tries none of the three games again"
+# Game Feel offers the row only on a tool whose controls passed their checks (ControlsChecks): 41303's here.
+RGMAP="$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3; for a in 4080220 4090000; do maprow $a notproton-fex-rosetta-41428; done)"
+mkmap "$RGMAP$(maprow 3059520 notproton-fex-rosetta-41303)"
+check '[ "$("$BIN" --controls-row status 3059520)" = "on, switched on here" ] && [ "$("$BIN" --controls-row off 3059520)" = off ] && [ "$(opts 3059520)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_AUDIO_RATE=1 $RGF1" ] && [ "$("$BIN" --controls-row on 3059520)" = "on, switched on here" ] && [ "$(opts 3059520)" = "NOTPROTON_MGF_CONTROLS=1 NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_AUDIO_RATE=1 $RGF1" ]' "Game Feel switches the controls row off and on in front of F1 25's play script too"
+# A catalog of fixes from before 2026-12-15 has a writer that dies on --keep, and a catalog
+# published later from a branch without it is the active one (the review of 2026-12-15). Game
+# Feel still reads the row in front of the script, and the pass leaves the two games waiting.
+sed 's/'"'"'--keep'"'"'/'"'"'--keep-unknown'"'"'/g' "$T/slo.pl" > "$T/slo-old.pl"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333 3059520 4080220; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3; maprow 4090000 notproton-fex-rosetta-41428)"
+RGS1="$("$BIN" --controls-row status 3059520)"; RGSC="$("$BIN" --controls-row status 4080220)"
+check '[ "$RGS1" = "on, switched on here" ] && has "$RGSC" "on" && [ "$(MACGAMEFIX_LAUNCH_OPTIONS="$T/slo-old.pl" "$BIN" --controls-row status 3059520)" = "$RGS1" ] && [ "$(MACGAMEFIX_LAUNCH_OPTIONS="$T/slo-old.pl" "$BIN" --controls-row status 4080220)" = "$RGSC" ] && has "$(MACGAMEFIX_LAUNCH_OPTIONS="$T/slo-old.pl" /usr/bin/perl "$T/slo-old.pl" status 3059520 "$T/j-old.json" --keep "$RGF1S" NOTPROTON_MGF_CONTROLS=1 2>&1)" "not KEY=VALUE: --keep"' "with a writer that does not know --keep, Game Feel reads the rows in front of F1 25's and FC 27's play scripts as before"
+mkmap "$RGMAP$(maprow 3059520 notproton-fex-rosetta-41428)"
+sed -i '' '/^4080220 NOTPROTON_MGF_CONTROLS /d' "$SUPPORT/MacGameFix/notproton-rows.applied"; rm -f "$SUPPORT/MacGameFix/notproton-rows/4080220-NOTPROTON_MGF_CONTROLS.json"
+printf '4080220 NOTPROTON_MGF_CONTROLS refused the launch options start with a program\n' >> "$SUPPORT/MacGameFix/notproton-rows.applied"
+RGFC2="$(opts 4080220)"
+OUT=$(MACGAMEFIX_LAUNCH_OPTIONS="$T/slo-old.pl" "$BIN" --rows-by-game)
+check '! has "$OUT" "4080220 NOTPROTON_MGF_CONTROLS:" && [ "$(opts 4080220)" = "$RGFC2" ] && has "$(MACGAMEFIX_LAUNCH_OPTIONS="$T/slo-old.pl" "$BIN" --rows-by-game-report)" "4080220 NOTPROTON_MGF_CONTROLS (every game): waits for a catalog of fixes that keeps the game'"'"'s play script" && ! /usr/bin/grep -q "^4080220 .* not ours" "$SUPPORT/MacGameFix/notproton-rows.applied"' "with that writer, a row of FC 27's refused before waits, untouched and not refused again"
+OUT=$("$BIN" --rows-by-game)
+check 'has "$OUT" "4080220 NOTPROTON_MGF_CONTROLS: switched on (every game)" && [ "$(opts 4080220)" = "$RGFC2" ] && ! /usr/bin/grep -q "^4080220 .* refused" "$SUPPORT/MacGameFix/notproton-rows.applied"' "with a writer that keeps it, the row goes in: FC 27 had it in its own options already, which stay as they were"
 OUT=$("$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS)
 BACKN="$(printf '%s\n' "$OUT" | /usr/bin/grep -c -E '^[0-9]+ NOTPROTON_MGF_CONTROLS: launch options given back$')"
 # The plugin's own lines (row, library, a variant where it has one) stay as they are, first.
@@ -2979,6 +3261,10 @@ printf '{"schema": 2, "games": [{"appid": "387290", "title": "x", "rows": ["NOTP
 check '! has "$(MACGAMEFIX_ROWS_TABLE="$T/rows-2.json" "$BIN" --rows-by-game-report)" "(catalog)"' "a table of a newer schema than the app reads is not applied"
 OUT=$("$BIN" --plugins-remove NOTPROTON_OPUS_VP9)
 check 'has "$OUT" "387290 NOTPROTON_OPUS_VP9: launch options given back" && ! has "$(opts 1174180)$(opts 5555)$(opts 387290)$(opts 3333)" "NOTPROTON_OPUS_VP9" && [ "$(opts 387290)" = "MINE=1 %command%" ] && ! /usr/bin/grep -q "NOTPROTON_OPUS_VP9" "$SUPPORT/MacGameFix/notproton-rows.applied"' "removing the Video codecs plugin takes its row out of every game it went into, and leaves each game its own options"
+OUT=$("$BIN" --plugins-remove NOTPROTON_MGF_AUDIO_RATE)
+check 'has "$OUT" "Audio at any output rate row: removed" && has "$OUT" "Audio at any output rate variant: removed" && has "$OUT" "6666 NOTPROTON_MGF_AUDIO_RATE: launch options given back" && has "$OUT" "7777 NOTPROTON_MGF_AUDIO_RATE: launch options given back" && ! has "$(opts 6666)$(opts 7777)" "NOTPROTON_MGF_AUDIO_RATE" && [ ! -e "$NPP/mgf-audio-rate.conf" ] && [ ! -e "$SUPPORT/notproton/variants/mgf-audio-rate.conf" ] && [ ! -e "$SUPPORT/MacGameFix/audio-rate" ] && ! /usr/bin/grep -q "NOTPROTON_MGF_AUDIO_RATE" "$SUPPORT/MacGameFix/notproton-rows.applied"' "removing the Audio at any output rate plugin takes its row, its variant and its files out, and its row out of every game it went into"
+check '[ "$(opts 3059520)" = "$RGF1" ] && [ "$(opts 4080220)" = "$RGFC" ] && [ "$(opts 4090000)" = "$RGFX" ] && [ ! -e "$SUPPORT/MacGameFix/notproton-rows/3059520-NOTPROTON_MGF_AUDIO_RATE.json" ]' "with the three plugins removed, F1 25 and EA SPORTS FC 27 have their launch options back byte for byte, play script and all, and FC 27 keeps the controls row it had"
+unset RGF1S RGFCS
 "$BIN" --plugins-remove NOTPROTON_MGF_SHADERS >/dev/null
 rm -rf "$RG/steamapps/appmanifest_"* "$RG/userdata" "$RG/config" "$SUPPORT/MacGameFix/notproton-rows" "$SUPPORT/MacGameFix/notproton-rows.applied" "$NPHOST"
 rm -f "$NPP"/*.conf "$NPP"/*.dylib "$NPNOTE"

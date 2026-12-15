@@ -10,7 +10,10 @@
 # winecoreaudio.so and ntdll.so. The Intel side's ntdll.so comes from the same
 # make as the others (dlls/ntdll/all); the FEX side's from a tree and a build
 # directory of its own, with the patches the series names in NTDLL_ARM64, so the
-# fake series has one patch and names it.
+# fake series has one patch and names it. It names it in AUDIO_RATE too:
+# VARIANT=audio-rate builds winecoreaudio.so alone, from a tree of its own, into
+# fixes/ as mgf-winecoreaudio-<build number>-<side>.so, signed as the modules are,
+# and writes nothing into modules/.
 #
 #   /bin/bash engine/tests/build-signing/run.sh
 #
@@ -35,7 +38,7 @@ bad() { echo "  FAIL  $1"; fail=1; }
 mkdir -p "$work/engine/patches/fake" "$work/src" "$work/mingw/bin" "$work/sdl"
 cp "$build_sh" "$work/engine/build.sh"
 cmp -s "$build_sh" "$work/engine/build.sh" || { echo "could not copy build.sh"; exit 1; }
-printf 'MIN=14.0\nRPATH2=@loader_path/../../../lib/x86_64\nRPATH2_ARM64=@loader_path/../../../lib/aarch64\nNTDLL_ARM64="0001-fake.patch"\n' \
+printf 'MIN=14.0\nRPATH2=@loader_path/../../../lib/x86_64\nRPATH2_ARM64=@loader_path/../../../lib/aarch64\nNTDLL_ARM64="0001-fake.patch"\nAUDIO_RATE="0001-fake.patch"\n' \
   > "$work/engine/patches/fake/build.conf"
 printf -- '--- /dev/null\n+++ b/patched-by-the-series\n@@ -0,0 +1 @@\n+yes\n' > "$work/engine/patches/fake/0001-fake.patch"
 echo "Wine version 11.17" > "$work/src/VERSION"
@@ -116,6 +119,36 @@ for arch in x86_64 arm64; do
   fi
 done
 
+# The audio-rate variant: one file a side, in fixes/, and nothing in modules/.
+variant() { # <build id> <arch> <adhoc|team id> [<identity>]
+  local side=x86_64 so d
+  [ "$2" = arm64 ] && side=aarch64
+  so="$work/fixes/mgf-winecoreaudio-${1##*.}-$side.so"
+  if ! VARIANT=audio-rate run "$1" "$2" "${4:-}"; then
+    bad "$1 $2 audio-rate: build.sh failed"; sed 's/^/        /' "$work/out-$1-$2.log" | tail -15; return
+  fi
+  [ -f "$so" ] || { bad "$1 $2 audio-rate: $(basename "$so") was not written"; return; }
+  [ ! -e "$work/engine/modules/$1" ] || { bad "$1 $2 audio-rate: build.sh wrote into modules/$1"; return; }
+  [ -f "$work/engine/.build/tree-$1-audio-rate/patched-by-the-series" ] || { bad "$1 $2 audio-rate: its tree does not carry AUDIO_RATE's patch"; return; }
+  [ "$(lipo -archs "$so")" = "$2" ] || { bad "$1 $2 audio-rate: $(basename "$so") is not for $2"; return; }
+  codesign --verify --strict "$so" 2>/dev/null || { bad "$1 $2 audio-rate: $(basename "$so") does not verify"; return; }
+  d="$(codesign -dvv "$so" 2>&1)"
+  case "$(printf '%s\n' "$d" | sed -n 's/^Identifier=//p')" in
+    winecoreaudio-55554944*) ;;
+    *) bad "$1 $2 audio-rate: its identifier is not the one winecoreaudio.so's ad hoc signature gives"; return ;;
+  esac
+  if [ "$3" = adhoc ]; then
+    printf '%s\n' "$d" | /usr/bin/grep -q '^Signature=adhoc$' || { bad "$1 $2 audio-rate: not ad hoc"; return; }
+  else
+    printf '%s\n' "$d" | /usr/bin/grep -qx "TeamIdentifier=$3" && printf '%s\n' "$d" | /usr/bin/grep -q '^Timestamp=' \
+      && printf '%s\n' "$d" | /usr/bin/grep -q 'flags=0x10000(runtime)' || { bad "$1 $2 audio-rate: not signed with $3's Developer ID, a timestamp and the runtime"; return; }
+  fi
+  ok "$1 $2 audio-rate: $(basename "$so") alone, in fixes/, $( [ "$3" = adhoc ] && echo "ad hoc" || echo "signed by $3"), from a tree with AUDIO_RATE's patch; nothing in modules/"
+}
+for arch in x86_64 arm64; do variant 0.0.0.4 "$arch" adhoc; done
+if VARIANT=audio-rate PATCHES=none run 0.0.0.5 x86_64; then bad "VARIANT=audio-rate went on with PATCHES=none"
+else ok "VARIANT=audio-rate refuses PATCHES=none"; fi
+
 echo "== with an identity the keychain does not have"
 if run 0.0.0.3 x86_64 "Developer ID Application: Nobody (ABCDEFGHIJ)"; then
   bad "0.0.0.3: build.sh went on after codesign failed"
@@ -142,6 +175,7 @@ else
       bad "0.0.0.2 $arch: build.sh failed"; sed 's/^/        /' "$work/out-0.0.0.2-$arch.log" | tail -15
     fi
   done
+  variant 0.0.0.6 x86_64 "$TEAM" "$ID"
   # The identity's modules are the ad hoc build's code: otool -t the same.
   for unix in x86_64-unix aarch64-unix; do
     for m in winebus.so winecoreaudio.so ntdll.so; do
