@@ -32,8 +32,23 @@ behind, and no half-written archive.
 ## Where it comes from
 
 NotProton's `experiments/fex-d3dmetal-bridge` at commit 4c8b173 (Mathias Kowoll, GPL-3.0),
-the same author as this repository. The files are copied unchanged. `../build-pbz-pipeline-cache.sh`
-builds them as that experiment's Makefile does and checks the hash it gave.
+the same author as this repository. MacGameFix adds a classic-only mode to `pipeline_cache.mm`.
+Use `../build-pbz-pipeline-cache.sh` to build both architectures. The release maintainer
+runs it with `--sign` to replace the packaged plugin.
+
+## Classic only on 41428
+
+On 41428 Rosetta, the PBZ installer adds `MGF_PBZ_CLASSIC_ONLY=1` alongside the plugin
+switch only when the bundled library supports it. Older packages keep the fallback from
+#371. The mode skips the Metal 4 compiler hooks, archive lookup, session pruning and flushes.
+It still reads and writes individual `MTLBinaryArchive` files under `classic/`. The original
+41303 measurements above describe the full plugin.
+
+To check the rebuilt plugin, launch PBZ twice with the same GPU and OS build. Look for
+`classic only (Metal 4 archives disabled)` at startup and the classic counters at exit.
+Pre-existing `archive-*.bin` files should stay untouched, even after a clean exit. The
+second run should open classic archives. Metal can still compile a pipeline when given
+an archive, so the counter measures successful creations with archives supplied.
 
 ## Where it goes
 

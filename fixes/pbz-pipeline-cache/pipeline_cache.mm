@@ -67,6 +67,7 @@ const char *off_variable = "NOTPROTON_BRIDGE_PIPELINE_CACHE";
 const char *cache_root = "notproton-bridge";
 
 bool cache_on;
+bool classic_only;
 NSString *cache_directory;            /* retained */
 NSArray *lookup_archives;             /* retained; read only once set */
 std::mutex &serializer_mutex = *new std::mutex;
@@ -778,29 +779,35 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
         {
             const char *setting = std::getenv(off_variable);
             cache_on = !(setting && !std::strcmp(setting, "0"));
-            MTL4CompilerDescriptor *probe_descriptor = [[MTL4CompilerDescriptor alloc] init];
-            id<MTL4Compiler> probe = [device newCompilerWithDescriptor:probe_descriptor error:nil];
-            [probe_descriptor release];
-            if (!probe)
+            // On 41428 leave Metal 4 compiler descriptors and task options untouched.
+            // Classic capture does not need a Metal 4 compiler.
+            const char *mode = std::getenv("MGF_PBZ_CLASSIC_ONLY");
+            classic_only = mode && !std::strcmp(mode, "1");
+            if (!classic_only)
             {
-                std::fprintf(stderr, "%s: pipeline cache: no Metal 4 compiler\n", log_prefix);
-                cache_on = false;
+                MTL4CompilerDescriptor *probe_descriptor = [[MTL4CompilerDescriptor alloc] init];
+                id<MTL4Compiler> probe = [device newCompilerWithDescriptor:probe_descriptor error:nil];
+                [probe_descriptor release];
+                if (!probe)
+                {
+                    std::fprintf(stderr, "%s: pipeline cache: no Metal 4 compiler\n", log_prefix);
+                    cache_on = false;
+                }
+                else
+                {
+                    Class compiler_class = object_getClass(probe);
+                    replace(compiler_class, "newRenderPipelineStateWithDescriptor:compilerTaskOptions:error:",
+                                                   reinterpret_cast<IMP>(hook_mtl4_render), &original_mtl4_render);
+                    replace(compiler_class, "newComputePipelineStateWithDescriptor:compilerTaskOptions:error:",
+                                                    reinterpret_cast<IMP>(hook_mtl4_compute), &original_mtl4_compute);
+                    [probe release];
+                }
+                if (cache_on)
+                    replace(device_class, "newCompilerWithDescriptor:error:",
+                                                    reinterpret_cast<IMP>(hook_new_compiler), &original_new_compiler);
+                if (cache_on && (!original_new_compiler || !original_mtl4_render || !original_mtl4_compute))
+                    cache_on = false;
             }
-            else
-            {
-                Class compiler_class = object_getClass(probe);
-                replace(compiler_class, "newRenderPipelineStateWithDescriptor:compilerTaskOptions:error:",
-                                               reinterpret_cast<IMP>(hook_mtl4_render), &original_mtl4_render);
-                replace(compiler_class, "newComputePipelineStateWithDescriptor:compilerTaskOptions:error:",
-                                                reinterpret_cast<IMP>(hook_mtl4_compute), &original_mtl4_compute);
-                [probe release];
-            }
-            if (cache_on)
-                replace(device_class, "newCompilerWithDescriptor:error:",
-                                                reinterpret_cast<IMP>(hook_new_compiler), &original_new_compiler);
-            if (cache_on && (!original_new_compiler || !original_mtl4_render || !original_mtl4_compute))
-                cache_on = false;
-
             if (cache_on)
             {
                 char base[PATH_MAX] = {0};
@@ -820,35 +827,39 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                     createFileAtPath:[[NSString stringWithUTF8String:base]
                                          stringByAppendingPathComponent:[NSString stringWithFormat:@"%s/.metadata_never_index", cache_root]]
                             contents:nil attributes:nil];
-                prune_sessions();
+                if (!classic_only) prune_sessions();
+                classic_directory = [[cache_directory stringByAppendingPathComponent:@"classic"] retain];
+                NSString *cleanup = classic_only ? classic_directory : cache_directory;
                 /* Metal writes an archive through a <UUID>.metallib beside it; a process
                  * killed while writing leaves that, empty, and this code's .part. */
-                NSDirectoryEnumerator *parts = [[NSFileManager defaultManager] enumeratorAtPath:cache_directory];
+                NSDirectoryEnumerator *parts = [[NSFileManager defaultManager] enumeratorAtPath:cleanup];
                 for (NSString *relative in parts)
                     if ([relative hasSuffix:@".part"] || [relative hasSuffix:@".metallib"])
                         [[NSFileManager defaultManager]
-                            removeItemAtPath:[cache_directory stringByAppendingPathComponent:relative] error:nil];
-                NSMutableArray *archives = [NSMutableArray array];
+                            removeItemAtPath:[cleanup stringByAppendingPathComponent:relative] error:nil];
                 uint64_t bytes = 0;
-                for (NSString *file in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:cache_directory error:nil])
+                if (!classic_only)
                 {
-                    if (![file hasPrefix:@"archive-"] || ![file hasSuffix:@".bin"]) continue;
-                    NSString *path = [cache_directory stringByAppendingPathComponent:file];
-                    NSError *error = nil;
-                    id<MTL4Archive> archive = [device newArchiveWithURL:[NSURL fileURLWithPath:path] error:&error];
-                    if (!archive)
+                    NSMutableArray *archives = [NSMutableArray array];
+                    for (NSString *file in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:cache_directory error:nil])
                     {
-                        std::fprintf(stderr, "%s: pipeline cache: %s does not load (%s)\n", log_prefix,
-                                     file.UTF8String, error.localizedDescription.UTF8String ?: "unknown");
-                        continue;
+                        if (![file hasPrefix:@"archive-"] || ![file hasSuffix:@".bin"]) continue;
+                        NSString *path = [cache_directory stringByAppendingPathComponent:file];
+                        NSError *error = nil;
+                        id<MTL4Archive> archive = [device newArchiveWithURL:[NSURL fileURLWithPath:path] error:&error];
+                        if (!archive)
+                        {
+                            std::fprintf(stderr, "%s: pipeline cache: %s does not load (%s)\n", log_prefix,
+                                         file.UTF8String, error.localizedDescription.UTF8String ?: "unknown");
+                            continue;
+                        }
+                        [archives addObject:archive];
+                        [archive release];
+                        bytes += [[[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil] fileSize];
                     }
-                    [archives addObject:archive];
-                    [archive release];
-                    bytes += [[[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil] fileSize];
+                    lookup_archives = [archives copy];
+                    serializers = [[NSMutableArray alloc] init];
                 }
-                lookup_archives = [archives copy];
-                serializers = [[NSMutableArray alloc] init];
-
                 /* The first classic cache kept every session's pipelines in a few big
                  * archives, flat in the directory; they are not opened any more. */
                 uint64_t classic_bytes = 0, classic_files = 0;
@@ -856,7 +867,6 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                     if ([file hasPrefix:@"classic-"] && [file hasSuffix:@".bin"])
                         [[NSFileManager defaultManager]
                             removeItemAtPath:[cache_directory stringByAppendingPathComponent:file] error:nil];
-                classic_directory = [[cache_directory stringByAppendingPathComponent:@"classic"] retain];
                 NSDirectoryEnumerator *walk = [[NSFileManager defaultManager] enumeratorAtPath:classic_directory];
                 for (NSString *relative in walk)
                 {
@@ -878,6 +888,8 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                                                 reinterpret_cast<IMP>(hook_library_data), &original_library_data);
                 replace(device_class, "newLibraryWithFile:error:",
                                                 reinterpret_cast<IMP>(hook_library_file), &original_library_file);
+                if (classic_only)
+                    std::fprintf(stderr, "%s: pipeline cache: classic only (Metal 4 archives disabled)\n", log_prefix);
                 std::fprintf(stderr, "%s: pipeline cache: %lu Metal 4 archives (%.1f MB) and %llu "
                              "classic pipelines in %zu keys (%.1f MB) in %s\n", log_prefix,
                              static_cast<unsigned long>(lookup_archives.count), bytes / 1e6,
@@ -893,7 +905,7 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
 extern "C" void pbz_pipeline_cache_finish_within(const char *why, double seconds)
 {
     if (@available(macOS 26.0, *))
-        if (cache_on) flush_serializers(why);
+        if (cache_on && !classic_only) flush_serializers(why);
     if (cache_on && capture_group)
     {
         if (dispatch_group_wait(capture_group, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC))))
