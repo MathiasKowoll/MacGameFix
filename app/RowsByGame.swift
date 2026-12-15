@@ -390,7 +390,10 @@ enum RowsByGame {
                 default: return "\(g.label): switched on for \(games(g.games)), from \(why == "catalog" ? "the catalog" : why)."
                 }
             case .notBack(let reason):
-                return "\(g.label): launch options not given back for \(games(g.games, always: true)), \(reason)."
+                // The reason is the last line steam-launch-options.pl wrote, most often a sentence
+                // with its own capital and full stop, so it stands after a colon, a stop added if missing.
+                let stop = reason.hasSuffix(".") || reason.hasSuffix("!") || reason.hasSuffix("?") ? "" : "."
+                return "\(g.label): launch options not given back for \(games(g.games, always: true)): \(reason)\(stop)"
             case .program:
                 return "Not switched on for \(games(g.games)): \(one ? "its" : "their") launch options start with a program."
             case .back:
@@ -458,6 +461,9 @@ enum RowsByGame {
     static func rowLabel(_ id: String, appid: String, labels: [String: String]) -> String {
         if let label = labels[id] { return label }
         if id == EveryGameRows.id { return EveryGameRows.label }
+        // A retired row is the controls' FEX row, which the catalog no longer lists: it is said
+        // as the controls row, not as a game's fix.
+        if retired.contains(id) { return rowLabel(controls, appid: appid, labels: labels) }
         if id.hasPrefix("NOTPROTON_MGF_") { return "Game fix" }
         if let line = recordLines(appid, id).first(where: { $0.hasPrefix("label = ") }) {
             let label = String(line.dropFirst("label = ".count)).replacingOccurrences(of: " (MacGameFix)", with: "")

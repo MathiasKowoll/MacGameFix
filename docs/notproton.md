@@ -287,7 +287,9 @@ catalog's titles, never by an app id: "DualSense controllers: switched on for
 F1 25 and EA SPORTS FC 27: their launch options start with a program.",
 "Launch options given back for 41 games." A refusal and a launch option given
 back are said once for every row, since both are the game's options. A launch
-option not given back names its row, each game and the reason. Every other line
+option not given back names its row, each game and the reason, after a
+colon: "DualSense controllers: launch options not given back for F1 25: Steam's
+settings changed meanwhile; try again with Steam closed." Every other line
 is kept as it is. The activity log, the agent's log and `--plugins-install`,
 `--plugins-remove` and `--rows-by-game` keep a line for each game and row.
 
