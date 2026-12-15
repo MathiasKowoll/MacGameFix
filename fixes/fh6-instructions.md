@@ -99,7 +99,7 @@ To find a case like that, a file `interp-sites.txt` in the same `mgf` folder lim
 
 # Heat
 
-Entering the world heats the Mac faster than macOS raises its fans. Near 75 °C macOS cuts the processor to less than half its speed for minutes, and the game stutters. The fans at full speed, `NOTPROTON_ENV_WINENCPU=8` and the frame-rate cap keep FH6 under that. The fans need no variable: with **Improvements › Fans** on in MacGameFix, the helper runs them at full speed for every game (`MGF_FANS=max` is no longer needed, and does no harm if it is still there). The processor count and the cap are in the line above.
+Entering the world heats the Mac faster than macOS raises its fans. Near 75 °C macOS cuts the processor to less than half its speed for minutes, and the game stutters. The fans at full speed, `NOTPROTON_ENV_WINENCPU=8` and the frame-rate cap keep FH6 under that. From MacGameFix 2.1.1, with **Improvements › Fans** on, the helper runs the fans at full speed for every game, so they need no variable (`MGF_FANS=max` is no longer needed, and does no harm if it is still there). With MacGameFix 2.1.0, or while **Improvements › Fans** offers to update the helper, the fans run at full speed only for a game that asks: switch on *Max fan speed* in the game's NotProton options, under MacGameFix / Performance, or keep `MGF_FANS=max` in the line. The processor count and the cap are in the line above.
 
 In the game's video settings, turn the upscaler (DLSS) on in a performance mode as well. It takes load off the graphics, and under macOS's limit that goes to the processor.
 

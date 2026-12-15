@@ -103,6 +103,13 @@ Whose work each part of MacGameFix stands on, in detail. The short list is in th
   pipeline cache's Metal 4 half, and made its classic-only mode, the installer's
   choice of mode by runner and their tests, measured on their M5. They are merged
   into the cache's second version.
+- **[eliamarinen](https://github.com/eliamarinen)** ([PR 354](https://github.com/MathiasKowoll/MacGameFix/pull/354))
+  proposed a simpler Games tab. Its menu on each row, reports per row, search and
+  empty list came into the app in PR 394, with eliamarinen as co-author.
+- **[NsCrosu](https://github.com/NsCrosu)** ([PR 383](https://github.com/MathiasKowoll/MacGameFix/pull/383))
+  found that MacGameFix's Rosetta rows did not reach games on NotProton's
+  `notproton-preview-*` tools, from Buckshot Roulette's report, and made the rows
+  and their test name those tools too.
 - **Everyone who opened an issue**: a report of a game that does not work, of
   one that does, of settings that felt right, is what the lists here are made
   from.

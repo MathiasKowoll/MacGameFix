@@ -61,7 +61,7 @@ Add these yourself if you want them; none is needed to play.
 | `MTL_HUD_ENABLED=1` | Shows the Metal HUD. |
 | `MGF_RAWINPUT_FIX=0` | Keeps the raw-input part's thread from calling; the DLL still loads and writes its log. For comparing play with and without it. |
 
-The fans need no variable: with **Improvements › Fans** on in MacGameFix, they run at full speed for every game. `MGF_FANS=max` is no longer needed, and does no harm if it is still there.
+From MacGameFix 2.1.1, with **Improvements › Fans** on, the fans run at full speed for every game, so they need no variable. `MGF_FANS=max` is no longer needed, and does no harm if it is still there. With MacGameFix 2.1.0, or while **Improvements › Fans** offers to update the helper, the fans run at full speed only for a game that asks: switch on *Max fan speed* in the game's NotProton options, under MacGameFix / Performance, or add `MGF_FANS=max` to the launch options.
 
 # After an update
 
