@@ -431,9 +431,10 @@ And one is the place every NotProton game's fix is installed from:
   install from the window or the command line still leaves the rows off with
   Steam open. Turning Keep
   off for a game stops that for that
-  game, and Update All leaves it alone too; installing Game fixes again (its
-  own Install, or Install All while it is not installed) takes every game up
-  again.
+  game, and Update All leaves it alone too. Installing Game fixes again (its
+  own Install, or Install All while it is not installed) leaves that game out
+  too (from 2.1.1; until then it took every game up again): it comes back when
+  its Keep is turned on again, or with Install Now.
   Every game the Steam of macOS can see is a NotProton game, also in a
   library the Steam inside a CrossOver bottle lists too (the user,
   2026-12-08): Game fixes and the agent take it up, and a fix an earlier

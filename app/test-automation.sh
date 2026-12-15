@@ -837,6 +837,9 @@ json.dump(d, open(sys.argv[1], "w"))
 PY
 "$BIN" --make-catalog "$T/release2" --key "$T/test.key" --from "$T/res2" >/dev/null
 check '/usr/bin/grep -q "Fake Game, F.G. 2, runs its movies" "$T/release2/catalog.json"' "a release's catalog carries what it brings, under its signature"
+# A game's key as the app makes it (gameKey): its folder with symlinks resolved, which Foundation
+# writes without /private when that is the same place.
+fkey() { local p; p="$(cd "$1" && pwd -P)"; case "$p" in /private/*) [ -e "${p#/private}" ] && p="${p#/private}" ;; esac; printf '%s|%s' "$p" "$2"; }
 due() { /usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1])); d["lastUpdateCheck"] = -1e9; json.dump(d, open(sys.argv[1], "w"))
@@ -1148,6 +1151,15 @@ check 'out="$("$BIN" --updates-report 2>&1)"; has "$out" "games | A newer fix is
 rm -rf "$HANDGAME"
 due
 check '[ -z "$(thirdagent)" ]' "said once for a catalog"
+# A game whose Keep the person turned off is told to turn it on, whatever its fix (2.1.1, Hint.of):
+# Fake Game's fix is not one NotProton's Game fix row loads, and installing Game fixes leaves it out.
+/usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d["gamesCatalog"] = 4000000005; json.dump(d, open(sys.argv[1], "w"))
+PY
+printf '{"kept":[],"updates":true,"askFirst":false,"keepDeclined":["%s"]}' "$(fkey "$GAME" "Fake Game")" > "$SUPPORT/MacGameFix/automatic.json"; due
+out="$(thirdagent)"
+check 'has "$out" "A newer fix is ready for: Fake Game. Turn Keep on for the game in MacGameFix'"'"'s Games tab, and MacGameFix installs it." && ! has "$out" "Game fixes, in MacGameFix" && [ "$(cat "$GAME/fixed.marker")" = 2 ]' "a game whose Keep is off is told to turn it on, also one whose fix NotProton's plugins do not load, and nothing is installed"
 # A fix being tested is named only while the testing switch is on: Fake Trial is the same folder's.
 printf '{"kept":[],"updates":false,"testingFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
 check 'has "$("$BIN" --updates-report 2>&1)" "games | A newer fix is ready for: Fake Game, Fake Trial."' "with the testing switch on, a fix being tested that is behind is named too"
@@ -1489,9 +1501,6 @@ printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":false}' > 
 OUT="$(games)"
 check 'L="$(printf "%s\n" "$OUT" | grep -F "Fake Row |")"; has "$L" "| library shared with CrossOver, can move there" && ! has "$L" "played in CrossOver"' "a game in a library both Steams list is NotProton's, and can move to CrossOver"
 check 'has "$(printf "%s\n" "$OUT" | grep -F "Fake Row Prefix |")" "played in CrossOver, works only with NotProton"' "a game only a bottle's Steam sees is CrossOver's, and its fix in a prefix works only with NotProton"
-# A game's key as the app makes it (gameKey): its folder with symlinks resolved, which Foundation
-# writes without /private when that is the same place.
-fkey() { local p; p="$(cd "$1" && pwd -P)"; case "$p" in /private/*) [ -e "${p#/private}" ] && p="${p#/private}" ;; esac; printf '%s|%s' "$p" "$2"; }
 CXKEY="$(fkey "$FR4" "Fake Row")"
 cxsettings() { # kept games (JSON), the games moved to CrossOver, more settings (",..." JSON)
   printf '{"kept":%s,"updates":false,"modulesUpdates":false,"gameFixes":true,"crossOverGames":%s%s}' "$1" "$2" "${3:-}" > "$SUPPORT/MacGameFix/automatic.json"
@@ -1623,13 +1632,15 @@ check 'has "$(grows)" "crossover tab | hidden"' "and stays hidden where MacGameF
 printf '{"kept":[],"updates":false,"modulesUpdates":false,"crossOver":true}' > "$SUPPORT/MacGameFix/automatic.json"
 check 'has "$(grows)" "crossover tab | shown"' "it shows once the person turned it on"
 rowset '[]' '[]' false
-check '[ "$(grow "Fake Row")" = "Fake Row | Not installed | orange: Install Game fixes, in Improvements, to fix it. [Open Improvements] | no button | Keep off | in All, Not fixed, All fixes" ]' "and a game whose fix goes in by itself says to install Game fixes, with no button of its own"
+# The bar says what is missing, once, with its button; each row says only what it waits for
+# (2.1.1: until then every row said it again, in orange).
+check '[ "$(grow "Fake Row")" = "Fake Row | Not installed | Goes in once Game fixes is installed. | no button | Keep off | in All, Not fixed, All fixes" ]' "and a game whose fix goes in by itself waits for Game fixes, in grey, with no button of its own"
 check '[ "$(grow "Fake Hand")" = "Fake Hand | Not installed | no line | button Install… | hand: You install this one yourself: It works for minutes. | in All, Not fixed, All fixes" ]' "a fix installed from the window only has its own Install… and a hand in Keep, with its reason"
 check '[ "$(grow "Fake Needless")" = "Fake Needless | Not needed here | Plays without a fix here. | no button | Keep off | in All fixes" ]' "a game that plays without its fix is listed under All fixes alone, greyed, and says so"
 check 'has "$(grow "Fake Row Prefix")" "Fake Row Prefix | Not installed | orange: Start the game once from Steam for macOS with NotProton, then Scan again. | no line | no button"' "a game waiting for its first start says so in orange, with nothing more"
 rowset '[]' '[]' true
 OUT="$(grows)"
-check 'has "$OUT" "bar | orange: Turn on Run from the menu bar, in Settings, and most fixes go in by themselves. [Open Settings]" && has "$(grow "Fake Row")" "| orange: Turn on Run from the menu bar, in Settings, and MacGameFix puts it in by itself. [Open Settings] |"' "with the entry and the agent off, the bar and the row send the person to Settings"
+check 'has "$OUT" "bar | orange: Turn on Run from the menu bar, in Settings, and most fixes go in by themselves. [Open Settings]" && has "$(grow "Fake Row")" "| Goes in once Run from the menu bar is on. | no button | Keep off |"' "with the entry and the agent off, the bar sends the person to Settings, and the row says what it waits for, in grey"
 # Keep is decided before the agent: turning the agent on does nothing for a game whose Keep is off.
 rowset '[]' "[\"$GRKEY\"]" true
 check 'has "$(grow "Fake Row")" "| Turn Keep on to have it installed. |"' "with the agent off and its Keep turned off, the row says to turn Keep on, not the agent"
@@ -1639,9 +1650,32 @@ check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | Or turn on Run fro
 rm -f "$GR/OLD" "$GR/row.marker"
 mkdir -p "$(dirname "$AGENTPLIST")"; touch "$AGENTPLIST"
 OUT="$(grows)"
-check 'has "$OUT" "bar | Most fixes go in by themselves. The few that need you have their own button." && has "$(grow "Fake Row")" "| Goes in by itself once Steam and NotProton are closed. |"' "with the entry and the agent on, a game not kept yet goes in by itself once Steam and NotProton are closed"
+check 'has "$OUT" "bar | Most fixes go in by themselves. The few that need you have their own button." && has "$(grow "Fake Row")" "| Goes in by itself with the game closed, at times after Steam quits. |"' "with the entry and the agent on, a game not kept yet goes in by itself with the game closed"
+# Keep is a switch that reads on for every game the agent takes up (2.1.1, GameRowWords.keepOn):
+# --games-rows prints "Keep on (agent)" for one not kept yet, as the window draws it on.
+check 'has "$(grow "Fake Row")" "| no button | Keep on (agent) |"' "with the entry and the agent on, a game the agent takes up reads Keep on before it is kept"
+check 'has "$(grow "Fake Needless")" "| Keep off |"' "a game whose fix NotProton's plugins do not load reads Keep off: the agent does not take it up"
+check 'has "$(grow "Fake Row Prefix")" "| Keep off |"' "a game waiting for its first start reads Keep off: the agent does not take it up yet"
+# A fix the agent does not take up by itself (no plugin way, as Cyberpunk 2077's app): only Keep
+# installs it, and it reads off until the person turns it on.
+FGMARK="$(cat "$GAME/fixed.marker" 2>/dev/null || true)"; rm -f "$GAME/fixed.marker"
+check 'L="$(grow "Fake Game")"; has "$L" "| Only Keep installs this one: turn it on. |" && has "$L" "| Keep off |"' "with the entry and the agent on, a fix only Keep installs says so, and reads Keep off"
+rowset '[]' "[\"$(fkey "$GAME" "Fake Game")\"]" true
+check 'L="$(grow "Fake Game")"; has "$L" "| Turn Keep on to have it installed. |" && has "$L" "| Keep off |"' "turned off by the person, it says to turn Keep on"
+rowset '[]' '[]' true
+if [ -n "$FGMARK" ]; then echo "$FGMARK" > "$GAME/fixed.marker"; fi
+rowset '[]' "[\"$GRKEY\"]" true
+check 'has "$(grow "Fake Row")" "| no button | Keep off |"' "a game whose Keep the person turned off reads off, with the entry and the agent on"
+rowset '[]' '[]' false
+check 'has "$(grow "Fake Row")" "| no button | Keep off |"' "with the Game fixes entry missing, a game not kept reads Keep off, the agent on or not"
 rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
-check 'has "$(grow "Fake Row")" "| MacGameFix puts it in by itself, with the game closed. | no button | Keep on |"' "kept, the agent puts it in with the game closed"
+check 'has "$(grow "Fake Row")" "| Goes in by itself with the game closed, at times after Steam quits. | no button | Keep on |" && ! has "$(grow "Fake Row")" "Keep on (agent)"' "kept, it reads Keep on as before, with the same sentence as a game the agent takes up"
+# Installing Game fixes leaves a game whose Keep is off out (2.1.1, the user's decision 1): with the
+# entry out, neither a kept game nor one turned off is sent to install it.
+rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' false
+check 'has "$(grow "Fake Row")" "| Goes in by itself with the game closed, at times after Steam quits. |" && ! has "$(grow "Fake Row")" "Game fixes"' "with the entry out, a kept game is not sent to install Game fixes: the agent keeps it"
+rowset '[]' "[\"$GRKEY\"]" false
+check 'has "$(grow "Fake Row")" "| Turn Keep on to have it installed. |" && ! has "$(grow "Fake Row")" "Game fixes"' "with the entry out, a game whose Keep is off is told to turn Keep on, not to install Game fixes"
 # Where NotProton's row cannot load the fix, the agent does not take the game up (Agent.adoptFound):
 # an older build says why, and a fix beside the game is not followed after an update.
 rowset '[]' '[]' true
@@ -1670,7 +1704,7 @@ rm -f "$GR/OLD"
 rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
 check 'has "$(grow "Fake Row")" "Fake Row | Installed | no line | no button | Keep on | menu Install Again | menu Remove Fix… | in All, Fixed, All fixes"' "installed and kept, nothing more is said, and the context menu puts it in again or takes it out"
 touch "$GR/OLD"
-check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | MacGameFix puts the newer fix in by itself, with the game closed. |"' "an older build of a fix that goes in by itself reads Newer fix ready, not install to update"
+check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | The newer fix goes in by itself with the game closed, at times after Steam quits. |"' "an older build of a fix that goes in by itself reads Newer fix ready, not install to update"
 rm -f "$GR/OLD" "$GR/row.marker"
 /bin/bash "$SUPPORT/MacGameFix/catalog/current/install-fake.sh" "$GH" >/dev/null 2>&1
 check '[ "$(grow "Fake Hand")" = "Fake Hand | Installed | no line | button Install Again… | hand: You install this one yourself: It works for minutes. | Remove Fix…: The test'"'"'s own folder stays. | in All, Fixed, All fixes" ]' "installed by hand, it can be installed again and removed, and the removal says what stays"

@@ -582,13 +582,16 @@ enum Agent {
     /// Improvements › NotProton plugins, but one installed from the window only, from Games, and
     /// one whose Keep the person turned off, by turning it on again. "Install it from MacGameFix's
     /// Games tab" was said of every game until then, and Games has no Install for most of them.
+    /// A game whose Keep is off is told to turn it on whatever its fix: from 2.1.1 installing
+    /// Game fixes leaves such a game out (Model.gameFixes), so "Game fixes installs it" is not
+    /// true of it. Until then only a fix NotProton's Game fix row loads was.
     enum Hint: CaseIterable {
         case crossOver, byHand, keepOff, gameFixes
 
         static func of(_ hit: Hit, declined: Bool) -> Hint {
             if hit.crossOver { return .crossOver }
             if hit.game.byHand != nil { return .byHand }
-            return declined && adoptable(hit) ? .keepOff : .gameFixes
+            return declined ? .keepOff : .gameFixes
         }
 
         /// After a CrossOver notice, unless the person turned the tab on.
@@ -908,14 +911,17 @@ enum Agent {
                                              message: "The fix is installed by NotProton's Game fix row; MacGameFix keeps it "
                                                  + "after updates.", failed: false))
                 }
-            } else if !on && one.ran {
+            } else if one.ran && (!on || fresh.keepDeclined.contains(one.key)) {
                 // The entry was removed while this fix went in, and the window took out the fixes of
                 // the games it had found: this one goes out too, as the removal takes them out.
+                // Likewise a game whose Keep the person switched off while this fix went in: the
+                // window found nothing to take out then (Model.setKeepSwitch), and from 2.1.1 off
+                // means the game is left out (the review of 2026-12-14).
                 _ = await Fixer.run(one.game, folder: URL(fileURLWithPath: one.kept.folder), prefixes: one.kept.prefixes,
                                     catalog: dir, ["--restore"]) { _ in }
             }
-            // A game whose Keep the user turned off meanwhile, or that was moved to CrossOver, is not
-            // kept, and its fix stays, as turning Keep off leaves it.
+            // A game moved to CrossOver meanwhile is not kept, and its fix stays: Install in the
+            // CrossOver tab takes it out. So does a fix that was in place already (nothing ran).
         }
         if added {
             fresh.save()

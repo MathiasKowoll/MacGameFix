@@ -66,10 +66,12 @@ every game in such a library counted as CrossOver's.
   Improvements › NotProton plugins. Nothing goes beside the game: a fix in a
   folder both Steams share would also load under NotProton, beside the plugin.
   A fix an earlier MacGameFix put beside such a game is moved into the
-  plugins, and *Goes into* says what moves it: Game fixes while that entry is
-  not installed; with it installed, the agent by itself; for a game whose Keep
+  plugins, and *Goes into* says what moves it: for a kept game, the agent by
+  itself, with the entry or without it; for another, Game fixes while that
+  entry is not installed, and with it installed, the agent by itself; for a game whose Keep
   you turned off, nothing until you turn Keep on again (the agent leaves such a
-  game alone, and so does Game fixes when the plugins are updated). Where
+  game alone, and so does Game fixes, however it is installed: from 2.1.1,
+  installing the entry again no longer turns a game's Keep back on). Where
   NotProton's plugins cannot load the fix (a game set to a FEX tool, or whose
   prefix NotProton does not keep), it stays beside the game and the agent
   does not take the game up, saying why once; a game kept already stays kept,
@@ -126,17 +128,47 @@ cannot be done here.
   have their own button."
 - **A fix that goes in by itself** has no button. Under its state a line says
   what comes next, from the Game fixes entry, the agent and the game's Keep, and
-  it changes as soon as Keep is checked or unchecked: install Game fixes; turn
-  the agent on; "MacGameFix puts it in by itself, with the game closed." for a
-  kept game; "Goes in by itself once Steam and NotProton are closed." for one
-  the agent takes up by itself; "Turn Keep on to have it installed." for one
-  whose Keep you turned off, whether the agent runs or not; "NotProton's
+  it changes as soon as Keep is switched on or off. A missing entry or agent is
+  said once, by the sentence beside Scan; the row says only what it waits for:
+  "Goes in once Game fixes is installed." or "Goes in once Run from the menu
+  bar is on.", in grey. Then "Goes in by itself with the game closed, at times
+  after Steam quits." for a kept game and for one the agent takes up by itself
+  alike; "Turn Keep on to have it installed." for one whose Keep you turned off,
+  whether the agent or the entry is there or not; "Only Keep installs this
+  one: turn it on." for a fix that does not go into NotProton's plugins
+  (Cyberpunk 2077's app, F1 25's and Red Dead Redemption 2's prefix, Need for
+  Speed Unbound's folder) found after Game fixes went in; "NotProton's
   plugins cannot load this fix here: …" for one the agent leaves alone for that
   reason; "After a game update it is not put back." for one installed and not
-  kept. Keep is looked at before the agent, so "Turn on Run from the menu
-  bar…" shows only where turning the agent on would install something. An
+  kept. Keep is looked at before the agent, so a game whose Keep is off is not
+  told to turn the agent on or to install Game fixes. An
   older build reads *Newer fix ready*, and the notice above the tabs never
   names a fix installed from the window only: its row's *Update* offers it.
+- **Keep is a switch** in Games (2.1.1; the CrossOver tab keeps its checkbox).
+  It reads on for every game MacGameFix takes up: a game kept already, and,
+  with the Game fixes entry installed and the agent on, a game the agent takes
+  up at its next pass (the same conditions as the agent's). It reads off where
+  you turned it off, where the row is blocked, and where the agent or the
+  entry is missing. Turning it on keeps the game. Turning it off a game whose
+  fix is in place asks once, as *Remove Fix…* does ("Remove the fix?", or
+  *Quit Steam and Remove* where Steam has to quit first), and takes the fix
+  out; Cancel, or a removal refused because a game is running, leaves it on.
+  With nothing in place it just turns off, and stays off: neither the agent
+  nor Game fixes takes the game up, until you turn it on again or choose
+  *Install Now*. Turned off while the agent installs the game's fix, it is
+  taken out again once it is in. There is no longer a way, in Games, to stop keeping a fix and
+  leave it installed. Its tooltip says what turning it on or off does for that
+  game. Known gaps:
+  - The menu bar counts only the games kept already ("Keeping N fixes
+    applied"). Right after Game fixes goes in, Games shows more switches on
+    than the menu counts, until the agent's next pass keeps those games.
+  - The four fixes that do not go into NotProton's plugins (Cyberpunk 2077,
+    F1 25, Need for Speed Unbound, Red Dead Redemption 2) read off when Steam
+    installs the game after Game fixes went in: turn them on by hand, as in
+    2.1.0.
+  - A kept game that is blocked, or waits for a recipe, with something of an
+    earlier fix left in place, turns off with no alert, and what is in place
+    stays.
 - **A fix installed from the window only** has its own button (see below).
 - **A game waiting for its first start** says "Start the game once from Steam
   for macOS with NotProton, then Scan again." in orange; the window looks again
