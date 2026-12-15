@@ -20,9 +20,10 @@ Quit a game before installing or removing its fix.
 The window has four tabs, and a fifth once the Wine modules are in a CrossOver:
 **Games**, the fixes above, in a table: each game's symptom, what its fix requires, its state, *Keep*
 and where a fix that writes registry keys goes, shown *All* (every supported game on this Mac),
-*Fixed*, *Not fixed*, or *All fixes*, which adds the fixes for games that are not on this Mac; under
-the table, **It Works…** and **Works Without the Fix…** report a game you played, one selected at a
-time (see [Reporting a problem](reporting.md));
+*Fixed*, *Not fixed*, or *All fixes*, which adds the fixes for games that are not on this Mac, and
+a *Search games* field beside the filter narrows them by name; each row's **⋯** menu, and its right
+click, has **It Works…** and **Works Without the Fix…** to report a game you played (see
+[Reporting a problem](reporting.md));
 **Improvements**, the one part that changes CrossOver
 itself (kept up for CrossOver Preview 27 alone from 2026-12-08; the other fixes for CrossOver go
 beside a game, and under NotProton a game gets the controllers from NotProton's plugins),
@@ -117,9 +118,21 @@ each NotProton row says what happens next, and the colour says whose turn it
 is: green is done, grey is MacGameFix doing it or waiting, orange is yours, red
 cannot be done here.
 
-- **Any row can be selected**, so *It Works…*, *Works Without the Fix…*,
-  *Prefix* and FH6's *Diagnostics* work for every game. Games has no *Select
-  All*, *Install Selected* or *Remove Selected*; the CrossOver tab keeps them.
+- **Each row has a ⋯ menu** beside its state (2.1.1, from eliamarinen's PR 354),
+  and a right click on the row opens the same menu: *Install Now*, *Install
+  Again* and *Remove Fix…* where they apply, *Run a Program in This Game's
+  Prefix…* for a game with a prefix, *It Works…* and *Works Without the Fix…*,
+  greyed where the row cannot report, and *FH6 Diagnostics* for Forza Horizon 6.
+  Nothing has to be selected first. Until 2.1.1 the reports, *Prefix* and FH6's
+  *Diagnostics* were under the table, for the one selected game; the CrossOver
+  tab keeps them there. Games has no *Select All*, *Install Selected* or
+  *Remove Selected*; the CrossOver tab keeps them.
+- **Search games**, beside the filter, shows the games whose name has what is
+  typed, under the filter chosen. The rows and the count under the table follow
+  it. With no row left, the list says why and offers *Show All Games*, which
+  sets the filter back to All (All fixes when every game here plays without its
+  fix), clears the search and turns *Needs you* off. It shows
+  only when that brings a game back.
 - **The sentence beside Scan** says how the fixes go in: without the Game fixes
   entry, "Install Game fixes, in Improvements, and most fixes go in by
   themselves." with *Open Improvements*; with the agent off, "Turn on Run from
@@ -524,11 +537,11 @@ but not while an installer holds the install lock. When it goes from in place
 to "broken" or an older build it posts one notification, titled with the game:
 "Its fix needs installing again: <the installer's reason>." The menu bar then
 has *Needs you: <game>…*, which opens the window on the games that need you
-(`--review`; the toggle *Only the games that need you*, which goes off by itself
+(`--review`; the toggle *Needs you*, which goes off by itself
 once no game is left to review), until the agent sees it in place again. The line
 is left out while the game's folder is not there, and *Look at the Games Now*
 works for such a fix even with no game kept. *Remove Fix…*,
-in the row's context menu, takes it out after saying what stays behind, which
+in the row's ⋯ menu or its context menu, takes it out after saying what stays behind, which
 the installer's `# MGVF-BY-HAND-REMOVE: <sentence>` line gives (`byHandRemove`).
 Such a fix is never offered *Install with Steam Open*: FC 27's installer
 refuses with Steam open when it has to change the launch options. A first

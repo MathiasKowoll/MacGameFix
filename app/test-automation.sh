@@ -1638,6 +1638,11 @@ check '[ "$(grow "Fake Row")" = "Fake Row | Not installed | Goes in once Game fi
 check '[ "$(grow "Fake Hand")" = "Fake Hand | Not installed | no line | button Install… | hand: You install this one yourself: It works for minutes. | in All, Not fixed, All fixes" ]' "a fix installed from the window only has its own Install… and a hand in Keep, with its reason"
 check '[ "$(grow "Fake Needless")" = "Fake Needless | Not needed here | Plays without a fix here. | no button | Keep off | in All fixes" ]' "a game that plays without its fix is listed under All fixes alone, greyed, and says so"
 check 'has "$(grow "Fake Row Prefix")" "Fake Row Prefix | Not installed | orange: Start the game once from Steam for macOS with NotProton, then Scan again. | no line | no button"' "a game waiting for its first start says so in orange, with nothing more"
+# Each row's ⋯ menu, which its right click shares (GameRowMenu, 2.1.1): the reports are there with no
+# selecting first, greyed where 2.1.0's buttons under the table were (FixReport.target on the row).
+gmenu() { grows | grep -F "row menu | $1 |" | head -1; }
+check '[ "$(gmenu "Fake Row")" = "row menu | Fake Row | It Works… (greyed) | Works Without the Fix…" ]' "a fix that is not installed has Works Without the Fix… in its row's ⋯ menu, and It Works… greyed"
+check '[ "$(gmenu "Fake Row Prefix")" = "row menu | Fake Row Prefix | It Works… (greyed) | Works Without the Fix… (greyed)" ]' "a row that cannot be selected, as one waiting for its first start, cannot report, as under the table in 2.1.0"
 rowset '[]' '[]' true
 OUT="$(grows)"
 check 'has "$OUT" "bar | orange: Turn on Run from the menu bar, in Settings, and most fixes go in by themselves. [Open Settings]" && has "$(grow "Fake Row")" "| Goes in once Run from the menu bar is on. | no button | Keep off |"' "with the entry and the agent off, the bar sends the person to Settings, and the row says what it waits for, in grey"
@@ -1691,6 +1696,7 @@ check 'has "$(grow "Fake Row")" "| Turn Keep on to have it installed. |"' "with 
 # Remove Fix… takes a fix that goes in by itself out and turns its Keep off; Install Now puts it
 # back now (the user, 2026-12-13: Games had no way to take PBZ's fix out).
 check 'has "$(grow "Fake Row")" "| menu Install Now |" && ! has "$(grow "Fake Row")" "menu Remove Fix"' "out, with its Keep turned off: Install Now in the menu, and nothing to remove"
+check '[ "$(gmenu "Fake Row")" = "row menu | Fake Row | Install Now | It Works… (greyed) | Works Without the Fix…" ]' "and its ⋯ menu, which its right click shares, has Install Now first, from the same list"
 echo plugin > "$GR/row.marker"
 check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |"' "installed with its Keep turned off, the row says an update is not followed"
 check 'has "$(grow "Fake Row")" "| menu Remove Fix… |" && ! has "$(grow "Fake Row")" "menu Install Now"' "in place, with its Keep turned off: Remove Fix… in the menu, and no Install Now"
@@ -1703,11 +1709,13 @@ check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | Or turn Keep on to
 rm -f "$GR/OLD"
 rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
 check 'has "$(grow "Fake Row")" "Fake Row | Installed | no line | no button | Keep on | menu Install Again | menu Remove Fix… | in All, Fixed, All fixes"' "installed and kept, nothing more is said, and the context menu puts it in again or takes it out"
+check '[ "$(gmenu "Fake Row")" = "row menu | Fake Row | Install Again | Remove Fix… | It Works… | Works Without the Fix… (greyed)" ]' "its ⋯ menu has the same items, then It Works…, and Works Without the Fix… greyed while the fix is in"
 touch "$GR/OLD"
 check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | The newer fix goes in by itself with the game closed, at times after Steam quits. |"' "an older build of a fix that goes in by itself reads Newer fix ready, not install to update"
 rm -f "$GR/OLD" "$GR/row.marker"
 /bin/bash "$SUPPORT/MacGameFix/catalog/current/install-fake.sh" "$GH" >/dev/null 2>&1
 check '[ "$(grow "Fake Hand")" = "Fake Hand | Installed | no line | button Install Again… | hand: You install this one yourself: It works for minutes. | Remove Fix…: The test'"'"'s own folder stays. | in All, Fixed, All fixes" ]' "installed by hand, it can be installed again and removed, and the removal says what stays"
+check '[ "$(gmenu "Fake Hand")" = "row menu | Fake Hand | Remove Fix… | It Works… | Works Without the Fix… (greyed)" ]' "and its ⋯ menu has Remove Fix… and It Works…"
 rm -f "$GH/fixed.marker"
 # What an install or a removal asks about Steam (GameRowWords.steamAsk): a fix installed from the
 # window only is never offered "Install with Steam Open", which its installer refuses.
@@ -1719,6 +1727,12 @@ check '[ "$(sask hand installed install steam-closed game-running -)" = "gameRun
 check '[ "$(sask hand installed remove steam-closed game-running -)" = "gameRunning | OK | Quit it, then Steam, and remove the fix again." ]' "and from Remove Fix… it says to remove it again, not to install"
 check '[ "$(sask hand installed remove steam-open no-game -)" = "quitOrCancel | Quit Steam and Remove | Cancel" ]' "removing it with Steam open quits Steam first"
 check '[ "$(sask auto absent install steam-open no-game -)" = "three | Quit Steam and Install | Install with Steam Open | Cancel" ] && [ "$(sask auto absent install steam-open game-running -)" = "runningInstall | Install | Cancel" ]' "a fix that goes in by itself keeps its three answers"
+# A game with a Steam Play prefix has the prefix's item in its ⋯ menu, before the reports. Only a
+# fix that needs a prefix reads it (Fake Row Prefix's), once its appmanifest names the game's appid.
+printf '"AppState"\n{\n\t"appid"\t\t"4848"\n\t"name"\t\t"Fake Row Prefix"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Row Prefix"\n\t"buildid"\t\t"1"\n}\n' > "$SUPPORT/Steam/steamapps/appmanifest_4848.acf"
+mkdir -p "$SUPPORT/Steam/steamapps/compatdata/4848/pfx"; touch "$SUPPORT/Steam/steamapps/compatdata/4848/pfx/user.reg"
+check 'has "$(gmenu "Fake Row Prefix")" "| Run a Program in This Game'"'"'s Prefix… | It Works…"' "a game with a Steam Play prefix has Run a Program in This Game's Prefix… in its ⋯ menu"
+rm -rf "$SUPPORT/Steam/steamapps/compatdata/4848" "$SUPPORT/Steam/steamapps/appmanifest_4848.acf"
 rm -rf "$GR" "$GH" "$GN" "$GP" "$AGENTPLIST" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
 printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 
@@ -1832,7 +1846,7 @@ check 'has "$M" "needs you | Needs you: Fake Hand Word… | Its fix needs instal
 check '! has "$(agent)" "Fake Hand Word" && has "$(menu)" "Needs you: Fake Hand Word…"' "it is said once, and the menu keeps saying it"
 check 'has "$(menu)" "look now | on" && has "$(handset "[]"; menu)" "look now | off"' "Look at the Games Now is there for a fix installed by hand alone, with no game kept"
 handset "[{\"name\":\"Fake Hand Word\",\"folder\":\"$HW\"}]"
-check '[ "$("$BIN" --games-rows --review 2>&1 | grep "^review |")" = "review | Only the games that need you (1) | on | Fake Hand Word" ]' "opened from Needs you, the window lists that game alone, with the toggle on"
+check '[ "$("$BIN" --games-rows --review 2>&1 | grep "^review |")" = "review | Needs you (1) | on | Fake Hand Word" ]' "opened from Needs you, the window lists that game alone, with the toggle on"
 # Its folder gone (the game uninstalled, or its disk away): the menu leaves it out, and says it
 # again, with no second notification, once the folder is back.
 mv "$HW" "$HW.away"
