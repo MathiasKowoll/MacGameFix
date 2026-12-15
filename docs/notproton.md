@@ -447,7 +447,7 @@ And one is the place every NotProton game's fix is installed from:
   beside the game, its one way.
   A game in such a library whose fix goes beside the game can be moved to
   CrossOver instead, game by game (Play in CrossOver Instead, in Games): it
-  leaves Game fixes and the agent, and Install in the CrossOver tab puts its
+  leaves Game fixes and the agent, and Install Selected in the CrossOver tab puts its
   fix beside the game and takes the plugin out (see
   [NotProton or CrossOver](app.md#notproton-or-crossover-where-a-game-is-played)).
 

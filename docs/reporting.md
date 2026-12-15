@@ -49,8 +49,10 @@
   but one that holds the game or that the fix went into. A game is verified from what was played, not
   from what should work.
 - **A game works without its fix**, on a newer Game Porting Toolkit or CrossOver. Remove the fix first
-  (**Remove Fix…** in the row's **⋯** menu or its right-click menu in **Games**, or **Remove Selected**
-  in the **CrossOver** tab), play the moment it was for and close the game. Then choose **Works Without
+  (**Remove Fix…** in the row's **⋯** menu or its right-click menu in **Games**, or turn its **Keep**
+  off there; **Remove Selected** in the **CrossOver** tab), play the moment it was for and close the game.
+  Each of them also stops keeping the game, so MacGameFix does not put the fix back while you play
+  (until MacGameFix 2.1.1, **Remove Selected** did not, and the agent put the fix back at its next look). Then choose **Works Without
   the Fix…** in the same menu, now that the row says *Not installed* (in the **CrossOver** tab, and in
   MacGameFix 2.1.0, select the game and click **Works Without the Fix…** under the table). It saves the
   same report and opens the form with the game and the versions filled in, and the Game Porting Toolkit

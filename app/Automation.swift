@@ -31,13 +31,18 @@ struct KeptGame: Codable, Hashable {
     var folder: String
     /// The prefixes chosen for a title that writes registry keys.
     var prefixes: [String] = []
+    /// When the person turned Keep on in the window (Model.setKept), nil for a game the agent took
+    /// up (adoptFound) or one kept before 2.1.1. The kept loop looks at a game it last looked at
+    /// before this, as at a new build (2.1.1): until then a game whose fix was removed and kept
+    /// again waited for the next change or `recheck`, up to six hours (the review of PR 3).
+    var since: Date?
     var key: String { gameKey(URL(fileURLWithPath: folder), name) }
 
-    init(name: String, folder: String, prefixes: [String] = []) {
-        self.name = name; self.folder = folder; self.prefixes = prefixes
+    init(name: String, folder: String, prefixes: [String] = [], since: Date? = nil) {
+        self.name = name; self.folder = folder; self.prefixes = prefixes; self.since = since
     }
 
-    private enum CodingKeys: String, CodingKey { case name, folder, prefixes, prefix }
+    private enum CodingKeys: String, CodingKey { case name, folder, prefixes, prefix, since }
 
     // Before 1.5.1 a game had one prefix, written as "prefix".
     init(from decoder: Decoder) throws {
@@ -46,6 +51,7 @@ struct KeptGame: Codable, Hashable {
         folder = try c.decode(String.self, forKey: .folder)
         prefixes = try c.decodeIfPresent([String].self, forKey: .prefixes)
             ?? (try c.decodeIfPresent(String.self, forKey: .prefix)).map { [$0] } ?? []
+        since = try c.decodeIfPresent(Date.self, forKey: .since)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -53,6 +59,7 @@ struct KeptGame: Codable, Hashable {
         try c.encode(name, forKey: .name)
         try c.encode(folder, forKey: .folder)
         if !prefixes.isEmpty { try c.encode(prefixes, forKey: .prefixes) }
+        if let since { try c.encode(since, forKey: .since) }
     }
 }
 
@@ -556,7 +563,8 @@ enum Agent {
             if let steam = SteamApp.of(folder: hit.folder), !steam.settled { continue }
             if hit.game.needsPrefix && hit.chosen.isEmpty { continue }
             let word = await Fixer.status(hit.game, folder: hit.folder, prefixes: hit.chosen.map(\.path.path), catalog: dir)
-            let name = hit.game.name, hint = Hint.of(hit, declined: declined.contains(hit.key))
+            let name = hit.game.name, hint = Hint.of(hit, declined: declined.contains(hit.key),
+                                                          entry: settings.gameFixes == true)
             if word == .outdated, !behind.contains(where: { $0.name == name }) { behind.append((name, hint)) }
             if word == .absent, !known.contains(name), !added.contains(where: { $0.name == name }) { added.append((name, hint)) }
         }
@@ -585,13 +593,17 @@ enum Agent {
     /// A game whose Keep is off is told to turn it on whatever its fix: from 2.1.1 installing
     /// Game fixes leaves such a game out (Model.gameFixes), so "Game fixes installs it" is not
     /// true of it. Until then only a fix NotProton's Game fix row loads was.
+    /// With the entry installed (`entry`), a fix NotProton's plugins do not load (not adoptable,
+    /// Cyberpunk 2077's among them) is told to turn Keep on too (2.1.1): Game
+    /// fixes installed the fixes of the games found when it went in, and installs nothing for a game
+    /// Steam installs later; only Keep does.
     enum Hint: CaseIterable {
         case crossOver, byHand, keepOff, gameFixes
 
-        static func of(_ hit: Hit, declined: Bool) -> Hint {
+        static func of(_ hit: Hit, declined: Bool, entry: Bool) -> Hint {
             if hit.crossOver { return .crossOver }
             if hit.game.byHand != nil { return .byHand }
-            return declined ? .keepOff : .gameFixes
+            return declined || (entry && !adoptable(hit)) ? .keepOff : .gameFixes
         }
 
         /// After a CrossOver notice, unless the person turned the tab on.
@@ -886,7 +898,7 @@ enum Agent {
         var added = false, taken = false
         for one in adopted {
             // A game moved to CrossOver while its fix went in is not kept: its NotProton plugin stays
-            // until Install in the CrossOver tab puts the fix beside the game, which takes it out.
+            // until Install Selected in the CrossOver tab puts the fix beside the game, which takes it out.
             if on && !fresh.keepDeclined.contains(one.key) && !fresh.crossOverGames.contains(one.key) {
                 if !fresh.kept.contains(where: { $0.key == one.key }) {
                     fresh.kept.append(one.kept)
@@ -1015,7 +1027,9 @@ enum Agent {
             if let steam, !steam.settled { continue } // Steam is still writing the game.
             let build = steam?.buildid ?? ""
             let catalog = manifest?.version ?? 0
+            // Kept again in the window since the last look (KeptGame.since): looked at as a change is.
             let changed = memory.build != build || memory.catalog != catalog || memory.notproton != notproton
+                || kept.since.map { memory.checked < $0 } == true
             guard changed || everything || now.timeIntervalSince(memory.checked) > recheck else { continue }
             if isRunning(game) { continue } // Looked at again once it is closed.
             // Told it waits for Steam or NotProton to close (below): not asked again while they stay
