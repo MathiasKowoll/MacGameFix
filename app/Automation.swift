@@ -911,14 +911,17 @@ enum Agent {
                                              message: "The fix is installed by NotProton's Game fix row; MacGameFix keeps it "
                                                  + "after updates.", failed: false))
                 }
-            } else if !on && one.ran {
+            } else if one.ran && (!on || fresh.keepDeclined.contains(one.key)) {
                 // The entry was removed while this fix went in, and the window took out the fixes of
                 // the games it had found: this one goes out too, as the removal takes them out.
+                // Likewise a game whose Keep the person switched off while this fix went in: the
+                // window found nothing to take out then (Model.setKeepSwitch), and from 2.1.1 off
+                // means the game is left out (the review of 2026-12-14).
                 _ = await Fixer.run(one.game, folder: URL(fileURLWithPath: one.kept.folder), prefixes: one.kept.prefixes,
                                     catalog: dir, ["--restore"]) { _ in }
             }
-            // A game whose Keep the user turned off meanwhile, or that was moved to CrossOver, is not
-            // kept, and its fix stays, as turning Keep off leaves it.
+            // A game moved to CrossOver meanwhile is not kept, and its fix stays: Install in the
+            // CrossOver tab takes it out. So does a fix that was in place already (nothing ran).
         }
         if added {
             fresh.save()

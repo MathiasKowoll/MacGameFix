@@ -66,8 +66,9 @@ every game in such a library counted as CrossOver's.
   Improvements › NotProton plugins. Nothing goes beside the game: a fix in a
   folder both Steams share would also load under NotProton, beside the plugin.
   A fix an earlier MacGameFix put beside such a game is moved into the
-  plugins, and *Goes into* says what moves it: Game fixes while that entry is
-  not installed; with it installed, the agent by itself; for a game whose Keep
+  plugins, and *Goes into* says what moves it: for a kept game, the agent by
+  itself, with the entry or without it; for another, Game fixes while that
+  entry is not installed, and with it installed, the agent by itself; for a game whose Keep
   you turned off, nothing until you turn Keep on again (the agent leaves such a
   game alone, and so does Game fixes, however it is installed: from 2.1.1,
   installing the entry again no longer turns a game's Keep back on). Where
@@ -154,7 +155,8 @@ cannot be done here.
   out; Cancel, or a removal refused because a game is running, leaves it on.
   With nothing in place it just turns off, and stays off: neither the agent
   nor Game fixes takes the game up, until you turn it on again or choose
-  *Install Now*. There is no longer a way, in Games, to stop keeping a fix and
+  *Install Now*. Turned off while the agent installs the game's fix, it is
+  taken out again once it is in. There is no longer a way, in Games, to stop keeping a fix and
   leave it installed. Its tooltip says what turning it on or off does for that
   game. Known gaps:
   - The menu bar counts only the games kept already ("Keeping N fixes

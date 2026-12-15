@@ -837,6 +837,9 @@ json.dump(d, open(sys.argv[1], "w"))
 PY
 "$BIN" --make-catalog "$T/release2" --key "$T/test.key" --from "$T/res2" >/dev/null
 check '/usr/bin/grep -q "Fake Game, F.G. 2, runs its movies" "$T/release2/catalog.json"' "a release's catalog carries what it brings, under its signature"
+# A game's key as the app makes it (gameKey): its folder with symlinks resolved, which Foundation
+# writes without /private when that is the same place.
+fkey() { local p; p="$(cd "$1" && pwd -P)"; case "$p" in /private/*) [ -e "${p#/private}" ] && p="${p#/private}" ;; esac; printf '%s|%s' "$p" "$2"; }
 due() { /usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1])); d["lastUpdateCheck"] = -1e9; json.dump(d, open(sys.argv[1], "w"))
@@ -1148,6 +1151,15 @@ check 'out="$("$BIN" --updates-report 2>&1)"; has "$out" "games | A newer fix is
 rm -rf "$HANDGAME"
 due
 check '[ -z "$(thirdagent)" ]' "said once for a catalog"
+# A game whose Keep the person turned off is told to turn it on, whatever its fix (2.1.1, Hint.of):
+# Fake Game's fix is not one NotProton's Game fix row loads, and installing Game fixes leaves it out.
+/usr/bin/python3 - "$SUPPORT/MacGameFix/agent-state.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d["gamesCatalog"] = 4000000005; json.dump(d, open(sys.argv[1], "w"))
+PY
+printf '{"kept":[],"updates":true,"askFirst":false,"keepDeclined":["%s"]}' "$(fkey "$GAME" "Fake Game")" > "$SUPPORT/MacGameFix/automatic.json"; due
+out="$(thirdagent)"
+check 'has "$out" "A newer fix is ready for: Fake Game. Turn Keep on for the game in MacGameFix'"'"'s Games tab, and MacGameFix installs it." && ! has "$out" "Game fixes, in MacGameFix" && [ "$(cat "$GAME/fixed.marker")" = 2 ]' "a game whose Keep is off is told to turn it on, also one whose fix NotProton's plugins do not load, and nothing is installed"
 # A fix being tested is named only while the testing switch is on: Fake Trial is the same folder's.
 printf '{"kept":[],"updates":false,"testingFixes":true}' > "$SUPPORT/MacGameFix/automatic.json"
 check 'has "$("$BIN" --updates-report 2>&1)" "games | A newer fix is ready for: Fake Game, Fake Trial."' "with the testing switch on, a fix being tested that is behind is named too"
@@ -1489,9 +1501,6 @@ printf '{"kept":[],"updates":false,"modulesUpdates":false,"gameFixes":false}' > 
 OUT="$(games)"
 check 'L="$(printf "%s\n" "$OUT" | grep -F "Fake Row |")"; has "$L" "| library shared with CrossOver, can move there" && ! has "$L" "played in CrossOver"' "a game in a library both Steams list is NotProton's, and can move to CrossOver"
 check 'has "$(printf "%s\n" "$OUT" | grep -F "Fake Row Prefix |")" "played in CrossOver, works only with NotProton"' "a game only a bottle's Steam sees is CrossOver's, and its fix in a prefix works only with NotProton"
-# A game's key as the app makes it (gameKey): its folder with symlinks resolved, which Foundation
-# writes without /private when that is the same place.
-fkey() { local p; p="$(cd "$1" && pwd -P)"; case "$p" in /private/*) [ -e "${p#/private}" ] && p="${p#/private}" ;; esac; printf '%s|%s' "$p" "$2"; }
 CXKEY="$(fkey "$FR4" "Fake Row")"
 cxsettings() { # kept games (JSON), the games moved to CrossOver, more settings (",..." JSON)
   printf '{"kept":%s,"updates":false,"modulesUpdates":false,"gameFixes":true,"crossOverGames":%s%s}' "$1" "$2" "${3:-}" > "$SUPPORT/MacGameFix/automatic.json"
@@ -1647,6 +1656,14 @@ check 'has "$OUT" "bar | Most fixes go in by themselves. The few that need you h
 check 'has "$(grow "Fake Row")" "| no button | Keep on (agent) |"' "with the entry and the agent on, a game the agent takes up reads Keep on before it is kept"
 check 'has "$(grow "Fake Needless")" "| Keep off |"' "a game whose fix NotProton's plugins do not load reads Keep off: the agent does not take it up"
 check 'has "$(grow "Fake Row Prefix")" "| Keep off |"' "a game waiting for its first start reads Keep off: the agent does not take it up yet"
+# A fix the agent does not take up by itself (no plugin way, as Cyberpunk 2077's app): only Keep
+# installs it, and it reads off until the person turns it on.
+FGMARK="$(cat "$GAME/fixed.marker" 2>/dev/null || true)"; rm -f "$GAME/fixed.marker"
+check 'L="$(grow "Fake Game")"; has "$L" "| Only Keep installs this one: turn it on. |" && has "$L" "| Keep off |"' "with the entry and the agent on, a fix only Keep installs says so, and reads Keep off"
+rowset '[]' "[\"$(fkey "$GAME" "Fake Game")\"]" true
+check 'L="$(grow "Fake Game")"; has "$L" "| Turn Keep on to have it installed. |" && has "$L" "| Keep off |"' "turned off by the person, it says to turn Keep on"
+rowset '[]' '[]' true
+if [ -n "$FGMARK" ]; then echo "$FGMARK" > "$GAME/fixed.marker"; fi
 rowset '[]' "[\"$GRKEY\"]" true
 check 'has "$(grow "Fake Row")" "| no button | Keep off |"' "a game whose Keep the person turned off reads off, with the entry and the agent on"
 rowset '[]' '[]' false
