@@ -907,6 +907,43 @@ being flushed while the USER lock is held.
 The same code is in Wine 11.0 and 11.17 as CrossOver ships them; `win32u.so` is built for
 41303 alone.
 
+## Two audio streams at an output that does not run at 48 kHz
+
+`0045` (wine-11.23, `winecoreaudio.so`, both sides) counts the device's buffer frame size at
+the device's own rate.
+
+- **What it is:** `unix_create_stream` turned the stream's period into frames at the
+  stream's rate, clamped them against `kAudioDevicePropertyBufferFrameSizeRange` and wrote
+  them as `kAudioDevicePropertyBufferFrameSize`. The device counts both in frames at its own
+  nominal rate, and `unix_get_device_period` reads the size back with that rate. mmdevapi
+  gives every shared stream the device's period (`adjust_timing`), so with an output at
+  44.1 kHz and a game's streams at 48 kHz each new stream made the device's period longer:
+  512 frames are 116100, written back as 557; the next stream read 126304 and wrote 606.
+  CrossOver Preview 20261006 and later have this code; CrossOver 26.3 gave every stream
+  10 ms and never wrote the size.
+- **Who it stopped:** Horizon Forbidden West and Days Gone crackle when the Mac's output is
+  not at 48 kHz (MacGameFix issue 359). The game's spatial stream had 557 frames a period and
+  its stereo stream 606, and the game filled the spatial one once every period of the other:
+  44,119 frames a second where 48,000 are played, the rest silence. Reproduced on 2026-12-15
+  with a MacBook Pro's speakers at 44,100 Hz, NotProton's 41428 Rosetta tool: the main menu
+  crackles; at 48,000 Hz it is clean.
+- **With `0045`:** the device's frames come from the period at the device's rate, so a
+  stream that asks for the device's period writes back the size it read, and every shared
+  stream gets the same period, as on Windows, where the shared streams of one endpoint run
+  at the engine's period. A period outside the range becomes the nearest one the device
+  takes, and the stream's frames follow it. The stream's frames stay at its own rate and its
+  period is their length.
+- **Checked:** `tests/coreaudio-period/run.sh` (run with `/bin/bash`) takes
+  `period_at_device_rate` out of the patch and `muldiv` out of the CrossOver sources, and
+  makes streams of 44.1, 48 and 96 kHz on devices of 22.05, 44.1, 48 and 96 kHz, with
+  ranges that clamp, as mmdevapi makes them: the device's size stays as the first stream left
+  it, every stream is asked for one period, two streams' periods differ by less than a frame,
+  and each stream gets its rate in frames a second. The arithmetic before `0045` must fail it
+  on a 44.1 kHz device, with the issue's numbers (116100 and 126304, 557 and 606 frames).
+- **Where it reaches a game:** a CrossOver Preview app with the controllers' improvement
+  gets `winecoreaudio.so` with it. NotProton's 41428 runner keeps CodeWeavers'
+  `winecoreaudio.so` (`LEAVE` in `engine-modules.sh`), so nothing carries `0045` there yet.
+
 ## Measured
 
 Measured on 2026-10-18 on CrossOver Preview 27.0.0.41069, in a NotProton runner,
