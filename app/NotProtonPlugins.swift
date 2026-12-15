@@ -322,11 +322,14 @@ enum NotProtonPlugins {
     ///   (VARIANT=audio-rate engine/build.sh: mgf-winecoreaudio-41428-x86_64.so and
     ///   -aarch64.so), laid over lib/wine of the 41428 runners alone (its "build" lines; the
     ///   26.3 runner and older Previews are never touched). One variant holds both files:
-    ///   NotProton lays each where the runner has its folder, and the Rosetta and FEX tools of
-    ///   the ARM64 runner share one runner build, so they share one copy of it. It exports and
-    ///   imports what CodeWeavers' file does, binds each CoreAudio call the controls library
-    ///   takes once, and has no "/tmp/macgamefix-", so with both rows on the controls still take
-    ///   its calls (engine/tests/audio-rate-variant). The row brings nothing else, so it needs no
+    ///   NotProton lays each where the runner has its folder, in a copy of the runner for each
+    ///   set of variants a game has on: on the FEX tool one with the controls' winedevice.exe
+    ///   (mgf-controls-fex) as well, on the Rosetta tool another with this one alone. A copy is
+    ///   made once, so what FH5's and FH6's prefix way put into the runner later goes into each
+    ///   copy too (fixes/np-runner-copies.sh). The file exports and imports what CodeWeavers'
+    ///   does, binds each CoreAudio call the controls library takes once, and has no
+    ///   "/tmp/macgamefix-", so with both rows on the controls still take its calls
+    ///   (engine/tests/audio-rate-variant). The row brings nothing else, so it needs no
     ///   plugin host. MacGameFix switches it on for every Steam game on a 41428 tool
     ///   (RowsByGame.everyGame), the user's decision of 2026-12-15. Not played with yet.
     /// - Shaders kept whole: ShaderCache.swift's work, done by the game as it starts (mgf-shaders.c):
@@ -883,6 +886,9 @@ enum NotProtonPlugins {
                 list.waiting[p.id] = nil
                 list.versions[p.id] = nil
                 said.append("\(p.name) row: deleted from NotProton's plugins, left out until it is installed again")
+                // NotProton deletes the row's file alone, never a variant (Plugins.swift): the
+                // row's goes with it, or NotProton's variant picker would still offer it.
+                if let c = p.companion { said += removeVariant(c, name: p.name) }
                 continue
             }
             if let library = p.library {

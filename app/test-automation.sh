@@ -2368,6 +2368,13 @@ check '[ ! -e "$NPA" ] && [ ! -e "$NPAV" ] && has "$("$BIN" --plugins-report)" "
 sed -i '' 's/has no variant here/has no variant for this tool/' "$CT/notproton-a/run"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
 check 'has "$OUT" "Audio at any output rate row: written" && [ -f "$NPA" ] && [ -f "$NPAV" ] && cmp -s "$NPLIB/mgf-winecoreaudio-41428-x86_64.so" "$NPAF/x86_64-unix/winecoreaudio.so" && cmp -s "$NPLIB/mgf-winecoreaudio-41428-aarch64.so" "$NPAF/aarch64-unix/winecoreaudio.so" && has "$("$BIN" --plugins-report)" "Audio at any output rate: in place"' "and once NotProton can lay it again, the row, its variant and both files come back at the next pass"
+# Deleted in NotProton, which takes the row's file alone and no variant: the variant goes with it,
+# or NotProton's variant picker would still offer it for every game.
+rm -f "$NPA"
+OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
+check 'has "$OUT" "Audio at any output rate row: deleted from NotProton'"'"'s plugins" && has "$OUT" "Audio at any output rate variant: removed" && [ ! -e "$NPAV" ] && [ ! -e "$NPAF" ] && [ ! -e "$NPA" ]' "a row deleted in NotProton takes its variant and its files with it"
+"$BIN" --plugins-install NOTPROTON_MGF_AUDIO_RATE >/dev/null; MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep >/dev/null
+check '[ -f "$NPA" ] && [ -f "$NPAV" ] && cmp -s "$NPLIB/mgf-winecoreaudio-41428-aarch64.so" "$NPAF/aarch64-unix/winecoreaudio.so" && has "$("$BIN" --plugins-report)" "Audio at any output rate: in place"' "and installed again, all of it is back"
 S6=$(cat "$NPH")
 check 'has "$S6" "[NOTPROTON_MGF_SHADERS]" && has "$S6" "label = Shader cache" && has "$S6" "group = MacGameFix / Performance" && has "$S6" "inject = 1" && has "$S6" "requires = Library/Application Support/notproton/plugins/mgf-shaders.dylib" && has "$S6" "improves = 387290 " && has "$S6" "improves = 1057090 " && has "$S6" "improves = 4115450 " && ! /usr/bin/grep -q "^apps" "$NPH" && cmp -s "$NPLIB/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib"' "the shaders row is on every game's page, names Ori and Phantom Blade Zero to NotProton, and loads the library the app carries"
 # The library itself, loaded by a stand-in process on a stand-in cache (MGF_SHADERS_CACHE_DIR and
@@ -2432,9 +2439,11 @@ t = json.load(open(sys.argv[1]))
 n = lambda v: [int(x) for x in v.split(\".\")]
 sys.exit(0 if t[\"schema\"] == 1 and n(t[\"oldest\"]) == [1, 3, 1] and n(t[\"newest\"]) and isinstance(t[\"notes\"], list) else 1)" "$HERE/MacGameFix.app/Contents/Resources/notproton-versions.json"' "the app carries the table of NotProton versions: the first one the plugins are for (1.3.1), the last one tested, and notes"
 # The catalogs ask for MacGameFix 2.1.0, so a 2.0.x app keeps its own, for NotProton 1.3.0 (the user, 2026-12-12).
+# The plugins' asks for 2.1.1 (2026-12-15): Audio at any output rate's variant lays two files, which 2.1.0 does not.
 check '/usr/bin/python3 -c "
 import json, sys
-sys.exit(0 if all(json.load(open(sys.argv[1] + \"/\" + n))[\"minimumApp\"] == \"2.1.0\" for n in (\"catalog.json\", \"modules.json\", \"plugins.json\")) else 1)" "$HERE/MacGameFix.app/Contents/Resources"' "the fixes', modules' and plugins' catalogs ask for MacGameFix 2.1.0, with the NotProton 1.3.1 their plugins need"
+m = lambda n: json.load(open(sys.argv[1] + \"/\" + n))[\"minimumApp\"]
+sys.exit(0 if m(\"catalog.json\") == m(\"modules.json\") == \"2.1.0\" and m(\"plugins.json\") == \"2.1.1\" else 1)" "$HERE/MacGameFix.app/Contents/Resources"' "the fixes' and modules' catalogs ask for MacGameFix 2.1.0, with the NotProton 1.3.1 their plugins need, and the plugins' for 2.1.1"
 NPVT="$T/notproton-versions.json"; export MACGAMEFIX_NOTPROTON_VERSIONS="$NPVT"
 printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
 check '[ "$(npv 1.2.8)" = "NotProton 1.2.8: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.2.7)" = "NotProton 1.2.7: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.2.9.4)" = "NotProton 1.2.9.4: these plugins are for NotProton 1.2.7 and later." ]' "a NotProton at the first version or later reads as one the plugins are for"
@@ -2575,8 +2584,8 @@ by = {p["id"]: p for p in plugins}
 exec(edit)
 json.dump(d, open(out / "notproton-plugins.json", "w"))
 m["version"] = version
-# The built catalog asks for the release's app (2.1.0); this test app has the repository's number.
-m["minimumApp"] = "2.0.0"
+# The built catalog asks for the release's app (2.1.1); this test app has the repository's number.
+m["minimumApp"] = __import__("os").environ.get("PCAT_MIN", "2.0.0")
 m["notes"] = "Shader cache: a test's line."
 m["files"] = {n: hashlib.sha256((out / n).read_bytes()).hexdigest() for n in m["files"]}
 json.dump(m, open(out / "plugins.json", "w"))
@@ -2590,6 +2599,11 @@ check 'has "$OUT" "plugins catalog: $PVER" && has "$OUT" "version | Shader cache
 check 'has "$OUT" "works with | Unreal Engine videos | NotProton 1.3.1 and later; CrossOver 26.3, 27.0.0.41303, and 27.0.0.41428" && has "$OUT" "works with | Video codecs | NotProton 1.3.1 and later; CrossOver 27.0.0.41303 and 27.0.0.41428" && has "$OUT" "works with | Shader cache | NotProton 1.3.1 and later" && has "$OUT" "works with | DualSense controllers | NotProton 1.3.1 and later; CrossOver "' "and which NotProton and CrossOver each build is made for: from the first version of the table where it names no range, and the controls from their checks"
 check 'has "$("$BIN" --updates-report 2>&1)" "plugins | catalog $PVER"' "Settings shows the plugins catalog in use beside the fixes' and the modules'"
 check 'has "$(update "$T/release" --kind plugins --pubkey "$PUB")" "The NotProton plugins are up to date (catalog $PVER)." && [ ! -e "$PCAT" ]' "a release from before the plugins catalog has none: that reads as up to date, not as a failure"
+# One that asks for a newer MacGameFix than this one is refused, and nothing is taken: so a 2.1.0 app
+# keeps its plugins' catalog when the one for 2.1.1 comes (Audio at any output rate's two files).
+PNEXT="$(/usr/bin/python3 -c "import plistlib,sys; v=plistlib.load(open(sys.argv[1],'rb'))['CFBundleShortVersionString'].split('.'); v[-1]=str(int(v[-1])+1); print('.'.join(v))" "$HERE/MacGameFix.app/Contents/Info.plist")"
+PCAT_MIN="$PNEXT" pcatalog pcnext 4300000000 'pass'
+check 'has "$(ptake pcnext)" "need MacGameFix $PNEXT or later" && [ ! -e "$PCAT/current" ] && has "$("$BIN" --plugins-report)" "plugins catalog: $PVER"' "a plugins catalog that asks for a newer MacGameFix is refused, and the one in use stays"
 pcatalog pc1 4300000001 'by["NOTPROTON_MGF_SHADERS"].update(version="1.1.0", changes="Starts faster.", description=by["NOTPROTON_MGF_SHADERS"]["description"] + " Now.")'
 cp -R "$T/pc1.release" "$T/pc1-changed"; printf 'x' >> "$T/pc1-changed/plugins.zip"
 FIXESNOW="$(readlink "$SUPPORT/MacGameFix/catalog/current")"

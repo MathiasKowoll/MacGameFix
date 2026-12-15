@@ -334,15 +334,22 @@ One brings a runner variant and nothing else:
   descriptor names builds `27.0.0.41428` and `27.0.0.41428-fex` alone, so the
   26.3 runner and older Previews never get it. NotProton lays each file where
   the runner has its folder, over a copy of the runner for a game with the row
-  on: an APFS clone, so the copy costs little more than the file it replaces,
-  and the Rosetta and FEX tools of the ARM64 runner share one copy, since they
-  run the same runner build. A game with another variant on as well, such as
-  F1 25's Swofty Launcher window or the controls' `winedevice.exe` on FEX, gets
-  one copy with both; they replace different files and their slots differ, so
-  NotProton takes both. The first start of a game on such a copy runs
+  on: an APFS clone, so the copy costs little more than the file it replaces.
+  NotProton makes one copy for each set of variants a game has on. With the
+  DualSense controllers row on, the games of the FEX tool also have the
+  controls' `winedevice.exe` (`mgf-controls-fex`) and get one copy with both,
+  and the games of the Rosetta tool, where that variant has no side, get
+  another with this one alone; F1 25's Swofty Launcher window makes a third.
+  The variants replace different files and their slots differ, so NotProton
+  takes them together. The first start of a game on such a copy runs
   `wine.inf` again in its prefix, as any change of variant does, and a new
   prefix starts from a template of its own for that copy (about 420 MB, once
-  for each Steam library and tool). The files export and import what
+  for each Steam library and tool). A copy and a template nothing uses any
+  more stay until NotProton takes the runner's build out. A copy is made once
+  from the runner, so a file put into the runner later is not in it: the
+  carriers Forza Horizon 5's and 6's fixes put into the runner when they go
+  into the prefix (`apd12`, `ws2_o`) go into each copy too, and come out with
+  the runner's (`fixes/np-runner-copies.sh`). The files export and import what
   CodeWeavers' do and keep their Unix call table, and they have none of the
   controls' patches, so with both rows on the controls library still takes
   their CoreAudio calls (`engine/tests/audio-rate-variant/run.sh`). The row

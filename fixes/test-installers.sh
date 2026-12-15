@@ -1881,7 +1881,7 @@ cp "$FIX/ws2_32-fh5.dll" "$fnrun/lib/wine/x86_64-windows/ws2_32.dll"; touch "$fn
 printf 'WINE REGISTRY Version 2\n' > "$fnpfx/user.reg"; printf 'WINE REGISTRY Version 2\n' > "$fnpfx/system.reg"
 printf 'fake executable\n' > "$fngame/ForzaHorizon5.exe"
 printf '27.0.0.41303-fex\nCrossOver Preview 20261111 - Rosetta\n' > "$fn/compatdata/1551360/notproton-build"
-for n in install-fh5-fix.sh install-fh5-netfix.sh bottles.sh np-prefix-build.sh pe.pl d3d12-fh5.dll ws2_32-fh5.dll fh5-THIRD-PARTY-LICENCES.md notproton-plugins.sh np-plugin-fh5.conf steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf np-plugin-shared.conf mgf-game-fixes.dll fh5-plugin.dll; do cp "$FIX/$n" "$fnfix/$n"; done
+for n in install-fh5-fix.sh install-fh5-netfix.sh bottles.sh np-prefix-build.sh np-runner-copies.sh pe.pl d3d12-fh5.dll ws2_32-fh5.dll fh5-THIRD-PARTY-LICENCES.md notproton-plugins.sh np-plugin-fh5.conf steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf np-plugin-shared.conf mgf-game-fixes.dll fh5-plugin.dll; do cp "$FIX/$n" "$fnfix/$n"; done
 sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$fnfix/steam-launch-options.pl"
 fnvdf="$fnhome/Library/Application Support/Steam/userdata/1/config/localconfig.vdf"; mkdir -p "$(dirname "$fnvdf")"
 printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"1551360"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"NOTPROTON_ENV_D3DM_VENDOR_ID=4318 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$fnvdf"
@@ -1938,6 +1938,28 @@ mkdir -p "$fntool/../notproton-b"; printf '      split("label description sectio
 rm -rf "$fntool/../notproton-b"; fnrun_with " patch"
 fnp --restore > "$fn/restore.log" 2>&1 && [ "$(fnst)" = absent ] && [ ! -e "$fnconf" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
   && say ok "fh5 in NotProton: restored, the row gone and the launch options as they were" || say FAIL "fh5 NotProton: restore ($(fnst), $(tail -2 "$fn/restore.log" | tr '\n' ' '))"
+# NotProton's copy of the runner for a runner variant (np-runner-copies.sh): with Audio at any
+# output rate every game on a 41428 tool runs from one, made once from the runner. The D3D12
+# carrier and the network fix's aliases go into it with the runner's, and come out with them.
+fncopy="${fnrun%/CrossOver}+mgf-audio-rate@0123456789ab/CrossOver"
+cp -R "${fnrun%/CrossOver}" "${fncopy%/CrossOver}"
+fncw="$fncopy/lib/wine/x86_64-windows"; fncu="$fncopy/lib/wine/x86_64-unix"
+fnp --install > "$fn/copy.log" 2>&1 && [ "$(fnst)" = installed ] \
+  && cmp -s "$fncw/apd12.dll" "$fnrun/lib/wine/x86_64-windows/apd12.dll" && [ "$(readlink "$fncu/apd12.so")" = ../../apple_gptk/wine/x86_64-unix/d3d12.so ] \
+  && cmp -s "$fncw/ws2_o.dll" "$fnrun/lib/wine/x86_64-windows/ws2_o.dll" && [ "$(readlink "$fncu/ws2_o.so")" = ws2_32.so ] \
+  && say ok "fh5 in the prefix: NotProton's copy of the runner for a variant gets the D3D12 carrier and the network fix's aliases too" \
+  || say FAIL "fh5: the runner's copy ($(fnst), $(tail -2 "$fn/copy.log" | tr '\n' ' '))"
+rm -f "$fncu/ws2_o.so"
+[ "$(fnst)" = half ] && fnp --install > /dev/null 2>&1 && [ "$(fnst)" = installed ] && [ "$(readlink "$fncu/ws2_o.so")" = ws2_32.so ] \
+  && say ok "fh5 in the prefix: a copy without one of them reads half, and installing again puts it back" || say FAIL "fh5: a copy missing a piece ($(fnst))"
+fnp --restore > "$fn/copy-restore.log" 2>&1 && [ "$(fnst)" = absent ] && [ ! -e "$fncw/apd12.dll" ] && [ ! -L "$fncu/apd12.so" ] \
+  && [ ! -e "$fncw/ws2_o.dll" ] && [ ! -L "$fncu/ws2_o.so" ] && [ "$(cat "$fnvdf")" = "$fnvdf0" ] \
+  && say ok "fh5 in the prefix: restored, they come out of the copy with the runner's" || say FAIL "fh5: restore of the copy ($(fnst), $(tail -2 "$fn/copy-restore.log" | tr '\n' ' '))"
+printf 'another file\n' > "$fncw/apd12.dll"
+! fnp --install > "$fn/copy-other.log" 2>&1 && /usr/bin/grep -q "apd12.dll is a different file. Nothing was changed." "$fn/copy-other.log" \
+  && [ "$(fnst)" = absent ] && [ ! -e "$fnrun/lib/wine/x86_64-windows/apd12.dll" ] && [ "$(cat "$fncw/apd12.dll")" = "another file" ] \
+  && say ok "fh5 in the prefix: a copy with another apd12.dll stops the install before anything changes" || say FAIL "fh5: a copy with another file ($(fnst), $(tail -2 "$fn/copy-other.log" | tr '\n' ' '))"
+rm -rf "${fncopy%/CrossOver}"
 
 # BY NOTPROTON'S PLUGINS. The D3D12 fixes and the Xbox UDP fix as one DLL the Game fix row loads
 # (fh5-plugin.dll, the hooks by NotProton's author): then nothing of them is in the game's folder,
@@ -2125,7 +2147,7 @@ rm -f "$nb/lib/steamapps/compatdata/42/notproton-build"
   && say ok "neither a tool with its runner nor notproton-build: np_prefix_build says nothing" \
   || say FAIL "np_prefix_build made a runner up: $(npb "$nb/lib/steamapps/compatdata/42/pfx")"
 
-for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6fix/$n"; done
+for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh np-runner-copies.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6fix/$n"; done
 # The prefix's own advapi32.dll stands for 41073's: that build's hash is the fake's. The
 # runner's must stay as it is.
 printf "CodeWeavers' advapi32\n" > "$f6pfx/drive_c/windows/system32/advapi32.dll"
@@ -2254,6 +2276,26 @@ f6do --install > "$f6/keptproxy.log" 2>&1 && [ "$(f6st)" = installed ] \
   && say ok "fh6 on a fake prefix: a kept copy of its own DLL is no original: dropped at install, nothing left at restore" \
   || say FAIL "fh6: kept copy of its own DLL ($(f6st), $(tail -2 "$f6/keptproxy.log" | tr '\n' ' '))"
 cp "$f6/orig-d3d12" "$f6game/d3d12.dll"
+# NotProton's copy of the runner for a runner variant (np-runner-copies.sh): with Audio at any
+# output rate every game on a 41428 tool runs from one, made once from the runner. The carrier
+# goes into it with the runner's, and comes out with it.
+f6copy="${f6run%/CrossOver}+mgf-audio-rate@0123456789ab/CrossOver"
+cp -R "${f6run%/CrossOver}" "${f6copy%/CrossOver}"
+f6cw="$f6copy/lib/wine/x86_64-windows"; f6cu="$f6copy/lib/wine/x86_64-unix"
+f6do --install > "$f6/copy.log" 2>&1 && [ "$(f6st)" = installed ] \
+  && cmp -s "$f6cw/apd12.dll" "$f6run/lib/wine/x86_64-windows/apd12.dll" && [ "$(readlink "$f6cu/apd12.so")" = "$(readlink "$f6run/lib/wine/x86_64-unix/apd12.so")" ] \
+  && say ok "fh6 on a fake prefix: NotProton's copy of the runner for a variant gets the carrier too" \
+  || say FAIL "fh6: the runner's copy ($(f6st), $(tail -2 "$f6/copy.log" | tr '\n' ' '))"
+rm -f "$f6cu/apd12.so"
+[ "$(f6st)" = half ] && f6do --install > /dev/null 2>&1 && [ "$(f6st)" = installed ] && [ -L "$f6cu/apd12.so" ] \
+  && say ok "fh6 on a fake prefix: a copy without it reads half, and installing again puts it back" || say FAIL "fh6: a copy missing its link ($(f6st))"
+f6do --restore > "$f6/copy-restore.log" 2>&1 && [ "$(f6st)" = absent ] && [ ! -e "$f6cw/apd12.dll" ] && [ ! -L "$f6cu/apd12.so" ] \
+  && say ok "fh6 on a fake prefix: restored, it comes out of the copy with the runner's" || say FAIL "fh6: restore of the copy ($(f6st), $(tail -2 "$f6/copy-restore.log" | tr '\n' ' '))"
+printf 'another file\n' > "$f6cw/apd12.dll"
+! f6do --install > "$f6/copy-other.log" 2>&1 && /usr/bin/grep -q "apd12.dll is a different file. Nothing was changed." "$f6/copy-other.log" \
+  && [ "$(f6st)" = absent ] && [ ! -e "$f6run/lib/wine/x86_64-windows/apd12.dll" ] && [ "$(cat "$f6cw/apd12.dll")" = "another file" ] \
+  && say ok "fh6 on a fake prefix: a copy with another apd12.dll stops the install before anything changes" || say FAIL "fh6: a copy with another file ($(f6st), $(tail -2 "$f6/copy-other.log" | tr '\n' ' '))"
+rm -rf "${f6copy%/CrossOver}"
 
 # The priority plugin: an earlier MacGameFix build is replaced by the one beside the installer,
 # a user's own is kept. The fixture's "earlier build" is a fake whose hash stands for 28315251.
@@ -2387,7 +2429,7 @@ mkdir -p "$f6rrun/lib/wine/aarch64-unix" "$f6rrun/lib/wine/aarch64-windows"
 printf "CodeWeavers' aarch64-unix/ntdll.so wine-11.21\n" > "$f6rrun/lib/wine/aarch64-unix/ntdll.so"
 echo host > "$f6rnp/plugin-host.dylib"
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$f6r/notproton-build"
-for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6rfix/$n"; done
+for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh np-runner-copies.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6rfix/$n"; done
 # The prefix's advapi32.dll stands for 41303's here.
 sed -i '' "s/^    8790c1b25ce4805c6f5fe1f5f103ea51c9439869c04297763652f2970b94febc)/    $(shasum -a 256 "$f6rpfx/drive_c/windows/system32/advapi32.dll" | cut -d' ' -f1))/" "$f6rfix/fh6-signin.sh"
 sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$f6rfix/fh6-launch-options.pl" "$f6rfix/steam-launch-options.pl"
@@ -2557,7 +2599,7 @@ for f in x86_64-unix/ntdll.so x86_64-windows/ntdll.dll aarch64-unix/ntdll.so; do
 mkdir -p "$f6qrun/lib/wine/aarch64-windows"; rm -f "$f6qrun/lib/wine/aarch64-windows/"*
 echo host > "$f6qnp/plugin-host.dylib"
 printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - Rosetta\n' > "$f6q/notproton-build"
-for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6qfix/$n"; done
+for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh np-runner-copies.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6qfix/$n"; done
 # The prefix's advapi32.dll stands for 41428's here.
 sed -i '' "s/^    73c37dde328e9721d26ca5e49db4d7eb1702bd9fb145214b0a62141eb96892d0)/    $(shasum -a 256 "$f6qpfx/drive_c/windows/system32/advapi32.dll" | cut -d' ' -f1))/" "$f6qfix/fh6-signin.sh"
 sed -i '' 's|/bin/ps -axo comm=|/usr/bin/true|' "$f6qfix/fh6-launch-options.pl" "$f6qfix/steam-launch-options.pl"

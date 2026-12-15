@@ -76,7 +76,13 @@ MODULES_MIN_APP="2.1.0"
 # The NotProton plugins' catalog (plugins.json): no app before the one that first reads it looks
 # for it, so this only has to rise when the definitions ask more of the app than their "schema" says.
 # 2.1.0 with the other two (the user, 2026-12-12): its plugins are for NotProton 1.3.1 and its app.
-PLUGINS_MIN_APP="2.1.0"
+# 2.1.1 from Audio at any output rate (2026-12-15): its variant lays a second file ("also"), which
+# 2.1.0 does not read, and its row goes on for every game only where RowsByGame.everyGame names it.
+# A 2.1.0 app that took these definitions would put the Rosetta side's file alone, show the plugin
+# in place, and leave the row off with notes that say it goes on by itself. Refused, it keeps the
+# plugins' catalog it has until it updates to 2.1.1, which carries this code. So this catalog goes
+# out with that app, not before: until VERSION is 2.1.1 no released app takes it.
+PLUGINS_MIN_APP="2.1.1"
 # The private half of the key whose public half Automation.swift carries. It
 # never enters the repository; without it the build writes no release catalog.
 SIGNING_KEY="${MACGAMEFIX_SIGNING_KEY:-$HOME/.config/macgamefix/catalog-signing.key}"
