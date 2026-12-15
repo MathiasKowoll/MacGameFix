@@ -521,13 +521,16 @@ final class Model: ObservableObject {
         let entry = plugins?.first { $0.id == GameFixesAhead.id }?.state
         let everyGame = id == GameFixesAhead.id || (entry != .inPlace && entry != .behind)
         Task {
-            let (said, refused) = await Task.detached { () -> (said: [String], refused: Bool) in
-                if let id, remove { return NotProtonPlugins.remove(id) }
-                return NotProtonPlugins.install(only: id)
+            let (said, refused, shown) = await Task.detached { () -> (said: [String], refused: Bool, shown: [String]) in
+                let (said, refused) = remove && id != nil ? NotProtonPlugins.remove(id!) : NotProtonPlugins.install(only: id)
+                return (said, refused, RowsByGame.summary(said))
             }.value
-            pluginsLine = said.isEmpty ? "Nothing to do." : said.joined(separator: "\n")
+            // Under the list, one sentence for each row and outcome (RowsByGame.summary); the
+            // activity log keeps every game's line, for a report.
+            pluginsLine = shown.isEmpty ? "Nothing to do." : shown.joined(separator: "\n")
             let name = id.map { id in plugins?.first { $0.id == id }?.label ?? id }
-            WindowLog.shared.note("NotProton plugins — " + (name.map { (remove ? "remove " : "install ") + $0 } ?? "install all"), pluginsLine)
+            WindowLog.shared.note("NotProton plugins — " + (name.map { (remove ? "remove " : "install ") + $0 } ?? "install all"),
+                                  said.isEmpty ? "Nothing to do." : said.joined(separator: "\n"))
             plugins = await Task.detached { NotProtonPlugins.states() }.value
             pluginVersions = await Task.detached { NotProtonPlugins.versions() }.value
             writePadOnce()
@@ -5880,6 +5883,15 @@ enum Entry {
             if !refused && (only == nil || only == GameFixesAhead.id) { AutoSettings.recordGameFixes(true) }
             print(said.isEmpty ? "plugins: nothing to do" : said.joined(separator: "\n"))
             exit(refused ? 1 : 0)
+        }
+        if args.contains("--plugins-summary") {
+            // What the window shows under the plugins list after an install or a removal
+            // (RowsByGame.summary), for the tests: the lines --plugins-install or --plugins-remove
+            // print, on standard input.
+            var lines: [String] = []
+            while let line = readLine(strippingNewline: true) { lines.append(line) }
+            RowsByGame.summary(lines).forEach { print($0) }
+            exit(0)
         }
         if args.contains("--rows-by-game") || args.contains("--rows-by-game-report") {
             // NotProton rows switched on per game (RowsByGame.swift), as the agent does it while Steam is

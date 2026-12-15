@@ -277,6 +277,20 @@ turned off in Game Feel is not switched on again, and neither switches a row
 on for a game that runs on a tool the row is not for. Removing the plugin
 gives every game its launch options back.
 
+Under the plugins list, Improvements says what an install or a removal did to
+the games in one sentence for each row and outcome, not a line for each game
+(`RowsByGame.summary`, since 2026-12-15: with a row on 41 games the install
+wrote 41 lines there). The games are named where there are three or fewer and
+counted where there are more, by the names in Steam's appmanifests or the
+catalog's titles, never by an app id: "DualSense controllers: switched on for
+41 games.", "Game fix: switched on ahead for 23 games.", "Not switched on for
+F1 25 and EA SPORTS FC 27: their launch options start with a program.",
+"Launch options given back for 41 games." A refusal and a launch option given
+back are said once for every row, since both are the game's options. A launch
+option not given back names its row, each game and the reason. Every other line
+is kept as it is. The activity log, the agent's log and `--plugins-install`,
+`--plugins-remove` and `--rows-by-game` keep a line for each game and row.
+
 One brings decoders instead of a library of its own:
 
 - **Video codecs** (`45-opus-vp9.conf`, `libgstopus.dylib`, `libgstvpx.dylib`
