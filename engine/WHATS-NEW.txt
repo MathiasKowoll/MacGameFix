@@ -3,4 +3,4 @@
 # "notes"; the app shows them with the update and the agent in its notification.
 # Rewrite them with every change to the modules: what stays here is said again with
 # the next catalog. Lines that start with # are not carried.
-Sound in CrossOver Preview: Horizon Forbidden West and Days Gone crackled when the Mac's sound output did not run at 48 kHz, because CrossOver's audio driver gave their two audio streams different timings (issue 359). The driver now gives every stream on one output the same timing. It comes with DualSense controllers in the CrossOver Preview app (20261211, 27.0.0.41428); with NotProton a game still has CrossOver's own driver. Not played with this catalog yet.
+Sound in CrossOver Preview: Horizon Forbidden West and Days Gone crackled when the Mac's sound output did not run at 48 kHz, because CrossOver's audio driver gave their two audio streams different timings (issue 359). The driver now gives every stream on one output the same timing. It comes with DualSense controllers in the CrossOver Preview app (20261211, 27.0.0.41428). With NotProton it comes from the new Audio at any output rate plugin instead. Not played with this catalog yet.

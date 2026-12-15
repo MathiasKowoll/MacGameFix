@@ -942,7 +942,18 @@ the device's own rate.
   on a 44.1 kHz device, with the issue's numbers (116100 and 126304, 557 and 606 frames).
 - **Where it reaches a game:** a CrossOver Preview app with the controllers' improvement
   gets `winecoreaudio.so` with it. NotProton's 41428 runner keeps CodeWeavers'
-  `winecoreaudio.so` (`LEAVE` in `engine-modules.sh`), so nothing carries `0045` there yet.
+  `winecoreaudio.so` (`LEAVE` in `engine-modules.sh`), and the modules' own file carries the
+  controls' patches too (`0002`, `0005`, `0012`, `0042`), which reach a game only with the
+  DualSense controllers row. So on NotProton `0045` comes from a row of its own, **Audio at
+  any output rate** (`docs/notproton.md`): a runner variant with a `winecoreaudio.so` that has
+  `0045` alone on CodeWeavers' sources, both sides, for the 41428 runners only.
+  `VARIANT=audio-rate ./build.sh` builds it from the patches `AUDIO_RATE` names in the
+  series' `build.conf`, into `fixes/mgf-winecoreaudio-41428-x86_64.so` and
+  `fixes/mgf-winecoreaudio-41428-aarch64.so` (Building them, below). They export and import
+  what CodeWeavers' files do, bind each CoreAudio call the controls library takes once and
+  have the same Unix call table, so with both rows on the controls still take their calls
+  (`tests/audio-rate-variant/run.sh`). MacGameFix switches the row on for every Steam game on
+  a 41428 tool.
 - **Left as it was:** a stream made with `IAudioClient3::InitializeSharedAudioStream` asks for
   its own period (mmdevapi's `stream_init` without `force_def_period`), and that period still
   becomes the device's buffer frame size. A stream opened before it keeps its own period, so
@@ -1328,6 +1339,22 @@ do it.
    `PATCHES=none ./build.sh …` builds the same modules unpatched, into `.build/`,
    to compare them with CodeWeavers' own. For 20261006 they match in exports,
    imports and linked libraries.
+
+   `VARIANT=audio-rate ./build.sh …` builds one file alone and leaves `modules/<id>` as
+   it is: the `winecoreaudio.so` of NotProton's Audio at any output rate row, with the
+   patches `AUDIO_RATE` names in `build.conf` (wine-11.23: `0045`) on the pristine
+   sources, from a tree of its own (`.build/tree-<id>-audio-rate`, its patches' SHA-256 in
+   `.series`, made again with its build directories when they change). It is signed as the
+   modules are and goes to `fixes/mgf-winecoreaudio-<build number>-<x86_64|aarch64>.so`,
+   where the plugins catalog takes it from:
+
+   ```sh
+   VARIANT=audio-rate ./build.sh 27.0.0.41428 ~/sources-cx-20261211/sources/wine wine-11.23
+   VARIANT=audio-rate ./build.sh 27.0.0.41428 ~/sources-cx-20261211/sources/wine wine-11.23 arm64
+   ```
+
+   A new build of it changes its hashes, so the row's plugin needs a new version
+   (`tools/plugin-versions.py`).
 
    The patched copy of the sources in `.build/` carries the series it was made
    from: `.series`, the SHA-256 of its patches in the order they are applied.

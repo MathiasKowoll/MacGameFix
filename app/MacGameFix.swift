@@ -4047,11 +4047,12 @@ struct NotProtonPluginsSection: View {
                  + "One you remove, here or in NotProton, stays out until you install it again. "
                  + "Each one is off until you turn it on for a game, in NotProton's options for that game, under "
                  + "MacGameFix: Game fixes, Graphics, Controllers or Performance. "
-                 + "DualSense controllers goes on for every game by itself, once Steam is closed; Game Feel turns it off for one. "
+                 + "DualSense controllers, Video codecs and Audio at any output rate go on by themselves for every game they are for, "
+                 + "once Steam is closed; Game Feel turns DualSense controllers off for one. "
                  + "Game fixes installs the fix of every game MacGameFix has one for, and keeps each up to date: of the games "
                  + "found here at once, of those Steam does not have yet ahead, turned on for its game once Steam has it and is closed. "
                  + (ControlsChecks.summary().map { "Its checks passed on CrossOver \($0); it is for the NotProton tools of those builds. " } ?? "")
-                 + "All but Video codecs need NotProton's plugin host, which NotProton has from 1.3.0.")
+                 + "All but Video codecs and Audio at any output rate need NotProton's plugin host, which NotProton has from 1.3.0.")
                 .font(.appNote).foregroundStyle(.secondary)
         }
     }

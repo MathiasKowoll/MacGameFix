@@ -17,7 +17,12 @@
 //                 them out of one. The Video codecs row too (2026-12-07, the user's decision, as
 //                 CXPatcher and MacGameVideoFix put their codecs in for every game): it only adds
 //                 decoders CrossOver's GStreamer lacks, and where both have one (VP9) CrossOver's
-//                 own VideoToolbox decoder, vtdec_hw, ranks above the row's vp9dec.
+//                 own VideoToolbox decoder, vtdec_hw, ranks above the row's vp9dec. And the
+//                 Audio at any output rate row (2026-12-15, the user's decision): CodeWeavers'
+//                 winecoreaudio.so makes a game crackle at an output that does not run at
+//                 48 kHz, and nobody can say which game opens two streams; with an output and
+//                 streams at 48 kHz both files give the same periods. Its tools are the 41428
+//                 ones alone.
 //   ahead         a game fix laid down before its game (GameFixesAhead, NotProtonPlugins.swift):
 //                 the rows it uses, the Game fix row, a row the fix brings with it (Engine fixes
 //                 for Rayman Legends Retold and Phantom Blade Zero) or a row of the game's own
@@ -62,7 +67,7 @@ enum RowsByGame {
     static let schema = 1
     static let controls = "NOTPROTON_MGF_CONTROLS"
     /// The rows every Steam game gets, where it runs on a tool the row is for.
-    static let everyGame = [controls, "NOTPROTON_OPUS_VP9"]
+    static let everyGame = [controls, "NOTPROTON_OPUS_VP9", "NOTPROTON_MGF_AUDIO_RATE"]
     /// Rows MacGameFix no longer writes, taken back out of the games they were switched on for:
     /// the controls' FEX row, whose variant the controls row brings itself now.
     static let retired = ["NOTPROTON_MGF_CONTROLS_FEX"]
@@ -361,7 +366,7 @@ enum RowsByGame {
 /// catalog's steam-launch-options.pl ("vars"), which only reads.
 enum LaunchRows {
     /// The rows NotProton switches on for every game by itself, which say nothing of a choice.
-    static let everyGame: Set<String> = ["DualSense controllers", "Video codecs", "Engine fixes"]
+    static let everyGame: Set<String> = ["DualSense controllers", "Video codecs", "Audio at any output rate", "Engine fixes"]
 
     /// App id to the names of MacGameFix's rows that are on for it, in the order they stand.
     static func on(_ appids: [String]) -> [String: [String]] {

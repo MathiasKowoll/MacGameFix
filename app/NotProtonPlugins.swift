@@ -7,11 +7,12 @@
 //   55-d3dmetal-notifier.conf  D3DMetal video crash fix  d3dmetal-notifier.dylib
 //   60-red-dead-online.conf    Red Dead Online           tcp-noopt.dylib, RDR2 and RDO only
 //
-// and four of MacGameFix's own, kept the same way:
+// and five of MacGameFix's own, kept the same way:
 //
 //   mgf-controls.conf          DualSense controllers     mgf-controls.dylib (fixes/controls)
 //   mgf-shaders.conf           Shader cache              mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
 //   45-opus-vp9.conf           Video codecs              libgstopus.dylib, libgstvpx.dylib, libgstlibav.dylib
+//   mgf-audio-rate.conf        Audio at any output rate  a runner variant: winecoreaudio.so with engine patch 0045
 //   mgf-utawarerumono.conf     Utawarerumono             patches the i386 imm32.dll in memory, three games only
 //
 // A CATALOG OF THEIR OWN. What each row says is data, fixes/notproton-plugins.json, and it
@@ -218,6 +219,17 @@ enum NotProtonPlugins {
         let program: String
         let folder: String
         let lands: String
+        /// More files laid from the same folder, each from the catalog to its place in it: the
+        /// Audio at any output rate variant's winecoreaudio.so for the FEX side, beside the one
+        /// for Rosetta's side. An app before 2.1.1 reads the first file alone.
+        let also: [File]?
+
+        struct File: Decodable {
+            let program: String
+            let lands: String
+        }
+        /// Every file the variant lays, the first one first.
+        var files: [File] { [File(program: program, lands: lands)] + (also ?? []) }
     }
 
     /// Every row MacGameFix writes names it: in its group, or in its label where there is none.
@@ -298,6 +310,25 @@ enum NotProtonPlugins {
     ///   user's decision of 2026-12-07: a game whose videos want one of these decoders then
     ///   plays them without being named first. The fixes that carry MacGameFix's own reader
     ///   leave it out where this row is on (game-fix-row.sh, gfr_codecs_drop).
+    /// - Audio at any output rate (2026-12-15, issue 359): CodeWeavers' winecoreaudio.so from
+    ///   CrossOver Preview 20261006 on writes the device's buffer frame size counted at the
+    ///   stream's rate, so at an output that does not run at 48 kHz each new stream lengthens
+    ///   the device's period, and two streams of one game end up with different periods: Horizon
+    ///   Forbidden West and Days Gone crackle (engine patch 0045, engine/README.md). NotProton's
+    ///   41428 runner keeps CodeWeavers' file (engine-modules.sh, LEAVE), and the Wine modules'
+    ///   own winecoreaudio.so also carries the controls' patches, which must reach a game only
+    ///   with the DualSense controllers row. So the row brings a runner variant of its own: a
+    ///   winecoreaudio.so with 0045 alone on CodeWeavers' sources, for each side
+    ///   (VARIANT=audio-rate engine/build.sh: mgf-winecoreaudio-41428-x86_64.so and
+    ///   -aarch64.so), laid over lib/wine of the 41428 runners alone (its "build" lines; the
+    ///   26.3 runner and older Previews are never touched). One variant holds both files:
+    ///   NotProton lays each where the runner has its folder, and the Rosetta and FEX tools of
+    ///   the ARM64 runner share one runner build, so they share one copy of it. It exports and
+    ///   imports what CodeWeavers' file does, binds each CoreAudio call the controls library
+    ///   takes once, and has no "/tmp/macgamefix-", so with both rows on the controls still take
+    ///   its calls (engine/tests/audio-rate-variant). The row brings nothing else, so it needs no
+    ///   plugin host. MacGameFix switches it on for every Steam game on a 41428 tool
+    ///   (RowsByGame.everyGame), the user's decision of 2026-12-15. Not played with yet.
     /// - Shaders kept whole: ShaderCache.swift's work, done by the game as it starts (mgf-shaders.c):
     ///   the first process of a start clones the latest full Metal cache file over the others while
     ///   none is held, so the game gets them all whatever file it takes. The agent still does it
@@ -421,7 +452,7 @@ enum NotProtonPlugins {
     /// variant's file. A NotProton that skips the row there gets the row without its variant.
     static func companion(_ p: Plugin) -> Companion? {
         guard var c = p.companion, NotProtonRow.knows("variants"), NotProtonRow.runsRowWithoutVariant(),
-              carried(c.program) != nil else { return nil }
+              c.files.allSatisfy({ carried($0.program) != nil }) else { return nil }
         // The FEX variant of the controls: for the builds whose FEX side passed their checks.
         if p.id == ControlsRow.id, let builds = ControlsChecks.builds(.fex) {
             guard !builds.isEmpty else { return nil }
@@ -446,20 +477,25 @@ enum NotProtonPlugins {
     /// Whether the variant's file and its descriptor are the ones this MacGameFix carries.
     static func variantInPlace(_ c: Companion) -> Bool {
         let fm = FileManager.default
-        guard let source = carried(c.program), let carried = fm.contents(atPath: source.path) else { return false }
-        return fm.contents(atPath: variantFolder(c).appendingPathComponent(c.lands).path) == carried
-            && (try? String(contentsOf: variantFile(c), encoding: .utf8)) == variantText(c)
+        return c.files.allSatisfy { file in
+            guard let source = carried(file.program), let carried = fm.contents(atPath: source.path) else { return false }
+            return fm.contents(atPath: variantFolder(c).appendingPathComponent(file.lands).path) == carried
+        } && (try? String(contentsOf: variantFile(c), encoding: .utf8)) == variantText(c)
     }
 
     /// The variant's file and descriptor put in place; what was done, or why not.
     static func keepVariant(_ c: Companion, name: String) -> [String] {
-        guard let source = carried(c.program) else { return [] }
-        var said: [String] = []
-        switch place(source, as: variantFolder(c).appendingPathComponent(c.lands)) {
-        case .some(.success): said.append("\(name) variant: its file put in place")
-        case .some(.failure(let error)): return ["\(name) variant: \(error.localizedDescription)"]
-        case .none: break
+        let sources = c.files.compactMap { file in carried(file.program).map { (file, $0) } }
+        guard sources.count == c.files.count else { return [] }
+        var said: [String] = [], placed = 0
+        for (file, source) in sources {
+            switch place(source, as: variantFolder(c).appendingPathComponent(file.lands)) {
+            case .some(.success): placed += 1
+            case .some(.failure(let error)): return ["\(name) variant: \(error.localizedDescription)"]
+            case .none: break
+            }
         }
+        if placed > 0 { said.append("\(name) variant: \(placed == 1 ? "its file" : "its files") put in place") }
         let text = variantText(c)
         if (try? String(contentsOf: variantFile(c), encoding: .utf8)) != text {
             do {
@@ -504,7 +540,22 @@ enum NotProtonPlugins {
         if (p.library != nil || patches) && !FileManager.default.fileExists(atPath: host.path) {
             return "NotProton's plugin host is not installed"
         }
+        // A row whose runner variant is all it brings (Audio at any output rate) does nothing
+        // without it, so it is not offered where the variant cannot be.
+        if let c = p.companion, variantOnly(p), companion(p) == nil {
+            if let missing = c.files.first(where: { carried($0.program) == nil }) {
+                return "this build of MacGameFix carries no \(missing.program)"
+            }
+            return "the NotProton in Steam cannot lay its runner variant"
+        }
         return nil
+    }
+
+    /// Whether a row's runner variant is all it brings: no library, no decoders, no patch and no
+    /// environment line (Audio at any output rate).
+    static func variantOnly(_ p: Plugin) -> Bool {
+        p.companion != nil && p.library == nil && p.codecs == nil
+            && !p.rest.contains { $0.hasPrefix("patch = ") || $0.hasPrefix("env = ") }
     }
 
     /// How a plugin stands on this Mac, for the window; nothing is written.
@@ -819,6 +870,8 @@ enum NotProtonPlugins {
                     try? fm.removeItem(at: path)
                     said.append("\(p.name) row: taken out, \(why)")
                 }
+                // A variant that is all the row brings goes with it: nothing else asks for it.
+                if variantOnly(p), let c = p.companion { said += removeVariant(c, name: p.name) }
                 list.waiting[p.id] = true
                 continue
             }

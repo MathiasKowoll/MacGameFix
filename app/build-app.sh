@@ -338,7 +338,8 @@ while IFS= read -r n; do PLUGINS+=("$n"); done < <(/usr/bin/python3 -I - "$ROOT/
 import json, sys
 names = set()
 for p in json.load(open(sys.argv[1]))["plugins"]:
-    names.update(n for n in [p.get("library"), (p.get("companion") or {}).get("program")] if n)
+    c = p.get("companion") or {}
+    names.update(n for n in [p.get("library"), c.get("program")] + [f["program"] for f in c.get("also", [])] if n)
     names.update((p.get("codecs") or {}).get("files", []))
 print("\n".join(sorted(names)))
 PY

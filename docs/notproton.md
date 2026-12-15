@@ -188,8 +188,8 @@ One more is MacGameFix's own:
 beside the game fixes' and the Wine modules' (`plugins.zip`, `plugins.json`,
 `plugins.json.sig` in a release; `CatalogKind.plugins`). It holds what each
 row says, as data (`fixes/notproton-plugins.json`), and every file a row
-brings: the libraries, the decoders, the controls' `winedevice.exe` and the
-table of the controls' checks. So a changed row, a rebuilt library or a new
+brings: the libraries, the decoders, the controls' `winedevice.exe`, the
+audio row's two `winecoreaudio.so` and the table of the controls' checks. So a changed row, a rebuilt library or a new
 plugin reaches an installed MacGameFix with no new app and without the game
 fixes changing. It follows the fixes' update settings: taken on its own, or
 shown as waiting where updates are asked first. A release without it reads as
@@ -312,6 +312,48 @@ One brings decoders instead of a library of its own:
   decoder CrossOver leaves out: `fixes/gst-codecs/README.md` says what has to
   match and how to add one, and `fixes/gst-codecs-LICENCES.md` holds the
   sources, hashes and licences.
+
+One brings a runner variant and nothing else:
+
+- **Audio at any output rate** (`mgf-audio-rate.conf`, in MacGameFix / Game
+  fixes, the 41428 tools: `notproton-fex-rosetta-41428`, `notproton-fex-41428`
+  and `notproton-preview-41428`): from CrossOver Preview 20261006 on,
+  CodeWeavers' `winecoreaudio.so` writes the output's buffer size counted at
+  the game's rate, so at an output that does not run at 48 kHz each new audio
+  stream gets a longer period and two streams of one game run at different
+  periods. Horizon Forbidden West and Days Gone crackle (issue 359; engine
+  patch `0045`, `engine/README.md`). NotProton's 41428 runner keeps
+  CodeWeavers' file, and the Wine modules' own `winecoreaudio.so` carries the
+  controls' patches as well, which reach a game only with the DualSense
+  controllers row. So the row brings a NotProton runner variant,
+  `mgf-audio-rate` (variant slot "Audio driver"): a `winecoreaudio.so` with
+  `0045` alone on CodeWeavers' sources for each side,
+  `mgf-winecoreaudio-41428-x86_64.so` and `mgf-winecoreaudio-41428-aarch64.so`
+  (`VARIANT=audio-rate engine/build.sh`), laid into
+  `~/Library/Application Support/MacGameFix/audio-rate/<side>-unix/`. Its
+  descriptor names builds `27.0.0.41428` and `27.0.0.41428-fex` alone, so the
+  26.3 runner and older Previews never get it. NotProton lays each file where
+  the runner has its folder, over a copy of the runner for a game with the row
+  on: an APFS clone, so the copy costs little more than the file it replaces,
+  and the Rosetta and FEX tools of the ARM64 runner share one copy, since they
+  run the same runner build. A game with another variant on as well, such as
+  F1 25's Swofty Launcher window or the controls' `winedevice.exe` on FEX, gets
+  one copy with both; they replace different files and their slots differ, so
+  NotProton takes both. The first start of a game on such a copy runs
+  `wine.inf` again in its prefix, as any change of variant does, and a new
+  prefix starts from a template of its own for that copy (about 420 MB, once
+  for each Steam library and tool). The files export and import what
+  CodeWeavers' do and keep their Unix call table, and they have none of the
+  controls' patches, so with both rows on the controls library still takes
+  their CoreAudio calls (`engine/tests/audio-rate-variant/run.sh`). The row
+  brings no library and no patch, so it needs no plugin host; a NotProton
+  that reads no variants does not get it. MacGameFix switches it on for every
+  Steam game on a tool the row is for (`app/RowsByGame.swift`), once, with
+  Steam closed, the user's decision of 2026-12-15: nobody can say which game
+  opens two streams, and with an output and streams at 48 kHz both files give
+  the same periods. Removing the plugin takes out the row, the variant's
+  descriptor and its files, and gives every game its launch options back; a
+  copy NotProton made stays until NotProton clears it. Not played with yet.
 
 One patches Wine for three games alone:
 
