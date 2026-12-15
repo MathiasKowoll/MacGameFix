@@ -51,6 +51,10 @@
 // through the same journal and the same record, so the two never disagree about a game.
 // Removing the plugin gives each game's launch options back as they were, through its journal.
 // Options that start with a program rather than variables are not touched, and that is noted.
+// MacGameFix's own play scripts are the exception (the user, 2026-12-15): F1 25's and EA SPORTS
+// FC 27's fixes put theirs right before %command%, and a row goes in front of it as into any
+// game's options, the script kept where it is (steam-launch-options.pl --keep). Only the one
+// script of that game, at the path its installer writes, in the quotes it writes it in.
 //
 // The JSON has a schema version, and the app says in its Info.plist which one it reads
 // (MacGameFixRowsSchemaVersion), so another program can tell what this app understands without
@@ -88,6 +92,15 @@ enum RowsByGame {
         let id: String
         let why: String
     }
+
+    /// The play script a game's fix of MacGameFix's puts right before %command%, by app id, under
+    /// MacGameFix's folder: install-f125-swofty.sh's and install-fc27-live-editor.sh's STORE.
+    static let playScripts = ["3059520": "swofty/f125-swofty-play.sh", "4080220": "fc27-live-editor/fc27-le-play.sh"]
+    static func playScript(_ appid: String) -> URL? { playScripts[appid].map { Paths.support.appendingPathComponent($0) } }
+    /// What a refusal for another program is recorded as. Until 2026-12-15 a game's own play
+    /// script was refused too, with the words of `refusedBefore`.
+    static let refused = "refused the launch options start with a program that is not ours"
+    static let refusedBefore = "refused the launch options start with a program"
 
     static var record: URL { Paths.support.appendingPathComponent("notproton-rows.applied") }
     static var journals: URL { Paths.support.appendingPathComponent("notproton-rows") }
@@ -148,12 +161,15 @@ enum RowsByGame {
     }
 
     /// What was done for each game and row: "<app id> <id> on" or "<app id> <id> refused <why>".
+    /// A refusal from before 2026-12-15 of a game with a play script of ours is left out, so the
+    /// row is tried once more: that script is what it refused. A new refusal has other words.
     static func done() -> [String: String] {
         let text = (try? String(contentsOf: record, encoding: .utf8)) ?? ""
         var out: [String: String] = [:]
         for line in text.split(separator: "\n") {
             let words = line.split(separator: " ", maxSplits: 2).map(String.init)
             guard words.count >= 3 else { continue }
+            if words[2] == refusedBefore && playScripts[words[0]] != nil { continue }
             out["\(words[0]) \(words[1])"] = words[2]
         }
         return out
@@ -241,9 +257,11 @@ enum RowsByGame {
 
     /// `create`: an entry is made for a game Steam's settings have none for (an ahead row's game,
     /// installed or not: Steam makes a game's entry only at its first start).
+    /// The game's play script of ours, where it has one, is kept before %command% (`playScripts`).
     static func options(_ mode: String, _ appid: String, _ id: String, create: Bool = false) -> (Int32, String) {
-        NotProtonPlugins.command("/usr/bin/perl", [writer.path, mode, appid, journal(appid, id).path] + (create ? ["--create"] : []) + ["\(id)=1"],
-                                 ["HOME": Paths.home.path])
+        let keep = playScript(appid).map { ["--keep", $0.path] } ?? []
+        return NotProtonPlugins.command("/usr/bin/perl", [writer.path, mode, appid, journal(appid, id).path] + keep + (create ? ["--create"] : []) + ["\(id)=1"],
+                                        ["HOME": Paths.home.path])
     }
 
     /// The rows whose plugin is installed and in place, by id.
@@ -303,9 +321,9 @@ enum RowsByGame {
                 done[key] = "on"
                 said.append("\(key): switched on (\(want.why))")
             } else if output.contains("start with a program") {
-                // The player's own: never touched, and not tried again.
-                done[key] = "refused the launch options start with a program"
-                said.append("\(key): not switched on, the game's launch options start with a program")
+                // The player's own, or another fix's: never touched, and not tried again.
+                done[key] = refused
+                said.append("\(key): not switched on, the game's launch options start with a program that is not ours")
             }
             // Anything else (a row that is not ahead, of a game Steam has not started yet, has no entry
             // to write into) is tried again at the next pass, without a word each time: the report

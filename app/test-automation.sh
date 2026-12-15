@@ -2927,6 +2927,31 @@ check 'has "$OUT" "1057090 NOTPROTON_MGF_CONTROLS: switched on" && ! has "$(opts
 printf '"AppState"\n{\n\t"appid"\t\t"4444"\n\t"name"\t\t"Game 4444"\n}\n' > "$RG/steamapps/appmanifest_4444.acf"
 mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3)"
 check '! has "$("$BIN" --rows-by-game)" "4444"' "a game on a tool the row is not for, and not set up in Game Feel, is not named at all"
+# MacGameFix's own play scripts (the user, 2026-12-15): F1 25's and EA SPORTS FC 27's fixes put
+# theirs right before %command%, and the rows go in front of it, the script kept where it is. A
+# game's own script only, as its installer writes it: F1 25's script in another game's options is
+# a program that is not ours. Until 2026-12-15 those two games were refused as starting with a
+# program, and such a refusal is tried once more; another game's old refusal stays.
+export RGF1S="$SUPPORT/MacGameFix/swofty/f125-swofty-play.sh" RGFCS="$SUPPORT/MacGameFix/fc27-live-editor/fc27-le-play.sh"
+for a in 3059520 4080220 4090000; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
+/usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"3059520" { "LaunchOptions" "NOTPROTON_MGF_FANS=1 \\"$ENV{RGF1S}\\" %command%" }\n\t\t"4080220" { "LaunchOptions" "NOTPROTON_MGF_CONTROLS=1 NOTPROTON_MGF_FANS=1 \\"$ENV{RGFCS}\\" %command%" }\n\t\t"4090000" { "LaunchOptions" "\\"$ENV{RGF1S}\\" %command%" }\n$1/' "$RGVDF"
+RGF1="$(opts 3059520)"; RGFC="$(opts 4080220)"; RGFX="$(opts 4090000)"
+for r in NOTPROTON_MGF_AUDIO_RATE NOTPROTON_MGF_CONTROLS NOTPROTON_OPUS_VP9; do
+  printf '3059520 %s refused the launch options start with a program\n4080220 %s refused the launch options start with a program\n' "$r" "$r" >> "$SUPPORT/MacGameFix/notproton-rows.applied"
+done
+printf '4090000 NOTPROTON_MGF_AUDIO_RATE refused the launch options start with a program\n' >> "$SUPPORT/MacGameFix/notproton-rows.applied"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3; for a in 3059520 4080220 4090000; do maprow $a notproton-fex-rosetta-41428; done)"
+check 'has "$("$BIN" --rows-by-game-report)" "3059520 NOTPROTON_MGF_AUDIO_RATE (every game): to switch on while Steam is closed" && has "$("$BIN" --rows-by-game-report)" "4090000 NOTPROTON_MGF_AUDIO_RATE (every game): not switched on, the launch options start with a program"' "a game whose play script of ours was refused before is to be tried again, and another game's old refusal stays"
+OUT=$("$BIN" --rows-by-game)
+check 'has "$OUT" "3059520 NOTPROTON_MGF_AUDIO_RATE: switched on (every game)" && has "$OUT" "3059520 NOTPROTON_MGF_CONTROLS: switched on (every game)" && has "$OUT" "3059520 NOTPROTON_OPUS_VP9: switched on (every game)" && [ "$(opts 3059520)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 NOTPROTON_MGF_AUDIO_RATE=1 $RGF1" ]' "F1 25's rows go in front of its play script, which stays right before %command%, also where they were refused before"
+check 'has "$OUT" "4080220 NOTPROTON_MGF_AUDIO_RATE: switched on (every game)" && has "$OUT" "4080220 NOTPROTON_OPUS_VP9: switched on (every game)" && [ "$(opts 4080220)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_AUDIO_RATE=1 $RGFC" ]' "and EA SPORTS FC 27's in front of its own, a row it had already kept as it was"
+check 'has "$OUT" "4090000 NOTPROTON_MGF_CONTROLS: not switched on, the game'"'"'s launch options start with a program that is not ours" && ! has "$OUT" "4090000 NOTPROTON_MGF_AUDIO_RATE:" && [ "$(opts 4090000)" = "$RGFX" ] && /usr/bin/grep -qx "4090000 NOTPROTON_MGF_CONTROLS refused the launch options start with a program that is not ours" "$SUPPORT/MacGameFix/notproton-rows.applied" && /usr/bin/grep -qx "4090000 NOTPROTON_MGF_AUDIO_RATE refused the launch options start with a program" "$SUPPORT/MacGameFix/notproton-rows.applied"' "F1 25's script in another game's options is a program that is not ours: refused, recorded so, and its old refusal not tried again"
+check '! /usr/bin/grep -q "^3059520 .* refused" "$SUPPORT/MacGameFix/notproton-rows.applied" && ! /usr/bin/grep -q "^4080220 .* refused" "$SUPPORT/MacGameFix/notproton-rows.applied" && [ -z "$("$BIN" --rows-by-game | /usr/bin/grep -E "^(3059520|4080220|4090000) NOTPROTON_[A-Z0-9_]*:")" ]' "the old refusals are gone from the record, and the next pass tries none of the three games again"
+# Game Feel offers the row only on a tool whose controls passed their checks (ControlsChecks): 41303's here.
+RGMAP="$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3; for a in 4080220 4090000; do maprow $a notproton-fex-rosetta-41428; done)"
+mkmap "$RGMAP$(maprow 3059520 notproton-fex-rosetta-41303)"
+check '[ "$("$BIN" --controls-row status 3059520)" = "on, switched on here" ] && [ "$("$BIN" --controls-row off 3059520)" = off ] && [ "$(opts 3059520)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_AUDIO_RATE=1 $RGF1" ] && [ "$("$BIN" --controls-row on 3059520)" = "on, switched on here" ] && [ "$(opts 3059520)" = "NOTPROTON_MGF_CONTROLS=1 NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_AUDIO_RATE=1 $RGF1" ]' "Game Feel switches the controls row off and on in front of F1 25's play script too"
+mkmap "$RGMAP$(maprow 3059520 notproton-fex-rosetta-41428)"
 OUT=$("$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS)
 check 'has "$OUT" "387290 NOTPROTON_MGF_CONTROLS: launch options given back" && [ "$(opts 387290)" = "NOTPROTON_OPUS_VP9=1 MINE=1 %command%" ] && ! has "$(opts 1057090)" "NOTPROTON_MGF_CONTROLS"' "removing the plugin takes the row out of every game it went into, and leaves each game its own options"
 check '[ "$(opts 5555)" = "NOTPROTON_OPUS_VP9=1 %command%" ]' "and out of a game on the FEX tool"
@@ -2937,6 +2962,8 @@ OUT=$("$BIN" --plugins-remove NOTPROTON_OPUS_VP9)
 check 'has "$OUT" "387290 NOTPROTON_OPUS_VP9: launch options given back" && ! has "$(opts 1174180)$(opts 5555)$(opts 387290)$(opts 3333)" "NOTPROTON_OPUS_VP9" && [ "$(opts 387290)" = "MINE=1 %command%" ] && ! /usr/bin/grep -q "NOTPROTON_OPUS_VP9" "$SUPPORT/MacGameFix/notproton-rows.applied"' "removing the Video codecs plugin takes its row out of every game it went into, and leaves each game its own options"
 OUT=$("$BIN" --plugins-remove NOTPROTON_MGF_AUDIO_RATE)
 check 'has "$OUT" "Audio at any output rate row: removed" && has "$OUT" "Audio at any output rate variant: removed" && has "$OUT" "6666 NOTPROTON_MGF_AUDIO_RATE: launch options given back" && has "$OUT" "7777 NOTPROTON_MGF_AUDIO_RATE: launch options given back" && ! has "$(opts 6666)$(opts 7777)" "NOTPROTON_MGF_AUDIO_RATE" && [ ! -e "$NPP/mgf-audio-rate.conf" ] && [ ! -e "$SUPPORT/notproton/variants/mgf-audio-rate.conf" ] && [ ! -e "$SUPPORT/MacGameFix/audio-rate" ] && ! /usr/bin/grep -q "NOTPROTON_MGF_AUDIO_RATE" "$SUPPORT/MacGameFix/notproton-rows.applied"' "removing the Audio at any output rate plugin takes its row, its variant and its files out, and its row out of every game it went into"
+check '[ "$(opts 3059520)" = "$RGF1" ] && [ "$(opts 4080220)" = "$RGFC" ] && [ "$(opts 4090000)" = "$RGFX" ] && [ ! -e "$SUPPORT/MacGameFix/notproton-rows/3059520-NOTPROTON_MGF_AUDIO_RATE.json" ]' "with the three plugins removed, F1 25 and EA SPORTS FC 27 have their launch options back byte for byte, play script and all, and FC 27 keeps the controls row it had"
+unset RGF1S RGFCS
 "$BIN" --plugins-remove NOTPROTON_MGF_SHADERS >/dev/null
 rm -rf "$RG/steamapps/appmanifest_"* "$RG/userdata" "$RG/config" "$SUPPORT/MacGameFix/notproton-rows" "$SUPPORT/MacGameFix/notproton-rows.applied" "$NPHOST"
 rm -f "$NPP"/*.conf "$NPP"/*.dylib "$NPNOTE"

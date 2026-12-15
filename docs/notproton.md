@@ -264,11 +264,19 @@ variable into the game's launch options in Steam, with Steam closed, and keeps
 what each account had so that Turn Off gives it back
 (`fixes/steam-launch-options.pl`, as a game's fix switches its rows on). A row
 switched on in Steam's own page reads On and is switched off there. So does
-one that stands in front of another fix's program in the game's launch options
-(a mod tool's play script, as EA SPORTS FC 27's): Game Feel reads the row
-there, and leaves writing such options to the fix that put the program in. It
-is offered for a Steam game on one of the tools the row is for, with the plugin
-installed. MacGameFix also switches the row on by itself, once, for every
+one that stands in front of another program in the game's launch options:
+Game Feel reads the row there, and does not write past a program. Since
+2026-12-15 the play scripts of MacGameFix's own fixes are the exception, F1 25's
+(`swofty/f125-swofty-play.sh`) and EA SPORTS FC 27's
+(`fc27-live-editor/fc27-le-play.sh`) in MacGameFix's folder: a row goes in
+front of the script, which stays right before `%command%`, and turning the row
+off gives the options back with the script in them
+(`steam-launch-options.pl --keep`). Only that game's own script counts, at
+that path and in the double quotes its installer writes; any other program is
+refused. A game such a script was refused for before 2026-12-15 is tried once
+more. The variables before the script reach it and the game, since the script
+hands its own environment on. It is offered for a Steam game on one of the
+tools the row is for, with the plugin installed. MacGameFix also switches the row on by itself, once, for every
 Steam game that runs on a tool the row is for (`app/RowsByGame.swift`), while
 Steam is closed: the pad's settings are every game's unless a game has its
 own, and on a runner that keeps CodeWeavers' files they reach a game only

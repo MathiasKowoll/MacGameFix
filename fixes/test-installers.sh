@@ -1097,6 +1097,20 @@ f1 > /dev/null 2>&1; echo '{}' > "$fprof/wet.json"
   && rm -f "$fprof/wet.json" && [ "$(f1st)" = half ] && f1 > /dev/null 2>&1 && ! /usr/bin/grep -q 'choice = wet' "$fplug/mgf-shared.conf" \
   && say ok "f1 25 in NotProton: a Swofty profile made or removed since reads half, and installing again offers what is there" || say FAIL "f1 25: profiles followed ($(f1st))"
 f1 --restore > /dev/null 2>&1
+# A row MacGameFix switches on for every game goes in front of the play script, which stays
+# (RowsByGame, steam-launch-options.pl --keep, 2026-12-15): the fix still reads installed, its
+# restore takes out only what it put in, and the row's own restore then gives the options back.
+frow() { HOME="$fhome" MGVF_STEAM_RUNNING=0 /usr/bin/perl "$fc/fixes/steam-launch-options.pl" "$1" 3059520 "$W/f125-row.json" --keep "$fstore/f125-swofty-play.sh" NOTPROTON_MGF_AUDIO_RATE=1; }
+f1 > /dev/null 2>&1; frow install > /dev/null 2>&1
+fo="$(/usr/bin/sed -n 's/.*"LaunchOptions" "\(.*\)".*/\1/p' "$fvdf")"
+case "$fo" in "NOTPROTON_MGF_AUDIO_RATE=1 "*) true ;; *) false ;; esac && fswitched NOTPROTON_MGF_AUDIO_RATE NOTPROTON_MGF_MODTOOL NOTPROTON_MGF_ENGINE && [ "$(f1st)" = installed ] \
+  && f1 > /dev/null 2>&1 && [ "$(f1st)" = installed ] && fswitched NOTPROTON_MGF_AUDIO_RATE \
+  && [ "$(f1 --restore 2>/dev/null | tail -1)" = restored ] && [ "$(f1st)" = absent ] \
+  && [ "$(/usr/bin/sed -n 's/.*"LaunchOptions" "\(.*\)".*/\1/p' "$fvdf")" = "NOTPROTON_MGF_AUDIO_RATE=1 MGF_FANS=max %command%" ] \
+  && frow restore > /dev/null 2>&1 && [ "$(cat "$fvdf")" = "$fvdf0" ] \
+  && say ok "f1 25 in NotProton: a row put in front of the play script leaves the fix installed, its restore takes out only its own, and the row's restore gives the options back" \
+  || say FAIL "f1 25: a row in front of the play script ($(f1st)): $(/usr/bin/sed -n 's/.*"LaunchOptions" "\(.*\)".*/\1/p' "$fvdf")"
+rm -f "$W/f125-row.json"
 # Two games on the shared rows: each row's apps are the games that use it (Engine fixes has none:
 # it shows on every game), and removing one leaves the rows, their library and the other game's
 # app. A stand-in descriptor plays FC 27's part.
@@ -1293,6 +1307,12 @@ fout="$(fplay NOTPROTON_MGF_MODTOOL=1)"; case "$fout" in "waitforexitandrun|cmd.
   && fout="$(fplay NOTPROTON_MGF_MODTOOL=1 NOTPROTON_RUNNER_VARIANT=other)" && case "$fout" in *" variant=other+mgf-f125-swofty-window") true ;; *) false ;; esac \
   && fout="$(fplay)" && case "$fout" in *variant=*) false ;; *) true ;; esac && rm -f "$fnp/variants/mgf-f125-swofty.conf" \
   && say ok "f1 25's play script: the batch file takes the command's place; with the window's variant written, NotProton is asked for it, after any other; Mod profile's vanilla or a profile's name reaches Swofty as its profile (active and a name it could not carry do not); Play opens' window opens its window and notes turns Wine's exception notes on" || say FAIL "f1 25 play: rows: $fout"
+# The variables in front of the script reach what it starts, the game's command or the tool: it
+# does not reset its environment, so a row MacGameFix puts in front of it still works.
+printf '#!/bin/sh\nprintf "%%s audio=%%s\\n" "$1" "${NOTPROTON_MGF_AUDIO_RATE:-}"\n' > "$fc/tool-env"; chmod +x "$fc/tool-env"
+fenv() { env -i HOME="$fhome" PATH=/usr/bin:/bin STEAM_COMPAT_APP_ID=3059520 STEAM_COMPAT_DATA_PATH="$fc/playpfx" NOTPROTON_MGF_AUDIO_RATE=1 "$@" "$fc/play/f125-swofty-play.sh" "$fc/tool-env" waitforexitandrun /lib/steamapps/common/F1/F1_25.exe; }
+[ "$(fenv)" = "waitforexitandrun audio=1" ] && [ "$(fenv NOTPROTON_MGF_MODTOOL=1)" = "waitforexitandrun audio=1" ] \
+  && say ok "f1 25's play script: a row's variable in front of it reaches the command it starts, with the mod tool off or on" || say FAIL "f1 25 play: variables passed on: $(fenv) / $(fenv NOTPROTON_MGF_MODTOOL=1)"
 touch "$fpfx/cxbottle.conf"; fout="$(f1 --status 2>&1)"
 [ "$(f1st)" = blocked ] && case "$fout" in *"Why: The game runs in a CrossOver bottle, and this works only with NotProton."*) true ;; *) false ;; esac \
   && say ok "f1 25: a CrossOver bottle is blocked, and says why" || say FAIL "f1 25: bottle ($(f1st)): $fout"; rm -f "$fpfx/cxbottle.conf"
@@ -1501,6 +1521,11 @@ case "$eout" in *"opens=window trace= log="*) true ;; *) false ;; esac && /usr/b
   && say ok "fc 27's play script: Play opens' window asks for the launcher's window with the settings as they are, and its notes choice starts the game with Wine's exception notes on" || say FAIL "fc 27 play: window and notes: $eout"
 eout="$(env -i HOME="$ehome" PATH=/usr/bin:/bin STEAM_COMPAT_APP_ID=4080220 NOTPROTON_MGF_MODTOOL=1 "$estore/fc27-le-play.sh" "$ec/tool" waitforexitandrun /some/installer.exe)"
 case "$eout" in "waitforexitandrun|/some/installer.exe|"*) true ;; *) false ;; esac && say ok "fc 27's play script: anything else Steam runs through the tool goes through unchanged" || say FAIL "fc 27 play: other: $eout"
+printf '#!/bin/sh\nprintf "%%s audio=%%s\\n" "$1" "${NOTPROTON_MGF_AUDIO_RATE:-}"\n' > "$ec/tool-env"; chmod +x "$ec/tool-env"
+eenv() { env -i HOME="$ehome" PATH=/usr/bin:/bin STEAM_COMPAT_APP_ID=4080220 STEAM_COMPAT_DATA_PATH="$ec/compatdata/4080220" MGF_FC27_SQUADS_URL="file://$ec/no-squads" NOTPROTON_MGF_AUDIO_RATE=1 "$@" "$estore/fc27-le-play.sh" "$ec/tool-env" waitforexitandrun "$elink"; }
+eo1="$(eenv)"; eo2="$(eenv NOTPROTON_MGF_MODTOOL=1)"; squads_quiet
+[ "$eo1" = "waitforexitandrun audio=1" ] && [ "$eo2" = "waitforexitandrun audio=1" ] \
+  && say ok "fc 27's play script: a row's variable in front of it reaches the command it starts, with the mod tool off or on" || say FAIL "fc 27 play: variables passed on: $eo1 / $eo2"
 # Groups, where NotProton knows them: both rows carry the game's own, and the library still goes in.
 e1 --restore > /dev/null 2>&1
 MGVF_NOTPROTON_GROUPS=1 e1 > /dev/null 2>&1
