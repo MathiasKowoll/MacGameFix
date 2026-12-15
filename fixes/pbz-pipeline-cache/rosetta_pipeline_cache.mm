@@ -14,8 +14,22 @@
  * starts the cache, after the call has returned, outside any loader lock. Other
  * processes, and the bridge's worker, which keeps its own cache, are left alone.
  *
- * Archives go to <user cache>/notproton-rosetta/pipelines/<exe>/<GPU>-<OS build>/.
- * NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB caps what is written (10240).
+ * Archives go to <user cache>/notproton-rosetta/pipelines/<exe>/<GPU>-macos<version>-d3dm<ids>/,
+ * a folder for each D3DMetal build and macOS version (pipeline_cache.mm).
+ * NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB caps what is kept (10240).
+ * NOTPROTON_ROSETTA_PIPELINE_CACHE_WRITE_ANY=1 writes on a D3DMetal the cache does not
+ * know, which otherwise only looks up. NOTPROTON_ROSETTA_PIPELINE_CACHE_TEST_ROOT, an
+ * absolute path, puts the whole cache there instead of the user cache, and
+ * NOTPROTON_ROSETTA_PIPELINE_CACHE_FLUSH_EVERY writes Metal 4 archives every so many
+ * pipelines instead of 2,000: both for a test harness, so that it never touches a game's
+ * cache and can write often. NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 keeps the
+ * classic calls' cache alone and leaves Metal 4 untouched (pipeline_cache.mm); MacGameFix's
+ * installer finds that name in this library to know the library has the mode.
+ * NOTPROTON_ROSETTA_PIPELINE_CACHE_COMPILE_ONCE=0 keeps classic misses the way of before
+ * 2026-12-15 (made as asked, then added to an archive of their own, which compiles them
+ * again), and NOTPROTON_ROSETTA_PIPELINE_CACHE_BATCH sets how many go to one archive (16).
+ *
+ * This is MacGameFix's copy and the source of the plugin (ORIGIN.md).
  */
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
@@ -25,21 +39,71 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
+#include <pthread.h>
+#include <signal.h>
+#include <unistd.h>
 
 extern "C" void pbz_pipeline_cache_configure(const char *prefix, const char *off, const char *cap, const char *root);
+extern "C" void pbz_pipeline_cache_identify(const void *d3dmetal, const char *path);
 extern "C" void pbz_pipeline_cache_start(const char *game);
 extern "C" void pbz_pipeline_cache_finish_within(const char *why, double seconds);
+extern "C" void pbz_pipeline_cache_cut_off(const char *why, double seconds);
+extern "C" bool pbz_pipeline_cache_running();
 
 namespace {
 
-std::atomic<bool> started;
+std::atomic<bool> started, ending;
+pid_t started_pid;   /* a child Wine forks inherits started, not this pid */
 
-/* wineserver kills a Wine process about a second after it starts to end, so the end
- * waits a little for pipelines still being written; what is cut off is compiled and
- * kept again next time, and the next start removes its folders and .part files. */
+/* pipeline_cache.mm makes the same name from the off variable; this one is for the log line
+ * and for the installer, which looks for it in the library. */
+const char kClassicOnly[] = "NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY";
+
+/* wineserver kills a Wine process 31/64 s after exit_process closes its server socket
+ * (server/process.c, start_sigkill_timer), before exit() runs this, and every atexit
+ * handler shares that time. So the end waits only 0.1 s for pipelines still being written,
+ * then writes the manifest and the summary; what is cut off is compiled and kept again next
+ * time, and the next start removes its folders and .part files. In the full mode the end's
+ * Metal 4 write gets the same 0.1 s before the summary and up to 30 s after it, which a Wine
+ * process does not live to see. (Until 2026-12-15 this comment said about a second, the end
+ * waited 0.3 s and then swept without a limit, and in the full mode it waited up to 30 s for
+ * the Metal 4 write before anything else.) */
 void finish_at_exit()
 {
-    pbz_pipeline_cache_finish_within("the game ended", 0.3);
+    if (ending.exchange(true) || getpid() != started_pid) return;
+    pbz_pipeline_cache_finish_within("the game ended", 0.1);
+}
+
+/* TerminateProcess on itself ends a Wine process by _exit (abort_process), which runs no
+ * atexit handler: a test harness ended so exited 0 with no summary and the manifest of its
+ * start (2026-12-15). PBZ's second session that day exited 0 with no summary too; which end
+ * it took is not known. Wine's forked children _exit too; the pid tells them apart. The
+ * work runs on another thread and this waits for it at most 0.2 s.
+ *
+ * A thread killed by wineserver (SIGQUIT to every thread, quit_handler) also ends in
+ * abort_thread, and the last one in abort_process, inside the signal handler. abort_thread
+ * blocks Wine's server signals, SIGQUIT among them, first (dlls/ntdll/unix/thread.c), and
+ * NtTerminateProcess on itself calls abort_process with them unblocked. So with SIGQUIT
+ * blocked this writes one line with write(2) and nothing else: in a harness that kills
+ * threads as Wine does, malloc and dispatch on that path turned more of those ends into a
+ * crash (review, 2026-12-15: 47 of 150 clean exits under Rosetta, against 116 without the
+ * cache). The next start says the session did not reach its end. */
+void interposed_exit(int status)
+{
+    if (started.load(std::memory_order_acquire) && getpid() == started_pid && pbz_pipeline_cache_running() &&
+        !ending.exchange(true))
+    {
+        sigset_t blocked;
+        if (!pthread_sigmask(SIG_BLOCK, nullptr, &blocked) && sigismember(&blocked, SIGQUIT))
+        {
+            static const char line[] = "notproton-rosetta: pipeline cache: the process ends by _exit with SIGQUIT "
+                                       "blocked (killed by wineserver?); no summary\n";
+            (void)!write(STDERR_FILENO, line, sizeof(line) - 1);
+        }
+        else
+            pbz_pipeline_cache_cut_off("the process ends by _exit (TerminateProcess on itself?)", 0.2);
+    }
+    _exit(status);
 }
 
 /* Starts the cache the first time D3DMetal asks for a device. */
@@ -52,9 +116,17 @@ void start_for(const void *caller)
     const char *main_image = _dyld_get_image_name(0);
     if (main_image && std::strstr(main_image, "pbz-d3dmetal-worker")) return;
     if (started.exchange(true)) return;
+    started_pid = getpid();
+    const char *test_root = std::getenv("NOTPROTON_ROSETTA_PIPELINE_CACHE_TEST_ROOT");
     pbz_pipeline_cache_configure("notproton-rosetta", "NOTPROTON_ROSETTA_PIPELINE_CACHE",
-                                 "NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB", "notproton-rosetta");
-    std::fprintf(stderr, "notproton-rosetta: pipeline cache: starting for %s\n", getprogname());
+                                 "NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB",
+                                 test_root && test_root[0] == '/' ? test_root : "notproton-rosetta");
+    /* The folder is keyed on this D3DMetal image's build (its LC_UUID). */
+    pbz_pipeline_cache_identify(info.dli_fbase, info.dli_fname);
+    const char *only = std::getenv(kClassicOnly);
+    const bool classic = only && !std::strcmp(only, "1");
+    std::fprintf(stderr, "notproton-rosetta: pipeline cache: starting for %s%s%s%s\n", getprogname(),
+                 classic ? " (" : "", classic ? kClassicOnly : "", classic ? "=1)" : "");
     pbz_pipeline_cache_start(getprogname());
     std::atexit(finish_at_exit);
 }
@@ -83,4 +155,5 @@ __attribute__((used, section("__DATA,__interpose"))) static const struct
 } interposers[] = {
     {reinterpret_cast<const void *>(interposed_create_device), reinterpret_cast<const void *>(MTLCreateSystemDefaultDevice)},
     {reinterpret_cast<const void *>(interposed_copy_devices), reinterpret_cast<const void *>(MTLCopyAllDevices)},
+    {reinterpret_cast<const void *>(interposed_exit), reinterpret_cast<const void *>(_exit)},
 };

@@ -158,6 +158,8 @@ MacGameFix stands on other people's work. Thank you to:
   **[d9vk](https://github.com/Sikarugir-App/d9vk)**: NINJA GAIDEN 3.
 - **Hrava**: the patch that shows Denuvo the CPU it checks for under Rosetta.
 - **[Cuteshy](https://github.com/Cuteshy)**: the Utawarerumono games' fix.
+- **[tlzxsun](https://github.com/tlzxsun)**: Phantom Blade Zero's classic-only
+  pipeline cache, for NotProton's 41428 runner.
 - **[xAranaktu](https://github.com/xAranaktu)** (FC 27 Live Editor) and
   **[Swofty Launcher](https://f1.swofty.net)**: the mod tools two fixes start,
   and do not include.

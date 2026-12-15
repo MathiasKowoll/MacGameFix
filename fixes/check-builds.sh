@@ -558,6 +558,19 @@ if /bin/bash "$HERE/build-plugins.sh" "$PLUG" > /dev/null 2> "$TMP/plugins.err";
       plug_drift=1
     fi
   done
+  # Phantom Blade Zero's pipeline cache plugin has a build script of its own.
+  if [ ! -f "$HERE/notproton-rosetta-pipeline-cache.dylib" ]; then
+    echo "  plugins: fixes/notproton-rosetta-pipeline-cache.dylib is missing; fixes/build-pbz-pipeline-cache.sh --sign builds it"
+    plug_drift=1
+  elif ! /bin/bash "$HERE/build-pbz-pipeline-cache.sh" --out "$PLUG/notproton-rosetta-pipeline-cache.dylib" > /dev/null 2> "$TMP/pcache.err"; then
+    echo "  plugins: the pipeline cache could not be built again: $(tail -1 "$TMP/pcache.err")"
+    plug_drift=1
+  elif [ "$(plug_code "$HERE/notproton-rosetta-pipeline-cache.dylib")" = "$(plug_code "$PLUG/notproton-rosetta-pipeline-cache.dylib")" ]; then
+    plug_same=$((plug_same + 1))
+  else
+    echo "  plugins: fixes/notproton-rosetta-pipeline-cache.dylib is not what its source builds now; run fixes/build-pbz-pipeline-cache.sh --sign"
+    plug_drift=1
+  fi
   # The FEX tool's winedevice.exe is a Windows program, built the same from the same source
   # (no time in it): compared whole. Without llvm-mingw it is not built, and that is said.
   if [ ! -f "$PLUG/mgf-winedevice-fex.exe" ]; then
