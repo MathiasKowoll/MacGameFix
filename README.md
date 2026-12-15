@@ -160,6 +160,10 @@ MacGameFix stands on other people's work. Thank you to:
 - **[Cuteshy](https://github.com/Cuteshy)**: the Utawarerumono games' fix.
 - **[tlzxsun](https://github.com/tlzxsun)**: Phantom Blade Zero's classic-only
   pipeline cache, for NotProton's 41428 runner.
+- **[eliamarinen](https://github.com/eliamarinen)**: the ideas behind the Games
+  tab's row menus, its search and its empty list.
+- **[NsCrosu](https://github.com/NsCrosu)**: the Rosetta rows on NotProton's
+  tools for the x86 CrossOver Preview builds.
 - **[xAranaktu](https://github.com/xAranaktu)** (FC 27 Live Editor) and
   **[Swofty Launcher](https://f1.swofty.net)**: the mod tools two fixes start,
   and do not include.
