@@ -2604,9 +2604,45 @@ printf 12345678901234567890 > "$SD/functions3.data"; printf abcd > "$SD/function
 printf 123456789012 > "$SD/functions2.data"; printf abc > "$SD/functions2.list"
 HOME="$T" MGF_SHADERS_CACHE_DIR="$SC" MGF_SHADERS_BUNDLE=$SB "$T/load" "$NPLIB/mgf-shaders.dylib" 2>/dev/null
 check '( for k in "" 1 3; do [ "$(cat "$SD/functions$k.data")" = 123456789012 ] && [ "$(cat "$SD/functions$k.list")" = abc ] || exit 1; done )' "and the file written last wins over a larger one written before it"
-check '[ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 9 ]' "with the plugin host, the window shows all nine in place"
+check '[ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 10 ]' "with the plugin host, the window shows all ten in place"
 check 'has "$("$BIN" --plugins-report)" "button: none, "' "with every plugin in place there is no button"
 check '[ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "plugins already right are left as they are"
+# The Pipeline cache plugin (2026-12-15): one row on every game's page, Rosetta tools only, named to
+# NotProton for Phantom Blade Zero, loading the library the app carries (the same file the fixes
+# catalog carries for Phantom Blade Zero's install).
+NPPC="$NPP/mgf-pipeline-cache.conf"; PC6=$(cat "$NPPC" 2>/dev/null)
+check 'has "$PC6" "[NOTPROTON_MGF_PIPELINE_CACHE]" && has "$PC6" "label = Pipeline cache" && has "$PC6" "group = MacGameFix / Performance" && has "$PC6" "inject = 1" && /usr/bin/grep -qx "tools = notproton-fex-rosetta\*" "$NPPC" && /usr/bin/grep -qx "tools = notproton-preview\*" "$NPPC" && [ "$(/usr/bin/grep -c "^tools = " "$NPPC")" = 2 ] && has "$PC6" "requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib" && has "$PC6" "improves = 4115450 " && [ "$(/usr/bin/grep -c "^improves = " "$NPPC")" = 1 ] && ! /usr/bin/grep -q "^apps" "$NPPC" && [ "$(/usr/bin/grep -c "^\[" "$NPPC")" = 1 ] && cmp -s "$NPLIB/notproton-rosetta-pipeline-cache.dylib" "$NPP/notproton-rosetta-pipeline-cache.dylib" && /usr/bin/grep -q NOTPROTON_ROSETTA_PIPELINE_CACHE_FULL "$NPP/notproton-rosetta-pipeline-cache.dylib"' "the Pipeline cache row is one row on every game's page, for the Rosetta tools alone (CrossOver Preview x86's too), names Phantom Blade Zero to NotProton, and loads the classic-only-by-default library the app carries"
+# A row of another id that loads the same library, as one written by hand: the plugin is that file's
+# and stays out, so NotProton never shows two switches for one library; the other file is left.
+"$BIN" --plugins-remove NOTPROTON_MGF_PIPELINE_CACHE >/dev/null
+printf '[NOTPROTON_ROSETTA_PIPELINE_CACHE]\nlabel = by hand\nsection = dev\ninject = 1\nrequires = %s\n' "$NPP/notproton-rosetta-pipeline-cache.dylib" > "$NPP/rosetta-pipeline-cache.conf"
+OUT=$("$BIN" --plugins-install NOTPROTON_MGF_PIPELINE_CACHE 2>&1 || true)
+check '[ ! -e "$NPPC" ] && has "$OUT" "Pipeline cache row: plugins/rosetta-pipeline-cache.conf loads notproton-rosetta-pipeline-cache.dylib already, left alone" && has "$("$BIN" --plugins-report)" "Pipeline cache: another plugin file has it" && /usr/bin/grep -qx "label = by hand" "$NPP/rosetta-pipeline-cache.conf"' "beside a row of another id that loads the same library, the Pipeline cache plugin stays out, says why, and the other file is left"
+rm -f "$NPP/rosetta-pipeline-cache.conf"
+check '"$BIN" --plugins-install NOTPROTON_MGF_PIPELINE_CACHE >/dev/null && [ -f "$NPPC" ] && has "$("$BIN" --plugins-report)" "Pipeline cache: in place"' "and with that file gone it goes in"
+# A row of the plugin's already written when such a file comes (an app before 2.1.1 asked only for the
+# id, so it wrote its row beside Phantom Blade Zero's earlier one): the next pass takes the plugin's
+# row out and keeps it waiting, the other file and the library stay, and the row comes back once the
+# other file is gone (the review of 2026-12-15).
+printf '[NOTPROTON_ROSETTA_PIPELINE_CACHE]\nlabel = Rosetta pipeline cache\nsection = dev\ninject = 1\nrequires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib\n' > "$NPP/rosetta-pipeline-cache.conf"
+OUT=$("$BIN" --rows-keep)
+check '[ ! -e "$NPPC" ] && has "$OUT" "Pipeline cache row: taken out, plugins/rosetta-pipeline-cache.conf loads notproton-rosetta-pipeline-cache.dylib already; it comes back once that file is gone" && [ -f "$NPP/rosetta-pipeline-cache.conf" ] && [ -f "$NPP/notproton-rosetta-pipeline-cache.dylib" ] && /usr/bin/grep -qx "NOTPROTON_MGF_PIPELINE_CACHE waiting" "$SUPPORT/MacGameFix/notproton-plugins.installed" && has "$("$BIN" --plugins-report)" "Pipeline cache: another plugin file has it"' "a row of the plugin's written before another file loaded its library is taken out and waits, so the game's page has one switch"
+rm -f "$NPP/rosetta-pipeline-cache.conf"
+OUT=$("$BIN" --rows-keep)
+check 'has "$OUT" "Pipeline cache row: written" && [ -f "$NPPC" ] && has "$("$BIN" --plugins-report)" "Pipeline cache: in place"' "and with that file gone the next pass writes it again"
+# A game's fix asks for the plugin (notproton-plugins.wanted, np_plugin_want): the next pass with Steam and
+# NotProton closed takes it up as installed, once, and marks the ask done; with Steam open it waits; a
+# plugin the player removed after that is not taken up again from the same ask.
+"$BIN" --plugins-remove NOTPROTON_MGF_PIPELINE_CACHE >/dev/null
+NPWANT="$SUPPORT/MacGameFix/notproton-plugins.wanted"
+printf 'NOTPROTON_MGF_PIPELINE_CACHE 4115450\nNOTPROTON_NOT_OURS 1\n' > "$NPWANT"
+check '[ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] && [ ! -e "$NPPC" ] && /usr/bin/grep -qx "NOTPROTON_MGF_PIPELINE_CACHE 4115450" "$NPWANT"' "a plugin a game's fix asks for waits while Steam is open"
+OUT=$("$BIN" --rows-keep)
+check 'has "$OUT" "Pipeline cache: installed, MacGameFix'"'"'s fix for 4115450 uses it" && has "$OUT" "Pipeline cache row: written" && [ -f "$NPPC" ] && [ "$(cat "$NPWANT")" = "$(printf "NOTPROTON_MGF_PIPELINE_CACHE 4115450 done\nNOTPROTON_NOT_OURS 1")" ] && has "$("$BIN" --plugins-report)" "Pipeline cache: in place"' "with both closed it is taken up as installed and put in, the ask marked done, and an ask for no plugin of this catalog left for a later one"
+"$BIN" --plugins-remove NOTPROTON_MGF_PIPELINE_CACHE >/dev/null
+check '[ "$("$BIN" --rows-keep)" = "rows: nothing to do" ] && [ ! -e "$NPPC" ] && has "$("$BIN" --plugins-report)" "Pipeline cache: not installed"' "removed by the player after that, the same ask does not put it back"
+rm -f "$NPWANT"
+"$BIN" --plugins-install NOTPROTON_MGF_PIPELINE_CACHE >/dev/null
 check 'has "$T6" "improves = 1174180 Red Dead Online can'"'"'t connect to Rockstar'"'"'s servers." && has "$T6" "improves = 1404210 Red Dead Online can'"'"'t connect to Rockstar'"'"'s servers." && ! has "$T6" "needed_for"' "a NotProton that reads improves is told the Red Dead Online row is for Red Dead Redemption 2 and Red Dead Online"
 check '! /usr/bin/grep -Eq "^(improves|needed_for)" "$NPU" "$NPZ" "$NPN" "$NPC"' "the rows whose games this repository does not name by Steam app name none"
 RDO0="$(printf '%s\n' '[NOTPROTON_TCP_NOOPT]' 'label = Red Dead Online' 'group = MacGameFix / Game fixes' 'description = Red Dead Online can'"'"'t connect to Rockstar'"'"'s servers.' \
@@ -2616,7 +2652,7 @@ printf '      split("label description description_on section on off depends req
 printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs without one"\n' >> "$CT/notproton-a/run"
 printf '    if (mod ~ /\\/(x86_64|arm64|i386)$/) sub(/\\/[a-z0-9_]+$/, "", mod)\n' >> "$CT/notproton-a/run"
 OUT=$("$BIN" --rows-keep)
-check 'has "$OUT" "Red Dead Online row: written" && ! has "$OUT" "Unreal" && ! has "$OUT" "D3DMetal freeze" && ! has "$OUT" "video crash" && has "$OUT" "Shaders kept whole row: written" && ! /usr/bin/grep -q "^improves" "$NPH" && has "$OUT" "Video codecs row: written" && ! /usr/bin/grep -q "^improves" "$NPO" && ! has "$OUT" "decoders" && ! has "$OUT" "DualSense" && ! has "$OUT" "library" && [ "$(cat "$NPT")" = "$RDO0" ] && has "$OUT" "Utawarerumono row: written" && ! /usr/bin/grep -q "^needed_for" "$NPW" && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 9 ]' "a NotProton that does not read improves gets the Red Dead Online, decoders, shaders and Utawarerumono rows without the fields, and no other carried plugin changes"
+check 'has "$OUT" "Red Dead Online row: written" && ! has "$OUT" "Unreal" && ! has "$OUT" "D3DMetal freeze" && ! has "$OUT" "video crash" && has "$OUT" "Shaders kept whole row: written" && ! /usr/bin/grep -q "^improves" "$NPH" && has "$OUT" "Pipeline cache row: written" && ! /usr/bin/grep -q "^improves" "$NPPC" && has "$OUT" "Video codecs row: written" && ! /usr/bin/grep -q "^improves" "$NPO" && ! has "$OUT" "decoders" && ! has "$OUT" "DualSense" && ! has "$OUT" "library" && [ "$(cat "$NPT")" = "$RDO0" ] && has "$OUT" "Utawarerumono row: written" && ! /usr/bin/grep -q "^needed_for" "$NPW" && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 10 ]' "a NotProton that does not read improves gets the Red Dead Online, decoders, shaders, Pipeline cache and Utawarerumono rows without the fields, and no other carried plugin changes"
 cp "$T/run-with-fields" "$CT/notproton-a/run"
 OUT=$("$BIN" --rows-keep)
 check 'has "$OUT" "Red Dead Online row: written" && [ "$(/usr/bin/grep -v "^improves = " "$NPT")" = "$RDO0" ] && [ "$(/usr/bin/grep -c "^improves = " "$NPT")" = 2 ] && [ "$(/usr/bin/grep -c "^improves = " "$NPH")" = 3 ] && [ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "and one that reads it again gets the two lines back, and nothing else"
@@ -2648,7 +2684,7 @@ sys.exit(0 if t[\"schema\"] == 1 and n(t[\"oldest\"]) == [1, 3, 1] and n(t[\"new
 check '/usr/bin/python3 -c "
 import json, sys
 m = lambda n: json.load(open(sys.argv[1] + \"/\" + n))[\"minimumApp\"]
-sys.exit(0 if m(\"catalog.json\") == m(\"modules.json\") == \"2.1.0\" and m(\"plugins.json\") == \"2.1.1\" else 1)" "$HERE/MacGameFix.app/Contents/Resources"' "the fixes' and modules' catalogs ask for MacGameFix 2.1.0, with the NotProton 1.3.1 their plugins need, and the plugins' for 2.1.1"
+sys.exit(0 if m(\"catalog.json\") == m(\"modules.json\") == \"2.1.0\" and m(\"plugins.json\") == \"2.1.1\" else 1)" "$HERE/MacGameFix.app/Contents/Resources"' "the fixes' and modules' catalogs ask for MacGameFix 2.1.0, with the NotProton 1.3.1 their plugins need, and the plugins' for 2.1.1, whose app keeps the Pipeline cache to one row"
 NPVT="$T/notproton-versions.json"; export MACGAMEFIX_NOTPROTON_VERSIONS="$NPVT"
 printf '{"schema": 1, "oldest": "1.2.7", "newest": "1.2.9.4", "notes": []}\n' > "$NPVT"
 check '[ "$(npv 1.2.8)" = "NotProton 1.2.8: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.2.7)" = "NotProton 1.2.7: these plugins are for NotProton 1.2.7 and later." ] && [ "$(npv 1.2.9.4)" = "NotProton 1.2.9.4: these plugins are for NotProton 1.2.7 and later." ]' "a NotProton at the first version or later reads as one the plugins are for"
@@ -2700,7 +2736,7 @@ check '[ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] 
 "$BIN" --plugins-remove NOTPROTON_TCP_NOOPT >/dev/null
 OUT=$("$BIN" --plugins-install NOTPROTON_MGF_CONTROLS)
 check 'has "$OUT" "DualSense controllers row: written" && has "$OUT" "DualSense controllers variant: written" && [ -f "$NPC" ] && [ -f "$NPV" ] && [ -f "$NPX" ] && cmp -s "$NPLIB/mgf-controls.dylib" "$NPP/mgf-controls.dylib" && [ ! -e "$NPT" ] && has "$("$BIN" --plugins-report)" "Red Dead Online: not installed"' "installed by its id, that plugin alone comes back: another one removed stays out"
-check '! MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ ! -e "$NPT" ] && "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 9 ]' "one plugin's install waits for NotProton to close too, and with it back all nine are in place"
+check '! MGVF_NOTPROTON_RUNNING=1 "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ ! -e "$NPT" ] && "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null && [ -f "$NPT" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 10 ]' "one plugin's install waits for NotProton to close too, and with it back all ten are in place"
 OUT=$("$BIN" --plugins-remove NOTPROTON_NO_SUCH_PLUGIN) && RC=0 || RC=$?
 check '[ "$RC" = 1 ] && has "$OUT" "is no plugin of MacGameFix"' "an id that is no plugin of MacGameFix's is refused"
 cp "$NPZ" "$T/freeze-row"; printf '[NOTPROTON_D3DMETAL_NODEGUARD]\nlabel = Written by hand\non = 1\n' > "$NPZ"
@@ -2753,7 +2789,7 @@ mv "$T/catalog-aside" "$SUPPORT/MacGameFix/catalog"
 # They stay files of the fixes catalog too, where a MacGameFix from before the plugins catalog reads them.
 mv "$SUPPORT/MacGameFix/catalog" "$T/catalog-aside"
 check '[ -f "$NPLIB/mgf-shaders.dylib" ] && [ -f "$NPLIB/mgf-controls.dylib" ] && [ ! -e "$NPLIB/notproton-plugins" ] && /usr/bin/python3 -c "import json,sys; f=json.load(open(sys.argv[1]))[\"files\"]; sys.exit(0 if all(n in f for n in (\"mgf-shaders.dylib\", \"mgf-controls.dylib\", \"tcp-noopt.dylib\", \"d3dmetal-freeze.dylib\", \"d3dmetal-notifier.dylib\")) else 1)" "$NPLIB/catalog.json"' "the five plugin libraries are files of the fixes catalog, by name and hash, and no longer a folder of the app"
-check '/usr/bin/python3 -c "import json,sys; f=json.load(open(sys.argv[1]))[\"files\"]; sys.exit(0 if all(n in f for n in (\"notproton-plugins.json\", \"controls-checked.json\", \"mgf-shaders.dylib\", \"mgf-controls.dylib\", \"mgf-winedevice-fex.exe\", \"tcp-noopt.dylib\", \"d3dmetal-freeze.dylib\", \"d3dmetal-notifier.dylib\", \"libgstopus.dylib\", \"libgstvpx.dylib\")) and \"games.json\" not in f else 1)" "$NPLIB/plugins.json"' "and of the plugins catalog, with the rows' definitions, the decoders, the controls' program and their checks"
+check '/usr/bin/python3 -c "import json,sys; f=json.load(open(sys.argv[1]))[\"files\"]; sys.exit(0 if all(n in f for n in (\"notproton-plugins.json\", \"controls-checked.json\", \"mgf-shaders.dylib\", \"mgf-controls.dylib\", \"mgf-winedevice-fex.exe\", \"tcp-noopt.dylib\", \"d3dmetal-freeze.dylib\", \"d3dmetal-notifier.dylib\", \"libgstopus.dylib\", \"libgstvpx.dylib\", \"notproton-rosetta-pipeline-cache.dylib\")) and \"games.json\" not in f else 1)" "$NPLIB/plugins.json"' "and of the plugins catalog, with the rows' definitions, the decoders, the controls' program and their checks"
 "$BIN" --rows-keep >/dev/null
 check 'cmp -s "$NPLIB/mgf-shaders.dylib" "$NPP/mgf-shaders.dylib" && [ "$("$BIN" --rows-keep)" = "rows: nothing to do" ]' "with no other catalog, NotProton has the library the app carries"
 mkdir -p "$SUPPORT/MacGameFix/catalog/4200000000"
@@ -2917,7 +2953,7 @@ rm -f "$NPP/mgf-every-game.uses"
 rm -f "$NPNOTE"
 printf '# MacGameFix writes this file for app 4080220 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE\n' > "$NPP/mgf-4080220.uses"
 ( HOME="$MACGAMEFIX_HOME"; . "$NPRES/notproton-plugins.sh"; NP_SHARED_TEMPLATE="$NPRES/np-plugin-shared.conf"; NP_SHARED_GROUP=""; np_shared_write ); cp "$NPRES/mgf-engine.dylib" "$NPE"
-check 'has "$("$BIN" --plugins-report)" "Engine fixes: not installed" && [ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] && [ -f "$NPP/mgf-every-game.uses" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 10 ]' "on a Mac from before the notes, what is already there is taken as installed: Engine fixes a game's fix put in, and the nine plugins"
+check 'has "$("$BIN" --plugins-report)" "Engine fixes: not installed" && [ "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" = "rows: nothing to do" ] && [ -f "$NPP/mgf-every-game.uses" ] && [ "$("$BIN" --plugins-report | /usr/bin/grep -c ": in place$")" = 11 ]' "on a Mac from before the notes, what is already there is taken as installed: Engine fixes a game's fix put in, and the ten plugins"
 rm -f "$NPP/mgf-4080220.uses" "$NPP/mgf-every-game.uses" "$NPS" "$NPE"
 mv "$T/catalog-aside" "$SUPPORT/MacGameFix/catalog"
 rm -f "$NPHOST"
@@ -3004,14 +3040,14 @@ printf '      np_feat_log "$np_feat_vk has no variant for this tool, runs withou
 RG="$MACGAMEFIX_HOME/Library/Application Support/Steam"; RGVDF="$RG/userdata/1/config/localconfig.vdf"
 mktools
 mkdir -p "$RG/steamapps" "$(dirname "$RGVDF")"
-for a in 387290 4115450 1174180; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n\t"installdir"\t\t"G%s"\n}\n' "$a" "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
-printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"387290" { "LaunchOptions" "MINE=1 %%command%%" }\n\t\t"4115450" { "LaunchOptions" "\\"/x/wrap.sh\\" %%command%%" }\n\t\t"1174180" { "LaunchOptions" "" }\n\t} } } }\n}\n' > "$RGVDF"
+for a in 387290 4115450 1174180 4080220 2483190; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n\t"installdir"\t\t"G%s"\n}\n' "$a" "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
+printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"387290" { "LaunchOptions" "MINE=1 %%command%%" }\n\t\t"4115450" { "LaunchOptions" "\\"/x/wrap.sh\\" %%command%%" }\n\t\t"1174180" { "LaunchOptions" "" }\n\t\t"4080220" { "LaunchOptions" "" }\n\t\t"2483190" { "LaunchOptions" "" }\n\t} } } }\n}\n' > "$RGVDF"
 RGVDF0="$(cat "$RGVDF")"
-# Each game's tool: Preview 41303's Rosetta one, 5555 on its FEX one, and 2222 on CrossOver 26.3's,
+# Each game's tool: Preview 41303's Rosetta one, 5555 and 2483190 (Forza Horizon 6 here) on its FEX one, and 2222 on CrossOver 26.3's,
 # where the controls row is not offered; 6666 on Preview 41428's Rosetta tool and 7777 on its FEX
 # one, the tools the Audio at any output rate row is for.
 mkdir -p "$RG/config"
-mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 6666 notproton-fex-rosetta-41428; maprow 7777 notproton-fex-41428)"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 6666 notproton-fex-rosetta-41428; maprow 7777 notproton-fex-41428; maprow 4080220 notproton-fex-rosetta-41303; maprow 2483190 notproton-fex-41303)"
 for a in 2222 3333 5555 6666 7777; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
 /usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"2222" { "LaunchOptions" "" }\n\t\t"3333" { "LaunchOptions" "" }\n\t\t"5555" { "LaunchOptions" "" }\n\t\t"6666" { "LaunchOptions" "" }\n\t\t"7777" { "LaunchOptions" "" }\n$1/' "$RGVDF"
 RGVDF0="$(cat "$RGVDF")"
@@ -3032,6 +3068,27 @@ PYRG
 opts() { /usr/bin/perl -0777 -ne 'print "$1\n" if /"'"$1"'"\s*\{\s*"LaunchOptions"\s*"((?:\\.|[^"\\])*)"/' "$RGVDF"; }
 check '[ "$(/usr/libexec/PlistBuddy -c "Print :MacGameFixRowsSchemaVersion" "$HERE/MacGameFix.app/Contents/Info.plist")" = 1 ] && [ -f "$NPRES/notproton-rows.json" ] && [ -f "$NPRES/steam-launch-options.pl" ]' "the app says which table it reads, and carries the table and the writer"
 check 'has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_SHADERS (catalog): waits for its plugin"' "a row waits for its plugin to be installed"
+# The Pipeline cache plugin installed alone, for games with no fix of MacGameFix's here: on by the
+# table for Phantom Blade Zero, EA SPORTS FC 27 and Forza Horizon 6 alone (notproton-rows.json), on a
+# Rosetta tool only; every other game gets nothing, its row off for the player to switch on. (The
+# Video codecs row, which every game gets, comes with any plugin's install.) Both are taken out again
+# after, so what follows starts from the launch options as they were.
+check 'has "$("$BIN" --rows-by-game-report)" "4080220 NOTPROTON_MGF_PIPELINE_CACHE (catalog): waits for its plugin"' "the Pipeline cache row waits for its plugin too"
+# EA SPORTS FC 27 with MacGameFix's Live Editor fix: its play script stands before %command% (as
+# install-fc27-live-editor.sh puts it, in a folder of MacGameFix's), and the row goes in front of it,
+# where a program of the player's own (Phantom Blade Zero's /x/wrap.sh here) is refused.
+FCW="$SUPPORT/MacGameFix/fc27-live-editor/fc27-le-play.sh"; mkdir -p "$(dirname "$FCW")"; printf '#!/bin/sh\n' > "$FCW"
+FCW="$FCW" /usr/bin/perl -pi -e 's|("4080220" \{ "LaunchOptions" )""|$1"\\"$ENV{FCW}\\" %command%"|' "$RGVDF"
+RGVDFW="$(cat "$RGVDF")"
+OUT=$("$BIN" --plugins-install NOTPROTON_MGF_PIPELINE_CACHE 2>&1 || true)
+RPT="$("$BIN" --rows-by-game-report)"
+check 'has "$OUT" "4080220 NOTPROTON_MGF_PIPELINE_CACHE: switched on (catalog)" && has "$(opts 4080220)" "NOTPROTON_MGF_PIPELINE_CACHE=1 " && has "$(opts 4080220)" "fc27-le-play.sh\\\" %command%" && [ "$(opts 4080220 | /usr/bin/grep -o fc27-le-play.sh | /usr/bin/grep -c .)" = 1 ] && ! has "$OUT" "NOTPROTON_MGF_SHADERS" && ! has "$OUT" "NOTPROTON_MGF_CONTROLS" && has "$OUT" "4115450 NOTPROTON_MGF_PIPELINE_CACHE: not switched on, the game'"'"'s launch options start with a program"' "the Pipeline cache plugin installed alone switches its row on for a game of the table on a Rosetta tool, with no fix of the game's in, and in front of MacGameFix's own play script, once; a program of the player's is refused"
+check '! has "$(opts 2483190)" PIPELINE_CACHE && ! has "$OUT" "2483190 NOTPROTON_MGF_PIPELINE_CACHE: switched on" && has "$RPT" "2483190 NOTPROTON_MGF_PIPELINE_CACHE (catalog): the game does not run on a NotProton tool the row is for"' "on a FEX tool the Pipeline cache row is not switched on, and the report says why"
+check '[ "$(printf "%s\n" "$RPT" | /usr/bin/grep NOTPROTON_MGF_PIPELINE_CACHE | /usr/bin/awk "{ print \$1 }" | sort -u | tr "\n" " ")" = "2483190 4080220 4115450 " ] && ( for a in 387290 1174180 1057090 2222 3333 5555; do ! has "$(opts $a)" PIPELINE_CACHE || exit 1; done )' "no other game gets the Pipeline cache row, nor is named for it"
+OUT=$("$BIN" --plugins-remove NOTPROTON_MGF_PIPELINE_CACHE 2>&1); "$BIN" --plugins-remove NOTPROTON_OPUS_VP9 >/dev/null 2>&1
+# The two switches came off one by one, so the game whose options were empty keeps a bare %command%.
+check 'has "$OUT" "4080220 NOTPROTON_MGF_PIPELINE_CACHE: launch options given back" && [ "$(cat "$RGVDF")" = "$RGVDFW" ] && [ ! -e "$NPP/mgf-pipeline-cache.conf" ] && [ ! -e "$NPP/notproton-rosetta-pipeline-cache.dylib" ]' "removed, the Pipeline cache plugin gives the launch options back, the play script kept where it stood, and takes its row and its library out"
+printf '%s\n' "$RGVDF0" > "$RGVDF"; rm -rf "$SUPPORT/MacGameFix/fc27-live-editor"
 OUT=$("$BIN" --plugins-install 2>&1 || true)
 check 'has "$OUT" "387290 NOTPROTON_MGF_SHADERS: switched on (catalog)" && [ "$(opts 387290)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_SHADERS=1 NOTPROTON_MGF_CONTROLS=1 MINE=1 %command%" ]' "installing the plugin with Steam closed puts the catalog's row in front of the game's own options"
 check 'has "$OUT" "387290 NOTPROTON_MGF_CONTROLS: switched on (every game)" && has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_CONTROLS (every game): switched on"' "a game nobody set up in Game Feel gets the DualSense controllers row too: every Steam game on a tool the row is for"
@@ -3120,7 +3177,7 @@ printf '# MacGameFix writes this file for app 4115450 and removes it with the fi
 # Phantom Blade Zero mapped to the FEX tool here, which Engine fixes is not for. The others have no
 # library: Marvel's Spider-Man 2 (game-switches-ahead.txt, its switch alone ahead) has no mapping
 # either, and Steam has no default tool, so nothing says it runs on NotProton.
-mkmap "$(for a in 387290 1174180 1057090 3333 1382330 4084710 1369760 3884860 1593500; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4115450 notproton-fex-41303)"
+mkmap "$(for a in 387290 1174180 1057090 3333 1382330 4084710 1369760 3884860 1593500; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4080220 notproton-fex-rosetta-41303; maprow 2483190 notproton-fex-41303; maprow 4115450 notproton-fex-41303)"
 REPORT="$("$BIN" --rows-by-game-report)"
 check 'has "$REPORT" "1382330 NOTPROTON_MGF_GAME_FIX (ahead): to switch on while Steam is closed" && has "$REPORT" "2651280 NOTPROTON_MGF_GAME_FIX (ahead): the game does not run on a NotProton tool the row is for" && ! has "$(cat "$RGVDF")" "1382330"' "a game fix laid down ahead waits only for Steam to close, not for Steam to have its game"
 RGVDF1="$(cat "$RGVDF")"
@@ -3151,7 +3208,7 @@ check '! has "$OUT" "4115450 NOTPROTON_MGF_ENGINE:" && has "$REPORT" "4115450 NO
 check 'has "$OUT" "4115450 NOTPROTON_MGF_PBZ_DLLS_4115450: not switched on, the game'"'"'s launch options start with a program" && has "$REPORT" "4115450 NOTPROTON_MGF_PBZ_DLLS_4115450 (ahead): not switched on, the launch options start with a program"' "and Phantom Blade Zero's row of its own, which names no tool, is tried on any NotProton tool"
 # Steam's default tool is the one a game it has no mapping for runs on (PrefixRunner.mappedTool):
 # a NotProton one, and Spider-Man 2's switch goes in ahead; its fix's files wait for the game.
-mkmap "$(maprow 0 notproton-fex-rosetta-41303; for a in 387290 1174180 1057090 3333 1382330 4084710 1369760 3884860 1593500; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4115450 notproton-fex-41303)"
+mkmap "$(maprow 0 notproton-fex-rosetta-41303; for a in 387290 1174180 1057090 3333 1382330 4084710 1369760 3884860 1593500; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4080220 notproton-fex-rosetta-41303; maprow 2483190 notproton-fex-41303; maprow 4115450 notproton-fex-41303)"
 rgset false - "Marvel's Spider-Man 2"
 OUT=$("$BIN" --rows-by-game)
 check '! has "$OUT" "2651280 NOTPROTON_MGF_GAME_FIX" && ! has "$(cat "$RGVDF")" "\"2651280\"" && ! has "$("$BIN" --rows-by-game-report)" "2651280 NOTPROTON_MGF_GAME_FIX"' "a game of the switches' table played in CrossOver gets no switch ahead"
@@ -3174,7 +3231,7 @@ done
 /usr/bin/sed -i '' -e '/^4115450 NOTPROTON_MGF_ENGINE /d' -e '/^4115450 NOTPROTON_MGF_PBZ_DLLS_4115450 /d' "$SUPPORT/MacGameFix/notproton-rows.applied"
 mv "$T/automatic-before-ahead.json" "$SUPPORT/MacGameFix/automatic.json"
 rm -rf "$NPP/mgf-game-fixes" "$NPP/mgf-3884860.uses" "$NPP/mgf-1593500.uses" "$NPP/mgf-1382330.uses" "$NPP/mgf-4084710.uses" "$NPP/mgf-1369760.conf" "$NPP/mgf-4115450.conf" "$NPP/mgf-shared.conf"
-mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4080220 notproton-fex-rosetta-41303; maprow 2483190 notproton-fex-41303)"
 mv "$T/catalog-ahead" "$SUPPORT/MacGameFix/catalog"
 # Installed later, while Steam is open: it waits for Steam to close.
 printf '"AppState"\n{\n\t"appid"\t\t"1057090"\n\t"name"\t\t"Game 1057090"\n}\n' > "$RG/steamapps/appmanifest_1057090.acf"
@@ -3190,7 +3247,7 @@ check '[ "$(opts 387290)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 MINE=
 check 'has "$(cat "$SUPPORT/MacGameFix/notproton-rows.applied")" "4115450 NOTPROTON_MGF_SHADERS refused" && [ -z "$("$BIN" --rows-by-game | /usr/bin/grep -v "^[0-9]* NOTPROTON_[A-Z0-9_]* (")" ]' "nor is one refused tried again"
 # A game Steam now starts through the recomp tool (a native port took its place): what the pass
 # switched on is given back, its own options kept, and nothing goes in again while it stays there.
-mkmap "$(for a in 387290 4115450 1174180 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 1057090 nsr_proton; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
+mkmap "$(for a in 387290 4115450 1174180 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 1057090 nsr_proton; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4080220 notproton-fex-rosetta-41303; maprow 2483190 notproton-fex-41303)"
 RGVDF1="$(cat "$RGVDF")"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-by-game)
 check '[ "$(cat "$RGVDF")" = "$RGVDF1" ] && has "$(opts 1057090)" "NOTPROTON_MGF_CONTROLS=1"' "a game moved to the recomp tool keeps its switches while Steam is open"
@@ -3200,14 +3257,14 @@ check 'has "$OUT" "1057090 NOTPROTON_MGF_CONTROLS: launch options given back, th
 # Its Shaders row the player had taken out in Steam (above): nothing to give back, and noted so.
 check '! has "$OUT" "1057090 NOTPROTON_MGF_SHADERS: launch options given back" && has "$(cat "$SUPPORT/MacGameFix/notproton-rows.applied")" "1057090 NOTPROTON_MGF_SHADERS refused the player took it out of the launch options"' "a row the player had taken out is not given back, and is noted as theirs"
 check '[ -z "$("$BIN" --rows-by-game | /usr/bin/grep 1057090)" ] && ! has "$(opts 1057090)" "NOTPROTON_" && ! /usr/bin/grep -q "^1057090 [A-Z0-9_]* on$" "$SUPPORT/MacGameFix/notproton-rows.applied"' "and none goes in again while the game is a recomp, nor is it named in the report"
-mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303)"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4080220 notproton-fex-rosetta-41303; maprow 2483190 notproton-fex-41303)"
 OUT=$("$BIN" --rows-by-game)
 check 'has "$OUT" "1057090 NOTPROTON_MGF_CONTROLS: switched on" && ! has "$(opts 1057090)" "NOTPROTON_MGF_SHADERS"' "back on a NotProton tool, the rows go in again, and the one the player took out stays out"
 RF=$(MGVF_STEAM_RUNNING=1 "$BIN" --plugins-remove NOTPROTON_MGF_CONTROLS) && RC=0 || RC=$?
 check '[ "$RC" != 0 ] && has "$RF" "Steam is open" && [ "$(printf "%s\n" "$RF" | "$BIN" --plugins-outcome remove refused | head -n 1)" = "$RF" ]' "a refused removal is said under the plugins list as it is"
 # A game on CrossOver 26.3's tool that nobody set up: not a game the row is for, so nothing names it.
 printf '"AppState"\n{\n\t"appid"\t\t"4444"\n\t"name"\t\t"Game 4444"\n}\n' > "$RG/steamapps/appmanifest_4444.acf"
-mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4444 notproton-26.3)"
+mkmap "$(for a in 387290 4115450 1174180 1057090 3333; do maprow $a notproton-fex-rosetta-41303; done; maprow 2222 notproton-26.3; maprow 5555 notproton-fex-41303; maprow 4080220 notproton-fex-rosetta-41303; maprow 2483190 notproton-fex-41303; maprow 4444 notproton-26.3)"
 check '! has "$("$BIN" --rows-by-game)" "4444"' "a game on a tool the row is not for, and not set up in Game Feel, is not named at all"
 # MacGameFix's own play scripts (the user, 2026-12-15): F1 25's and EA SPORTS FC 27's fixes put
 # theirs right before %command%, and the rows go in front of it, the script kept where it is. A
@@ -3216,6 +3273,13 @@ check '! has "$("$BIN" --rows-by-game)" "4444"' "a game on a tool the row is not
 # program, and such a refusal is tried once more; another game's old refusal stays.
 export RGF1S="$SUPPORT/MacGameFix/swofty/f125-swofty-play.sh" RGFCS="$SUPPORT/MacGameFix/fc27-live-editor/fc27-le-play.sh"
 for a in 3059520 4080220 4090000; do printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"name"\t\t"Game %s"\n}\n' "$a" "$a" > "$RG/steamapps/appmanifest_$a.acf"; done
+# EA SPORTS FC 27 has an entry from the start, for the Pipeline cache row (above), which the passes
+# since then wrote rows into: this one takes its place, and what was noted for the first goes with it.
+/usr/bin/perl -ni -e 'print unless /^\t\t"4080220" \{ "LaunchOptions" "[^\n]*" \}$/' "$RGVDF"
+sed -i '' '/^4080220 /d' "$SUPPORT/MacGameFix/notproton-rows.applied"; rm -f "$SUPPORT/MacGameFix/notproton-rows/4080220-"*.json
+# The Pipeline cache row's place before FC 27's script is checked above; out here, so what follows
+# looks at the every-game rows alone.
+"$BIN" --plugins-remove NOTPROTON_MGF_PIPELINE_CACHE >/dev/null 2>&1
 /usr/bin/perl -pi -e 's/(\t\t"1174180")/\t\t"3059520" { "LaunchOptions" "NOTPROTON_MGF_FANS=1 \\"$ENV{RGF1S}\\" %command%" }\n\t\t"4080220" { "LaunchOptions" "NOTPROTON_MGF_CONTROLS=1 NOTPROTON_MGF_FANS=1 \\"$ENV{RGFCS}\\" %command%" }\n\t\t"4090000" { "LaunchOptions" "\\"$ENV{RGF1S}\\" %command%" }\n$1/' "$RGVDF"
 RGF1="$(opts 3059520)"; RGFC="$(opts 4080220)"; RGFX="$(opts 4090000)"
 for r in NOTPROTON_MGF_AUDIO_RATE NOTPROTON_MGF_CONTROLS NOTPROTON_OPUS_VP9; do

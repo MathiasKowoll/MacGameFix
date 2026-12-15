@@ -1,13 +1,17 @@
 #!/usr/bin/perl
 # Put variables into one Steam game's launch options and take them out again, losslessly.
 #
-#   steam-launch-options.pl status|preflight|install|restore APPID JOURNAL [--wrapper PATH | --keep PATH...] [--create] [KEY=VALUE...]
+#   steam-launch-options.pl status|any|preflight|install|restore APPID JOURNAL [--wrapper PATH | --keep PATH...] [--create] [KEY=VALUE...]
 #   steam-launch-options.pl vars APPID...
 #
 # status     exit 0 and "installed" when every KEY=VALUE is in the game's launch options in
 #            every Steam account that has the game; else "absent", exit 1. Reads only, and
 #            reads the variables in front of a program too: options that start with one are
 #            refused only for writing.
+# any        exit 0 and "some" when every KEY=VALUE is in the game's launch options in at least
+#            one Steam account that has the game; else "none", exit 1. Reads only, as status.
+#            Phantom Blade Zero's installer asks it whether a switch someone put in themselves
+#            is left in any account (2026-12-15).
 # vars       "APPID KEY=VALUE" for each word before each game's program, one a line, of the first
 #            Steam account that has the game: what NotProton's rows switched on for it are. Reads
 #            only; many games in one run.
@@ -45,13 +49,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 use strict; use warnings; use JSON::PP; use File::Copy qw(copy); use Text::ParseWords qw(shellwords);
 my ($mode,$app,$journal,@rest)=@ARGV;
-my $usage="usage: steam-launch-options.pl status|preflight|install|restore APPID JOURNAL [--wrapper PATH | --keep PATH...] [--create] [KEY=VALUE...]\n       steam-launch-options.pl vars APPID...\n";
+my $usage="usage: steam-launch-options.pl status|any|preflight|install|restore APPID JOURNAL [--wrapper PATH | --keep PATH...] [--create] [KEY=VALUE...]\n       steam-launch-options.pl vars APPID...\n";
 my @apps;if(defined $mode && $mode eq 'vars'){@apps=grep { defined } ($app,$journal,@rest);die $usage unless @apps && !grep { !/^\d+$/ } @apps;@rest=();undef $journal;}
 my $wrapper;my @keep;my @pairs;my $create=0;
 while(@rest){my $a=shift @rest;if($a eq '--wrapper'){$wrapper=shift @rest;die $usage unless defined $wrapper;}elsif($a eq '--keep'){my $k=shift @rest;die $usage unless defined $k;push @keep,$k;}elsif($a eq '--create'){$create=1;}else{push @pairs,$a;}}
 die $usage if defined $wrapper && @keep;
 $create=0 unless $mode eq 'install' || $mode eq 'preflight';
-die $usage unless $mode eq 'vars' || defined $journal && $mode =~ /^(status|preflight|install|restore)$/ && $app =~ /^\d+$/ && (@pairs || defined $wrapper);
+die $usage unless $mode eq 'vars' || defined $journal && $mode =~ /^(status|any|preflight|install|restore)$/ && $app =~ /^\d+$/ && (@pairs || defined $wrapper);
 die "not a wrapper path this can write: $wrapper\n" if defined $wrapper && $wrapper !~ m{^/[^"\\\$`\n]+$};
 for my $k(@keep){die "not a path this can keep: $k\n" unless $k =~ m{^/[^"\\\$`\n]+$};}
 my %want;
@@ -142,7 +146,7 @@ if($mode eq 'vars'){
  exit 0;
 }
 my $saved=-f $journal?decode_json(readfile($journal)):{};
-my @changes;my $found=0;my $missing=0;
+my @changes;my $found=0;my $missing=0;my $whole=0;
 for my $f(@files){
  my $text=readfile($f);my $loc=locate($text);
  if(!$loc && $create){
@@ -156,7 +160,7 @@ for my $f(@files){
  }
  next unless $loc;++$found;my $old=$loc->[2];my $new;
  my($have,$wrapped)=current($old);
- if($mode eq 'status'){ for my $k(keys %want){ $missing++ unless defined $have->{$k} && $have->{$k} eq $want{$k}; } $missing++ if defined $wrapper && !$wrapped; next; }
+ if($mode eq 'status' || $mode eq 'any'){ my $m=0;for my $k(keys %want){ $m++ unless defined $have->{$k} && $have->{$k} eq $want{$k}; } $m++ if defined $wrapper && !$wrapped;$missing+=$m;$whole++ unless $m; next; }
  if($mode eq 'restore'){
   next unless exists $saved->{$f};my %set;my %drop;
   for my $k(keys %{$saved->{$f}{vars}||{}}){
@@ -184,6 +188,7 @@ for my $f(@files){
  push @changes,[$f,$text,$next];
 }
 if($mode eq 'status'){ my $ok=$found && !$missing;print $ok?"installed\n":"absent\n";exit($ok?0:1); }
+if($mode eq 'any'){ print $whole?"some\n":"none\n";exit($whole?0:1); }
 die "The game is missing from Steam's user settings. Start it once in Steam first.\n" unless $found || $mode eq 'restore';
 # MGVF_STEAM_RUNNING=0 or 1 answers for a test, which must not see the Steam of the Mac it runs on.
 if(@changes){my $forced=$ENV{MGVF_STEAM_RUNNING}//'';my $ps=$forced eq '0'?'':$forced eq '1'?"/steam_osx\n":`/bin/ps -axo comm=`;die "Quit Steam first: it rewrites the launch options when it quits. Nothing was changed.\n" if $ps =~ m{(?:/Steam\.app/Contents/MacOS/steam|/steam_osx)\s*$}m;}

@@ -11,6 +11,7 @@
 //
 //   mgf-controls.conf          DualSense controllers     mgf-controls.dylib (fixes/controls)
 //   mgf-shaders.conf           Shader cache              mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
+//   mgf-pipeline-cache.conf    Pipeline cache            notproton-rosetta-pipeline-cache.dylib (fixes/pbz-pipeline-cache)
 //   45-opus-vp9.conf           Video codecs              libgstopus.dylib, libgstvpx.dylib, libgstlibav.dylib
 //   mgf-audio-rate.conf        Audio at any output rate  a runner variant: winecoreaudio.so with engine patch 0045
 //   mgf-utawarerumono.conf     Utawarerumono             patches the i386 imm32.dll in memory, three games only
@@ -338,6 +339,15 @@ enum NotProtonPlugins {
     ///   after a game closes, for every game; the row is for a game that should not wait for that,
     ///   or a Mac without the agent. It names Ori and Phantom Blade Zero to NotProton (improves),
     ///   whose starts are the ones the split cache costs most.
+    /// - Pipeline cache (2026-12-15): keeps the GPU code of the classic pipelines D3DMetal compiles
+    ///   past Metal's own cache, a file of about 1.1 GB (fixes/pbz-pipeline-cache/ORIGIN.md), on
+    ///   the Rosetta tools of NotProton's 41303 and 41428 runners. Until then Phantom Blade Zero's
+    ///   installer wrote a row of its own for the library; now this plugin is the only row for it,
+    ///   which the catalog's table switches on for Phantom Blade Zero, EA SPORTS FC 27 and Forza
+    ///   Horizon 6 (notproton-rows.json), and any other game can be switched on by the player. Those
+    ///   three games' fixes ask for it (wantedFile), so it comes with them. It names only Phantom
+    ///   Blade Zero to NotProton, whose start without it was measured. A plugin file of another id
+    ///   that loads the library keeps it out (libraryTaken).
     /// - Utawarerumono (2026-12-14, Cuteshy, issue 363): Mask of Deception (1149550), Mask of
     ///   Truth (1151440) and Prelude to the Fallen (1151450) are 32-bit games whose WinMain sends
     ///   WM_IME_CONTROL with IMC_GETSTATUSWINDOWPOS to the default IME window and stops with its
@@ -625,9 +635,31 @@ enum NotProtonPlugins {
 
     static func state(_ p: Plugin) -> State { state(p, Installed.load() ?? Installed.found()) }
 
+    /// Another plugin file in NotProton's folder that loads this plugin's library under a row of
+    /// another id: NotProton would show both rows, two switches for one library. So the plugin is
+    /// taken as that file's, as for a file with its id, and is left out until the file goes
+    /// (2026-12-15, for Pipeline cache: the row someone wrote by hand for its library,
+    /// NOTPROTON_ROSETTA_PIPELINE_CACHE, and Phantom Blade Zero's own descriptor from before then,
+    /// which that game's install takes out). nil where there is none.
+    static func libraryTaken(_ p: Plugin) -> String? {
+        guard let library = p.library else { return nil }
+        let folder = NotProtonRow.folder
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
+        for name in names where name.hasSuffix(".conf") && name != p.file {
+            guard let text = try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8) else { continue }
+            let loads = text.split(separator: "\n").contains { line in
+                let words = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                guard words.count == 2, words[0] == "requires" else { return false }
+                return words[1] == library || words[1].hasSuffix("/" + library)
+            }
+            if loads { return name }
+        }
+        return nil
+    }
+
     static func state(_ p: Plugin, _ list: Installed) -> State {
         if let why = unworkable(p) { return .unworkable(why) }
-        if NotProtonRow.headers(besides: p.file).contains("[\(p.id)]") { return .foreign }
+        if NotProtonRow.headers(besides: p.file).contains("[\(p.id)]") || libraryTaken(p) != nil { return .foreign }
         let fm = FileManager.default
         let row = try? String(contentsOf: NotProtonRow.folder.appendingPathComponent(p.file), encoding: .utf8)
         guard let waiting = list.waiting[p.id], row != nil || waiting else { return .notInstalled }
@@ -850,6 +882,41 @@ enum NotProtonPlugins {
         return (said, false)
     }
 
+    /// The plugins a game's fix of MacGameFix's asks for, "<id> <app id>" a line (2026-12-15): the
+    /// Pipeline cache plugin, which Phantom Blade Zero's, EA SPORTS FC 27's and Forza Horizon 6's
+    /// installers ask for on NotProton (notproton-plugins.sh, np_plugin_want), so the cache is on
+    /// for those games without the player installing the plugin (the user's decision: on by default
+    /// for those three; the catalog's table switches it on for them, RowsByGame). The app takes each
+    /// up once and marks it "done"; the installer writes a line only where none is for its game, and
+    /// a removal of the fix leaves the line. So a plugin the player removed stays out at the fix's
+    /// next installs, and comes back only when the player installs it again from the plugins.
+    static var wantedFile: URL { Paths.support.appendingPathComponent("notproton-plugins.wanted") }
+
+    /// Each plugin a game's fix asked for, noted as installed and waiting, with Steam and NotProton
+    /// closed and a NotProton the plugins are for, as install() asks for a plugin to go in. A line
+    /// for an id this catalog has no plugin of is left for a later one. What was done.
+    static func adoptWanted(_ list: inout Installed) -> [String] {
+        guard let text = try? String(contentsOf: wantedFile, encoding: .utf8) else { return [] }
+        var lines = text.split(separator: "\n").map(String.init)
+        let asks = lines.indices.filter { i in
+            let words = lines[i].split(separator: " ")
+            return words.count == 2 && all.contains { $0.id == words[0] }
+        }
+        guard !asks.isEmpty, NotProtonVersion.tooOld() == nil, NotProtonHost.open().isEmpty else { return [] }
+        var said: [String] = []
+        for i in asks {
+            let words = lines[i].split(separator: " ").map(String.init)
+            guard let p = all.first(where: { $0.id == words[0] }) else { continue }
+            if list.waiting[p.id] == nil {
+                list.waiting[p.id] = true
+                said.append("\(p.name): installed, MacGameFix's fix for \(words[1]) uses it")
+            }
+            lines[i] += " done"
+        }
+        try? (lines.joined(separator: "\n") + "\n").write(to: wantedFile, atomically: true, encoding: .utf8)
+        return said
+    }
+
     /// Every installed plugin brought up to date, taken out where it cannot work, and left out
     /// where it was deleted in NotProton. What was done; nothing when all was already right or
     /// there is no NotProton.
@@ -861,6 +928,7 @@ enum NotProtonPlugins {
         var list = noted ?? Installed.found()
         let before = list.waiting, versionsBefore = list.versions
         defer { if noted == nil || list.waiting != before || list.versions != versionsBefore { list.save() } }
+        said += adoptWanted(&list)
         for p in all {
             guard let waiting = list.waiting[p.id] else { continue }
             let path = NotProtonRow.folder.appendingPathComponent(p.file)
@@ -880,6 +948,19 @@ enum NotProtonPlugins {
             }
             if NotProtonRow.headers(besides: p.file).contains("[\(p.id)]") {
                 said.append("\(p.name) row: another plugin file has \(p.id), left alone")
+                continue
+            }
+            if let other = libraryTaken(p) {
+                // A row of ours written before the other file came, or by an app that did not look
+                // (2.1.0 asked only for the id): taken out and kept waiting, so NotProton never
+                // shows two switches for one library; it comes back once the other file is gone.
+                if mine(p) {
+                    try? fm.removeItem(at: path)
+                    list.waiting[p.id] = true
+                    said.append("\(p.name) row: taken out, plugins/\(other) loads \(p.library ?? "its library") already; it comes back once that file is gone")
+                } else {
+                    said.append("\(p.name) row: plugins/\(other) loads \(p.library ?? "its library") already, left alone")
+                }
                 continue
             }
             if !waiting && !fm.fileExists(atPath: path.path) {

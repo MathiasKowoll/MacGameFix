@@ -583,6 +583,10 @@ enum LaunchRows {
         // speed" 1. For a recomp the panel writes the row's env line, MGF_FANS=0.
         case "NOTPROTON_MGF_FANS": return value == "0" ? "Leave the fans to macOS" : "Max fan speed"
         case "MGF_FANS" where value == "0": return "Leave the fans to macOS"
+        // The Pipeline cache plugin (2026-12-15): its label comes from the plugins catalog (labels,
+        // below), which an app from before reads too; this names it where the catalog in use is
+        // older than the plugin, and would call it "Game fix".
+        case "NOTPROTON_MGF_PIPELINE_CACHE": return "Pipeline cache"
         default: break
         }
         if let label = labels[key] { return label }

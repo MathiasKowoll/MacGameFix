@@ -34,14 +34,32 @@
  * Any other D3DMetal gets lookups only, which find what a <prefix>_WRITE_ANY=1 run wrote
  * in that build's own folder and nothing else, and leaves every folder as it is.
  *
- * <prefix>_CLASSIC_ONLY=1 keeps the classic calls' cache and leaves Metal 4 alone: no
- * Metal 4 compiler is probed or hooked, no serializer is made, no Metal 4 archive is loaded
- * or written (not at the end either) and no older session's archive is removed. The
+ * Classic-only is the mode on every D3DMetal build: the classic calls' cache, with Metal 4
+ * left alone. No Metal 4 compiler is probed or hooked, no serializer is made, no Metal 4 archive
+ * is loaded or written (not at the end either) and no older session's archive is removed. The
  * archive-*.bin files already in the folder stay as they are, and do not count toward the
- * cap, which nothing in this mode could bring them under. The folder, its manifest (which
- * names the mode), .inuse, the pruning of the other folders, the cap on the classic
- * pipelines, the leftovers and the gpuarchiver sweep are as in the full mode. It came from
- * PR 392 (ORIGIN.md).
+ * per-folder cap, which nothing in this mode could bring them under (they do count toward the
+ * cap over all games, below, as they are on disk). The folder, its manifest (which names the
+ * mode), .inuse, the pruning of the other folders, the cap on the classic pipelines, the
+ * leftovers and the gpuarchiver sweep are as in the full mode. The mode came from PR 392
+ * (ORIGIN.md). <prefix>_FULL=1, or <prefix>_CLASSIC_ONLY=0, asks for the full mode, Metal 4's
+ * archives too: with the first version of this code it was played on 4.0b3 (41303), and on
+ * 4.0b4 (41428) the game fell over twice while compiling with it (2026-12-12); this version's
+ * full mode has run there only in a test harness. So since 2026-12-15 it is asked for, not
+ * chosen by build: until then the full mode was the default and the installer chose the mode
+ * by runner. <prefix>_CLASSIC_ONLY=1 still says classic only, whatever else is set.
+ *
+ * A CAP OVER ALL GAMES. Each folder stops at <prefix>_MAX_MB (10240), and every folder of
+ * pipelines/ together, every exe and version, at <prefix>_TOTAL_MAX_MB (20480): offered to
+ * every game, the cache would otherwise keep 10 GB for each. A session that writes counts the
+ * other folders off the game's threads (total_queue) at start, when a pipeline is refused for
+ * the cap (at most once every 5 s) and at checkpoints. When it wants room (refused, or near the
+ * cap; never at start, as a game's launcher starts before the game holds its folder) it moves
+ * whole folders of other exes to the trash, least recently used first, until what is on disk
+ * and this session's own is a margin under the cap. A folder another process holds (.inuse),
+ * or one of the same Steam game (SteamGameId/SteamAppId in its manifest), is never moved.
+ * Metal 4 archives are not written past either cap (full mode). When that is not enough, what is kept is still found and nothing more is kept,
+ * until a later pass makes room; the log says so once. See enforce_total_cap.
  *
  * It also counts and times every pipeline Metal is asked for, by the call D3DMetal
  * used, so a run says which path D3DMetal takes and whether the cache helped.
@@ -106,7 +124,8 @@ bool cache_on;
 /* Off on a D3DMetal not in kKnownD3DMetal: then archives already in its folder are looked
  * up and nothing is written, pruned or moved (<prefix>_WRITE_ANY=1 turns it on anyway). */
 bool writer_on;
-/* <prefix>_CLASSIC_ONLY=1: the classic calls only; nothing of Metal 4 is touched. */
+/* The classic calls only, nothing of Metal 4 touched: the default, unless <prefix>_FULL=1 or
+ * <prefix>_CLASSIC_ONLY=0 asks for the full mode (pbz_pipeline_cache_start). */
 bool classic_only;
 NSString *cache_directory;            /* retained */
 NSArray *lookup_archives;             /* retained; read only once set */
@@ -167,6 +186,7 @@ dispatch_queue_t write_queue;
 std::atomic<bool> write_pending;
 std::atomic<uint64_t> captured_since_flush;
 std::atomic<uint64_t> write_at;       /* captured_since_flush that starts the next write */
+std::atomic<uint64_t> held_back;      /* captured and not written by the last write, for want of room */
 std::atomic<uint32_t> archives_written, write_timeouts;
 std::atomic<bool> flushes_stopped;
 std::atomic<uint64_t> mtl4_ours, mtl4_quick, mtl4_flushes;
@@ -375,6 +395,36 @@ uint64_t kept_bytes()
     return classic_kept_bytes.load(std::memory_order_relaxed) + archive_kept_bytes.load(std::memory_order_relaxed);
 }
 
+/* The cap over every folder of pipelines/ together (<prefix>_TOTAL_MAX_MB, 20480 MB), and what
+ * the last count of the other folders found (enforce_total_cap, on total_queue). Game threads
+ * only read these. Until the first count ends, others_bytes is 0. */
+uint64_t total_cap_bytes = 20480ull << 20;
+std::atomic<uint64_t> others_bytes, over_total, evicted_folders, evicted_bytes;
+std::atomic<bool> total_wanted, total_counted, total_queued, total_stuck_said;
+/* Whether this session was refused room since the last pass that could move folders: only a
+ * session that wants room moves other games' folders (enforce_total_cap). */
+std::atomic<bool> room_refused;
+/* When a refused pipeline last asked for a count (steady clock, ms): a pipeline refused for the
+ * cap asks for one at once, at most one each kTotalRetryMs, rather than waiting for the next
+ * checkpoint; while a count runs it asks nothing, so the next refusal after it asks again.
+ * Harness case 5, 2026-12-15: with the other game's folder free again, waiting for the
+ * checkpoint left the session's pipelines unkept for up to 30 s. */
+std::atomic<int64_t> total_asked_ms{-1000000};
+constexpr int64_t kTotalRetryMs = 5000;
+int64_t steady_ms()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+void total_pass_later(const char *when);
+
+/* This session's folder on disk: what it kept, and in classic-only mode the Metal 4 archives
+ * left in it, which this mode never removes but which take room all the same. */
+uint64_t own_bytes()
+{
+    return kept_bytes() + left_archive_bytes;
+}
+
 /* The classic pipelines on disk at start (files of one, and what batches' .keys say). */
 uint64_t classic_pipelines_at_start;
 std::atomic<uint32_t> classic_written;
@@ -390,18 +440,42 @@ std::atomic<uint64_t> classic_hits, classic_misses, classic_kept, classic_failed
 constexpr uint64_t kVariantCheck = 64, kVariantShare = 2;
 std::atomic<bool> variants_off;
 
-/* Whether one more classic pipeline may be kept: what is kept, and what waits to be
- * written at the mean size kept so far (128 KB before any), under the cap. Probe B on
- * 2026-12-15: checked only when a pipeline was queued, the 4,096 waiting could pass
- * the cap by about 0.5 GB. */
-bool classic_under_cap()
+/* What waits to be written, at the mean size kept so far (128 KB before any). */
+uint64_t waiting_bytes()
 {
     const uint64_t pipelines = classic_pipelines_at_start + classic_kept.load(std::memory_order_relaxed);
     const uint64_t classic = classic_kept_bytes.load(std::memory_order_relaxed);
     const uint64_t mean = pipelines && classic ? classic / pipelines : 128 << 10;
     const uint64_t waiting = batch_pending.load(std::memory_order_relaxed) +
                              static_cast<uint64_t>(std::max(0, capture_backlog.load(std::memory_order_relaxed)));
-    return kept_bytes() + waiting * mean < cap_bytes;
+    return waiting * mean;
+}
+
+/* Whether the folders of every game together, with this session's own and `waiting` more, stay
+ * under the cap over all games. When not, the next checkpoint counts and makes room. */
+bool total_under_cap(uint64_t waiting)
+{
+    if (others_bytes.load(std::memory_order_relaxed) + own_bytes() + waiting < total_cap_bytes) return true;
+    total_wanted.store(true, std::memory_order_relaxed);
+    room_refused.store(true, std::memory_order_relaxed);
+    int64_t asked = total_asked_ms.load(std::memory_order_relaxed);
+    const int64_t now = steady_ms();
+    if (now - asked >= kTotalRetryMs && !total_queued.load(std::memory_order_relaxed) &&
+        total_asked_ms.compare_exchange_strong(asked, now))
+        total_pass_later("room wanted");
+    return false;
+}
+
+/* Whether one more classic pipeline may be kept: what is kept, and what waits to be
+ * written, under the folder's cap and under the cap over all games. Probe B on
+ * 2026-12-15: checked only when a pipeline was queued, the 4,096 waiting could pass
+ * the cap by about 0.5 GB. */
+enum Room { kRoom, kFolderFull, kAllFull };
+Room classic_room()
+{
+    const uint64_t waiting = waiting_bytes();
+    if (kept_bytes() + waiting >= cap_bytes) return kFolderFull;
+    return total_under_cap(waiting) ? kRoom : kAllFull;
 }
 
 /* An archive is written as <file>.part and renamed into place, so a process killed
@@ -576,6 +650,8 @@ double seconds_since(std::chrono::steady_clock::time_point start)
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
+void say_over_cap(Room room);
+
 /* Writes what each serializer captured since its last write into a new archive, once
  * at_least pipelines were captured; a serializer that captured nothing is left alone
  * (Metal says "Nothing to serialize"). Runs on write_queue only, so one write at a time,
@@ -583,7 +659,9 @@ double seconds_since(std::chrono::steady_clock::time_point start)
  * is written once. */
 void flush_serializers(const char *why, uint64_t at_least, double wait) API_AVAILABLE(macos(26.0))
 {
-    if (captured_since_flush.load() < at_least) return;
+    /* What a write held back for want of room counts for the last write alone (at_least 1): a
+     * periodic write counting it would hold compiles again at every capture while the cap is full. */
+    if (captured_since_flush.load() + (at_least == 1 ? held_back.load() : 0) < at_least) return;
     if (at_least > 1 && flushes_stopped.load()) return;
     if (gate_off.load()) return;
     std::vector<Slot *> list;
@@ -608,10 +686,26 @@ void flush_serializers(const char *why, uint64_t at_least, double wait) API_AVAI
     ++gate_depth;
     captured_since_flush = 0;
     write_at = flush_every;
+    uint64_t held = 0;
     @autoreleasepool
     {
         for (Slot *slot : list)
         {
+            if (!slot->since.load()) continue;
+            /* Both caps hold for archives too: a compiler given a serializer at start, before the
+             * first count over all games ended, keeps it all session (static, review of
+             * 2026-12-15). What it captured is not written; the serializer keeps it in memory, and
+             * its count stays, so a later write once room is made writes it, the last one of the
+             * session even when nothing was captured after (held_back). Until round 4 of that
+             * review the count was taken before this check, and a compiler that captured nothing
+             * more was not written again. Static: not run with a full cap. */
+            const Room room = kept_bytes() >= cap_bytes ? kFolderFull : total_under_cap(0) ? kRoom : kAllFull;
+            if (room != kRoom)
+            {
+                held += slot->since.load();
+                say_over_cap(room);
+                continue;
+            }
             const uint64_t captured = slot->since.exchange(0);
             if (!captured) continue;
             NSString *name = [NSString stringWithFormat:@"archive-%d-%u.bin", getpid(),
@@ -637,6 +731,7 @@ void flush_serializers(const char *why, uint64_t at_least, double wait) API_AVAI
             }
         }
     }
+    held_back = held;
     --gate_depth;
     compile_gate.unlock();
     /* Not on write_queue: a sweep can have thousands of folders to remove. */
@@ -676,7 +771,8 @@ id hook_new_compiler(id self, SEL cmd, MTL4CompilerDescriptor *descriptor, NSErr
         return reinterpret_cast<Fn>(original_new_compiler)(self, cmd, descriptor, error);
     Slot *slot = new Slot;
     MTL4CompilerDescriptor *mine = nil;
-    if (writer_on && kept_bytes() < cap_bytes)
+    const bool folder_room = kept_bytes() < cap_bytes, all_room = folder_room && total_under_cap(0);
+    if (writer_on && all_room)
     {
         MTL4PipelineDataSetSerializerDescriptor *serializer_descriptor =
             [[MTL4PipelineDataSetSerializerDescriptor alloc] init];
@@ -690,9 +786,13 @@ id hook_new_compiler(id self, SEL cmd, MTL4CompilerDescriptor *descriptor, NSErr
             mine.pipelineDataSetSerializer = slot->serializer;
         }
     }
-    else if (writer_on && !over_cap.fetch_add(1))
+    else if (writer_on && !folder_room && !over_cap.fetch_add(1))
         std::fprintf(stderr, "%s: pipeline cache: %llu MB kept, the cap; later pipelines are not kept\n",
                      log_prefix, static_cast<unsigned long long>(cap_bytes >> 20));
+    else if (writer_on && folder_room && !over_total.fetch_add(1))
+        std::fprintf(stderr, "%s: pipeline cache: all games' folders are at the %llu MB cap over all games; "
+                     "later pipelines are not kept until room is made\n", log_prefix,
+                     static_cast<unsigned long long>(total_cap_bytes >> 20));
     id compiler = reinterpret_cast<Fn>(original_new_compiler)(self, cmd, mine ?: descriptor, error);
     [mine release];
     if (!compiler)
@@ -948,8 +1048,16 @@ NSString *classic_folder(const std::string &key)
     return [classic_directory stringByAppendingPathComponent:[NSString stringWithFormat:@"%.2s", key.c_str()]];
 }
 
-void say_over_cap()
+void say_over_cap(Room room)
 {
+    if (room == kAllFull)
+    {
+        if (!over_total.fetch_add(1))
+            std::fprintf(stderr, "%s: pipeline cache: all games' folders would pass the %llu MB cap over all games; "
+                         "what is kept is still found, later pipelines are not kept until room is made\n", log_prefix,
+                         static_cast<unsigned long long>(total_cap_bytes >> 20));
+        return;
+    }
     if (!over_cap.fetch_add(1))
         std::fprintf(stderr, "%s: pipeline cache: %llu MB kept or waiting to be written, the cap; later pipelines "
                      "are not kept\n", log_prefix, static_cast<unsigned long long>(cap_bytes >> 20));
@@ -969,9 +1077,9 @@ void index_file(const std::string &key, const std::string &path)
 template <typename Descriptor> void classic_capture_later(Descriptor *descriptor, std::string key, bool render)
 {
     if (!writer_on) return;
-    if (!classic_under_cap())
+    if (const Room room = classic_room())
     {
-        say_over_cap();
+        say_over_cap(room);
         return;
     }
     if (capture_backlog.fetch_add(1) >= kCaptureBacklog)
@@ -1186,7 +1294,7 @@ template <typename Descriptor> bool compile_once_call(IMP original, id self, SEL
                                                       const std::string &key, bool render, id *result)
 {
     using Fn = id (*)(id, SEL, id, NSUInteger, id *, NSError **);
-    if (!compile_once || once_off.load(std::memory_order_relaxed) || !classic_under_cap()) return false;
+    if (!compile_once || once_off.load(std::memory_order_relaxed) || classic_room() != kRoom) return false;
     Batch *batch = take_batch(self);
     if (!batch)
     {
@@ -1563,6 +1671,24 @@ double manifest_number(NSDictionary *manifest, NSString *key)
  * that finds "running" says so: that session was killed or its end never ran. In PBZ on
  * 2026-12-15 a second session exited 0 with no summary and a manifest left from its start. */
 NSString *manifest_game, *manifest_gpu;   /* retained */
+
+/* The Steam game this process was started for (SteamGameId, else SteamAppId), or "". Steam sets
+ * both for the game it starts; the processes a game starts (a publisher's launcher, EADesktop.exe)
+ * are expected to inherit them (inferred: not read from a running process). The cap over all games
+ * never moves a folder of the same Steam game: in FC 27 on 2026-12-15 (measured, manifests)
+ * Launcher.exe and EADesktop.exe started their sessions 22 s and 11 s before FC27.exe did. */
+const std::string &steam_app()
+{
+    static const std::string app = [] {
+        for (const char *name : {"SteamGameId", "SteamAppId"})
+        {
+            const char *value = std::getenv(name);
+            if (value && *value && std::strcmp(value, "0")) return std::string(value);
+        }
+        return std::string();
+    }();
+    return app;
+}
 double manifest_created;
 std::mutex &manifest_mutex = *new std::mutex;
 const char *session_end = "running";      /* under manifest_mutex */
@@ -1574,7 +1700,7 @@ void write_manifest(const char *ended = nullptr)
     @autoreleasepool
     {
         const double now = wall_now();
-        NSDictionary *manifest = @{
+        NSMutableDictionary *manifest = [NSMutableDictionary dictionaryWithDictionary:@{
             @"schema" : @1,
             @"plugin" : @(kCacheVersion),
             @"exe" : manifest_game ?: @"",
@@ -1599,7 +1725,12 @@ void write_manifest(const char *ended = nullptr)
             @"pid" : @(getpid()),
             @"started" : @(static_cast<long long>(session_started)),
             @"ended" : @(session_end),
-        };
+            @"pipelines_cap_mb" : @(total_cap_bytes >> 20),
+            @"evicted_folders" : @(evicted_folders.load()),
+            @"steam_app" : @(steam_app().c_str()),
+        }];
+        /* Every folder of pipelines/ with this one, as the last count found them: only once a count ended. */
+        if (total_counted.load()) manifest[@"pipelines_bytes"] = @(others_bytes.load() + own_bytes());
         NSData *data = [NSJSONSerialization dataWithJSONObject:manifest
                                                        options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys
                                                          error:nil];
@@ -1747,6 +1878,260 @@ void empty_trash_later(NSString *pipelines)
         }
         [trash release];
     });
+}
+
+/* THE CAP OVER ALL GAMES (the header). Run on total_queue alone, never on a game's thread: the
+ * first pass is set off from inside D3DMetal's first device call. Each pass:
+ *
+ * - takes pipelines/.total.lock, so two games starting together count one after the other
+ *   (non-blocking, tried for up to 5 s; else the next checkpoint tries again);
+ * - lists every pipelines/<exe>/<folder> but this session's own, and counts each by its
+ *   manifest where that can be trusted: written by this version, and either ended (cleanly or
+ *   cut off) or held by a running process, whose manifest is at most one checkpoint (30 s) old.
+ *   A manifest only ever under-counts (static: its bytes are recounted from disk at each start
+ *   and grow with each write). Any other folder is walked, with readdir and fstatat, within
+ *   kTotalWalkBudget entries and kTotalWalkSeconds for the whole pass; a folder no process
+ *   writes does not change, so its count is kept for the next pass while its mtime stands;
+ * - when this session wants room (a pipeline refused for the cap, or within half the margin of
+ *   it), not at start, moves folders of other exes to the trash (to_trash, which refuses a
+ *   folder another process holds), least recently used first (the manifest's last_used, else
+ *   the folder's mtime), until every folder with this session's own is the margin under the
+ *   cap. A folder whose manifest names this session's Steam game (steam_app) never moves. The
+ *   other folders of this session's own exe are counted and not moved: prune_others keeps at
+ *   most one of them, for a second runner used in turn;
+ * - says once when the cap cannot be met: what is kept is still found and nothing more is kept
+ *   (total_under_cap), until a later pass finds room, as when another game ends.
+ *
+ * In the gap between counting a folder free and moving it, a game can start in it: to_trash's
+ * exclusive lock fails if the game took its shared one first, and a game that waits on the lock
+ * while the folder moves takes it again on a new, empty folder (hold_in_use): it starts cold, in
+ * the folder used least recently of all. A lookups-only session holds no lock where .inuse is
+ * missing; its folder can move under it, and its lookups then find nothing, which compiles the
+ * pipelines as without the cache (static, find_and_make opens files by path). */
+constexpr long kTotalWalkBudget = 200000;
+constexpr double kTotalWalkSeconds = 1;
+dispatch_queue_t total_queue;
+NSString *pipelines_root, *own_exe, *own_key;   /* retained */
+std::unordered_map<std::string, std::pair<double, uint64_t>> &walked =
+    *new std::unordered_map<std::string, std::pair<double, uint64_t>>;   /* on total_queue only */
+uint32_t total_passes;                                                    /* on total_queue only */
+
+uint64_t total_margin()
+{
+    return std::min<uint64_t>(1024ull << 20, total_cap_bytes / 10);
+}
+
+/* Whether another process holds a folder: an exclusive lock on its .inuse that cannot be had
+ * at once. Opened without O_CREAT, so a folder with no .inuse is free and stays without one. */
+bool held_by_another(const std::string &folder)
+{
+    const int fd = open((folder + "/.inuse").c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    const bool held = flock(fd, LOCK_EX | LOCK_NB) != 0;
+    if (!held) flock(fd, LOCK_UN);
+    close(fd);
+    return held;
+}
+
+double mtime_of(const std::string &path)
+{
+    struct stat info;
+    return lstat(path.c_str(), &info) ? 0 : info.st_mtimespec.tv_sec + info.st_mtimespec.tv_nsec / 1e9;
+}
+
+/* The bytes of the regular files under a folder, two levels down (classic/<xx>/), within the
+ * pass's budget; `complete` turns false when the budget or the time ran out. */
+uint64_t walk_bytes(const std::string &path, int depth, long &budget, double deadline, bool &complete)
+{
+    DIR *dir = opendir(path.c_str());
+    if (!dir) return 0;
+    const int fd = dirfd(dir);
+    uint64_t bytes = 0;
+    while (struct dirent *entry = readdir(dir))
+    {
+        if (!std::strcmp(entry->d_name, ".") || !std::strcmp(entry->d_name, "..")) continue;
+        if (--budget < 0 || up_now() > deadline)
+        {
+            complete = false;
+            break;
+        }
+        struct stat info;
+        if (fstatat(fd, entry->d_name, &info, AT_SYMLINK_NOFOLLOW)) continue;
+        if (S_ISREG(info.st_mode)) bytes += static_cast<uint64_t>(info.st_size);
+        else if (S_ISDIR(info.st_mode) && depth > 0)
+            bytes += walk_bytes(path + "/" + entry->d_name, depth - 1, budget, deadline, complete);
+        if (!complete) break;
+    }
+    closedir(dir);
+    return bytes;
+}
+
+struct OtherFolder
+{
+    NSString *exe, *name;   /* autoreleased, inside the pass's pool */
+    uint64_t bytes;
+    double used;
+    bool held, same_game;   /* same_game: its manifest names this session's Steam game */
+};
+
+/* Every folder of pipelines/ but this session's, counted. `uncounted` is how many could be
+ * counted only in part (the budget), whose bytes are then the larger of the part and the
+ * manifest's. */
+std::vector<OtherFolder> list_folders(long &budget, double deadline, uint64_t &uncounted)
+{
+    std::vector<OtherFolder> out;
+    NSFileManager *files = [NSFileManager defaultManager];
+    for (NSString *exe in [files contentsOfDirectoryAtPath:pipelines_root error:nil])
+    {
+        if ([exe hasPrefix:@"."]) continue;
+        NSString *exe_folder = [pipelines_root stringByAppendingPathComponent:exe];
+        struct stat info;
+        if (lstat(exe_folder.fileSystemRepresentation, &info) || !S_ISDIR(info.st_mode)) continue;
+        for (NSString *name in [files contentsOfDirectoryAtPath:exe_folder error:nil])
+        {
+            if ([name hasPrefix:@"."] || ([exe isEqualToString:own_exe] && [name isEqualToString:own_key])) continue;
+            NSString *folder = [exe_folder stringByAppendingPathComponent:name];
+            const std::string path = folder.fileSystemRepresentation;
+            if (lstat(path.c_str(), &info) || !S_ISDIR(info.st_mode)) continue;
+            OtherFolder found = {exe, name, 0, 0, held_by_another(path), false};
+            NSDictionary *manifest = manifest_of(folder);
+            NSString *app = manifest_text(manifest, @"steam_app");
+            found.same_game = !steam_app().empty() && app && [app isEqualToString:@(steam_app().c_str())];
+            const uint64_t by_manifest = static_cast<uint64_t>(manifest_number(manifest, @"classic_bytes") +
+                                                               manifest_number(manifest, @"archive_bytes"));
+            NSString *ended = manifest_text(manifest, @"ended");
+            const bool trusted = manifest && [manifest_text(manifest, @"plugin") isEqualToString:@(kCacheVersion)] &&
+                                 (found.held || [ended isEqualToString:@"cleanly"] || [ended isEqualToString:@"cut off"]);
+            const double changed = std::max(mtime_of(path), mtime_of(path + "/classic"));
+            if (trusted) found.bytes = by_manifest;
+            else
+            {
+                auto known = walked.find(path);
+                if (known != walked.end() && known->second.first == changed && !found.held)
+                    found.bytes = known->second.second;
+                else
+                {
+                    bool complete = true;
+                    found.bytes = walk_bytes(path, 2, budget, deadline, complete);
+                    if (complete) walked[path] = {changed, found.bytes};
+                    else
+                    {
+                        ++uncounted;
+                        found.bytes = std::max(found.bytes, by_manifest);
+                    }
+                }
+            }
+            found.used = manifest_number(manifest, @"last_used");
+            if (!found.used) found.used = changed;
+            out.push_back(found);
+        }
+    }
+    return out;
+}
+
+/* One pass (above). `when` is for the log: "start" says what it found every time, a checkpoint
+ * only when it moved something. */
+void enforce_total_cap(const char *when)
+{
+    @autoreleasepool
+    {
+        ++total_passes;
+        const int lock = open([pipelines_root stringByAppendingPathComponent:@".total.lock"].fileSystemRepresentation,
+                              O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        bool locked = false;
+        for (int attempt = 0; lock >= 0 && attempt < 50; ++attempt)
+        {
+            if ((locked = !flock(lock, LOCK_EX | LOCK_NB))) break;
+            usleep(100000);
+        }
+        if (!locked)
+        {
+            if (lock >= 0) close(lock);
+            std::fprintf(stderr, "%s: pipeline cache: another process is counting pipelines/; counted again at the "
+                         "next checkpoint\n", log_prefix);
+            /* The next checkpoint counts again (not only every 10th), and the start's trash still
+             * goes (static, review of 2026-12-15). */
+            total_wanted.store(true);
+            total_queued.store(false);
+            if (!std::strcmp(when, "start")) empty_trash_later(pipelines_root);
+            return;
+        }
+        long budget = kTotalWalkBudget;
+        uint64_t uncounted = 0;
+        const auto began = std::chrono::steady_clock::now();
+        std::vector<OtherFolder> folders = list_folders(budget, up_now() + kTotalWalkSeconds, uncounted);
+        uint64_t others = 0, held = 0;
+        for (const OtherFolder &folder : folders)
+        {
+            others += folder.bytes;
+            held += folder.held;
+        }
+        const uint64_t own = own_bytes() + waiting_bytes();
+        const uint64_t target = total_cap_bytes > total_margin() ? total_cap_bytes - total_margin() : 0;
+        /* Only a session that wants room moves folders: one refused a pipeline for the cap, or one
+         * within half the margin of it later on. The start only counts: a game's launcher starts
+         * its session before the game holds its folder, and it was free to go (FC 27's processes,
+         * above steam_app; review of 2026-12-15). */
+        const bool at_start = !std::strcmp(when, "start");
+        const bool may_move =
+            !at_start && (room_refused.exchange(false) || others + own + total_margin() / 2 > total_cap_bytes);
+        std::vector<const OtherFolder *> order;
+        for (const OtherFolder &folder : folders)
+            if (may_move && !folder.held && !folder.same_game && ![folder.exe isEqualToString:own_exe])
+                order.push_back(&folder);
+        std::sort(order.begin(), order.end(), [](const OtherFolder *a, const OtherFolder *b) { return a->used < b->used; });
+        uint64_t moved = 0, moved_bytes = 0;
+        for (const OtherFolder *folder : order)
+        {
+            if (others + own <= target) break;
+            /* That exe's own pruning may be moving its folders this moment (prune_others). */
+            const int prune = open([[pipelines_root stringByAppendingPathComponent:folder->exe]
+                                       stringByAppendingPathComponent:@".prune.lock"].fileSystemRepresentation,
+                                   O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+            if (prune < 0) continue;
+            if (!flock(prune, LOCK_EX | LOCK_NB) && to_trash(pipelines_root, folder->exe, folder->name))
+            {
+                others -= std::min(others, folder->bytes);
+                ++moved;
+                moved_bytes += folder->bytes;
+            }
+            close(prune);
+        }
+        evicted_folders.fetch_add(moved);
+        evicted_bytes.fetch_add(moved_bytes);
+        others_bytes.store(others);
+        total_counted.store(true);
+        const bool stuck = others + own >= total_cap_bytes;
+        total_wanted.store(stuck);
+        if (!std::strcmp(when, "start") || moved)
+            std::fprintf(stderr, "%s: pipeline cache: at %s, pipelines/ holds %.1f MB in %zu folders and this game's "
+                         "%.1f MB, of a %llu MB cap over all games (%llu folders held by running processes%s); %llu "
+                         "folders of other games to the trash (%.1f MB); counted in %.2f s\n", log_prefix, when,
+                         others / 1e6, folders.size() - static_cast<size_t>(moved), own / 1e6,
+                         static_cast<unsigned long long>(total_cap_bytes >> 20), static_cast<unsigned long long>(held),
+                         uncounted ? [NSString stringWithFormat:@", %llu counted in part", static_cast<unsigned long long>(
+                                                                    uncounted)].UTF8String : "",
+                         static_cast<unsigned long long>(moved), moved_bytes / 1e6, seconds_since(began));
+        /* Said by a pass that could move folders and did not find enough: a start only counted
+         * (harness case 1, 2026-12-15: a start over the cap said nothing could go). */
+        if (stuck && may_move && !total_stuck_said.exchange(true))
+            std::fprintf(stderr, "%s: pipeline cache: pipelines/ holds %.1f MB of a %llu MB cap over all games and "
+                         "nothing more can go (in use by another process, or this game's own); what is kept is still "
+                         "found, new pipelines are not kept\n", log_prefix, (others + own) / 1e6,
+                         static_cast<unsigned long long>(total_cap_bytes >> 20));
+        flock(lock, LOCK_UN);
+        close(lock);
+        total_queued.store(false);
+        /* The folders just moved go too, and what an earlier process left in the trash. */
+        if (moved || !std::strcmp(when, "start")) empty_trash_later(pipelines_root);
+    }
+}
+
+/* A pass on total_queue, unless one is waiting there already. */
+void total_pass_later(const char *when)
+{
+    if (!total_queue || total_queued.exchange(true)) return;
+    dispatch_async(total_queue, ^{ enforce_total_cap(when); });
 }
 
 /* Whether a file a writer leaves while it writes is a leftover: archive-<pid>-<n>.bin.part,
@@ -1917,8 +2302,9 @@ void say_summary(const char *when)
                  "written yet, %llu the old way for want of a batch, %d waiting the old way, %llu adds, %llu makes from "
                  "a batch and %llu batch writes failed; %llu archives opened, "
                  "at most %llu for one pipeline; Metal 4 %llu compiled through this cache, %llu of them in under 2 ms, "
-                 "%llu archives written; %.1f MB kept of a %llu MB cap, %llu not kept over it; %llu gpuarchiver "
-                 "folders removed\n",
+                 "%llu archives written; %.1f MB kept of a %llu MB cap, %llu not kept over it; all games' folders "
+                 "%s of a %llu MB cap, %llu folders of other games to the trash (%.1f MB), %llu not kept over it; %llu "
+                 "gpuarchiver folders removed\n",
                  log_prefix, when, static_cast<unsigned long long>(classic_hits.load()),
                  static_cast<unsigned long long>(classic_misses.load()),
                  static_cast<unsigned long long>(classic_kept.load()),
@@ -1942,6 +2328,12 @@ void say_summary(const char *when)
                  static_cast<unsigned long long>(mtl4_flushes.load()), kept_bytes() / 1e6,
                  static_cast<unsigned long long>(cap_bytes >> 20),
                  static_cast<unsigned long long>(over_cap.load()),
+                 total_counted.load() ? [NSString stringWithFormat:@"%.1f MB", (others_bytes.load() + own_bytes()) / 1e6]
+                                            .UTF8String
+                                      : "not counted",
+                 static_cast<unsigned long long>(total_cap_bytes >> 20),
+                 static_cast<unsigned long long>(evicted_folders.load()), evicted_bytes.load() / 1e6,
+                 static_cast<unsigned long long>(over_total.load()),
                  static_cast<unsigned long long>(swept.load()));
 }
 
@@ -1958,6 +2350,14 @@ uint64_t checkpoint_seen = ~0ull;         /* on the timer's queue only */
 void checkpoint()
 {
     sweep();
+    /* The cap over all games: when a pipeline was refused for it, when this session comes within
+     * half the margin of it, and every 10th checkpoint (about 5 minutes) to see another running
+     * game grow. Counting reads a manifest a folder for most folders; it runs on total_queue. */
+    static uint32_t checkpoints;   /* on the timer's queue only */
+    if (writer_on && (total_wanted.load() ||
+                      others_bytes.load() + own_bytes() + waiting_bytes() + total_margin() / 2 > total_cap_bytes ||
+                      ++checkpoints % 10 == 0))
+        total_pass_later("a checkpoint");
     const uint64_t seen = classic_kept.load() + capture_dropped.load() + mtl4_flushes.load() + classic_failed.load() +
                           batch_failed.load() + classic_misses.load() + classic_hits.load();
     if (seen == checkpoint_seen) return;
@@ -2011,9 +2411,14 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
         {
             const char *setting = std::getenv(off_variable);
             cache_on = !(setting && !std::strcmp(setting, "0"));
+            /* Classic-only unless the full mode is asked for, on every D3DMetal build (the header). */
             const std::string only = std::string(off_variable) + "_CLASSIC_ONLY";
-            const char *only_setting = std::getenv(only.c_str());
-            classic_only = only_setting && !std::strcmp(only_setting, "1");
+            const std::string full = std::string(off_variable) + "_FULL";
+            const char *only_setting = std::getenv(only.c_str()), *full_setting = std::getenv(full.c_str());
+            const bool only_asked = only_setting && !std::strcmp(only_setting, "1");
+            const bool full_asked = (full_setting && !std::strcmp(full_setting, "1")) ||
+                                    (only_setting && !std::strcmp(only_setting, "0"));
+            classic_only = only_asked || !full_asked;
             /* In classic-only mode not even a probe: Metal 4's compilers stay as D3DMetal makes them. */
             if (!classic_only)
             {
@@ -2147,6 +2552,9 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                     batch_size = static_cast<uint32_t>(std::atoi(batch));
                 const char *cap = std::getenv(cap_variable);
                 if (cap && std::atoll(cap) > 0) cap_bytes = static_cast<uint64_t>(std::atoll(cap)) << 20;
+                /* The cap over all games; the smaller of the two caps rules this folder. */
+                const char *total = std::getenv((std::string(off_variable) + "_TOTAL_MAX_MB").c_str());
+                if (total && std::atoll(total) > 0) total_cap_bytes = static_cast<uint64_t>(std::atoll(total)) << 20;
                 const char *every = std::getenv((std::string(off_variable) + "_FLUSH_EVERY").c_str());
                 if (every && std::atoll(every) > 0)
                 {
@@ -2182,9 +2590,15 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                     if (compile_once) start_batch_timer();
                 }
                 if (classic_only)
-                    std::fprintf(stderr, "%s: pipeline cache: classic only (Metal 4 archives disabled), as %s=1; "
+                    std::fprintf(stderr, "%s: pipeline cache: classic only (Metal 4 archives disabled), %s%s%s; "
                                  "%llu Metal 4 archives (%.1f MB) in the folder are left as they are, not loaded\n",
-                                 log_prefix, only.c_str(), static_cast<unsigned long long>(left_files), bytes / 1e6);
+                                 log_prefix, only_asked ? "as " : "the default (", only_asked ? only.c_str() : full.c_str(),
+                                 only_asked ? "=1" : "=1 for the full mode)", static_cast<unsigned long long>(left_files),
+                                 bytes / 1e6);
+                else
+                    std::fprintf(stderr, "%s: pipeline cache: full mode (Metal 4 archives too), as %s\n", log_prefix,
+                                 full_setting && !std::strcmp(full_setting, "1") ? (full + "=1").c_str()
+                                                                                  : (only + "=0").c_str());
                 std::fprintf(stderr, "%s: pipeline cache: %lu Metal 4 archives (%.1f MB) and %llu "
                              "classic pipelines in %zu keys (%.1f MB) in %s; D3DMetal %s, IR converter %s\n", log_prefix,
                              static_cast<unsigned long>(lookup_archives.count), classic_only ? 0.0 : bytes / 1e6,
@@ -2199,7 +2613,16 @@ extern "C" void pbz_pipeline_cache_start(const char *game)
                              : compile_once  ? [NSString stringWithFormat:@"a miss is compiled once, %u to a batch",
                                                                          batch_size].UTF8String
                                              : "a miss is kept the old way, as _COMPILE_ONCE=0");
-                if (writer_on) empty_trash_later(pipelines);
+                /* The trash is emptied after the first count over all games, which may add to it. */
+                if (writer_on)
+                {
+                    pipelines_root = [pipelines retain];
+                    own_exe = [name retain];
+                    own_key = [key retain];
+                    total_queue = dispatch_queue_create("pipeline cache all games", dispatch_queue_attr_make_with_qos_class(
+                                                            DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+                    total_pass_later("start");
+                }
             }
         }
 

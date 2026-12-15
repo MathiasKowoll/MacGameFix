@@ -207,6 +207,50 @@ One more is MacGameFix's own:
   Played that way on 2026-12-01: Crysis 3 Remastered over Bluetooth, control
   and vibration.
 
+And one keeps what D3DMetal compiles:
+
+- **Pipeline cache** (`mgf-pipeline-cache.conf`,
+  `notproton-rosetta-pipeline-cache.dylib`, the Rosetta tools of NotProton's
+  41303 and 41428 runners, and CrossOver Preview x86's (`notproton-preview*`,
+  as the other Rosetta rows since PR 383; not tried there); since 2026-12-15):
+  a game on D3DMetal compiles its shaders again at every start once Metal's
+  own cache, a file of about 1.1 GB, is full. The library keeps the GPU code of the classic pipelines D3DMetal
+  compiles in a cache of its own, up to 10 GB a game and 20 GB for every game
+  together, the least recently used game's going first; Metal 4's pipelines
+  are left to Metal (`fixes/pbz-pipeline-cache/ORIGIN.md`). A game not on
+  D3DMetal (DXVK, wined3d, DXMT) gets nothing from it, nor one on a D3DMetal
+  the cache does not know (D3DMetal 3, CrossOver 26's tool: not offered
+  there), nor one on the FEX tools, where D3DMetal is in another process. Any
+  game can have it: the row is on every game's page, off until it is switched
+  on. MacGameFix switches it on once, as for the other plugins' games
+  (`fixes/notproton-rows.json`), for the three it was measured with on
+  2026-12-15 on the 41428 runner's Rosetta side, with PR 393's build in
+  classic-only mode (not this plugin's build, which has not been played
+  yet): Phantom Blade Zero (26,689 pipelines kept, the second start compiled
+  none and loaded in about 2 minutes instead of 5), EA SPORTS FC 27 (2,090
+  kept, the second start compiled none) and Forza Horizon 6 (593 kept,
+  25 MB: it compiles mostly through Metal 4). Those three games' fixes ask
+  MacGameFix for the plugin on NotProton's Rosetta side
+  (`notproton-plugins.wanted`, written by `np_plugin_want` in
+  `fixes/notproton-plugins.sh`): the app takes the plugin up as installed at
+  its next look with Steam and NotProton closed, once a game, so a plugin the
+  player removed is not put back by a later install of the fix. An app before
+  2.1.1 does not read the ask; the plugins catalog that carries the plugin
+  asks for 2.1.1. It is the only row for the library: no game's fix writes a
+  row for it. Phantom Blade Zero's fix, which until 2026-12-15 wrote a row of
+  its own for it (**Rosetta pipeline cache**, `NOTPROTON_ROSETTA_PIPELINE_CACHE`)
+  and switched it on, keeps that row and switch, and the cache working, until
+  the app's note lists the plugin; the fix then reads half, and its next
+  install with Steam closed takes them out, after which the app writes the
+  plugin's row (the hand-over, `install-pbz-fix.sh`). A plugin file that loads
+  the same library under another row (one written by hand, or that
+  descriptor while it is still there) keeps the plugin out, shown as another
+  plugin file's, and a row of the plugin's written before that file came is
+  taken out until the file goes, so the game's page never has two switches
+  for it. Past a play script of MacGameFix's before `%command%` (FC 27's
+  Live Editor fix, F1 25's) the app switches the row on in front of it
+  (`RowsByGame.ourWrapper`).
+
 **A catalog of their own.** The plugins travel in a third signed catalog,
 beside the game fixes' and the Wine modules' (`plugins.zip`, `plugins.json`,
 `plugins.json.sig` in a release; `CatalogKind.plugins`). It holds what each
@@ -495,10 +539,11 @@ And one is the place every NotProton game's fix is installed from:
   rows are gone. Forza Horizon 5's fix also needs two WebView2 values in the
   prefix for the Xbox sign-in page; laid down ahead, its DLL writes them at
   the game's start where they are absent, and its installer's restore takes
-  them out again (2026-12-08). Phantom Blade Zero's pipeline cache goes in
-  ahead as its library and descriptor only: its switch is a launch option of
-  the game's, which the agent's install of the game adds once NotProton has
-  made the prefix (until then its installer reads half). Where the Engine
+  them out again (2026-12-08). Phantom Blade Zero's pipeline cache is not its
+  fix's since 2026-12-15 but the Pipeline cache plugin's, switched on by the
+  app from its table once Steam has the game (until then it went in ahead as
+  its library and a descriptor of the fix's own, with a switch that waited for
+  the prefix). Where the Engine
   fixes row does not show the game the CPU (any runner but NotProton's 41303
   tool on Rosetta with the plugin host), that install also puts the CPUID
   value for `PBZ.exe` into the prefix's registry. The Witcher 3's `bin/x64`
@@ -659,7 +704,7 @@ this repository names the game by its Steam app:
 | Engine fixes | Rayman Legends Retold | `needed_for` | The game does not start. |
 | Engine fixes | Forza Horizon 6 | `improves` | Online sessions connect, and an idle timer thread stops using the processor. |
 | Rosetta exception priority | Forza Horizon 6 | `improves` | Cuts the waits while Rosetta handles the game's exceptions. |
-| Rosetta pipeline cache | Phantom Blade Zero | `improves` | The game compiles far fewer shaders at each start. |
+| Pipeline cache | Phantom Blade Zero | `improves` | About 40% of the game's shaders are compiled again at every start. |
 | Ray tracing off | Phantom Blade Zero | `improves` | With DLSS on, the game no longer closes as a level loads. |
 | Ray tracing off | Forza Horizon 6 | `improves` | With ray tracing turned on, the game no longer closes with FHE21 at every start. |
 | NVIDIA driver version | EA SPORTS FC 27 | `improves` | The game stops asking for a driver update at every start. |
@@ -672,8 +717,11 @@ and **Mod profile** have. **Start through the mod tool** is a way to start a
 game, not a fix, and **Leave the fans to macOS** is for whichever game is too loud. The
 **Unreal video**, **D3DMetal freeze** and **D3DMetal video crash** rows are for
 games this repository names by title only, or does not name: no Steam app was
-guessed for them. Engine fixes, Xbox sign-in window and the two Rosetta rows
-are there only once a game's fix has put them in place.
+guessed for them. Engine fixes, Xbox sign-in window and the Rosetta exception
+priority row are there only once a game's fix has put them in place. Pipeline
+cache names only Phantom Blade Zero, whose start without it was measured (40%
+of its pipelines compiled again at every start, 2026-11-20); EA SPORTS FC 27
+and Forza Horizon 6 have it switched on without a sentence.
 
 A NotProton from before the fields refuses a row that carries one, so the lines
 are written only when every NotProton in Steam reads the field, which each

@@ -7,10 +7,21 @@ at about 1.11 GB. PBZ's pipelines need about 8 GB, so every start found the file
 compiled roughly 40% of them again.
 
 `rosetta_pipeline_cache.mm` and `pipeline_cache.mm` are a plugin NotProton loads into a
-Rosetta game's processes when its switch, `NOTPROTON_ROSETTA_PIPELINE_CACHE=1`, is in the
-game's launch options. It waits until D3DMetal asks Metal for a device, then keeps every
-pipeline D3DMetal compiles, and looks each pipeline up there before Metal compiles it. What
-it keeps stops at `NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB` (10240) per folder.
+Rosetta game's processes when the row that loads it is on for the game: the row of MacGameFix's
+NotProton plugin "Pipeline cache", `NOTPROTON_MGF_PIPELINE_CACHE`, on every game's page since
+2026-12-15 (`../notproton-plugins.json`). It waits until D3DMetal asks Metal for a device, then keeps every
+classic pipeline D3DMetal compiles, and looks each pipeline up there before Metal compiles it.
+What it keeps stops at `NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB` (10240) per folder and at
+`NOTPROTON_ROSETTA_PIPELINE_CACHE_TOTAL_MAX_MB` (20480) for every folder together (below).
+`NOTPROTON_ROSETTA_PIPELINE_CACHE=0` keeps it off where it is loaded.
+
+A game that does not use D3DMetal gets nothing from it (static): the cache starts only on
+`MTLCreateSystemDefaultDevice` or `MTLCopyAllDevices` called from an image whose path has
+`/D3DMetal` in it, and every classic and Metal 4 call it caches is filtered by its caller the
+same way. A game on DXVK/MoltenVK, wined3d or DXMT loads the library, whose three interposers
+pass through, and makes no folder. A D3DMetal build outside the known list below, such as the
+D3DMetal 3 in CrossOver 26 and in 41428's `apple_gptk3` (`9EA3950A-A93F-35BD-8B03-2BF9DC7A1FA4`,
+x86_64, measured with `dwarfdump --uuid`), gets lookups only, which in practice is no cache.
 
 ## The folder
 
@@ -63,9 +74,9 @@ it moves and deletes nothing: other folders stay until a start that writes.
 
 The plugin has a full mode and a classic-only mode. The folder is the same for both.
 
-- **Full mode**, the default: the classic calls' cache and the Metal 4 cache, as described above.
-- **Classic-only mode**, with `NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1` beside the switch
-  (the switch's name with `_CLASSIC_ONLY`). The plugin probes and hooks no Metal 4 compiler, makes
+- **Classic-only mode**, the default on every D3DMetal build since 2026-12-15 (until then it was
+  asked for with `NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1`, which still says it whatever
+  else is set). The plugin probes and hooks no Metal 4 compiler, makes
   no serializer, loads no Metal 4 archive and writes none, also not when the game ends. It does not
   remove older sessions' `archive-*.bin` files either: those already in the folder stay as they
   are, unless the whole folder goes to the trash by the rules above. It keeps the classic calls'
@@ -74,13 +85,77 @@ The plugin has a full mode and a classic-only mode. The folder is the same for b
   pipelines only: the `archive-*.bin` files left in the folder are not in it, as nothing in this
   mode removes them, and counted they could keep every classic pipeline out. The manifest's
   `archive_bytes` still gives their size, so the folder can hold up to 10 GB of classic pipelines
-  plus those files. The start log says `classic only (Metal 4 archives disabled)`, and the end
-  still prints its summary.
+  plus those files. They do count toward the cap over all games, as they are on disk. The start
+  log says `classic only (Metal 4 archives disabled), the default` (or `as ..._CLASSIC_ONLY=1`),
+  and the end still prints its summary.
+- **Full mode**, asked for with `NOTPROTON_ROSETTA_PIPELINE_CACHE_FULL=1` (or `_CLASSIC_ONLY=0`):
+  the classic calls' cache and the Metal 4 cache, as described above. The start log says
+  `full mode (Metal 4 archives too), as ...`. With the first version it was played on 41303's
+  4.0b3; on 41428's 4.0b4 the game fell over twice while compiling (2026-12-12), and this
+  version's full mode has run there only in a test harness. So it is no longer chosen by runner.
 
-`install-pbz-fix.sh` picks the mode by runner: the full mode on 41303, the classic-only mode on
-41428 on Rosetta when the library beside it has the mode (the variable's name is in the file), and
-no cache on 41428's FEX side. When the game moves between the two runners, an install takes out
-what the journal says an earlier install put in and puts in that runner's switches.
+Until 2026-12-15 the full mode was the default and `install-pbz-fix.sh` chose the mode by runner
+(full on 41303, classic only on 41428's Rosetta side, none on its FEX side). The mode is the
+library's now, and both variable names are kept in it as strings: `_FULL` is in a library whose
+default is classic only. `app/build-app.sh` refuses to carry a library without it, in either
+catalog, and `check-builds.sh` reports one. A build from before (63040a9e..., the last one
+`install-pbz-fix.sh` laid down) can still be in a plugins folder, loaded by a row someone wrote for
+it: where such a row's key is still switched on for PBZ by someone else, the installer leaves
+`_CLASSIC_ONLY=1` in (`cache_keep_classic`) rather than run that build's full mode.
+
+## A cap over all games
+
+Offered on every game's page, the cache could keep 10 GB for each game. So every folder of
+`pipelines/` together, every exe and version, stops at `NOTPROTON_ROSETTA_PIPELINE_CACHE_TOTAL_MAX_MB`
+(20480), on top of the 10 GB of each folder; the smaller of the two rules a folder.
+
+A session that writes counts the other folders at its start, as soon as a pipeline is refused
+for the cap (at most once every 5 s), and at its checkpoints (when it comes within half a margin
+of the cap, and every 10th checkpoint, about every 5 minutes, to see another running game grow),
+on a queue of its own:
+never on a game's thread, as the start runs inside D3DMetal's first device call. Game threads
+only read the last count. A pass:
+
+- takes `pipelines/.total.lock`, so two games starting together count one after the other (tried
+  for up to 5 s; else the next checkpoint tries again);
+- counts each folder by its manifest where that can be trusted (written by this version, and
+  ended `cleanly` or `cut off`, or held by a running process, whose manifest is at most 30 s
+  old). A manifest only under-counts: its bytes are recounted from disk at each start and grow
+  with each write. Any other folder is walked, within 200,000 entries and 1 s for the whole pass,
+  and its count is kept for later passes while its mtime stands;
+- when this session wants room, and never at its start, moves whole folders of other exes to
+  `pipelines/.trash/` (deleted in the background), least recently used first (the manifest's
+  `last_used`, else the folder's mtime), until every folder
+  with this session's own (what it kept, what waits to be written and, in classic-only mode, the
+  Metal 4 archives left in its folder) is a margin under the cap: 1 GB, or a tenth of the cap
+  when that is smaller. A folder another process holds (`.inuse`) is never moved, nor one whose
+  manifest's `steam_app` is this session's Steam game (`SteamGameId`, else `SteamAppId`). The other
+  folders of this session's own exe are counted and not moved (`prune_others` keeps at most one).
+  Wanting room is a pipeline refused for the cap since the last such pass, or coming within half
+  the margin of it. The start only counts: a game's launcher starts its session before the game
+  takes its folder (FC 27 on 2026-12-15, measured from the manifests: `Launcher.exe` 22 s and
+  `EADesktop.exe` 11 s before `FC27.exe`), and a start that moved folders could move the folder of
+  the game being started, if it was the one used least recently. The processes a game starts are
+  expected to inherit Steam's variables (inferred, not read from a running process); where they
+  do not, waiting for a refusal still leaves the game the time to take its folder;
+- when the cap cannot be met, what is kept is still found and nothing more is kept, and the log
+  says so once; a later pass can find room, as when the other game ends. In full mode a Metal 4
+  archive is not written past either cap either: the serializer keeps what it captured, and the
+  next write once there is room writes it with the rest (static; the harness compiles no Metal 4
+  pipeline);
+- when another process holds the lock past 5 s, the next checkpoint counts again, and a start's
+  trash is emptied all the same.
+
+The manifest records `pipelines_bytes` (every folder with this one, as the last count found them), `steam_app`,
+`pipelines_cap_mb` and `evicted_folders`; the summary line ends with them.
+
+What it does not cover (static or inferred): a lookups-only session holds no lock where `.inuse` is
+missing, so its folder can be moved while it runs, and its pipelines are then compiled as without
+the cache. Two games writing at once each count the other by a manifest up to 30 s old, so the disk
+can pass the cap by about one checkpoint of growth per running game (inferred: about 200 MB at PBZ's
+cold-start rate). What waits in `.trash` for deletion is not counted. Exe names are what Windows
+names them, so two games with the same exe name (`Launcher.exe`, `Game.exe`) on one runner share a
+folder and its 10 GB.
 
 The classic-only mode comes from PR 392 by tlzxsun, which was written against the first version
 of this code and is merged here into the second.
@@ -280,8 +355,8 @@ compiles 3,000 Metal 4 pipelines (a quarter of them render) and 600 classic comp
 Compiles with the cache on took 29-42 ms each against 6-8 ms with it off, also with only 3
 writes in the run. The serializer's capture seems to cost that rather than the lock; that was not
 measured cleanly, and its cost in the game is not measured. The new version has not been played
-yet. `install-pbz-fix.sh` switches the full mode on on 41303, as it did the first version, and the
-classic-only mode on 41428 on Rosetta.
+yet. `install-pbz-fix.sh` then switched the full mode on on 41303, as it did the first version, and
+the classic-only mode on 41428 on Rosetta (since 2026-12-15 classic only is the default everywhere).
 
 On 2026-12-15, same Mac and harness, the classic-only mode: per arch, 2 cold runs (the second
 with `classic/` and Metal's cache emptied) and 2 warm runs (Metal's cache emptied first), with
@@ -295,10 +370,12 @@ which the full mode would try to load and prune, were put in the folder:
   was compiled or kept again.
 - The dummies' bytes and modification times were the same after the four runs, and the manifest
   said `classic only`.
-- Then a 30 MB dummy archive went in, `classic/` was emptied and the cap was set to 20 MB
-  (`NOTPROTON_BRIDGE_PIPELINE_CACHE_MAX_MB=20`): the run kept all 600 classic pipelines (8.3 MB)
-  and logged no cap line, so the archives left in the folder are not in the cap. The manifest's
-  `archive_bytes` said 31.5 MB. That run was not repeated with a build that counts them.
+- Then a 30 MB dummy archive went in, `classic/` was emptied and the cap was meant to be set to
+  20 MB. The run set `NOTPROTON_BRIDGE_PIPELINE_CACHE_MAX_MB=20`, which the Rosetta plugin does
+  not read (it reads `NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB`): its log says "8.3 MB kept of a
+  10240 MB cap" (found on 2026-12-15 in a later reading). So the run kept all 600 classic
+  pipelines under the 10 GB cap, and does not show that the archives left in the folder are out of
+  the cap; that is static only. The manifest's `archive_bytes` said 31.5 MB.
 - The stand-in's Metal 4 compiles took 5.9-7.0 ms each, against 32-54 ms in the full mode's runs
   below.
 
@@ -383,10 +460,34 @@ matches the experiment's build (389defc2...).
 
 ## Where it goes
 
-`../install-pbz-fix.sh`, for a NotProton prefix only, copies the signed library to
-`~/Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib`,
-writes the descriptor `rosetta-pipeline-cache.conf` beside it if there is none, and adds
-`NOTPROTON_ROSETTA_PIPELINE_CACHE=1` to PBZ's Steam launch options (`../steam-launch-options.pl`),
-with `NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1` beside it on 41428 on Rosetta, and neither on
-41428's FEX side. A CrossOver bottle gets none of this: CrossOver has no way to load the
-plugin.
+The signed library goes to
+`~/Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib` with the
+row of MacGameFix's NotProton plugin "Pipeline cache" (`../notproton-plugins.json`), which the app
+writes as `plugins/mgf-pipeline-cache.conf` (`inject`, relative `requires`, `tools =
+notproton-fex-rosetta*`: the Rosetta tools of NotProton's 41303 and 41428 runners only). Both
+catalogs carry the library, as for the other plugins. The plugin is installed by the player with
+MacGameFix's NotProton plugins (Install All, or `--plugins-install NOTPROTON_MGF_PIPELINE_CACHE`);
+from then on the row is on every game's page, off until it is switched on for a game, so any game
+can opt in. The app switches it on once, with Steam closed, for the games it was measured in
+(`../notproton-rows.json`): Phantom Blade Zero, EA SPORTS FC 27 and Forza Horizon 6; the player's
+off sticks. Until the plugin is installed those three have no cache. No game's installer writes a
+row for the library or lays it down. A CrossOver bottle gets none of this: CrossOver has no way to
+load the plugin.
+
+One row for the library, whichever way a game's fix went in. Until 2026-12-15
+`../install-pbz-fix.sh` wrote a descriptor of its own, `rosetta-pipeline-cache.conf` with the key
+`NOTPROTON_ROSETTA_PIPELINE_CACHE`, and put that variable (with `_CLASSIC_ONLY=1` on 41428's
+Rosetta side) in PBZ's launch options through its own journal. Its install now takes out what that
+journal says an install put in (Steam closed) and the descriptor when it is one it wrote and no
+Steam account still switches that key on. A descriptor someone wrote for the same library stays,
+and the install names it. While a plugin file other than the plugin's own loads the library (that
+descriptor, or one written by hand as on the Mac this was measured on), the app takes the plugin as
+that file's and leaves it out, so NotProton never shows two switches for it
+(`NotProtonPlugins.libraryTaken`, from the app after 2.1.0; 2.1.0 itself checks the plugin's id
+only, and there both rows show until Phantom Blade Zero's next install takes its descriptor out).
+With two rows on NotProton loads the library once, as it loads a path once (its run script,
+`np_feat_dylibs`; a relative and an absolute `requires` to the same file make the same path). The
+same key in two files would be refused by NotProton for the file read later (files are read in byte
+order; the panel says "Another plugin uses this ID"). If a copy of the library were loaded from a
+second path, the second copy stays out of a cache the first started (a mark in the Objective-C
+runtime; static only).

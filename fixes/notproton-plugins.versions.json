@@ -15,6 +15,10 @@
     "digest": "1db81d47e0039e0b881fb1489f65b7860190fc75e96f4202778d497c284b816c",
     "version": "1.0.2"
   },
+  "NOTPROTON_MGF_PIPELINE_CACHE@any": {
+    "digest": "6de8ea60c1151f160a2e433b925bc51a9ae165bdf0006837a58ed8b1543113fe",
+    "version": "1.0.0"
+  },
   "NOTPROTON_MGF_SHADERS@any": {
     "digest": "af3b28cb4ad75e1f723a71156a8790bca8cda03ea2418dd8968196e503caba00",
     "version": "1.0.0"

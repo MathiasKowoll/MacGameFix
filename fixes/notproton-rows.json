@@ -4,6 +4,8 @@
   "games": [
     { "appid": "387290", "title": "Ori and the Blind Forest: Definitive Edition", "rows": ["NOTPROTON_MGF_SHADERS"] },
     { "appid": "1057090", "title": "Ori and the Will of the Wisps", "rows": ["NOTPROTON_MGF_SHADERS"] },
-    { "appid": "4115450", "title": "Phantom Blade Zero", "rows": ["NOTPROTON_MGF_SHADERS"] }
+    { "appid": "4115450", "title": "Phantom Blade Zero", "rows": ["NOTPROTON_MGF_SHADERS", "NOTPROTON_MGF_PIPELINE_CACHE"] },
+    { "appid": "4080220", "title": "EA SPORTS FC 27", "rows": ["NOTPROTON_MGF_PIPELINE_CACHE"] },
+    { "appid": "2483190", "title": "Forza Horizon 6", "rows": ["NOTPROTON_MGF_PIPELINE_CACHE"] }
   ]
 }

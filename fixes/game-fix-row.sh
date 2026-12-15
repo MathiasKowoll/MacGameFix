@@ -542,10 +542,12 @@ gfr_main() {
                echo "       Nothing was changed. With --folder it goes beside the game." >&2; exit 1; }
   # Files only, with Steam open (the agent, MGVF_FILES_ONLY): refused here if a switch is missing.
   gfr_files_only_gate
-  # One way at a time: what is beside the game goes first.
+  # One way at a time: what is beside the game goes first. GFR_MOVING=1 tells the installer the
+  # removal is part of this install, which puts the fix back in by the row (Phantom Blade Zero's
+  # keeps its earlier pipeline cache then, cache_restore).
   folder="$(gfr_folder_word "$script" "$@")"
   if [ -n "$folder" ] && [ "$folder" != absent ]; then
-    GFR_INNER=1 /bin/bash "$script" "$@" --restore || { echo "error: the fix beside the game could not be taken out; nothing else was changed" >&2; exit 1; }
+    GFR_INNER=1 GFR_MOVING=1 /bin/bash "$script" "$@" --restore || { echo "error: the fix beside the game could not be taken out; nothing else was changed" >&2; exit 1; }
   fi
   gfr_install || exit 1
   if declare -F gfr_also_install >/dev/null; then gfr_also_install || exit 1; fi

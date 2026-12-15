@@ -4,3 +4,4 @@
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
 Forza Horizon 5 and Forza Horizon 6, with the fix in the prefix: on NotProton's runner for CrossOver Preview 41428, the files the fix puts into the runner now go into NotProton's copies of the runner too. NotProton runs a game with a runner variant on, such as Audio at any output rate, from such a copy, and the fix did not reach it there. Not played with yet.
+Phantom Blade Zero: its fix no longer puts in a pipeline cache of its own; it asks MacGameFix to install the new NotProton plugin Pipeline cache, which takes the place of its Rosetta pipeline cache row and switch. Those stay, and keep the cache working, until the plugin is in. The fixes for EA SPORTS FC 27 and Forza Horizon 6 ask for the plugin too. MacGameFix 2.1.1 installs it.

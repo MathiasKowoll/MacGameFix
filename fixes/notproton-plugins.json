@@ -133,6 +133,32 @@
       ]
     },
     {
+      "id": "NOTPROTON_MGF_PIPELINE_CACHE",
+      "name": "Pipeline cache",
+      "version": "1.0.0",
+      "worksWith": {
+        "crossover": [
+          "27.0.0.41303",
+          "27.0.0.41428"
+        ]
+      },
+      "file": "mgf-pipeline-cache.conf",
+      "group": "MacGameFix / Performance",
+      "label": "Pipeline cache",
+      "description": "Games on D3DMetal compile their shaders again at every start once Metal's own shader cache is full; games not on D3DMetal are not helped.",
+      "library": "notproton-rosetta-pipeline-cache.dylib",
+      "fields": [],
+      "rest": [
+        "on = 1",
+        "inject = 1",
+        "tools = notproton-fex-rosetta*",
+        "tools = notproton-preview*"
+      ],
+      "improves": [
+        "4115450 About 40% of the game's shaders are compiled again at every start."
+      ]
+    },
+    {
       "id": "NOTPROTON_OPUS_VP9",
       "name": "Video codecs",
       "version": "1.1.1",

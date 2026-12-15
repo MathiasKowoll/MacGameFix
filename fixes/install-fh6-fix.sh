@@ -487,6 +487,14 @@ place_pair() {
   pair_ok "$root" "$backend"
 }
 
+# The Pipeline cache plugin, on by default for this game (the user, 2026-12-15): asked of the app,
+# which puts it in and switches it on (notproton-plugins.sh, np_plugin_want). On the Rosetta side
+# only, which its row is for (a runner folder named -fex runs on Rosetta too: fh6_rosetta asks).
+fh6_cache_want() {
+  fh6_rosetta || return 0
+  np_plugin_want NOTPROTON_MGF_PIPELINE_CACHE 2483190 "Pipeline cache"
+}
+
 # NotProton's copies of the runner (np-runner-copies.sh): each one a game with a runner variant
 # runs from, Audio at any output rate's for one. Each has the runner's carrier, and loses it with
 # the runner's; a copy made after this is a clone of the runner, so it has it already.
@@ -570,6 +578,7 @@ if [ "$WAY" = plugin ]; then
   fh6_install_runtime
   own_out
   gfr_install || exit 1
+  fh6_cache_want || exit 1
   : > "$PFX/.mgf-fh6-managed"
   echo "installed Forza Horizon 6's fixes in NotProton's plugins folder"
   echo "  NotProton puts them into the game at each start; switch them in the game's Compatibility page"
@@ -643,6 +652,7 @@ if [ -n "$CLONE" ]; then pair_ok "$CLONE" "$CLONE_BACKEND" || exit 1; fi
 signin_install || exit 1
 # After FH6's own launch options, so its journal never holds the row's switch.
 if [ "$ROWS_ON" = 1 ]; then np_plugins_install || exit 1; fi
+fh6_cache_want || exit 1
 
 : > "$PFX/.mgf-fh6-managed"
 echo "installed the source-built FH6 D3DMetal compatibility proxy"

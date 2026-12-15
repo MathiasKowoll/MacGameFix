@@ -357,9 +357,13 @@ HOME="$W/pbzcxhome" MGVF_CX="$pcx" MGVF_BOTTLE="$pb" /bin/bash "$FIX/install-pbz
   && say ok "pbz in a CrossOver bottle: the raw-input fix is not put in, and the install says a bottle has no Game fix row" \
   || say FAIL "pbz bottle: raw-input note ($(tail -2 "$W/pbzcx.install.log" | tr '\n' ' '))"
 
-# In a NotProton prefix the fix also turns the pipeline cache on: the plugin and its
-# descriptor in NotProton's plugins folder and the switch in PBZ's Steam launch options.
-# A disposable HOME, and a copy of the launch-options editor that does not look for Steam.
+# In a NotProton prefix the pipeline cache is MacGameFix's Pipeline cache plugin since 2026-12-15,
+# which the app installs and switches on (fixes/notproton-plugins.json, notproton-rows.json): the
+# fix writes no row and lays no library for it, but asks the app for the plugin
+# (notproton-plugins.wanted). What an earlier install put in for it (its own descriptor and its
+# switch through PBZ's journal) stays until the app has the plugin in its note
+# (notproton-plugins.installed), and then comes out (the hand-over). A disposable HOME, and a copy
+# of the launch-options editor that does not look for Steam.
 npc="$W/pbznp"; nhome="$npc/home"; npfx="$npc/compatdata/4115450/pfx"
 mkdir -p "$npfx/drive_c/windows/system32" "$nhome/Library/Application Support/notproton" "$npc/fixes"
 printf 'WINE REGISTRY Version 2\n#arch=win64\n' > "$npfx/user.reg"; touch "$npfx/system.reg"
@@ -373,66 +377,137 @@ nplug="$nhome/Library/Application Support/notproton/plugins"
 npst() { HOME="$nhome" MGVF_BOTTLE="$npfx" /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>/dev/null | tail -1; }
 npbz() { HOME="$nhome" MGVF_BOTTLE="$npfx" /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" "$@"; }
 mkdir -p "$npc/game"
+npjournal="$npfx/.mgf-pbz-launch-options.json"; nplib=notproton-rosetta-pipeline-cache.dylib
+ncache="$nplug/rosetta-pipeline-cache.conf"
+# MacGameFix's own notes, as its app keeps them: the plugins asked for by games' fixes, and installed.
+nmgf="$nhome/Library/Application Support/MacGameFix"; nwanted="$nmgf/notproton-plugins.wanted"; nnote="$nmgf/notproton-plugins.installed"
+nplisted() { mkdir -p "$nmgf"; echo "NOTPROTON_MGF_PIPELINE_CACHE waiting" > "$nnote"; }
+# The descriptor earlier installs wrote (its 2026-12-08 form) and their switches, put in through
+# the same journal and editor as they did.
+npold() {
+  mkdir -p "$nplug"
+  printf '%s\n' '[NOTPROTON_ROSETTA_PIPELINE_CACHE]' 'label = Rosetta pipeline cache' 'group = MacGameFix / Performance' \
+    "description = Keeps the GPU code of the pipelines D3DMetal compiles in a Rosetta game, beyond Metal's 1.1 GB cache" \
+    'improves = 4115450 The game recompiles its shaders each time it is launched.' 'section = dev' 'on = 1' 'inject = 1' \
+    'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$ncache"
+  cp "$FIX/$nplib" "$nplug/$nplib"
+  [ "$#" = 0 ] || HOME="$nhome" /usr/bin/perl "$npc/fixes/steam-launch-options.pl" install 4115450 "$npjournal" "$@" > /dev/null
+}
 [ "$(npst)" = absent ] && say ok "pbz in NotProton: absent before" || say FAIL "pbz NotProton: absent before ($(npst))"
 npbz > "$W/pbznp.install.log" 2>&1 || say FAIL "pbz NotProton: install failed: $(tail -2 "$W/pbznp.install.log")"
-[ "$(npst)" = installed ] && cmp -s "$nplug/notproton-rosetta-pipeline-cache.dylib" "$FIX/notproton-rosetta-pipeline-cache.dylib" \
-  && /usr/bin/grep -qx '\[NOTPROTON_ROSETTA_PIPELINE_CACHE\]' "$nplug/rosetta-pipeline-cache.conf" \
-  && /usr/bin/grep -qF '"NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
-  && say ok "pbz in NotProton: the plugin, its descriptor and the switch in front of the user's options" || say FAIL "pbz NotProton: installed ($(npst))"
-sed -i '' 's/NOTPROTON_ROSETTA_PIPELINE_CACHE=1 //' "$nvdf"
-[ "$(npst)" = half ] && say ok "pbz in NotProton: the switch taken out of the launch options is half" || say FAIL "pbz NotProton: half ($(npst))"
-npbz > /dev/null 2>&1 && [ "$(npst)" = installed ] && say ok "pbz in NotProton: installing again puts the switch back" || say FAIL "pbz NotProton: repair ($(npst))"
-# The user's own descriptor and an earlier unsigned build of the same code: the descriptor
-# stays, the library becomes the signed one.
-printf '[NOTPROTON_ROSETTA_PIPELINE_CACHE]\nlabel = mine\ninject = 1\nrequires = /abs/notproton-rosetta-pipeline-cache.dylib\n' > "$nplug/rosetta-pipeline-cache.conf"
-printf 'not the plugin\n' > "$nplug/notproton-rosetta-pipeline-cache.dylib"
-npbz > /dev/null 2>&1; [ "$(cat "$nplug/notproton-rosetta-pipeline-cache.dylib")" = "not the plugin" ] \
-  && say ok "pbz in NotProton: a library that is not ours is not overwritten" || say FAIL "pbz NotProton: foreign library overwritten"
-mine_sum="$(shasum -a 256 "$nplug/notproton-rosetta-pipeline-cache.dylib" | cut -d' ' -f1)"
-sed -i '' "s/^CACHE_EARLIER=\"/CACHE_EARLIER=\"$mine_sum /" "$npc/fixes/install-pbz-fix.sh"
-npbz > /dev/null 2>&1 && cmp -s "$nplug/notproton-rosetta-pipeline-cache.dylib" "$FIX/notproton-rosetta-pipeline-cache.dylib" \
-  && /usr/bin/grep -q '^label = mine$' "$nplug/rosetta-pipeline-cache.conf" && [ "$(npst)" = installed ] \
-  && say ok "pbz in NotProton: an earlier build is replaced, the user's descriptor kept" || say FAIL "pbz NotProton: earlier build ($(npst))"
-last="$(npbz --restore 2>/dev/null | tail -1)"
-[ "$last" = restored ] && [ "$(npst)" = absent ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
-  && [ -f "$nplug/notproton-rosetta-pipeline-cache.dylib" ] && /usr/bin/grep -q '^label = mine$' "$nplug/rosetta-pipeline-cache.conf" \
-  && say ok "pbz in NotProton: restored, the launch options as they were and the user's descriptor kept" || say FAIL "pbz NotProton: restore ($last, $(npst))"
-rm -f "$nplug/rosetta-pipeline-cache.conf"; npbz > /dev/null 2>&1; npbz --restore > /dev/null 2>&1
-[ ! -e "$nplug/rosetta-pipeline-cache.conf" ] && [ ! -e "$nplug/notproton-rosetta-pipeline-cache.dylib" ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
-  && say ok "pbz in NotProton: what the fix wrote is gone again after a restore" || say FAIL "pbz NotProton: own files left ($(ls "$nplug"))"
-# On 41428 (D3DMetal 4.0b4) the game fell over twice while compiling with the pipeline cache and
-# played without it (2026-12-12): no switch there, and one an install on 41303 left is taken out.
-echo 27.0.0.41428-fex > "$npc/compatdata/4115450/notproton-build"
-npbz > "$W/pbznp.41428.log" 2>&1 && [ "$(npst)" = installed ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
-  && /usr/bin/grep -q "pipeline cache: not switched on, as on this runner the game falls over" "$W/pbznp.41428.log" \
-  && say ok "pbz in NotProton on 41428: installed without the pipeline cache's switch" \
-  || say FAIL "pbz NotProton 41428: install ($(npst), $(tail -2 "$W/pbznp.41428.log" | tr '\n' ' '))"
-npbz --restore > /dev/null 2>&1; echo 27.0.0.41303-fex > "$npc/compatdata/4115450/notproton-build"; npbz > /dev/null 2>&1
-echo 27.0.0.41428-fex > "$npc/compatdata/4115450/notproton-build"
-np41428why="$(HOME="$nhome" MGVF_BOTTLE="$npfx" /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1)"
-np41428open="$(MGVF_STEAM_RUNNING=1 npbz 2>&1)" && np41428rc=0 || np41428rc=$?
-[ "$np41428rc" != 0 ] && case "$np41428open" in *"Quit Steam first: on this runner the pipeline cache's switch comes out"*) true ;; *) false ;; esac \
-  && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
-  && say ok "pbz in NotProton on 41428: with Steam open, an install that would take an earlier switch out refuses before it changes anything" \
-  || say FAIL "pbz NotProton 41428: Steam open ($np41428rc, $(printf '%s' "$np41428open" | tail -2 | tr '\n' ' '))"
-/usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" && [ "$(npst)" = half ] \
-  && case "$np41428why" in *"Why: an earlier install switched the pipeline cache on, and on this runner the game falls over while it compiles with it"*) true ;; *) false ;; esac \
-  && MGVF_STEAM_RUNNING=0 npbz > /dev/null 2>&1 && [ "$(npst)" = installed ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
-  && [ ! -e "$nplug/rosetta-pipeline-cache.conf" ] && [ ! -e "$nplug/notproton-rosetta-pipeline-cache.dylib" ] \
-  && say ok "pbz in NotProton on 41428: a switch left from 41303 reads half and says why, and installing again takes it and the plugin out" \
-  || say FAIL "pbz NotProton 41428: switch left ($(npst), $(printf '%s' "$np41428why" | tr '\n' ' '))"
-# A switch the person put in themselves, with no journal of ours: theirs, left, and the fix reads installed.
+[ "$(npst)" = installed ] && [ ! -e "$nplug/$nplib" ] && [ ! -e "$ncache" ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
+  && [ "$(cat "$nwanted")" = "NOTPROTON_MGF_PIPELINE_CACHE 4115450" ] \
+  && /usr/bin/grep -qx "  Pipeline cache: MacGameFix installs its NotProton plugin at its next look with Steam and NotProton closed, and switches it on for the game" "$W/pbznp.install.log" \
+  && say ok "pbz in NotProton without Rosetta named or the plugin host: no pipeline cache of the fix's own; the install asks the app for the Pipeline cache plugin and says so" \
+  || say FAIL "pbz NotProton: installed ($(npst), $(cat "$nwanted" 2>&1), $(tail -2 "$W/pbznp.install.log" | tr '\n' ' '))"
+# THE HAND-OVER (the review of 2026-12-15). An earlier install on 41303 from a catalog before the
+# plugin: its descriptor, our library and its journaled switch, and no ask. The fix reads half until it
+# has asked for the plugin; installing again asks and leaves the earlier way, which keeps the cache
+# working until the app has the plugin; then nothing changes at another install.
+rm -f "$nwanted"; npold NOTPROTON_ROSETTA_PIPELINE_CACHE=1
+npaskwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1 >/dev/null)"
+npask="$(npbz 2>&1)"
+npask0="$(cat "$nvdf" "$ncache" "$npjournal"; shasum -a 256 "$nplug/$nplib")"
+[ "$(npst)" = installed ] && case "$npaskwhy" in *"Why: the pipeline cache is MacGameFix's Pipeline cache plugin now, and the fix has not asked for it"*) true ;; *) false ;; esac \
+  && [ "$(cat "$nwanted")" = "NOTPROTON_MGF_PIPELINE_CACHE 4115450" ] && /usr/bin/grep -qF '"NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
+  && [ -f "$ncache" ] && [ -f "$npjournal" ] && cmp -s "$nplug/$nplib" "$FIX/$nplib" \
+  && case "$npask" in *"pipeline cache: what an earlier install put in stays, and keeps the cache working, until MacGameFix has put its Pipeline cache plugin in"*) true ;; *) false ;; esac \
+  && npbz > /dev/null 2>&1 && [ "$(cat "$nvdf" "$ncache" "$npjournal"; shasum -a 256 "$nplug/$nplib")" = "$npask0" ] && [ "$(npst)" = installed ] \
+  && say ok "pbz in NotProton: an earlier install's cache without the plugin asked for reads half; installing again asks for it and keeps the earlier cache, switch, descriptor and library, until the app has the plugin" \
+  || say FAIL "pbz NotProton: hand-over, before the plugin ($(npst), $(printf '%s' "$npaskwhy" | tr '\n' ' '), $(printf '%s' "$npask" | tail -3 | tr '\n' ' '))"
+# The removal inside an install that moves the fix to NotProton's row (game-fix-row.sh, GFR_MOVING) keeps
+# the earlier cache while the plugin is not listed, as that install's cache_install does; a removal
+# of the fix takes it out (below, once listed).
+GFR_INNER=1 GFR_MOVING=1 npbz --restore > /dev/null 2>&1
+[ "$(cat "$nvdf" "$ncache" "$npjournal"; shasum -a 256 "$nplug/$nplib")" = "$npask0" ] && npbz > /dev/null 2>&1 && [ "$(npst)" = installed ] \
+  && say ok "pbz in NotProton: moved to the row's way before the app has the plugin, the earlier cache stays" \
+  || say FAIL "pbz NotProton: hand-over, a move ($(npst), $(/usr/bin/grep LaunchOptions "$nvdf"))"
+# The app took the plugin up (its note lists it): now the earlier switch reads half, says why, and with
+# Steam open the install refuses before it changes anything.
+nplisted
+npoldwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1 >/dev/null)"
+npopen="$(MGVF_STEAM_RUNNING=1 npbz 2>&1)" && npopenrc=0 || npopenrc=$?
+[ "$(npst)" = half ] && case "$npoldwhy" in *"Why: the Pipeline cache plugin takes the place of the switch an earlier install put in the game's launch options"*) true ;; *) false ;; esac \
+  && [ "$npopenrc" = 1 ] && case "$npopen" in *"Quit Steam first: the switch an earlier install put in for the pipeline cache comes out"*) true ;; *) false ;; esac \
+  && /usr/bin/grep -qF '"NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" && [ -f "$ncache" ] \
+  && say ok "pbz in NotProton: once the app lists the plugin, an earlier install's cache switch reads half and says why, and with Steam open the install refuses (1, from the window) before it changes anything" \
+  || say FAIL "pbz NotProton: old switch half ($(npst), $npopenrc, $(printf '%s' "$npoldwhy" | tr '\n' ' '), $(printf '%s' "$npopen" | tail -2 | tr '\n' ' '))"
+# The agent's install, having found Steam closed (MGVF_HOST_MUST_BE_CLOSED): Steam opened since is 75,
+# which has the game wait for Steam to close, and nothing changes (review of 2026-12-15).
+npagent="$(MGVF_HOST_MUST_BE_CLOSED=1 MGVF_STEAM_RUNNING=1 npbz 2>&1)" && npagentrc=0 || npagentrc=$?
+[ "$npagentrc" = 75 ] && /usr/bin/grep -qF '"NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" && [ -f "$ncache" ] && [ -f "$npjournal" ] \
+  && say ok "pbz in NotProton: for the agent, Steam opened since it looked refuses the earlier switch's removal with 75 and changes nothing" \
+  || say FAIL "pbz NotProton: agent with Steam open ($npagentrc, $(printf '%s' "$npagent" | tail -2 | tr '\n' ' '))"
+npmig="$(npbz 2>&1)"
+[ "$(npst)" = installed ] && [ "$(cat "$nvdf")" = "$nvdf0" ] && [ ! -e "$npjournal" ] && [ ! -e "$ncache" ] && [ ! -e "$nplug/$nplib" ] \
+  && case "$npmig" in *"pipeline cache: the switch an earlier install put in the game's launch options is taken out"*"rosetta-pipeline-cache.conf, an earlier install's descriptor, taken out"*) true ;; *) false ;; esac \
+  && [ "$(cat "$nwanted")" = "NOTPROTON_MGF_PIPELINE_CACHE 4115450" ] \
+  && say ok "pbz in NotProton: with the plugin listed, installing again takes the earlier switch, descriptor and library out where no row loads the cache, and asks for the plugin once" \
+  || say FAIL "pbz NotProton: migration off the rows ($(npst), $(printf '%s' "$npmig" | tail -3 | tr '\n' ' '))"
+# An earlier install on 41428 on Rosetta: the classic-only switch too.
+npold NOTPROTON_ROSETTA_PIPELINE_CACHE=1 NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1
+[ "$(npst)" = half ] && npbz > /dev/null 2>&1 && [ "$(npst)" = installed ] && [ "$(cat "$nvdf")" = "$nvdf0" ] && [ ! -e "$ncache" ] \
+  && say ok "pbz in NotProton: an earlier classic-only switch comes out with the cache's" || say FAIL "pbz NotProton: old classic-only switch ($(npst))"
+# THE CLASSIC-ONLY SWITCH (review of 2026-12-15, defect 1). A library from before classic only was its
+# default (no _FULL in it: here a fixture, ours by CACHE_EARLIER) runs the full mode without
+# _CLASSIC_ONLY=1. Where the old key's switch comes out with it (the journal put both in), nothing
+# loads that library for the game, and both go.
+printf 'fixture\000NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY\000' > "$W/pbz-fulldefault.dylib"
+npfullsum="$(shasum -a 256 "$W/pbz-fulldefault.dylib" | cut -d' ' -f1)"
+cp "$npc/fixes/install-pbz-fix.sh" "$W/install-pbz-fix.saved"
+sed -i '' "s/^CACHE_EARLIER=\"/CACHE_EARLIER=\"$npfullsum /" "$npc/fixes/install-pbz-fix.sh"
+npold NOTPROTON_ROSETTA_PIPELINE_CACHE=1 NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1; cp "$W/pbz-fulldefault.dylib" "$nplug/$nplib"
+npbz > /dev/null 2>&1 && [ "$(npst)" = installed ] && [ "$(cat "$nvdf")" = "$nvdf0" ] && [ ! -e "$npjournal" ] && [ ! -e "$ncache" ] && [ ! -e "$nplug/$nplib" ] \
+  && say ok "pbz in NotProton: with a full-mode-default library and both old switches the journal's, both come out, and the descriptor and that library with them" \
+  || say FAIL "pbz NotProton: classic-only out with an old library ($(npst), $(/usr/bin/grep LaunchOptions "$nvdf"))"
+# Where the old key's switch is the person's (in the options before the install's journal) and a row of
+# that key still loads such a library: the classic-only switch stays, alone in the journal, and the fix
+# reads installed; by the install and by the removal.
 sed -i '' 's/"D3DM_SUPPORT_DXR=0 %command%"/"NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"/' "$nvdf"
+npold NOTPROTON_ROSETTA_PIPELINE_CACHE=1 NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1; cp "$W/pbz-fulldefault.dylib" "$nplug/$nplib"
+npkeep="$(npbz 2>&1)"
+[ "$(npst)" = installed ] && /usr/bin/grep -qF '"NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
+  && [ -f "$npjournal" ] && /usr/bin/grep -q CLASSIC_ONLY "$npjournal" && ! /usr/bin/grep -q '"NOTPROTON_ROSETTA_PIPELINE_CACHE"' "$npjournal" && [ -f "$ncache" ] && [ -f "$nplug/$nplib" ] \
+  && case "$npkeep" in *"note: NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1, which an earlier install put in, stays"*) true ;; *) false ;; esac \
+  && npbz --restore > /dev/null 2>&1 && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 ' "$nvdf" && [ -f "$npjournal" ] && [ "$(npst)" = absent ] \
+  && say ok "pbz in NotProton: beside the person's old cache switch and a full-mode-default library, the classic-only switch stays, by the install and the removal, and the fix reads installed, then absent" \
+  || say FAIL "pbz NotProton: classic-only kept ($(npst), $(/usr/bin/grep LaunchOptions "$nvdf"), $(printf '%s' "$npkeep" | tail -3 | tr '\n' ' '))"
+# The library replaced by one whose default is classic only (as the plugin's install does): nothing needs
+# the switch any more, the fix reads half and says why, and installing again takes it out.
+npbz > /dev/null 2>&1; cp "$FIX/$nplib" "$nplug/$nplib"
+npkeepwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1 >/dev/null)"
+npbz > /dev/null 2>&1
+[ "$(npst)" = installed ] && ! /usr/bin/grep -q CLASSIC_ONLY "$nvdf" && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" && [ ! -e "$npjournal" ] \
+  && case "$npkeepwhy" in *"put NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 in the game's launch options, and nothing needs it there any more"*) true ;; *) false ;; esac \
+  && say ok "pbz in NotProton: once the library's default is classic only, the kept switch reads half and the next install takes it out, the person's switch left" \
+  || say FAIL "pbz NotProton: kept classic-only out ($(npst), $(/usr/bin/grep LaunchOptions "$nvdf"), $(printf '%s' "$npkeepwhy" | tr '\n' ' '))"
+sed -i '' 's/NOTPROTON_ROSETTA_PIPELINE_CACHE=1 //' "$nvdf"; cp "$W/install-pbz-fix.saved" "$npc/fixes/install-pbz-fix.sh"
+npbz > /dev/null 2>&1
+[ "$(cat "$nvdf")" = "$nvdf0" ] && [ ! -e "$ncache" ] && [ ! -e "$nplug/$nplib" ] && [ "$(npst)" = installed ] \
+  || say FAIL "pbz NotProton: after the classic-only cases ($(npst), $(/usr/bin/grep LaunchOptions "$nvdf"))"
+# The descriptor of an earlier install while a game still has the old switch on (the person's, with no
+# journal): it stays, and so does the library it loads.
+npold
+sed -i '' 's/"D3DM_SUPPORT_DXR=0 %command%"/"NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"/' "$nvdf"
+npkept="$(npbz 2>&1)"
+[ "$(npst)" = installed ] && [ -f "$ncache" ] && cmp -s "$nplug/$nplib" "$FIX/$nplib" && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
+  && case "$npkept" in *"rosetta-pipeline-cache.conf, an earlier install's, stays: NOTPROTON_ROSETTA_PIPELINE_CACHE=1 is still in a game's launch options"*) true ;; *) false ;; esac \
+  && case "$npkept" in *"note: NOTPROTON_ROSETTA_PIPELINE_CACHE=1 in the game's launch options was not put there by MacGameFix"*) true ;; *) false ;; esac \
+  && say ok "pbz in NotProton: an earlier descriptor stays while a switch of its key is on, and the install says so" \
+  || say FAIL "pbz NotProton: old descriptor in use ($(npst), $(printf '%s' "$npkept" | tail -3 | tr '\n' ' '))"
+# The person's own row for the cache and their switch: theirs, both left and named, by the install and the
+# restore; the library stays while their descriptor names it.
+printf '[NOTPROTON_ROSETTA_PIPELINE_CACHE]\nlabel = mine\ninject = 1\nrequires = /abs/notproton-rosetta-pipeline-cache.dylib\n' > "$ncache"
 npown="$(npbz 2>&1)"
-[ ! -f "$npc/compatdata/4115450/pfx/.mgf-pbz-launch-options.json" ] && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" && [ "$(npst)" = installed ] \
-  && case "$npown" in *"note: the pipeline cache's switch is on in the game's launch options, and not by MacGameFix: it is left as it is"*) true ;; *) false ;; esac \
-  && say ok "pbz in NotProton on 41428: a switch the person put in is left, said, and the fix reads installed" \
-  || say FAIL "pbz NotProton 41428: the person's switch ($(npst), $(printf '%s' "$npown" | tail -2 | tr '\n' ' '))"
-sed -i '' 's/NOTPROTON_ROSETTA_PIPELINE_CACHE=1 //' "$nvdf"
-npbz --restore > /dev/null 2>&1; echo 27.0.0.41303-fex > "$npc/compatdata/4115450/notproton-build"
-[ "$(cat "$nvdf")" = "$nvdf0" ] && [ "$(npst)" = absent ] && say ok "pbz in NotProton on 41428: restored as before" || say FAIL "pbz NotProton 41428: restore ($(npst))"
+[ "$(npst)" = installed ] && /usr/bin/grep -q '^label = mine$' "$ncache" && [ -f "$nplug/$nplib" ] && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
+  && case "$npown" in *"note: plugins/rosetta-pipeline-cache.conf, not MacGameFix's, has a pipeline cache row of its own (NOTPROTON_ROSETTA_PIPELINE_CACHE) for the same library; it is left as it is"*) true ;; *) false ;; esac \
+  && npbz --restore > /dev/null 2>&1 && /usr/bin/grep -q '^label = mine$' "$ncache" && [ -f "$nplug/$nplib" ] && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
+  && say ok "pbz in NotProton: the person's own cache row and switch are left and named, by the install and the restore" \
+  || say FAIL "pbz NotProton: the person's row ($(npst), $(printf '%s' "$npown" | tail -3 | tr '\n' ' '))"
+npbz --restore > /dev/null 2>&1; sed -i '' 's/NOTPROTON_ROSETTA_PIPELINE_CACHE=1 //' "$nvdf"; rm -f "${ncache:?}" "${nplug:?}/${nplib:?}"
+[ "$(cat "$nvdf")" = "$nvdf0" ] && [ "$(npst)" = absent ] && say ok "pbz in NotProton: restored as before" || say FAIL "pbz NotProton: restore ($(npst))"
 # On 41303 on Rosetta, with NotProton's plugin host: PBZ also takes the shared "Engine fixes"
-# row (0017, 0019 and 0020 from mgf-engine.dylib), its switch beside the pipeline cache's.
+# row (0017, 0019 and 0020 from mgf-engine.dylib); the pipeline cache is still the plugin's.
 [ ! -e "$nplug/mgf-4115450.uses" ] && say ok "pbz in NotProton without the plugin host or Rosetta named: no Engine fixes row" \
   || say FAIL "pbz NotProton: a row without the host"
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$npc/compatdata/4115450/notproton-build"
@@ -461,87 +536,67 @@ printf '{"version":"1.2.9","builtAt":1797000000}\n' > "$nvh/Library/Application 
   && ( export HOME="$nvh"; unset MGVF_NOTPROTON_VERSION; . "$FIX/notproton-plugins.sh"; v="$(np_version)"; [ -n "$v" ] && [ "$v" != 1.2.9 ] ) \
   && say ok "NotProton's version is what its last install wrote, before its app's; with no record, an app's" || say FAIL "np_version: the install record first"
 npbzr > "$W/pbzrows.install.log" 2>&1 && [ "$(npstr)" = installed ] \
-  && cmp -s "$nplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" \
+  && cmp -s "$nplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" && [ ! -e "$nplug/$nplib" ] \
   && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE$' "$nplug/mgf-4115450.uses" \
-  && /usr/bin/grep -qxF '[NOTPROTON_MGF_ENGINE]' "$nplug/mgf-shared.conf" && ! /usr/bin/grep -q '^apps' "$nplug/mgf-shared.conf" \
-  && /usr/bin/grep -qF '"NOTPROTON_MGF_ENGINE=1 NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
-  && say ok "pbz in NotProton on 41303 Rosetta: the shared Engine fixes row, its library and its switch beside the pipeline cache's" \
+  && /usr/bin/grep -qxF '[NOTPROTON_MGF_ENGINE]' "$nplug/mgf-shared.conf" && ! /usr/bin/grep -q 'PIPELINE_CACHE\|pipeline-cache' "$nplug/mgf-shared.conf" \
+  && ! /usr/bin/grep -q '^apps' "$nplug/mgf-shared.conf" && ! /usr/bin/grep -q '^section' "$nplug/mgf-shared.conf" \
+  && /usr/bin/grep -qF '"NOTPROTON_MGF_ENGINE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
+  && [ ! -e "$ncache" ] && ! /usr/bin/grep -q 'PIPELINE_CACHE' "$nvdf" \
+  && /usr/bin/grep -qx "  Pipeline cache: MacGameFix's NotProton plugin is installed, and MacGameFix switches it on for the game once" "$W/pbzrows.install.log" \
+  && say ok "pbz in NotProton on 41303 Rosetta: the shared Engine fixes row, its library and its switch; no pipeline cache row, library or switch of the fix's, and the install names the plugin" \
   || say FAIL "pbz rows: install ($(npstr), $(tail -3 "$W/pbzrows.install.log" | tr '\n' ' '))"
-rm -f "$nplug/mgf-shared.conf"
+rm -f "${nplug:?}/mgf-shared.conf"
 [ "$(npstr)" = half ] && say ok "pbz in NotProton on 41303 Rosetta: the shared row missing is half" || say FAIL "pbz rows: missing row ($(npstr))"
 npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && say ok "pbz in NotProton on 41303 Rosetta: installing again puts it back" || say FAIL "pbz rows: repair ($(npstr))"
-# 41428 on Rosetta takes the pipeline cache in its classic-only mode, with a library beside the
-# installer that has the mode (its variable's name is in the file); without one, or on the FEX side,
-# the cache stays off. Moving back to 41303 takes the mode's switch out and leaves the full mode.
-# Stand-in libraries: nothing here loads one, and the signed build need not have the mode yet.
-npbzr --restore > /dev/null 2>&1 || say FAIL "pbz: restore before the classic-only cases"
+# THE PLUGIN IN PLACE (the app's install: mgf-pipeline-cache.conf, the library, the switch from the table
+# of rows). The fix changes none of it, by the install or the removal, and says the row is there.
+npplugrow() { printf '%s\n' '[NOTPROTON_MGF_PIPELINE_CACHE]' 'label = Pipeline cache' 'group = MacGameFix / Performance' \
+  "description = Games on D3DMetal compile their shaders again at every start once Metal's own shader cache is full; games not on D3DMetal are not helped." \
+  'on = 1' 'inject = 1' 'tools = notproton-fex-rosetta*' 'tools = notproton-preview*' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$nplug/mgf-pipeline-cache.conf"
+  cp "$FIX/$nplib" "$nplug/$nplib"; }
+npplugrow; sed -i '' 's/"NOTPROTON_MGF_ENGINE=1 /"NOTPROTON_MGF_PIPELINE_CACHE=1 NOTPROTON_MGF_ENGINE=1 /' "$nvdf"
+npplug0="$(cat "$nplug/mgf-pipeline-cache.conf"; shasum -a 256 "$nplug/$nplib"; /usr/bin/grep -o 'NOTPROTON_MGF_PIPELINE_CACHE=1' "$nvdf")"
+npplugout="$(npbzr 2>&1)"
+[ "$(npstr)" = installed ] && [ "$(cat "$nplug/mgf-pipeline-cache.conf"; shasum -a 256 "$nplug/$nplib"; /usr/bin/grep -o 'NOTPROTON_MGF_PIPELINE_CACHE=1' "$nvdf")" = "$npplug0" ] \
+  && ! /usr/bin/grep -q PIPELINE_CACHE "$nplug/mgf-shared.conf" && ! /usr/bin/grep -q PIPELINE_CACHE "$nplug/mgf-4115450.uses" \
+  && case "$npplugout" in *"Pipeline cache: MacGameFix's NotProton plugin is installed, and MacGameFix switches it on for the game once"*) true ;; *) false ;; esac \
+  && npbzr --restore > /dev/null 2>&1 && [ "$(cat "$nplug/mgf-pipeline-cache.conf"; shasum -a 256 "$nplug/$nplib"; /usr/bin/grep -o 'NOTPROTON_MGF_PIPELINE_CACHE=1' "$nvdf")" = "$npplug0" ] \
+  && say ok "pbz in NotProton: the Pipeline cache plugin in place is left as it is by the fix's install and removal, row, library and switch, and is the one row for the cache" \
+  || say FAIL "pbz NotProton: beside the plugin ($(npstr), $(printf '%s' "$npplugout" | tail -3 | tr '\n' ' '))"
+# An earlier install's switch and descriptor beside the plugin: they come out, the plugin's row and its
+# library (which its row names) stay.
+npold NOTPROTON_ROSETTA_PIPELINE_CACHE=1; npplugrow
+npmig="$(npbzr 2>&1)"
+[ "$(npstr)" = installed ] && [ ! -e "$ncache" ] && [ ! -e "$npjournal" ] && cmp -s "$nplug/$nplib" "$FIX/$nplib" && [ -f "$nplug/mgf-pipeline-cache.conf" ] \
+  && ! /usr/bin/grep -q 'ROSETTA_PIPELINE' "$nvdf" && /usr/bin/grep -q 'NOTPROTON_MGF_PIPELINE_CACHE=1 ' "$nvdf" \
+  && case "$npmig" in *"is taken out"*"an earlier install's descriptor, taken out"*) true ;; *) false ;; esac \
+  && npbzr --restore > /dev/null 2>&1 && [ -f "$nplug/$nplib" ] && [ -f "$nplug/mgf-pipeline-cache.conf" ] \
+  && say ok "pbz in NotProton on 41303 Rosetta: an earlier install's switch and descriptor come out beside the plugin, whose row and library stay" \
+  || say FAIL "pbz rows: migration beside the plugin ($(npstr), $(printf '%s' "$npmig" | tail -3 | tr '\n' ' '))"
+rm -f "$nplug/mgf-pipeline-cache.conf" "${nplug:?}/${nplib:?}"; sed -i '' 's/NOTPROTON_MGF_PIPELINE_CACHE=1 //' "$nvdf"
+# 41428 on Rosetta and FEX: the same, nothing of the cache's.
 npbuild="$npc/compatdata/4115450/notproton-build"
-nplib=notproton-rosetta-pipeline-cache.dylib
 printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - Rosetta\n' > "$npbuild"
-printf 'old plugin\n' > "$npc/fixes/$nplib"
-npbzr > "$W/pbzold.log" 2>&1 && [ "$(npstr)" = installed ] && ! /usr/bin/grep -q PIPELINE_CACHE "$nvdf" \
-  && say ok "pbz 41428 Rosetta: a library without the classic-only mode keeps the cache off" || say FAIL "pbz 41428: old library ($(npstr), $(tail -2 "$W/pbzold.log" | tr '\n' ' '))"
-printf 'fixture\000NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY\000' > "$npc/fixes/$nplib"
+npold NOTPROTON_ROSETTA_PIPELINE_CACHE=1 NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1
+npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && ! /usr/bin/grep -q 'PIPELINE_CACHE' "$nvdf" && [ ! -e "$ncache" ] && [ ! -e "$nplug/$nplib" ] \
+  && say ok "pbz 41428 Rosetta: an earlier install's classic-only switches come out, and nothing of the cache goes in" || say FAIL "pbz 41428 Rosetta: cache ($(npstr))"
+npbzr --restore > /dev/null 2>&1
 printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - FEX\n' > "$npbuild"
-npbzr > /dev/null 2>&1 && ! /usr/bin/grep -q PIPELINE_CACHE "$nvdf" \
-  && say ok "pbz 41428 FEX: a library with the mode still keeps the cache off" || say FAIL "pbz 41428 FEX: cache ($(npstr))"
-printf '27.0.0.41428\nCrossOver 2026 12 11 - Rosetta\n' > "$npbuild"
-npclassicwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEAM_RUNNING=0 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1 >/dev/null)"
-[ "$(npstr)" = half ] && case "$npclassicwhy" in *"in its classic-only mode (NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1), which this runner needs"*) true ;; *) false ;; esac \
-  && npbzr > "$W/pbzclassic.log" 2>&1 && [ "$(npstr)" = installed ] \
-  && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 ' "$nvdf" \
-  && /usr/bin/grep -qF 'pipeline cache: classic only (Metal 4 archives disabled)' "$W/pbzclassic.log" \
-  && cmp -s "$npc/fixes/$nplib" "$nplug/$nplib" \
-  && say ok "pbz 41428 Rosetta: a library with the mode turns the cache on in classic-only mode" \
-  || say FAIL "pbz 41428: classic only ($(npstr), $(printf '%s' "$npclassicwhy" | tr '\n' ' '), $(tail -2 "$W/pbzclassic.log" | tr '\n' ' '))"
-printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - Rosetta\n' > "$npbuild"
-[ "$(npstr)" = installed ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] \
-  && say ok "pbz 41428-fex on Rosetta: the same classic-only mode" || say FAIL "pbz 41428 Rosetta: reinstall ($(npstr))"
-# The classic-only mode needs the library beside the installer: an earlier build of ours is not enough.
-cp "$npc/fixes/install-pbz-fix.sh" "$W/pbz-installer.saved"
-cp "$FIX/$nplib" "$nplug/$nplib"; sed -i '' "s/^CACHE_EARLIER=\"/CACHE_EARLIER=\"$(shasum -a 256 "$FIX/$nplib" | cut -d' ' -f1) /" "$npc/fixes/install-pbz-fix.sh"
-[ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && cmp -s "$npc/fixes/$nplib" "$nplug/$nplib" \
-  && say ok "pbz 41428 Rosetta: an earlier build in NotProton's plugins folder is half, and installing again puts the one with the mode in" \
-  || say FAIL "pbz 41428 Rosetta: earlier build ($(npstr))"
-# Back to 41303 with Steam open: the mode's switch would come out, so the install refuses first,
-# in its preflight: the decoder, taken out here, is not put back (steam-launch-options.pl's own
-# refusal comes later, after the decoder and the values went in).
+npbzr > /dev/null 2>&1 && ! /usr/bin/grep -q PIPELINE_CACHE "$nvdf" && [ ! -e "$nplug/$nplib" ] \
+  && say ok "pbz 41428 FEX: nothing of the cache" || say FAIL "pbz 41428 FEX: cache ($(npstr))"
+# The ask itself (np_plugin_want): one line a game, said as it stands: to come, removed by the player
+# since (the app marked the line done and its note no longer lists it), installed.
+( export HOME="$W/npwant-home"; . "$FIX/notproton-plugins.sh"
+  np_plugin_want NOTPROTON_X 1 X | /usr/bin/grep -q "X: MacGameFix installs its NotProton plugin at its next look" \
+  && np_plugin_want NOTPROTON_X 1 X >/dev/null && [ "$(cat "$NP_WANTED")" = "NOTPROTON_X 1" ] \
+  && printf 'NOTPROTON_X 1 done\n' > "$NP_WANTED" && np_plugin_want NOTPROTON_X 1 X | /usr/bin/grep -q "^note: X, MacGameFix's NotProton plugin, was removed since the fix asked for it" \
+  && [ "$(cat "$NP_WANTED")" = "NOTPROTON_X 1 done" ] && np_plugin_want NOTPROTON_X 2 X >/dev/null && [ "$(/usr/bin/grep -c . "$NP_WANTED")" = 2 ] \
+  && echo "NOTPROTON_X 1.0.0" > "$NP_INSTALLED_NOTE" && np_plugin_want NOTPROTON_X 1 X | /usr/bin/grep -q "X: MacGameFix's NotProton plugin is installed" \
+  && np_plugin_listed NOTPROTON_X && ! np_plugin_listed NOTPROTON_X_OTHER ) \
+  && say ok "a game's fix asks the app for a plugin once a game, and says whether it is to come, was removed, or is installed" || say FAIL "np_plugin_want"
+npbzr --restore > /dev/null 2>&1
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$npbuild"
-rm -f "$npfx/drive_c/windows/system32/msmpeg2vdec.dll"
-npback="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEAM_RUNNING=1 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" 2>&1)" && npbackrc=0 || npbackrc=$?
-[ "$npbackrc" != 0 ] && case "$npback" in *"Quit Steam first: on this runner the pipeline cache's switch comes out"*) true ;; *) false ;; esac \
-  && [ ! -e "$npfx/drive_c/windows/system32/msmpeg2vdec.dll" ] \
-  && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 ' "$nvdf" \
-  && say ok "pbz back on 41303 with Steam open: an install that would take the classic-only switch out refuses before it changes anything" \
-  || say FAIL "pbz back on 41303: Steam open ($npbackrc, $(printf '%s' "$npback" | tail -2 | tr '\n' ' '))"
-[ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] \
-  && ! /usr/bin/grep -q 'CLASSIC_ONLY' "$nvdf" && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
-  && npbzr --restore > /dev/null 2>&1 && [ "$(cat "$nvdf")" = "$nvdf0" ] \
-  && say ok "pbz: back on 41303 the full mode, and a restore gives the person's options back" || say FAIL "pbz: back to 41303 ($(npstr))"
-# From a full-mode install on 41303 to 41428 on Rosetta: half, with the classic-only reason; with
-# Steam open the install refuses (it would put a switch in); with Steam closed the mode's switch goes
-# in beside the one already journaled, and a restore takes both out.
-npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && ! /usr/bin/grep -q 'CLASSIC_ONLY' "$nvdf" \
-  || say FAIL "pbz 41303 full mode before moving to 41428 ($(npstr))"
-printf '27.0.0.41428\nCrossOver 2026 12 11 - Rosetta\n' > "$npbuild"
-npupwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEAM_RUNNING=0 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1 >/dev/null)"
-npup="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEAM_RUNNING=1 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" 2>&1)" && npuprc=0 || npuprc=$?
-[ "$(npstr)" = half ] && case "$npupwhy" in *"in its classic-only mode (NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1), which this runner needs"*) true ;; *) false ;; esac \
-  && [ "$npuprc" != 0 ] && case "$npup" in *"Quit Steam first"*) true ;; *) false ;; esac && ! /usr/bin/grep -q 'CLASSIC_ONLY' "$nvdf" \
-  && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] \
-  && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 ' "$nvdf" \
-  && npbzr --restore > /dev/null 2>&1 && [ "$(cat "$nvdf")" = "$nvdf0" ] \
-  && say ok "pbz from 41303 to 41428 Rosetta: half and says why, refused with Steam open, then the classic-only switch beside the cache's, and a restore takes both out" \
-  || say FAIL "pbz 41303 to 41428 ($(npstr), $npuprc, $(printf '%s' "$npupwhy" | tr '\n' ' '), $(printf '%s' "$npup" | tail -2 | tr '\n' ' '))"
-printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$npbuild"
-# A classic-only switch the person put in themselves is theirs: an install on 41303 leaves it.
-sed -i '' 's/"D3DM_SUPPORT_DXR=0 %command%"/"NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 D3DM_SUPPORT_DXR=0 %command%"/' "$nvdf"
-npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 ' "$nvdf" \
-  && npbzr --restore > /dev/null 2>&1 && /usr/bin/grep -qF '"NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
-  && say ok "pbz on 41303: a classic-only switch the person put in is left, by the install and the restore" || say FAIL "pbz 41303: the person's classic-only switch ($(npstr))"
-sed -i '' 's/NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 //' "$nvdf"
-cp "$FIX/$nplib" "$npc/fixes/$nplib"; cp "$W/pbz-installer.saved" "$npc/fixes/install-pbz-fix.sh"
-npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] || say FAIL "pbz: reinstall after the classic-only cases ($(npstr))"
+npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] || say FAIL "pbz: reinstall after the 41428 cases ($(npstr))"
 # No release of NotProton has the plugin host yet (1.2.9): without it the row's library
 # arms nothing, so the fix is not complete and says so, rather than reading installed.
 nphost="$nhome/Library/Application Support/notproton/plugin-host.dylib"; mv "$nphost" "$nphost.away"
@@ -560,16 +615,10 @@ nshared0="$(printf '%s\n' '# MacGameFix writes this file for the games whose fix
   '[NOTPROTON_MGF_ENGINE]' 'label = Engine fixes (MacGameFix)' \
   "description = Denuvo games released in October 2026 or later don't run under Rosetta CrossOver." \
   'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/mgf-engine.dylib' 'tools = notproton-fex-rosetta*' 'tools = notproton-preview*')"
-ncache0="$(printf '%s\n' '[NOTPROTON_ROSETTA_PIPELINE_CACHE]' 'label = Rosetta pipeline cache' \
-  "description = Keeps the GPU code of the pipelines D3DMetal compiles in a Rosetta game, beyond Metal's 1.1 GB cache" \
-  'section = dev' 'on = 1' 'inject = 1' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib')"
-ncache0g="$(printf '%s\n' "$ncache0" | /usr/bin/sed '2a\
-group = MacGameFix / Performance
-')"
-ncache="$nplug/rosetta-pipeline-cache.conf"; nshared="$nplug/mgf-shared.conf"
-[ "$(cat "$nshared")" = "$nshared0" ] && [ "$(cat "$ncache")" = "$ncache0" ] \
+nshared="$nplug/mgf-shared.conf"
+[ "$(cat "$nshared")" = "$nshared0" ] && [ ! -e "$ncache" ] \
   && say ok "pbz in NotProton: with no NotProton that reads needed_for and improves, the rows are written as before the fields" \
-  || say FAIL "pbz rows: the rows without the fields ($(cat "$nshared" "$ncache" | tr '\n' '|'))"
+  || say FAIL "pbz rows: the rows without the fields ($(cat "$nshared" | tr '\n' '|'))"
 ntool="$nhome/Library/Application Support/Steam/compatibilitytools.d"; mkdir -p "$ntool/notproton-a"
 nrun() { printf '      split("label description section on off depends requires inject env tools type choice default apps patch%s", f, " ")\n' "$2" > "$ntool/$1/run"; }
 nrun notproton-a " group improves needed_for"
@@ -580,24 +629,25 @@ nrun notproton-a " group improves needed_for"
   && [ "$(/usr/bin/grep -c '^needed_for = ' "$nshared")" = 7 ] && [ "$(/usr/bin/grep -c '^improves = ' "$nshared")" = 1 ] \
   && /usr/bin/grep -qx 'improves = 2483190 Online sessions do not connect, and an idle timer thread keeps a processor busy.' "$nshared" \
   && [ "$(/usr/bin/grep -vE '^(needed_for|improves) = ' "$nshared")" = "$nshared0" ] \
-  && /usr/bin/grep -qx 'improves = 4115450 The game recompiles its shaders each time it is launched.' "$ncache" && [ "$(/usr/bin/grep -v '^improves = ' "$ncache")" = "$ncache0g" ] \
   && say ok "pbz in NotProton: a NotProton that reads the fields gets the games each row is for, Engine fixes for every game it has a fix for, and nothing else changes" \
-  || say FAIL "pbz rows: the games a row is for ($(npstr), $(cat "$nshared" "$ncache" | tr '\n' '|'))"
+  || say FAIL "pbz rows: the games a row is for ($(npstr), $(cat "$nshared" | tr '\n' '|'))"
 ! /usr/bin/awk '/^\[/ { delete seen } /^(needed_for|improves) = / { if ($3 in seen) bad = 1; seen[$3] = 1; if (length($0) - index($0, $3) - length($3) > 200) bad = 1 } /^type = / { typed = 1 } END { exit !(bad || typed) }' "$nshared" \
   && say ok "pbz in NotProton: no game is named twice in a row, no sentence is past NotProton's 200 characters, and no such row has a type" \
   || say FAIL "pbz rows: a row NotProton would refuse ($(cat "$nshared" | tr '\n' '|'))"
 mkdir -p "$ntool/notproton-b"; nrun notproton-b " group"
-[ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$nshared0" ] && [ "$(cat "$ncache")" = "$ncache0g" ] \
+[ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$nshared0" ] \
   && say ok "pbz in NotProton: one NotProton in Steam that does not read the fields, and the rows are as before them again" \
-  || say FAIL "pbz rows: one NotProton without the fields ($(npstr), $(cat "$nshared" "$ncache" | tr '\n' '|'))"
+  || say FAIL "pbz rows: one NotProton without the fields ($(npstr), $(cat "$nshared" | tr '\n' '|'))"
 nrun notproton-b " group improves"
 npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && ! /usr/bin/grep -q '^needed_for' "$nshared" && [ "$(/usr/bin/grep -c '^improves = ' "$nshared")" = 1 ] \
-  && /usr/bin/grep -q '^improves = 4115450 ' "$ncache" \
+  && /usr/bin/grep -q '^improves = 2483190 ' "$nshared" \
   && say ok "pbz in NotProton: a field only some NotProton reads is left out, the one they all read is written" \
   || say FAIL "pbz rows: improves alone ($(npstr), $(cat "$nshared" | tr '\n' '|'))"
 printf '[NOTPROTON_ROSETTA_PIPELINE_CACHE]\nlabel = mine\ninject = 1\nrequires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib\n' > "$ncache"
-npbzr > /dev/null 2>&1 && /usr/bin/grep -q '^label = mine$' "$ncache" && ! /usr/bin/grep -q '^improves' "$ncache" \
-  && say ok "pbz in NotProton: a pipeline cache descriptor the user wrote is not given the line" || say FAIL "pbz rows: the user's descriptor ($(cat "$ncache" | tr '\n' '|'))"
+npbzr > /dev/null 2>&1 && /usr/bin/grep -q '^label = mine$' "$ncache" && ! /usr/bin/grep -q '^improves' "$ncache" && [ "$(npstr)" = installed ] \
+  && ! /usr/bin/grep -q PIPELINE_CACHE "$nshared" \
+  && say ok "pbz in NotProton: a pipeline cache descriptor the user wrote is left as it is, and no row of the fix's goes beside it" || say FAIL "pbz rows: the user's descriptor ($(cat "$ncache" | tr '\n' '|'))"
+rm -f "${ncache:?}"
 # A shared row that is not on every game's page names only the games whose fix uses it.
 nrun notproton-b " group improves needed_for"
 ( HOME="$nhome"; . "$npc/fixes/notproton-plugins.sh"
@@ -672,7 +722,7 @@ sc="$(MGVF_NOTPROTON_FIELDS=all sctry)"
   && say ok "rows: no template carries a steam_client NotProton would refuse, which takes only wine" || say FAIL "rows: a steam_client that is not wine"
 rm -f "$npc/sc-test.conf" "$npc/sc-only.conf" "$npc/sc-shared.conf"
 rm -rf "$ntool" "$ncache" "$npc/shared-test.conf"
-npbzr > /dev/null 2>&1; [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$nshared0" ] && [ "$(cat "$ncache")" = "$ncache0" ] \
+npbzr > /dev/null 2>&1; [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$nshared0" ] && [ ! -e "$ncache" ] \
   || say FAIL "pbz rows: back to a NotProton without the fields ($(npstr))"
 # The raw-input fix (rawinput-fix.dll), by NotProton's Game fix row beside the Engine fixes row. Up to here
 # no NotProton in Steam loaded a Windows DLL from a row, and Steam Play's prefix above has no NotProton: the
@@ -688,7 +738,7 @@ npraw="$nplug/mgf-game-fixes/4115450"
 mkdir -p "$ntool/notproton-a"; nrun notproton-a " processes"
 npwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEAM_RUNNING=0 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>&1 >/dev/null)"
 npold="$(npstr)"
-# Steam open at the install the new catalog brings: the cache's switch is already in the options, so
+# Steam open at the install the new catalog brings: the Engine fixes switch is already in the options, so
 # nothing refuses; the files go in, the row new to the fix stays off, and the fix reads half until an
 # install with Steam closed (notproton-plugins.sh). The install after it, below, is that one.
 HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF_STEAM_RUNNING=1 /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" > "$W/pbzraw.0.log" 2>&1; npopen=$?
@@ -709,7 +759,7 @@ npopenwhy="$(HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_NOTPROTON_VERSION=1.3.1 MGVF
   && [ "$(ls "$npraw" | tr '\n' ' ')" = 'fix.txt mgf-rawinput-fix.dll ' ] \
   && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX' "$nplug/mgf-4115450.uses" && [ ! -e "$nplug/mgf-4115450.conf" ] \
   && /usr/bin/grep -qxF '[NOTPROTON_MGF_ENGINE]' "$nshared" && /usr/bin/grep -qxF '[NOTPROTON_MGF_GAME_FIX]' "$nshared" \
-  && /usr/bin/grep -qF '"NOTPROTON_MGF_GAME_FIX=1 NOTPROTON_MGF_ENGINE=1 NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
+  && /usr/bin/grep -qF '"NOTPROTON_MGF_GAME_FIX=1 NOTPROTON_MGF_ENGINE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
   && say ok "pbz by the Game fix row: an install from before the raw-input fix reads half; installing again brings the DLL, its line of fix.txt and the loader, and switches the row on" \
   || say FAIL "pbz raw input: install ($npold, $(npstr), $(printf '%s' "$npwhy" | tr '\n' ' '), $(tail -3 "$W/pbzraw.1.log" | tr '\n' ' '), $(cat "$nvdf" | tr '\n' ' '))"
 # The folder the registry way puts the DLL in is not the row's way: the status and the way are the
@@ -742,7 +792,7 @@ last="$(npbzr --restore 2>/dev/null | tail -1)"
   && say ok "pbz in NotProton on 41303 Rosetta: restored, the rows, their libraries, the raw-input fix's folder and the three switches gone" \
   || say FAIL "pbz rows: restore ($last, $(npstr), $(cat "$nvdf" | tr '\n' ' '), $(ls "$nplug" | tr '\n' ' '))"
 npbzr > "$W/pbzraw.3.log" 2>&1 && [ "$(npstr)" = installed ] && cmp -s "$npraw/mgf-rawinput-fix.dll" "$FIX/rawinput-fix.dll" \
-  && /usr/bin/grep -qF '"NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 NOTPROTON_ROSETTA_PIPELINE_CACHE=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
+  && /usr/bin/grep -qF '"NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 D3DM_SUPPORT_DXR=0 %command%"' "$nvdf" \
   && say ok "pbz by the Game fix row: a first install brings the raw-input fix with the rest, both rows switched on" \
   || say FAIL "pbz raw input: a first install ($(npstr), $(tail -3 "$W/pbzraw.3.log" | tr '\n' ' '), $(cat "$nvdf" | tr '\n' ' '))"
 # Steam open at the removal: the switches cannot come out of the launch options, so nothing goes. Until
@@ -844,11 +894,14 @@ mv "$npc/rawinput-fix.dll.aside" "$npc/fixes/rawinput-fix.dll"
 rm -rf "$ntool"
 rm -f "$nhome/Library/Application Support/notproton/plugin-host.dylib"
 printf '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "4115450" { "LaunchOptions" "wrapper %%command%%" } } } } } }\n' > "$nvdf"
-! npbz > /dev/null 2>&1 && [ ! -e "$nplug/notproton-rosetta-pipeline-cache.dylib" ] && ! /usr/bin/grep -q native "$npfx/user.reg" \
-  && say ok "pbz in NotProton: options it cannot edit stop the install before anything changes" || say FAIL "pbz NotProton: wrapper not refused up front"
+# Off the rows (no plugin host, 41073) nothing goes into the launch options any more (until
+# 2026-12-15 the pipeline cache's switch did, and such options stopped the install): they are left.
+npbz > /dev/null 2>&1 && [ ! -e "$nplug/notproton-rosetta-pipeline-cache.dylib" ] && /usr/bin/grep -qF '"wrapper %command%"' "$nvdf" \
+  && npbz --restore > /dev/null 2>&1 && /usr/bin/grep -qF '"wrapper %command%"' "$nvdf" \
+  && say ok "pbz in NotProton off the rows: options that start with a program are left, as nothing goes into them" || say FAIL "pbz NotProton: wrapper off the rows"
 # Under NotProton the app names the row's way for every game (the user, 2026-12-08): PBZ's runtime
 # and decoder by a row of its own, which NotProton applies at each start (game-fix-row.sh,
-# gfs_setup), beside the Engine fixes row and the pipeline cache. An install played the registry
+# gfs_setup), beside the Engine fixes row. An install played the registry
 # way (2026-11-25) is not taken for the row's, and stays while it reads installed: the agent runs
 # no install then, and an install that names no way, as one by hand, leaves it where it is.
 echo host > "$nphost"
@@ -865,7 +918,7 @@ case "$(npwst)" in "plugin: yes|way: folder|installed|") true ;; *) false ;; esa
   && say ok "pbz by its row: an install played the registry way, with the raw-input fix, reads installed and in that way, where the row could go in" \
   || say FAIL "pbz by its row: the registry way's status ($(npwst), $(tail -2 "$W/pbzway.1.log" | tr '\n' '|'))"
 # Its switches are in the launch options here, and still --status says nothing of them: its own
-# preflight (the pipeline cache's launch option) needs Steam closed, so it is not one the agent may
+# preflight (a row switched on the first time) needs Steam closed, so it is not one the agent may
 # run with Steam open (NP_FILES_WITH_STEAM_OPEN unset; the review of 2026-12-14). Asked to anyway,
 # with Steam open, its install is refused before anything changes.
 npsw="$(npw --status 2>/dev/null | /usr/bin/grep -c '^switches:' || true)"
@@ -896,9 +949,9 @@ case "$(npwst)" in *"way: plugin|installed|") true ;; *) false ;; esac && cmp -s
   && /usr/bin/grep -qx 'overrides = msvcp140,msvcp140_1,msvcp140_2,msvcp140_atomic_wait,msvcp140_codecvt_ids,vcruntime140,vcruntime140_1,vcruntime140_threads,msmpeg2vdec=n,b' "$nplug/mgf-4115450.conf" \
   && [ ! -e "$nplug/mgf-4115450.uses" ] && ! /usr/bin/grep -q 'AppDefaults' "$npfx/user.reg" \
   && npown && [ ! -e "$npsys/msmpeg2vdec.dll.mgvf-stock" ] && [ "$(cat "$nprow/stock/msmpeg2vdec.dll" 2>/dev/null)" = "CrossOver's own msmpeg2vdec" ] \
-  && /usr/bin/grep -q 'NOTPROTON_MGF_PBZ_DLLS_4115450=1 ' "$nvdf" && /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 ' "$nvdf" && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
+  && /usr/bin/grep -q 'NOTPROTON_MGF_PBZ_DLLS_4115450=1 ' "$nvdf" && /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 ' "$nvdf" && ! /usr/bin/grep -q 'PIPELINE_CACHE' "$nvdf" \
   && /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX=1 ' "$nvdf" \
-  && say ok "pbz by its row: the agent's install moves a half registry way to the row: the decoder and the overrides are its row's, with Engine fixes, the raw-input fix and the cache, CrossOver's decoder kept, nothing of the registry way's left" \
+  && say ok "pbz by its row: the agent's install moves a half registry way to the row: the decoder and the overrides are its row's, with Engine fixes and the raw-input fix, CrossOver's decoder kept, nothing of the registry way's left" \
   || say FAIL "pbz by its row: to the row ($(npwst), $(tail -3 "$W/pbzway.2.log" | tr '\n' '|'))"
 # NotProton copies the decoder into the prefix at each start: that is not the registry way in place.
 cp "$FIX/msmpeg2vdec-sw.dll" "$npsys/msmpeg2vdec.dll"
@@ -930,7 +983,7 @@ nplast="$(npw --restore 2>/dev/null | tail -1)"
 case "$nplast" in restored*) true ;; *) false ;; esac && case "$(npwst)" in *"|absent|") true ;; *) false ;; esac \
   && [ ! -e "$nprow" ] && [ ! -e "$nplug/mgf-4115450.conf" ] && npown && [ "$(cat "$nvdf")" = "$nvdf0" ] \
   && [ ! -e "$nplug/rosetta-pipeline-cache.conf" ] && [ ! -e "$nplug/mgf-engine.dylib" ] && [ ! -e "$nplug/mgf-game-fixes.dll" ] && [ ! -e "$nplug/mgf-game-fixes" ] \
-  && say ok "pbz by its row: restored, the row, the raw-input fix and its log, the loader's log, the cache and the switches gone, and CrossOver's decoder back over the one NotProton copied" \
+  && say ok "pbz by its row: restored, the row, the raw-input fix and its log, the loader's log and the switches gone, and CrossOver's decoder back over the one NotProton copied" \
   || say FAIL "pbz by its row: restore ($nplast, $(npwst), $(ls "$nplug" | tr '\n' ' '))"
 # Each file the row's way needs beside the installer for the raw-input fix and the shared rows, taken away
 # in turn: the status says the row cannot go in and why, and an install by the row, in the prefix or ahead
@@ -958,14 +1011,17 @@ done
   && [ "$(npahead --restore 2>/dev/null | tail -1)" = restored ] && [ "$(npahead --status 2>/dev/null | tail -1)" = absent ] \
   || say FAIL "pbz by its row: ahead with every part beside the installer ($(npahead --status 2>&1 | tr '\n' '|'))"
 rm -rf "$npah" "$npc/ahead"
-# Refused before anything changes: Steam open, and options that start with a program. The same
-# command with Steam closed and plain options goes in by the row, so the refusal is the row's way's.
+# Refused before anything changes: Steam open for the agent's install (it found Steam closed:
+# MGVF_HOST_MUST_BE_CLOSED; 75, the game waits for Steam to close), and options that start with a
+# program. The same command with Steam closed and plain options goes in by the row, so the refusal
+# is the row's way's. (From the window, Steam open puts the files in with the rows off, as for every
+# row's fix; until 2026-12-15 the pipeline cache's own switch refused that install too.)
 npreg0="$(cat "$npfx/user.reg")"; npsys0="$(ls "$npsys")"
-npout="$(npsteam=1 MGVF_FIX_WAY=plugin npw 2>&1)" && nprc=0 || nprc=$?
-[ "$nprc" != 0 ] && printf '%s' "$npout" | /usr/bin/grep -q 'Quit Steam first' && [ ! -e "$nprow" ] && [ ! -e "$nplug/mgf-4115450.conf" ] \
+npout="$(npsteam=1 MGVF_HOST_MUST_BE_CLOSED=1 MGVF_FIX_WAY=plugin npw 2>&1)" && nprc=0 || nprc=$?
+[ "$nprc" = 75 ] && printf '%s' "$npout" | /usr/bin/grep -q 'Steam is open' && [ ! -e "$nprow" ] && [ ! -e "$nplug/mgf-4115450.conf" ] \
   && [ ! -e "$nplug/notproton-rosetta-pipeline-cache.dylib" ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
   && [ "$(cat "$npfx/user.reg")" = "$npreg0" ] && [ "$(ls "$npsys")" = "$npsys0" ] && npown \
-  && say ok "pbz by its row: with Steam open nothing is written" || say FAIL "pbz by its row: Steam open ($nprc, $(printf '%s' "$npout" | tail -2 | tr '\n' '|'))"
+  && say ok "pbz by its row: with Steam open since the agent looked, 75 and nothing is written" || say FAIL "pbz by its row: Steam open ($nprc, $(printf '%s' "$npout" | tail -2 | tr '\n' '|'))"
 printf '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "4115450" { "LaunchOptions" "wrapper %%command%%" } } } } } }\n' > "$nvdf"
 npout="$(MGVF_FIX_WAY=plugin npw 2>&1)" && nprc=0 || nprc=$?
 [ "$nprc" != 0 ] && printf '%s' "$npout" | /usr/bin/grep -q 'start with a program' && [ ! -e "$nprow" ] && [ ! -e "$nplug/mgf-4115450.conf" ] \
@@ -988,7 +1044,7 @@ case "$(npwst)" in *"|half|") true ;; *) false ;; esac && /usr/bin/grep -q 'in p
   && MGVF_FIX_WAY=plugin npw > "$W/pbzway.5.log" 2>&1 && case "$(npwst)" in *"way: plugin|installed|") true ;; *) false ;; esac \
   && [ "$(cat "$nprow/rawinput-fix.log" 2>/dev/null)" = "a run" ] \
   && ! /usr/bin/grep -q 'AppDefaults' "$npfx/user.reg" && [ ! -e "$npsys/msmpeg2vdec.dll.mgvf-stock" ] && npown && [ ! -e "$nplug/mgf-4115450.uses" ] \
-  && /usr/bin/grep -q 'NOTPROTON_MGF_PBZ_DLLS_4115450=1 ' "$nvdf" && /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 ' "$nvdf" && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
+  && /usr/bin/grep -q 'NOTPROTON_MGF_PBZ_DLLS_4115450=1 ' "$nvdf" && /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE=1 ' "$nvdf" && ! /usr/bin/grep -q 'PIPELINE_CACHE' "$nvdf" \
   && say ok "pbz by its row: both ways in place is half, and the row's way named takes the registry way out with the row's switches, its folder and the DLL's log kept" \
   || say FAIL "pbz by its row: both ways ($(npwst), $(tail -3 "$W/pbzway.5.log" | tr '\n' '|'))"
 # Back the registry way from the row (--folder, or MGVF_FIX_WAY=folder): the row goes, the registry
@@ -1265,6 +1321,23 @@ egwrite; egbefore="$(cat "$egp/mgf-shared.conf")"
 rm -f "$egp/mgf-every-game.uses" "$egp/mgf-shared.conf"
 ! eg --adopt > /dev/null 2>&1 && [ ! -e "$egp/mgf-every-game.uses" ] && eg > /dev/null 2>&1 \
   && say ok "every game's rows: with no row there, there is nothing to adopt" || say FAIL "every game's rows: adopt with nothing"
+# MacGameFix's Pipeline cache plugin beside them (the app's install of fixes/notproton-plugins.json):
+# its file, its library and a game's switch. The rows for every game never carry the cache, and the
+# install, the upkeep, the adoption and the removal leave the plugin's three as they are: one row for
+# the cache, the plugin's (the user, 2026-12-15).
+egpc() { printf '%s\n' '[NOTPROTON_MGF_PIPELINE_CACHE]' 'label = Pipeline cache' 'group = MacGameFix / Performance' 'on = 1' 'inject = 1' \
+  'tools = notproton-fex-rosetta*' 'tools = notproton-preview*' 'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$egp/mgf-pipeline-cache.conf"
+  cp "$FIX/notproton-rosetta-pipeline-cache.dylib" "$egp/notproton-rosetta-pipeline-cache.dylib"; }
+egpcsum() { cat "$egp/mgf-pipeline-cache.conf" 2>/dev/null; shasum -a 256 "$egp/notproton-rosetta-pipeline-cache.dylib" 2>/dev/null; }
+egpc; egpc0="$(egpcsum)"
+eg > /dev/null 2>&1 && [ "$(egst)" = installed ] && [ "$(egpcsum)" = "$egpc0" ] && ! /usr/bin/grep -q 'PIPELINE_CACHE\|pipeline-cache' "$egp/mgf-shared.conf" \
+  && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE' "$egp/mgf-every-game.uses" \
+  && echo "description = edited by hand" >> "$egp/mgf-shared.conf" && egsteam=1 eg > /dev/null 2>&1 && [ "$(egst)" = installed ] && [ "$(egpcsum)" = "$egpc0" ] \
+  && eg --restore > /dev/null 2>&1 && [ "$(egst)" = absent ] && [ "$(egpcsum)" = "$egpc0" ] && [ ! -e "$egp/mgf-shared.conf" ] \
+  && eg > /dev/null 2>&1 && [ "$(egst)" = installed ] && [ "$(egpcsum)" = "$egpc0" ] && [ "$(/usr/bin/grep -c '^\[NOTPROTON_MGF_PIPELINE_CACHE\]$' "$egp"/*.conf | awk -F: '{ n += $2 } END { print n }')" = 1 ] \
+  && say ok "every game's rows: beside the Pipeline cache plugin, the install, the upkeep and the removal leave its file and library alone, and the cache has one row, the plugin's" \
+  || say FAIL "every game's rows: beside the Pipeline cache plugin ($(egst), $(cat "$egp/mgf-shared.conf" 2>/dev/null | tr '\n' '|'))"
+rm -f "$egp/mgf-pipeline-cache.conf" "$egp/notproton-rosetta-pipeline-cache.dylib"
 # Removed while a game's fix uses the row: the note goes, the row and the library stay, and it says so.
 printf '# MacGameFix writes this file for app 4080220 and removes it with the fix; edits do not last.\n# shared rows: NOTPROTON_MGF_ENGINE\n' > "$egp/mgf-4080220.uses"
 egout="$(eg --restore 2>&1)"
@@ -1433,14 +1506,17 @@ mkdir -p "$eplug"; /usr/bin/git -C "$FIX" show 17b51da:fixes/mgf-d3dmetal-hookab
 ewin > "$W/fc27.install.log" 2>&1 || say FAIL "fc 27: install failed: $(tail -2 "$W/fc27.install.log")"
 [ "$(e1st)" = installed ] && [ "$(cat "$estore/LiveEditor/FCLiveEditor.DLL")" = one ] && [ -f "$estore/LiveEditor/FakeEAACLauncher/EAAntiCheat.GameServiceLauncher.exe" ] && [ ! -e "$estore/LiveEditor/Logs" ] \
   && cmp -s "$estore/fc27-le-play.sh" "$FIX/fc27-le-play.sh" && [ -x "$estore/fc27-le-play.sh" ] && cmp -s "$estore/fc27-le-run.cmd" "$FIX/fc27-le-run.cmd" && cmp -s "$estore/fc27-squads.pl" "$FIX/fc27-squads.pl" \
-  && eswitched NOTPROTON_MGF_MODTOOL NOTPROTON_MGF_ENGINE && /usr/bin/grep -q 'MGF_FANS=max' "$evdf" \
+  && eswitched NOTPROTON_MGF_MODTOOL NOTPROTON_MGF_ENGINE && /usr/bin/grep -q 'MGF_FANS=max' "$evdf" && ! /usr/bin/grep -q PIPELINE_CACHE "$evdf" \
   && [ "$(/usr/bin/grep -c '^\[' "$eplug/mgf-4080220.uses")" = 0 ] && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_MODTOOL NOTPROTON_MGF_PLAY' "$eplug/mgf-4080220.uses" \
   && [ "$(/usr/bin/grep -c '^\[' "$eplug/mgf-shared.conf")" = 3 ] && [ "$(/usr/bin/grep -c '^apps = 4080220$' "$eplug/mgf-shared.conf")" = 2 ] \
+  && [ ! -e "$eplug/notproton-rosetta-pipeline-cache.dylib" ] && ! /usr/bin/grep -q PIPELINE_CACHE "$eplug/mgf-shared.conf" \
   && ! /usr/bin/grep -q 'NOTPROTON_MGF_PLAY' "$evdf" && /usr/bin/grep -qx 'inject = 1' "$eplug/mgf-shared.conf" \
   && cmp -s "$eplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" && [ ! -e "$eplug/mgf-d3dmetal-hookable.dylib" ] \
   && [ ! -e "$ec/game/EAAntiCheat.GameServiceLauncher.exe" ] \
   && case "$(cat "$W/fc27.install.log")" in *'AT YOUR OWN RISK'*'Offline only'*) true ;; *) false ;; esac \
-  && say ok "fc 27 in NotProton: the folder the player chose (the one around Live Editor's) copied without its logs, the play script, no row of its own but the three shared rows for it and the engine library, the two shared switches and the script in the launch options, on a runner without patch 0041, nothing in the game folder, and the warning" || say FAIL "fc 27: installed ($(e1st)): $(tail -3 "$W/fc27.install.log")"
+  && [ "$(cat "$ehome/Library/Application Support/MacGameFix/notproton-plugins.wanted")" = "NOTPROTON_MGF_PIPELINE_CACHE 4080220" ] \
+  && /usr/bin/grep -qx "  Pipeline cache: MacGameFix installs its NotProton plugin at its next look with Steam and NotProton closed, and switches it on for the game" "$W/fc27.install.log" \
+  && say ok "fc 27 in NotProton: the folder the player chose (the one around Live Editor's) copied without its logs, the play script, no row of its own but the three shared rows for it and the engine library, the two shared switches and the script in the launch options, on a runner without patch 0041, nothing in the game folder, the warning, and the Pipeline cache plugin asked of the app" || say FAIL "fc 27: installed ($(e1st)): $(tail -3 "$W/fc27.install.log")"
 mv "$enp/plugin-host.dylib" "$enp/plugin-host.away"
 eout="$(e1 --status 2>&1)"
 [ "$(e1st)" = half ] && case "$eout" in *"NotProton 1.3.0 and later have the plugin host, and NotProton's Update brings it"*) true ;; *) false ;; esac \
@@ -1453,6 +1529,20 @@ esw="$ec/compatdata/4080220/.mgf-notproton-plugins-switched"
 /usr/bin/sed -i '' '/^NOTPROTON_MGF_ENGINE=/d' "$esw"; sed -i '' 's/NOTPROTON_MGF_ENGINE=1 //' "$evdf"
 [ "$(e1st)" = half ] && e1 > "$W/fc27.newrow.log" 2>&1 && [ "$(e1st)" = installed ] && eswitched NOTPROTON_MGF_MODTOOL NOTPROTON_MGF_ENGINE \
   && say ok "fc 27 in NotProton: over an install from before the engine row, the row is switched on once and the script stays once" || say FAIL "fc 27: new row ($(e1st)): $(tail -2 "$W/fc27.newrow.log")"
+# MacGameFix's Pipeline cache plugin in place, as the app installs it and switches it on for FC 27
+# (notproton-rows.json): the game's install, a reinstall and its removal leave its file, its library
+# and its switch as they are, and add no row of their own for the cache (the user, 2026-12-15).
+printf '%s\n' '[NOTPROTON_MGF_PIPELINE_CACHE]' 'label = Pipeline cache' 'on = 1' 'inject = 1' 'tools = notproton-fex-rosetta*' 'tools = notproton-preview*' \
+  'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$eplug/mgf-pipeline-cache.conf"
+cp "$FIX/notproton-rosetta-pipeline-cache.dylib" "$eplug/notproton-rosetta-pipeline-cache.dylib"
+/usr/bin/sed -i '' 's/"LaunchOptions" "/"LaunchOptions" "NOTPROTON_MGF_PIPELINE_CACHE=1 /' "$evdf"
+epc() { cat "$eplug/mgf-pipeline-cache.conf"; shasum -a 256 "$eplug/notproton-rosetta-pipeline-cache.dylib"; /usr/bin/grep -o 'NOTPROTON_MGF_PIPELINE_CACHE=1' "$evdf"; }
+epc0="$(epc)"
+e1 > "$W/fc27.plugin.log" 2>&1 && [ "$(e1st)" = installed ] && [ "$(epc)" = "$epc0" ] && eswitched NOTPROTON_MGF_MODTOOL NOTPROTON_MGF_ENGINE NOTPROTON_MGF_PIPELINE_CACHE \
+  && ! /usr/bin/grep -q PIPELINE_CACHE "$eplug/mgf-shared.conf" && ! /usr/bin/grep -q PIPELINE_CACHE "$eplug/mgf-4080220.uses" \
+  && say ok "fc 27 in NotProton: beside the Pipeline cache plugin and its switch, the install leaves all three and adds no row for the cache" \
+  || say FAIL "fc 27: beside the plugin ($(e1st)): $(tail -3 "$W/fc27.plugin.log")"
+rm -f "$eplug/mgf-pipeline-cache.conf" "$eplug/notproton-rosetta-pipeline-cache.dylib"; /usr/bin/sed -i '' 's/NOTPROTON_MGF_PIPELINE_CACHE=1 //' "$evdf"
 # A new version by hand: installing again asks again. Cancel keeps the copy in use, the same
 # folder is not copied twice, and a new one is taken with the copy that was in use kept once.
 echo mine > "$estore/LiveEditor/lua/mine.lua"
@@ -2541,12 +2631,28 @@ f6rdo --install > "$f6r/install.log" 2>&1 && [ "$(f6rst)" = installed ] \
   && cmp -s "$f6rplug/mgf-engine.dylib" "$FIX/mgf-engine.dylib" \
   && [ -f "$f6rplug/mgf-2483190.uses" ] && /usr/bin/grep -q '^# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_ENV_MGF_FH6_ROSETTA_PACER$' "$f6rplug/mgf-2483190.uses" \
   && [ "$(/usr/bin/grep -c '^\[' "$f6rplug/mgf-shared.conf")" = 2 ] && /usr/bin/grep -qxF '[NOTPROTON_ENV_MGF_FH6_ROSETTA_PACER]' "$f6rplug/mgf-shared.conf" \
+  && ! /usr/bin/grep -q PIPELINE_CACHE "$f6rplug/mgf-shared.conf" && [ ! -e "$f6rplug/notproton-rosetta-pipeline-cache.dylib" ] \
   && /usr/bin/grep -q '^\[NOTPROTON_MGF_ENGINE\]$' "$f6rplug/mgf-shared.conf" \
   && /usr/bin/grep -qxF '[NOTPROTON_MGF_ENGINE]' "$f6rplug/mgf-shared.conf" \
   && [ "$(/usr/bin/grep -c '^apps' "$f6rplug/mgf-shared.conf")" = 1 ] && [ "$(tail -1 "$f6rplug/mgf-shared.conf")" = "apps = 2483190" ] \
-  && f6ropts | /usr/bin/grep -q '^NOTPROTON_MGF_ENGINE=1 .*NOTPROTON_ROSETTA_TRAP_BOOST=1 .*PERSONAL=keep %command%$' && ! f6ropts | /usr/bin/grep -q ROSETTA_PACER \
-  && say ok "fh6 on 41303 with the plugin host: the shared Engine fixes row, its library and its switch go in with the fix, and the pacer's choice row for this game alone" \
+  && f6ropts | /usr/bin/grep -q '^NOTPROTON_MGF_ENGINE=1 .*NOTPROTON_ROSETTA_TRAP_BOOST=1 .*PERSONAL=keep %command%$' && ! f6ropts | /usr/bin/grep -q PIPELINE_CACHE && ! f6ropts | /usr/bin/grep -q ROSETTA_PACER \
+  && [ "$(cat "$f6rhome/Library/Application Support/MacGameFix/notproton-plugins.wanted")" = "NOTPROTON_MGF_PIPELINE_CACHE 2483190" ] \
+  && say ok "fh6 on 41303 with the plugin host: the shared Engine fixes row, its library and its switch go in with the fix, the pacer's choice row for this game alone, and the Pipeline cache plugin asked of the app" \
   || say FAIL "fh6 rows: install ($(f6rst), $(f6ropts), $(tail -3 "$f6r/install.log" | tr '\n' ' '))"
+# A pipeline cache row someone wrote by hand for the same library under the old key (as on the Mac
+# this was made on, plugins/rosetta-pipeline-cache.conf), and MacGameFix's Pipeline cache plugin beside
+# it: the game's install leaves both files and the library alone and writes no cache row of its own.
+printf '%s\n' '[NOTPROTON_ROSETTA_PIPELINE_CACHE]' 'label = by hand' 'section = dev' 'inject = 1' "requires = $f6rplug/notproton-rosetta-pipeline-cache.dylib" > "$f6rplug/rosetta-pipeline-cache.conf"
+printf '%s\n' '[NOTPROTON_MGF_PIPELINE_CACHE]' 'label = Pipeline cache' 'inject = 1' 'tools = notproton-fex-rosetta*' 'tools = notproton-preview*' \
+  'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$f6rplug/mgf-pipeline-cache.conf"
+printf 'a build by hand' > "$f6rplug/notproton-rosetta-pipeline-cache.dylib"
+f6pc() { cat "$f6rplug/rosetta-pipeline-cache.conf" "$f6rplug/mgf-pipeline-cache.conf" "$f6rplug/notproton-rosetta-pipeline-cache.dylib"; }
+f6pc0="$(f6pc)"
+f6rdo --install > "$f6r/install.cache.log" 2>&1 && [ "$(f6rst)" = installed ] && [ "$(f6pc)" = "$f6pc0" ] && ! /usr/bin/grep -q PIPELINE_CACHE "$f6rplug/mgf-shared.conf" \
+  && ! f6ropts | /usr/bin/grep -q PIPELINE_CACHE \
+  && say ok "fh6 on 41303 with the plugin host: beside a cache row by hand and the Pipeline cache plugin, the install leaves both and their library, and adds no cache row" \
+  || say FAIL "fh6 rows: beside cache rows ($(f6rst), $(f6ropts), $(tail -3 "$f6r/install.cache.log" | tr '\n' ' '))"
+rm -f "$f6rplug/rosetta-pipeline-cache.conf" "$f6rplug/mgf-pipeline-cache.conf" "$f6rplug/notproton-rosetta-pipeline-cache.dylib"
 [ "$(cat "$f6rrun/lib/wine/aarch64-unix/ntdll.so")" = "CodeWeavers' aarch64-unix/ntdll.so wine-11.21" ] \
   && [ -z "$(ls -A "$f6rrun/lib/wine/aarch64-windows")" ] \
   && say ok "fh6 on 41303: nothing of the Rosetta improvement goes into the runner, on the FEX side either" \
@@ -3695,17 +3801,17 @@ cmp -s "$ahf5/mgf-fh5-plugin.dll" "$FIX/fh5-plugin.dll" && /usr/bin/grep -qx 'Fo
   && say ok "fixes ahead: Forza Horizon 5 is laid down with its Game fix row and its own sign-in row, which --list names both" \
   || say FAIL "fixes ahead: Forza Horizon 5 ($(ls "$ahf5" 2>/dev/null | tr '\n' ' '), $(ahead --list | /usr/bin/grep '^1551360 ' | tr '\n' ' '))"
 # Phantom Blade Zero: its decoder by a row of its own, the Engine fixes row it does not start
-# without on NotProton's own ntdll, and the pipeline cache's library and descriptor; the cache's
-# switch, a launch option, waits for the game.
+# without on NotProton's own ntdll. Nothing of the pipeline cache: since 2026-12-15 it is MacGameFix's
+# Pipeline cache plugin, which the app installs and switches on (until then a descriptor of the fix's
+# and a launch option that waited for the game).
 ahpz="$ahp/mgf-game-fixes/4115450"
 cmp -s "$ahpz/system32/msmpeg2vdec.dll" "$FIX/msmpeg2vdec-sw.dll" && [ -z "$(ls -A "$ahpz/stock" 2>/dev/null)" ] \
   && /usr/bin/grep -qx '\[NOTPROTON_MGF_PBZ_DLLS_4115450\]' "$ahp/mgf-4115450.conf" && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX' "$ahp/mgf-4115450.conf" \
   && cmp -s "$ahpz/mgf-rawinput-fix.dll" "$FIX/rawinput-fix.dll" && [ "$(/usr/bin/grep -v '^#' "$ahpz/fix.txt")" = 'PBZ.exe|mgf-rawinput-fix.dll|user32.dll:GetRawInputDeviceList' ] \
   && /usr/bin/grep -qx 'overrides = msvcp140,msvcp140_1,msvcp140_2,msvcp140_atomic_wait,msvcp140_codecvt_ids,vcruntime140,vcruntime140_1,vcruntime140_threads,msmpeg2vdec=n,b' "$ahp/mgf-4115450.conf" \
-  && cmp -s "$ahp/notproton-rosetta-pipeline-cache.dylib" "$FIX/notproton-rosetta-pipeline-cache.dylib" \
-  && /usr/bin/grep -qx 'improves = 4115450 The game recompiles its shaders each time it is launched.' "$ahp/rosetta-pipeline-cache.conf" \
+  && [ ! -e "$ahp/notproton-rosetta-pipeline-cache.dylib" ] && ! /usr/bin/grep -q PIPELINE_CACHE "$ahp/mgf-shared.conf" && [ ! -e "$ahp/rosetta-pipeline-cache.conf" ] \
   && [ "$(ahead --list | /usr/bin/grep '^4115450 ' | tr '\n' ' ')" = "4115450 NOTPROTON_MGF_ENGINE 4115450 NOTPROTON_MGF_GAME_FIX 4115450 NOTPROTON_MGF_PBZ_DLLS_4115450 " ] \
-  && say ok "fixes ahead: Phantom Blade Zero's decoder and overrides are laid down by a row of its own with Engine fixes, the raw-input fix by the Game fix row and the pipeline cache, and --list names the three rows" \
+  && say ok "fixes ahead: Phantom Blade Zero's decoder and overrides are laid down by a row of its own with Engine fixes, the raw-input fix by the Game fix row, nothing of the pipeline cache, and --list names the three rows" \
   || say FAIL "fixes ahead: Phantom Blade Zero ($(ls "$ahpz" 2>/dev/null | tr '\n' ' '); $(ahead --list | /usr/bin/grep '^4115450 ' | tr '\n' ' '))"
 # Without the raw-input fix's DLL, what was laid down reads half (gfr_also_ahead's status), and the next
 # install puts it back.
@@ -3781,41 +3887,51 @@ ahn3r --restore > "$W/ahead.ng3.2.log" 2>&1 && [ "$(ahn3r --status 2>/dev/null |
   && say ok "fixes ahead: NINJA GAIDEN 3's own restore takes the row out and the DLLs it staged, with no copy of the prefix's own to put back" \
   || say FAIL "fixes ahead: NINJA GAIDEN 3's own restore ($(ls -A "$ahn3s" | tr '\n' ' '), $(tail -2 "$W/ahead.ng3.2.log" | tr '\n' '|'))"
 # Phantom Blade Zero once Steam has it and NotProton has made its prefix on the 41303 Rosetta tool,
-# with the rows the app switched on: what was laid down reads as the row's way, half until the
-# pipeline cache's switch is in. The agent's install (the row's way) adds the switches alone:
-# nothing goes into the prefix's registry or system32, where NotProton copies the decoder.
+# with the rows the app switched on, the Pipeline cache row's among them: what was laid down reads
+# as the row's way. A descriptor an earlier ahead install laid down for the cache (until
+# 2026-12-15) reads half once the app lists its Pipeline cache plugin (the hand-over), until the
+# agent's install (the row's way) takes it out; nothing goes into the prefix's registry or
+# system32, where NotProton copies the decoder.
 ahpg="$ahs/steamapps/common/PBZ"; ahpp="$ahs/steamapps/compatdata/4115450/pfx"
 mkdir -p "$ahpg" "$ahpp/drive_c/windows/system32"; : > "$ahpg/PBZ.exe"
 printf 'WINE REGISTRY Version 2\n' > "$ahpp/user.reg"; printf 'WINE REGISTRY Version 2\n' > "$ahpp/system.reg"
 printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - Rosetta\n' > "$ahs/steamapps/compatdata/4115450/notproton-build"
 printf '"AppState"\n{\n\t"appid"\t\t"4115450"\n\t"installdir"\t\t"PBZ"\n}\n' > "$ahs/steamapps/appmanifest_4115450.acf"
-printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"4115450"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"NOTPROTON_MGF_PBZ_DLLS_4115450=1 NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$ahn3v"
+printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n\t\t"4115450"\n\t\t{\n\t\t\t"LaunchOptions"\t\t"NOTPROTON_MGF_PBZ_DLLS_4115450=1 NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 NOTPROTON_MGF_PIPELINE_CACHE=1 %%command%%"\n\t\t}\n\t} } } }\n}\n' > "$ahn3v"
 ahpb() { aenv env MGVF_BOTTLE="$ahpp" /bin/bash "$FIX/install-pbz-fix.sh" "$ahpg" "$@"; }
+printf '%s\n' '[NOTPROTON_ROSETTA_PIPELINE_CACHE]' 'label = Rosetta pipeline cache' 'group = MacGameFix / Performance' \
+  "description = Keeps the GPU code of the pipelines D3DMetal compiles in a Rosetta game, beyond Metal's 1.1 GB cache" \
+  'improves = 4115450 The game recompiles its shaders each time it is launched.' 'section = dev' 'on = 1' 'inject = 1' \
+  'requires = Library/Application Support/notproton/plugins/notproton-rosetta-pipeline-cache.dylib' > "$ahp/rosetta-pipeline-cache.conf"
+ahmgf="$ah/Library/Application Support/MacGameFix"; mkdir -p "$ahmgf"
+printf 'NOTPROTON_MGF_PIPELINE_CACHE 1.0.0\n' > "$ahmgf/notproton-plugins.installed"
+printf 'NOTPROTON_MGF_PIPELINE_CACHE 4115450 done\n' > "$ahmgf/notproton-plugins.wanted"
 ahpbst="$(ahpb --status 2>&1)"
 printf '%s\n' "$ahpbst" | /usr/bin/grep -qx 'way: plugin' && [ "$(printf '%s\n' "$ahpbst" | tail -1)" = half ] \
-  && printf '%s\n' "$ahpbst" | /usr/bin/grep -qx 'Why: the pipeline cache is not on in NotProton' \
-  && say ok "fixes ahead: once Steam has Phantom Blade Zero, its own status reads what was laid down as its row's, half until the pipeline cache is switched on" \
+  && printf '%s\n' "$ahpbst" | /usr/bin/grep -q "^Why: the Pipeline cache plugin takes the place of an earlier install's descriptor for the pipeline cache, plugins/rosetta-pipeline-cache.conf" \
+  && say ok "fixes ahead: once Steam has Phantom Blade Zero, its own status reads what was laid down as its row's, half while an earlier ahead install's cache descriptor is there" \
   || say FAIL "fixes ahead: Phantom Blade Zero's own status ($(printf '%s' "$ahpbst" | tr '\n' '|'))"
 aenv env MGVF_FIX_WAY=plugin MGVF_BOTTLE="$ahpp" /bin/bash "$FIX/install-pbz-fix.sh" "$ahpg" > "$W/ahead.pbz.1.log" 2>&1
 ahpbst="$(ahpb --status 2>/dev/null)"
 printf '%s\n' "$ahpbst" | /usr/bin/grep -qx 'way: plugin' && [ "$(printf '%s\n' "$ahpbst" | tail -1)" = installed ] \
-  && /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$ahn3v" && ! /usr/bin/grep -q 'AppDefaults' "$ahpp/user.reg" && [ -z "$(ls -A "$ahpp/drive_c/windows/system32")" ] \
+  && /usr/bin/grep -q 'NOTPROTON_MGF_PIPELINE_CACHE=1 ' "$ahn3v" && ! /usr/bin/grep -q 'AppDefaults' "$ahpp/user.reg" && [ -z "$(ls -A "$ahpp/drive_c/windows/system32")" ] \
+  && [ ! -e "$ahp/rosetta-pipeline-cache.conf" ] \
   && /usr/bin/grep -qx '# shared rows: NOTPROTON_MGF_ENGINE NOTPROTON_MGF_GAME_FIX' "$ahp/mgf-4115450.conf" && cmp -s "$ahp/mgf-game-fixes/4115450/mgf-rawinput-fix.dll" "$FIX/rawinput-fix.dll" \
-  && say ok "fixes ahead: Phantom Blade Zero's install by its row then adds the pipeline cache's switch, and nothing in the prefix" \
+  && say ok "fixes ahead: Phantom Blade Zero's install by its row then takes the earlier cache descriptor out, and puts nothing in the prefix" \
   || say FAIL "fixes ahead: Phantom Blade Zero's own install ($(printf '%s' "$ahpbst" | tr '\n' '|'), $(tail -3 "$W/ahead.pbz.1.log" | tr '\n' '|'))"
 # Its restore after a start, with the decoder NotProton copied into the prefix. Laid down ahead,
 # nothing of the prefix's own was kept (stock/ is empty), so the decoder goes and none is put back,
-# as for NINJA GAIDEN 3. The switches the app put in (RowsByGame) are in its own journal, not the
-# installer's, and stay: what the installer switched on itself, the pipeline cache, goes.
+# as for NINJA GAIDEN 3. The switches the app put in (RowsByGame), the Pipeline cache row's among
+# them, are in its own journal, not the installer's, and stay.
 cp "$FIX/msmpeg2vdec-sw.dll" "$ahpp/drive_c/windows/system32/msmpeg2vdec.dll"
 ahpbr="$(ahpb --restore 2>"$W/ahead.pbz.2.log" | tail -1)"
 case "$ahpbr" in restored*) true ;; *) false ;; esac && [ "$(ahpb --status 2>/dev/null | tail -1)" = absent ] \
   && [ ! -e "$ahp/mgf-4115450.conf" ] && [ ! -e "$ahp/mgf-game-fixes/4115450" ] && [ -z "$(ls -A "$ahpp/drive_c/windows/system32")" ] \
-  && ! /usr/bin/grep -q 'NOTPROTON_ROSETTA_PIPELINE_CACHE' "$ahn3v" && [ ! -e "$ahp/rosetta-pipeline-cache.conf" ] \
-  && /usr/bin/grep -qF '"NOTPROTON_MGF_PBZ_DLLS_4115450=1 NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 %command%"' "$ahn3v" \
-  && say ok "fixes ahead: Phantom Blade Zero's own restore takes the row, the staged decoder and the cache's switch out, and leaves the app's switches" \
+  && [ ! -e "$ahp/rosetta-pipeline-cache.conf" ] \
+  && /usr/bin/grep -qF '"NOTPROTON_MGF_PBZ_DLLS_4115450=1 NOTPROTON_MGF_ENGINE=1 NOTPROTON_MGF_GAME_FIX=1 NOTPROTON_MGF_PIPELINE_CACHE=1 %command%"' "$ahn3v" \
+  && say ok "fixes ahead: Phantom Blade Zero's own restore takes the row and the staged decoder out, and leaves the app's switches" \
   || say FAIL "fixes ahead: Phantom Blade Zero's own restore ($ahpbr, $(ahpb --status 2>/dev/null | tr '\n' '|'), $(/usr/bin/grep LaunchOptions "$ahn3v"), $(ls "$ahp" | tr '\n' ' '))"
-rm -rf "$ahpg" "$ahs/steamapps/compatdata/4115450" "$ahs/steamapps/appmanifest_4115450.acf"
+rm -rf "$ahpg" "$ahs/steamapps/compatdata/4115450" "$ahs/steamapps/appmanifest_4115450.acf" "$ahmgf"
 rm -rf "$ahs/userdata" "$ahrg" "$ahn3g" "$ahs/steamapps/compatdata/4084710" "$ahs/steamapps/compatdata/1369760" "$ahs/steamapps/appmanifest_4084710.acf" "$ahs/steamapps/appmanifest_1369760.acf"
 # Each of those installers run ahead on its own: one word last, nothing beside the game, nothing in
 # the prefix's folder, and the game's launch options as they were with Steam closed.
@@ -3922,5 +4038,27 @@ ahother="$(HOME="$W/ahead/rowfor" /bin/bash -c '. "$1/game-fix-row.sh"; GFR_EXES
 # reason is built from its miss() calls.
 whybad="$(cd "$FIX" && /usr/bin/grep -n -E '(Why: |miss ").*[Ii]nstall(ing)? again' install-*.sh game-fix-row.sh notproton-plugins.sh)"
 [ -z "$whybad" ] && say ok "no installer's reason under a row says to install again" || say FAIL "reasons that say to install again: $whybad"
+# THE PIPELINE CACHE IS ONE PLUGIN (the user, 2026-12-15): its row is defined once, in the plugins
+# catalog, for NotProton's Rosetta tools alone, CrossOver Preview x86's included (never FEX, never 26.3,
+# where D3DMetal 3 only reads);
+# the table switches it on for Phantom Blade Zero, EA SPORTS FC 27 and Forza Horizon 6 alone; no
+# installer template or shared row carries it; and the library it loads is the classic-only build.
+/usr/bin/python3 - "$FIX" <<'PYPC' && say ok "the pipeline cache is one row, the plugins catalog's: Rosetta tools only, on by the table for PBZ, FC 27 and FH6 alone, in no installer's template, classic only by default" || say FAIL "the pipeline cache's one row"
+import json, pathlib, sys
+fix = pathlib.Path(sys.argv[1])
+plugins = [p for p in json.load(open(fix / "notproton-plugins.json"))["plugins"] if p["id"] == "NOTPROTON_MGF_PIPELINE_CACHE"]
+assert len(plugins) == 1
+p = plugins[0]
+assert p["library"] == "notproton-rosetta-pipeline-cache.dylib" and p["version"] == "1.0.0" and p["label"] == "Pipeline cache"
+assert [r for r in p["rest"] if r.startswith("tools")] == ["tools = notproton-fex-rosetta*", "tools = notproton-preview*"]
+assert "notproton" not in p.get("worksWith", {}) and p.get("worksWith", {}).get("crossover") == ["27.0.0.41303", "27.0.0.41428"]
+assert p["description"].count(".") == 1 and "not on D3DMetal are not helped" in p["description"]
+rows = json.load(open(fix / "notproton-rows.json"))["games"]
+on = sorted(g["appid"] for g in rows if "NOTPROTON_MGF_PIPELINE_CACHE" in g["rows"])
+assert on == ["2483190", "4080220", "4115450"], on
+for t in list(fix.glob("np-plugin-*.conf")):
+    assert "PIPELINE_CACHE" not in t.read_text() and "pipeline-cache" not in t.read_text(), t
+assert b"NOTPROTON_ROSETTA_PIPELINE_CACHE_FULL" in (fix / "notproton-rosetta-pipeline-cache.dylib").read_bytes()
+PYPC
 
 if [ "$fails" = 0 ]; then echo "==> every installer: installed, outdated, updated, restored; Cyberpunk 2077's app patched, signed and put back"; else echo "==> $fails failed"; exit 1; fi

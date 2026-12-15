@@ -498,8 +498,8 @@
           "language": "bash",
           "startLine": 242,
           "endLine": 248,
-          "commit": "3e84c218a5104add653e085b0348cf5e954360bb",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3e84c218a5104add653e085b0348cf5e954360bb/fixes/install-fc27-live-editor.sh#L242-L248",
+          "commit": "3e5eac095cb979cd6a3e76e61002c7535f4db1a4",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3e5eac095cb979cd6a3e76e61002c7535f4db1a4/fixes/install-fc27-live-editor.sh#L242-L248",
           "code": "ask_folder() {\n  local prompt=\"Choose your FC 27 Live Editor folder: the one that holds Launcher.exe and FCLiveEditor.DLL.\"\n  editor_ok && prompt=\"$prompt Cancel keeps the Live Editor already in use.\"\n  if [ -n \"${MGVF_CHOOSER:-}\" ]; then \"$MGVF_CHOOSER\" \"$prompt\" 2>/dev/null || true; return 0; fi\n  /usr/bin/osascript -e 'on run argv' -e 'try' -e 'return POSIX path of (choose folder with prompt (item 1 of argv))' \\\n    -e 'on error' -e 'return \"\"' -e 'end try' -e 'end run' \"$prompt\" 2>/dev/null || true\n}"
         },
         {
@@ -1966,10 +1966,10 @@
           "symbol": null,
           "note": "Ten values, for PBZ.exe only: the CPUID bits the Rosetta improvement's ntdll adds when asked, Microsoft's Visual C++ runtime loaded before Wine's, and the H.264 decoder below loaded native.",
           "language": "bash",
-          "startLine": 377,
-          "endLine": 383,
-          "commit": "d19bf8ee21e2157ea3673b6f50e44f2ec1812c3a",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d19bf8ee21e2157ea3673b6f50e44f2ec1812c3a/fixes/install-pbz-fix.sh#L377-L383",
+          "startLine": 400,
+          "endLine": 406,
+          "commit": "3e5eac095cb979cd6a3e76e61002c7535f4db1a4",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3e5eac095cb979cd6a3e76e61002c7535f4db1a4/fixes/install-pbz-fix.sh#L400-L406",
           "code": "values() {\n  printf '%s|%s|%s\\n' \"$ENV_KEY\" \"$CPUID_NAME\" \"$CPUID_DATA\"\n  local d\n  for d in $DLLS; do printf '%s|*%s|native,builtin\\n' \"$DLL_KEY\" \"$d\"; done\n  # native,builtin: should the prefix lose our file, CrossOver's decoder loads.\n  printf '%s|*msmpeg2vdec|native,builtin\\n' \"$DLL_KEY\"\n}"
         },
         {
@@ -1999,11 +1999,11 @@
           "symbol": null,
           "note": "In a NotProton prefix: the signed plugin renamed into NotProton's plugins folder, a descriptor only when none names its id, and the switch in front of PBZ's own launch options; on 41428 on Rosetta the classic-only mode's switch beside it, and back on 41303 that switch taken out again.",
           "language": "bash",
-          "startLine": 520,
-          "endLine": 539,
-          "commit": "d19bf8ee21e2157ea3673b6f50e44f2ec1812c3a",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/d19bf8ee21e2157ea3673b6f50e44f2ec1812c3a/fixes/install-pbz-fix.sh#L520-L539",
-          "code": "cache_install() {\n  if [ \"$CACHE_HERE\" = 0 ]; then\n    cache_restore || return 1\n    if cache_any; then\n      echo \"note: the pipeline cache's switch is on in the game's launch options, and not by MacGameFix: it is left as it is, though on this runner the game falls over while it compiles with it\"\n    else\n      echo \"  pipeline cache: not switched on, as on this runner the game falls over while it compiles with it\"\n    fi\n    return 0\n  fi\n  cache_lay || return 1\n  # Back from 41428: the classic-only switch out, with the rest of what the journal says an install put\n  # in, then this runner's switch in.\n  if cache_changed_runner; then cache_options restore >/dev/null || return 1; fi\n  cache_options install >/dev/null || return 1\n  if [ \"$CACHE_CLASSIC\" = 1 ]; then\n    echo \"  pipeline cache: classic only (Metal 4 archives disabled) on this runner, $CACHE_CLASSIC_ID=1 beside its switch\"\n  fi\n  echo \"  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options\"\n}"
+          "startLine": 591,
+          "endLine": 598,
+          "commit": "3e5eac095cb979cd6a3e76e61002c7535f4db1a4",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/3e5eac095cb979cd6a3e76e61002c7535f4db1a4/fixes/install-pbz-fix.sh#L591-L598",
+          "code": "cache_install() {\n  np_plugin_want \"$CACHE_PLUGIN_ID\" \"$APPID\" \"Pipeline cache\" || return 1\n  if cache_plugin_listed; then cache_old_out || return 1\n  elif cache_old_left; then\n    echo \"  pipeline cache: what an earlier install put in stays, and keeps the cache working, until MacGameFix has put its Pipeline cache plugin in; the agent's next install then takes it out\"\n  fi\n  cache_others_said\n}"
         },
         {
           "file": "fixes/rawinput-fix.c",

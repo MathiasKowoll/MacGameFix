@@ -7,8 +7,9 @@
  * 1,110,048,768 bytes and the precompile slowed from about 64% on, every pipeline
  * after that compiled again on every launch.
  *
- * NotProton loads this library into every process of a launch whose
- * NOTPROTON_ROSETTA_PIPELINE_CACHE plugin is on (DYLD_INSERT_LIBRARIES). Nothing
+ * NotProton loads this library into every process of a launch whose row loading it is on
+ * (DYLD_INSERT_LIBRARIES): MacGameFix's Pipeline cache plugin's row, NOTPROTON_MGF_PIPELINE_CACHE
+ * (fixes/notproton-plugins.json), on every game's page, or a row of the person's own. Nothing
  * happens until D3DMetal itself asks Metal for a device: MTLCreateSystemDefaultDevice
  * and MTLCopyAllDevices are interposed, and the first call made from D3DMetal's image
  * starts the cache, after the call has returned, outside any loader lock. Other
@@ -16,15 +17,21 @@
  *
  * Archives go to <user cache>/notproton-rosetta/pipelines/<exe>/<GPU>-macos<version>-d3dm<ids>/,
  * a folder for each D3DMetal build and macOS version (pipeline_cache.mm).
- * NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB caps what is kept (10240).
+ * A game that never has D3DMetal ask for a device (DXVK, wined3d, DXMT) never starts it.
+ * NOTPROTON_ROSETTA_PIPELINE_CACHE=0 keeps it off where it is loaded.
+ * NOTPROTON_ROSETTA_PIPELINE_CACHE_MAX_MB caps what a folder keeps (10240), and
+ * NOTPROTON_ROSETTA_PIPELINE_CACHE_TOTAL_MAX_MB what every folder keeps together (20480).
  * NOTPROTON_ROSETTA_PIPELINE_CACHE_WRITE_ANY=1 writes on a D3DMetal the cache does not
  * know, which otherwise only looks up. NOTPROTON_ROSETTA_PIPELINE_CACHE_TEST_ROOT, an
  * absolute path, puts the whole cache there instead of the user cache, and
  * NOTPROTON_ROSETTA_PIPELINE_CACHE_FLUSH_EVERY writes Metal 4 archives every so many
  * pipelines instead of 2,000: both for a test harness, so that it never touches a game's
- * cache and can write often. NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY=1 keeps the
- * classic calls' cache alone and leaves Metal 4 untouched (pipeline_cache.mm); MacGameFix's
- * installer finds that name in this library to know the library has the mode.
+ * cache and can write often. The classic calls' cache alone, with Metal 4 untouched, is the
+ * mode on every D3DMetal build (pipeline_cache.mm); NOTPROTON_ROSETTA_PIPELINE_CACHE_FULL=1
+ * (or _CLASSIC_ONLY=0) asks for the full mode, and _CLASSIC_ONLY=1 still says classic only.
+ * Both names are kept in the library as strings: MacGameFix's installers and check-builds.sh
+ * find _FULL in it to know it is a build whose default is classic only (until 2026-12-15 the
+ * full mode was the default and _CLASSIC_ONLY=1 was passed for 41428).
  * NOTPROTON_ROSETTA_PIPELINE_CACHE_COMPILE_ONCE=0 keeps classic misses the way of before
  * 2026-12-15 (made as asked, then added to an archive of their own, which compiles them
  * again), and NOTPROTON_ROSETTA_PIPELINE_CACHE_BATCH sets how many go to one archive (16).
@@ -39,6 +46,7 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
+#include <objc/runtime.h>
 #include <pthread.h>
 #include <signal.h>
 #include <unistd.h>
@@ -55,9 +63,23 @@ namespace {
 std::atomic<bool> started, ending;
 pid_t started_pid;   /* a child Wine forks inherits started, not this pid */
 
-/* pipeline_cache.mm makes the same name from the off variable; this one is for the log line
- * and for the installer, which looks for it in the library. */
-const char kClassicOnly[] = "NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY";
+/* pipeline_cache.mm makes the same names from the off variable, and decides the mode; these are
+ * here for MacGameFix's installers and check-builds.sh, which look for them in the library. */
+__attribute__((used)) const char kClassicOnly[] = "NOTPROTON_ROSETTA_PIPELINE_CACHE_CLASSIC_ONLY";
+__attribute__((used)) const char kFull[] = "NOTPROTON_ROSETTA_PIPELINE_CACHE_FULL";
+
+/* A mark in the Objective-C runtime that a copy of this library started the cache in this
+ * process. Two rows loading two copies of the file from different paths would load two images
+ * (NotProton loads one path once: its run script, np_feat_dylibs); each would start a cache of
+ * its own in the same folder. The runtime's class table is one per process, and registering a
+ * name a second time fails. Not seen; static only. */
+bool first_copy()
+{
+    Class mark = objc_allocateClassPair([NSObject class], "MGFRosettaPipelineCacheStarted", 0);
+    if (!mark) return false;
+    objc_registerClassPair(mark);
+    return true;
+}
 
 /* wineserver kills a Wine process 31/64 s after exit_process closes its server socket
  * (server/process.c, start_sigkill_timer), before exit() runs this, and every atexit
@@ -116,6 +138,12 @@ void start_for(const void *caller)
     const char *main_image = _dyld_get_image_name(0);
     if (main_image && std::strstr(main_image, "pbz-d3dmetal-worker")) return;
     if (started.exchange(true)) return;
+    if (!first_copy())
+    {
+        std::fprintf(stderr, "notproton-rosetta: pipeline cache: another copy of this library started the cache in "
+                     "this process; this one stays out\n");
+        return;
+    }
     started_pid = getpid();
     const char *test_root = std::getenv("NOTPROTON_ROSETTA_PIPELINE_CACHE_TEST_ROOT");
     pbz_pipeline_cache_configure("notproton-rosetta", "NOTPROTON_ROSETTA_PIPELINE_CACHE",
@@ -123,10 +151,8 @@ void start_for(const void *caller)
                                  test_root && test_root[0] == '/' ? test_root : "notproton-rosetta");
     /* The folder is keyed on this D3DMetal image's build (its LC_UUID). */
     pbz_pipeline_cache_identify(info.dli_fbase, info.dli_fname);
-    const char *only = std::getenv(kClassicOnly);
-    const bool classic = only && !std::strcmp(only, "1");
-    std::fprintf(stderr, "notproton-rosetta: pipeline cache: starting for %s%s%s%s\n", getprogname(),
-                 classic ? " (" : "", classic ? kClassicOnly : "", classic ? "=1)" : "");
+    /* The mode is pipeline_cache.mm's to decide and to log. */
+    std::fprintf(stderr, "notproton-rosetta: pipeline cache: starting for %s\n", getprogname());
     pbz_pipeline_cache_start(getprogname());
     std::atexit(finish_at_exit);
 }
