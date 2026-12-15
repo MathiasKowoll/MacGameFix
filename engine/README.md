@@ -907,6 +907,60 @@ being flushed while the USER lock is held.
 The same code is in Wine 11.0 and 11.17 as CrossOver ships them; `win32u.so` is built for
 41303 alone.
 
+## Two audio streams at an output that does not run at 48 kHz
+
+`0045` (wine-11.23, `winecoreaudio.so`, both sides) counts the device's buffer frame size at
+the device's own rate.
+
+- **What it is:** `unix_create_stream` turned the stream's period into frames at the
+  stream's rate, clamped them against `kAudioDevicePropertyBufferFrameSizeRange` and wrote
+  them as `kAudioDevicePropertyBufferFrameSize`. The device counts both in frames at its own
+  nominal rate, and `unix_get_device_period` reads the size back with that rate. mmdevapi
+  gives every shared stream the device's period (`adjust_timing`), so with an output at
+  44.1 kHz and a game's streams at 48 kHz each new stream made the device's period longer:
+  512 frames are 116100, written back as 557; the next stream read 126304 and wrote 606.
+  CrossOver Preview 20261006 and later have this code; CrossOver 26.3 gave every stream
+  10 ms and never wrote the size.
+- **Who it stopped:** Horizon Forbidden West and Days Gone crackle when the Mac's output is
+  not at 48 kHz (MacGameFix issue 359). The game's spatial stream had 557 frames a period and
+  its stereo stream 606, and the game filled the spatial one once every period of the other:
+  44,119 frames a second where 48,000 are played, the rest silence. Reproduced on 2026-12-15
+  with a MacBook Pro's speakers at 44,100 Hz, NotProton's 41428 Rosetta tool: the main menu
+  crackles; at 48,000 Hz it is clean.
+- **With `0045`:** the device's frames come from the period at the device's rate, so a
+  stream that asks for the device's period writes back the size it read, and every shared
+  stream gets the same period, as on Windows, where the shared streams of one endpoint run
+  at the engine's period. A period outside the range becomes the nearest one the device
+  takes, and the stream's frames follow it. The stream's frames stay at its own rate and its
+  period is their length.
+- **Checked:** `tests/coreaudio-period/run.sh` (run with `/bin/bash`) takes
+  `period_at_device_rate` out of the patch and `muldiv` out of the CrossOver sources, and
+  makes streams of 44.1, 48 and 96 kHz on devices of 22.05, 44.1, 48, 88.2, 96, 176.4 and
+  192 kHz, with ranges that clamp, as mmdevapi makes them: the device's size stays as the first stream left
+  it, every stream is asked for one period, two streams' periods differ by less than a frame,
+  and each stream gets its rate in frames a second. The arithmetic before `0045` must fail it
+  on a 44.1 kHz device, with the issue's numbers (116100 and 126304, 557 and 606 frames).
+- **Where it reaches a game:** a CrossOver Preview app with the controllers' improvement
+  gets `winecoreaudio.so` with it. NotProton's 41428 runner keeps CodeWeavers'
+  `winecoreaudio.so` (`LEAVE` in `engine-modules.sh`), and the modules' own file carries the
+  controls' patches too (`0002`, `0005`, `0012`, `0042`), which reach a game only with the
+  DualSense controllers row. So on NotProton `0045` comes from a row of its own, **Audio at
+  any output rate** (`docs/notproton.md`): a runner variant with a `winecoreaudio.so` that has
+  `0045` alone on CodeWeavers' sources, both sides, for the 41428 runners only.
+  `VARIANT=audio-rate ./build.sh` builds it from the patches `AUDIO_RATE` names in the
+  series' `build.conf`, into `fixes/mgf-winecoreaudio-41428-x86_64.so` and
+  `fixes/mgf-winecoreaudio-41428-aarch64.so` (Building them, below). They export and import
+  what CodeWeavers' files do, bind each CoreAudio call the controls library takes once and
+  have the same Unix call table, so with both rows on the controls still take their calls
+  (`tests/audio-rate-variant/run.sh`). MacGameFix switches the row on for every Steam game on
+  a 41428 tool.
+- **Left as it was:** a stream made with `IAudioClient3::InitializeSharedAudioStream` asks for
+  its own period (mmdevapi's `stream_init` without `force_def_period`), and that period still
+  becomes the device's buffer frame size. A stream opened before it keeps its own period, so
+  two streams can still differ. Windows answers such a call with
+  `AUDCLNT_E_ENGINE_PERIODICITY_LOCKED` when its engine already runs at another period. The issue's log has no such call: Horizon
+  Forbidden West opens its streams with `Initialize`.
+
 ## Measured
 
 Measured on 2026-10-18 on CrossOver Preview 27.0.0.41069, in a NotProton runner,
@@ -1285,6 +1339,22 @@ do it.
    `PATCHES=none ./build.sh …` builds the same modules unpatched, into `.build/`,
    to compare them with CodeWeavers' own. For 20261006 they match in exports,
    imports and linked libraries.
+
+   `VARIANT=audio-rate ./build.sh …` builds one file alone and leaves `modules/<id>` as
+   it is: the `winecoreaudio.so` of NotProton's Audio at any output rate row, with the
+   patches `AUDIO_RATE` names in `build.conf` (wine-11.23: `0045`) on the pristine
+   sources, from a tree of its own (`.build/tree-<id>-audio-rate`, its patches' SHA-256 in
+   `.series`, made again with its build directories when they change). It is signed as the
+   modules are and goes to `fixes/mgf-winecoreaudio-<build number>-<x86_64|aarch64>.so`,
+   where the plugins catalog takes it from:
+
+   ```sh
+   VARIANT=audio-rate ./build.sh 27.0.0.41428 ~/sources-cx-20261211/sources/wine wine-11.23
+   VARIANT=audio-rate ./build.sh 27.0.0.41428 ~/sources-cx-20261211/sources/wine wine-11.23 arm64
+   ```
+
+   A new build of it changes its hashes, so the row's plugin needs a new version
+   (`tools/plugin-versions.py`).
 
    The patched copy of the sources in `.build/` carries the series it was made
    from: `.series`, the SHA-256 of its patches in the order they are applied.

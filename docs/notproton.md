@@ -211,8 +211,8 @@ One more is MacGameFix's own:
 beside the game fixes' and the Wine modules' (`plugins.zip`, `plugins.json`,
 `plugins.json.sig` in a release; `CatalogKind.plugins`). It holds what each
 row says, as data (`fixes/notproton-plugins.json`), and every file a row
-brings: the libraries, the decoders, the controls' `winedevice.exe` and the
-table of the controls' checks. So a changed row, a rebuilt library or a new
+brings: the libraries, the decoders, the controls' `winedevice.exe`, the
+audio row's two `winecoreaudio.so` and the table of the controls' checks. So a changed row, a rebuilt library or a new
 plugin reaches an installed MacGameFix with no new app and without the game
 fixes changing. It follows the fixes' update settings: taken on its own, or
 shown as waiting where updates are asked first. A release without it reads as
@@ -287,11 +287,20 @@ variable into the game's launch options in Steam, with Steam closed, and keeps
 what each account had so that Turn Off gives it back
 (`fixes/steam-launch-options.pl`, as a game's fix switches its rows on). A row
 switched on in Steam's own page reads On and is switched off there. So does
-one that stands in front of another fix's program in the game's launch options
-(a mod tool's play script, as EA SPORTS FC 27's): Game Feel reads the row
-there, and leaves writing such options to the fix that put the program in. It
-is offered for a Steam game on one of the tools the row is for, with the plugin
-installed. MacGameFix also switches the row on by itself, once, for every
+one that stands in front of another program in the game's launch options:
+Game Feel reads the row there, and does not write past a program. Since
+2026-12-15 the play scripts of MacGameFix's own fixes are the exception, F1 25's
+(`swofty/f125-swofty-play.sh`) and EA SPORTS FC 27's
+(`fc27-live-editor/fc27-le-play.sh`) in MacGameFix's folder: a row goes in
+front of the script, which stays right before `%command%`, and turning the row
+off gives the options back with the script in them
+(`steam-launch-options.pl --keep`). Only that game's own script counts, at
+that path and in the double quotes its installer writes; any other program is
+refused. A game such a script was refused for before 2026-12-15 is tried once
+more. With a catalog of fixes whose writer does not know `--keep`, from before
+that day, the two games' rows wait for a newer catalog. The variables before the script reach it and the game, since the script
+hands its own environment on. It is offered for a Steam game on one of the
+tools the row is for, with the plugin installed. MacGameFix also switches the row on by itself, once, for every
 Steam game that runs on a tool the row is for (`app/RowsByGame.swift`), while
 Steam is closed: the pad's settings are every game's unless a game has its
 own, and on a runner that keeps CodeWeavers' files they reach a game only
@@ -335,6 +344,55 @@ One brings decoders instead of a library of its own:
   decoder CrossOver leaves out: `fixes/gst-codecs/README.md` says what has to
   match and how to add one, and `fixes/gst-codecs-LICENCES.md` holds the
   sources, hashes and licences.
+
+One brings a runner variant and nothing else:
+
+- **Audio at any output rate** (`mgf-audio-rate.conf`, in MacGameFix / Game
+  fixes, the 41428 tools: `notproton-fex-rosetta-41428`, `notproton-fex-41428`
+  and `notproton-preview-41428`): from CrossOver Preview 20261006 on,
+  CodeWeavers' `winecoreaudio.so` writes the output's buffer size counted at
+  the game's rate, so at an output that does not run at 48 kHz each new audio
+  stream gets a longer period and two streams of one game run at different
+  periods. Horizon Forbidden West and Days Gone crackle (issue 359; engine
+  patch `0045`, `engine/README.md`). NotProton's 41428 runner keeps
+  CodeWeavers' file, and the Wine modules' own `winecoreaudio.so` carries the
+  controls' patches as well, which reach a game only with the DualSense
+  controllers row. So the row brings a NotProton runner variant,
+  `mgf-audio-rate` (variant slot "Audio driver"): a `winecoreaudio.so` with
+  `0045` alone on CodeWeavers' sources for each side,
+  `mgf-winecoreaudio-41428-x86_64.so` and `mgf-winecoreaudio-41428-aarch64.so`
+  (`VARIANT=audio-rate engine/build.sh`), laid into
+  `~/Library/Application Support/MacGameFix/audio-rate/<side>-unix/`. Its
+  descriptor names builds `27.0.0.41428` and `27.0.0.41428-fex` alone, so the
+  26.3 runner and older Previews never get it. NotProton lays each file where
+  the runner has its folder, over a copy of the runner for a game with the row
+  on: an APFS clone, so the copy costs little more than the file it replaces.
+  NotProton makes one copy for each set of variants a game has on. With the
+  DualSense controllers row on, the games of the FEX tool also have the
+  controls' `winedevice.exe` (`mgf-controls-fex`) and get one copy with both,
+  and the games of the Rosetta tool, where that variant has no side, get
+  another with this one alone; F1 25's Swofty Launcher window makes a third.
+  The variants replace different files and their slots differ, so NotProton
+  takes them together. The first start of a game on such a copy runs
+  `wine.inf` again in its prefix, as any change of variant does, and a new
+  prefix starts from a template of its own for that copy (about 420 MB, once
+  for each Steam library and tool). A copy and a template nothing uses any
+  more stay until NotProton takes the runner's build out. A copy is made once
+  from the runner, so a file put into the runner later is not in it: the
+  carriers Forza Horizon 5's and 6's fixes put into the runner when they go
+  into the prefix (`apd12`, `ws2_o`) go into each copy too, and come out with
+  the runner's (`fixes/np-runner-copies.sh`). The files export and import what
+  CodeWeavers' do and keep their Unix call table, and they have none of the
+  controls' patches, so with both rows on the controls library still takes
+  their CoreAudio calls (`engine/tests/audio-rate-variant/run.sh`). The row
+  brings no library and no patch, so it needs no plugin host; a NotProton
+  that reads no variants does not get it. MacGameFix switches it on for every
+  Steam game on a tool the row is for (`app/RowsByGame.swift`), once, with
+  Steam closed, the user's decision of 2026-12-15: nobody can say which game
+  opens two streams, and with an output and streams at 48 kHz both files give
+  the same periods. Removing the plugin takes out the row, the variant's
+  descriptor and its files, and gives every game its launch options back; a
+  copy NotProton made stays until NotProton clears it. Not played with yet.
 
 One patches Wine for three games alone:
 

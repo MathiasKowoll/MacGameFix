@@ -3,6 +3,4 @@
 # as "notes"; the app shows them with the update and the agent in its notification. Rewrite
 # them with every change to a plugin: what stays here is said again with the next catalog.
 # Lines that start with # are not carried.
-Utawarerumono: a new plugin for Mask of Deception, Mask of Truth and Prelude to the Fallen, which stopped at start with a SendMessage() error. On the game's Compatibility page in NotProton, Apply it under Fixes for This Game. Cuteshy found the cause and the fix (issue 363).
-DualSense controllers: Ghost of Tsushima finds the pad's audio output, which its haptics play through on a cable. sbhaleraoopen found the cause and the fix (issue 380).
-Unreal video, Video codecs and DualSense controllers: now offered for games on NotProton's runner for CrossOver Preview 41428, on Rosetta and on FEX.
+Audio at any output rate: a new plugin for games on NotProton's runner for CrossOver Preview 41428, on Rosetta and on FEX. Horizon Forbidden West and Days Gone crackled when the Mac's sound output did not run at 48 kHz, because CrossOver's audio driver gave their two audio streams different timings (issue 359). The plugin gives a game that driver with this fixed, and MacGameFix turns it on for every game by itself once Steam is closed. Install it in Improvements, NotProton plugins, with Steam and NotProton closed. Not played with yet.

@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 # Put variables into one Steam game's launch options and take them out again, losslessly.
 #
-#   steam-launch-options.pl status|preflight|install|restore APPID JOURNAL [--wrapper PATH] [--create] [KEY=VALUE...]
+#   steam-launch-options.pl status|preflight|install|restore APPID JOURNAL [--wrapper PATH | --keep PATH...] [--create] [KEY=VALUE...]
 #   steam-launch-options.pl vars APPID...
 #
 # status     exit 0 and "installed" when every KEY=VALUE is in the game's launch options in
@@ -29,6 +29,12 @@
 # in as "PATH" right before %command%, counts for status, and restore takes it out where
 # install put it. PATH is absolute and has no quote, backslash, dollar or backquote.
 #
+# --keep PATH, which may be given more than once, is a program of ours that a game's fix put
+# right before %command% (F1 25's and EA SPORTS FC 27's play scripts; RowsByGame names the one of
+# the game): the variables go in front of it, and it stays where it is. It is never put in, never
+# taken out and not needed for status. It counts only written as the fix writes it, "PATH" in
+# double quotes; any other program is refused as before. Not with --wrapper.
+#
 # Only leading VAR=value words before %command% are looked at: options with any other
 # program are refused, and everything else in them is kept byte for byte, as is the rest of
 # the file.
@@ -39,13 +45,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 use strict; use warnings; use JSON::PP; use File::Copy qw(copy); use Text::ParseWords qw(shellwords);
 my ($mode,$app,$journal,@rest)=@ARGV;
-my $usage="usage: steam-launch-options.pl status|preflight|install|restore APPID JOURNAL [--wrapper PATH] [--create] [KEY=VALUE...]\n       steam-launch-options.pl vars APPID...\n";
+my $usage="usage: steam-launch-options.pl status|preflight|install|restore APPID JOURNAL [--wrapper PATH | --keep PATH...] [--create] [KEY=VALUE...]\n       steam-launch-options.pl vars APPID...\n";
 my @apps;if(defined $mode && $mode eq 'vars'){@apps=grep { defined } ($app,$journal,@rest);die $usage unless @apps && !grep { !/^\d+$/ } @apps;@rest=();undef $journal;}
-my $wrapper;my @pairs;my $create=0;
-while(@rest){my $a=shift @rest;if($a eq '--wrapper'){$wrapper=shift @rest;die $usage unless defined $wrapper;}elsif($a eq '--create'){$create=1;}else{push @pairs,$a;}}
+my $wrapper;my @keep;my @pairs;my $create=0;
+while(@rest){my $a=shift @rest;if($a eq '--wrapper'){$wrapper=shift @rest;die $usage unless defined $wrapper;}elsif($a eq '--keep'){my $k=shift @rest;die $usage unless defined $k;push @keep,$k;}elsif($a eq '--create'){$create=1;}else{push @pairs,$a;}}
+die $usage if defined $wrapper && @keep;
 $create=0 unless $mode eq 'install' || $mode eq 'preflight';
 die $usage unless $mode eq 'vars' || defined $journal && $mode =~ /^(status|preflight|install|restore)$/ && $app =~ /^\d+$/ && (@pairs || defined $wrapper);
 die "not a wrapper path this can write: $wrapper\n" if defined $wrapper && $wrapper !~ m{^/[^"\\\$`\n]+$};
+for my $k(@keep){die "not a path this can keep: $k\n" unless $k =~ m{^/[^"\\\$`\n]+$};}
 my %want;
 for my $p(@pairs){die "not KEY=VALUE: $p\n" unless $p =~ /^([A-Za-z_][A-Za-z0-9_]*)=([^\s"'\\]*)$/;$want{$1}=$2;}
 my $steam="$ENV{HOME}/Library/Application Support/Steam";
@@ -74,8 +82,8 @@ sub locate {
  return $matches[0] if @matches;return defined($insert)?[$insert,$insert,'']:undef;
 }
 # What stands before %command%: vars, the leading VAR=value words as [start, end, key, value];
-# wrapper, [start, end] of our wrapper when it is the word right before %command%; command,
-# where %command% starts. Dies on any other program or no %command%.
+# wrapper, [start, end] of our wrapper (or of a --keep program) when it is the word right
+# before %command%; command, where %command% starts. Dies on any other program or no %command%.
 sub words {
  my($s)=@_;my @out;my $wr;pos($s)=0;my $program="The launch options start with a program, not variables; set them by hand.\n";
  while($s =~ /\G\s*((?:[^\s"'\\]|"(?:\\.|[^"\\])*"|'[^']*'|\\.)+)/gc){
@@ -85,6 +93,8 @@ sub words {
   return {vars=>\@out,wrapper=>$wr,command=>$a} if ($mode eq 'status' || $mode eq 'vars') && (defined $wr || !(defined $wrapper && $w[0] eq $wrapper)) && $w[0] !~ /^[A-Za-z_][A-Za-z0-9_]*=/s;
   die $program if defined $wr;
   if(defined $wrapper && $w[0] eq $wrapper){$wr=[$a,$b];next;}
+  # A kept program only as its fix writes it: the exact text "PATH", nothing else.
+  if(grep { $t eq '"'.$_.'"' } @keep){$wr=[$a,$b];next;}
   die $program unless $w[0] =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
   push @out,[$a,$b,$1,$2];
  }

@@ -5,7 +5,7 @@ fixes/notproton-plugins.json gives every plugin a version of its own, which the 
 installed copies are compared by. This checks that a plugin whose row or files changed got a new
 version: fixes/notproton-plugins.versions.json records, for each plugin, the version and a digest
 of what it is (its definition without the version and its note, and every file it names: its
-library, its decoders, its variant's program). A plugin can have several builds, one for each
+library, its decoders, its variant's files). A plugin can have several builds, one for each
 range of NotProton versions it is made for ("worksWith"); each is recorded by the first NotProton
 of its range.
 
@@ -39,6 +39,7 @@ def files(plugin):
     names += plugin.get("codecs", {}).get("files", [])
     if plugin.get("companion"):
         names.append(plugin["companion"]["program"])
+        names += [f["program"] for f in plugin["companion"].get("also", [])]
     return names
 
 

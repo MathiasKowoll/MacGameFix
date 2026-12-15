@@ -44,6 +44,7 @@ usage() { sed -n '3,11p' "$0" >&2; exit 1; }
 
 . "$HERE/bottles.sh"
 . "$HERE/np-prefix-build.sh"
+. "$HERE/np-runner-copies.sh"
 
 PFX="${MGVF_BOTTLE:-}"
 PFX="${PFX%/}"
@@ -134,7 +135,42 @@ stopped() {
 }
 
 runner_aliases_ok() {
-  is_alias "$R_ALIAS" && [ -L "$U_ALIAS" ] && [ "$(readlink "$U_ALIAS")" = ws2_32.so ] && [ -e "$U_ALIAS" ]
+  is_alias "$R_ALIAS" && [ -L "$U_ALIAS" ] && [ "$(readlink "$U_ALIAS")" = ws2_32.so ] && [ -e "$U_ALIAS" ] || return 1
+  # And in each of NotProton's copies of the runner (np-runner-copies.sh), where a game with a
+  # runner variant runs from: Audio at any output rate's for one.
+  local copy
+  while IFS= read -r copy; do
+    is_alias "$copy/lib/wine/x86_64-windows/ws2_o.dll" && [ -L "$copy/lib/wine/x86_64-unix/ws2_o.so" ] \
+      && [ "$(readlink "$copy/lib/wine/x86_64-unix/ws2_o.so")" = ws2_32.so ] && [ -e "$copy/lib/wine/x86_64-unix/ws2_o.so" ] || return 1
+  done < <(np_runner_copies "$RUNNER")
+}
+# Each copy has the runner's carriers, and loses them with the runner's; a copy made after this
+# is a clone of the runner, so it has them already.
+copies_fit() {
+  local copy
+  while IFS= read -r copy; do
+    cmp -s "$copy/lib/wine/x86_64-windows/ws2_32.dll" "$REAL" || {
+      echo "error: NotProton's copy of the runner has another ws2_32.dll: $copy" >&2
+      echo "       Nothing was changed." >&2
+      return 1
+    }
+    if [ -e "$copy/lib/wine/x86_64-windows/ws2_o.dll" ] && ! is_alias "$copy/lib/wine/x86_64-windows/ws2_o.dll"; then
+      echo "error: $copy has a different ws2_o.dll; it was not touched." >&2
+      return 1
+    fi
+    if [ -e "$copy/lib/wine/x86_64-unix/ws2_o.so" ] || [ -L "$copy/lib/wine/x86_64-unix/ws2_o.so" ]; then
+      [ -L "$copy/lib/wine/x86_64-unix/ws2_o.so" ] && [ "$(readlink "$copy/lib/wine/x86_64-unix/ws2_o.so")" = ws2_32.so ] || {
+        echo "error: $copy has a different ws2_o.so; it was not touched." >&2
+        return 1
+      }
+    fi
+  done < <(np_runner_copies "$RUNNER")
+}
+copies_follow() {
+  local rc=0
+  np_copies_follow "$RUNNER" lib/wine/x86_64-windows/ws2_o.dll "$EXPECTED" || rc=1
+  np_copies_follow "$RUNNER" lib/wine/x86_64-unix/ws2_o.so link:ws2_32.so || rc=1
+  return "$rc"
 }
 
 status() {
@@ -210,6 +246,7 @@ case "$MODE" in
       exit 1
     }
     drop_owner_and_maybe_aliases
+    copies_follow || true
     echo "restored the prefix's ws2_32.dll and removed the Forza-only override"
     echo restored
     exit 0 ;;
@@ -243,12 +280,14 @@ if [ -f "$P_ALIAS" ] && ! is_alias "$P_ALIAS" && [ -f "$P_KEPT" ]; then
   echo "error: both a different ws2_o.dll and a kept original exist in system32." >&2
   exit 1
 fi
+copies_fit || exit 1
 
 made_dll=0
 made_so=0
 if [ ! -e "$R_ALIAS" ]; then cp -p "$EXPECTED" "$R_ALIAS"; made_dll=1; fi
 if [ ! -e "$U_ALIAS" ] && [ ! -L "$U_ALIAS" ]; then ln -s ws2_32.so "$U_ALIAS"; made_so=1; fi
 add_owner "$made_dll" "$made_so"
+copies_follow || { echo "error: the runner has the aliases, but a copy of it could not get them" >&2; exit 1; }
 
 if [ -f "$P_ALIAS" ] && ! is_alias "$P_ALIAS"; then mv -f "$P_ALIAS" "$P_KEPT"; fi
 cp -p "$EXPECTED" "$P_ALIAS.mgf-new"

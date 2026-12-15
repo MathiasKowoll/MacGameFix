@@ -17,7 +17,12 @@
 //                 them out of one. The Video codecs row too (2026-12-07, the user's decision, as
 //                 CXPatcher and MacGameVideoFix put their codecs in for every game): it only adds
 //                 decoders CrossOver's GStreamer lacks, and where both have one (VP9) CrossOver's
-//                 own VideoToolbox decoder, vtdec_hw, ranks above the row's vp9dec.
+//                 own VideoToolbox decoder, vtdec_hw, ranks above the row's vp9dec. And the
+//                 Audio at any output rate row (2026-12-15, the user's decision): CodeWeavers'
+//                 winecoreaudio.so makes a game crackle at an output that does not run at
+//                 48 kHz, and nobody can say which game opens two streams; with an output and
+//                 streams at 48 kHz both files give the same periods. Its tools are the 41428
+//                 ones alone.
 //   ahead         a game fix laid down before its game (GameFixesAhead, NotProtonPlugins.swift):
 //                 the rows it uses, the Game fix row, a row the fix brings with it (Engine fixes
 //                 for Rayman Legends Retold and Phantom Blade Zero) or a row of the game's own
@@ -46,6 +51,10 @@
 // through the same journal and the same record, so the two never disagree about a game.
 // Removing the plugin gives each game's launch options back as they were, through its journal.
 // Options that start with a program rather than variables are not touched, and that is noted.
+// MacGameFix's own play scripts are the exception (the user, 2026-12-15): F1 25's and EA SPORTS
+// FC 27's fixes put theirs right before %command%, and a row goes in front of it as into any
+// game's options, the script kept where it is (steam-launch-options.pl --keep). Only the one
+// script of that game, at the path its installer writes, in the quotes it writes it in.
 //
 // The JSON has a schema version, and the app says in its Info.plist which one it reads
 // (MacGameFixRowsSchemaVersion), so another program can tell what this app understands without
@@ -62,7 +71,7 @@ enum RowsByGame {
     static let schema = 1
     static let controls = "NOTPROTON_MGF_CONTROLS"
     /// The rows every Steam game gets, where it runs on a tool the row is for.
-    static let everyGame = [controls, "NOTPROTON_OPUS_VP9"]
+    static let everyGame = [controls, "NOTPROTON_OPUS_VP9", "NOTPROTON_MGF_AUDIO_RATE"]
     /// Rows MacGameFix no longer writes, taken back out of the games they were switched on for:
     /// the controls' FEX row, whose variant the controls row brings itself now.
     static let retired = ["NOTPROTON_MGF_CONTROLS_FEX"]
@@ -83,6 +92,15 @@ enum RowsByGame {
         let id: String
         let why: String
     }
+
+    /// The play script a game's fix of MacGameFix's puts right before %command%, by app id, under
+    /// MacGameFix's folder: install-f125-swofty.sh's and install-fc27-live-editor.sh's STORE.
+    static let playScripts = ["3059520": "swofty/f125-swofty-play.sh", "4080220": "fc27-live-editor/fc27-le-play.sh"]
+    static func playScript(_ appid: String) -> URL? { playScripts[appid].map { Paths.support.appendingPathComponent($0) } }
+    /// What a refusal for another program is recorded as. Until 2026-12-15 a game's own play
+    /// script was refused too, with the words of `refusedBefore`.
+    static let refused = "refused the launch options start with a program that is not ours"
+    static let refusedBefore = "refused the launch options start with a program"
 
     static var record: URL { Paths.support.appendingPathComponent("notproton-rows.applied") }
     static var journals: URL { Paths.support.appendingPathComponent("notproton-rows") }
@@ -143,12 +161,15 @@ enum RowsByGame {
     }
 
     /// What was done for each game and row: "<app id> <id> on" or "<app id> <id> refused <why>".
+    /// A refusal from before 2026-12-15 of a game with a play script of ours is left out, so the
+    /// row is tried once more: that script is what it refused. A new refusal has other words.
     static func done() -> [String: String] {
         let text = (try? String(contentsOf: record, encoding: .utf8)) ?? ""
         var out: [String: String] = [:]
         for line in text.split(separator: "\n") {
             let words = line.split(separator: " ", maxSplits: 2).map(String.init)
             guard words.count >= 3 else { continue }
+            if words[2] == refusedBefore && playScripts[words[0]] != nil { continue }
             out["\(words[0]) \(words[1])"] = words[2]
         }
         return out
@@ -234,11 +255,20 @@ enum RowsByGame {
         return Catalog.active().dir.appendingPathComponent("steam-launch-options.pl")
     }
 
+    /// Whether the writer knows --keep. The one of a catalog from before 2026-12-15 does not and
+    /// dies on it, and a catalog published later from a branch without it is newer than the one
+    /// this app carries, so it is the active one (the review of 2026-12-15).
+    static var keeps: Bool { (try? String(contentsOf: writer, encoding: .utf8))?.contains("'--keep'") == true }
+
     /// `create`: an entry is made for a game Steam's settings have none for (an ahead row's game,
     /// installed or not: Steam makes a game's entry only at its first start).
+    /// The game's play script of ours, where it has one, is kept before %command% (`playScripts`).
+    /// Not for status, which reads only the variables in front of any program, and not with a
+    /// writer that does not know --keep (`keeps`).
     static func options(_ mode: String, _ appid: String, _ id: String, create: Bool = false) -> (Int32, String) {
-        NotProtonPlugins.command("/usr/bin/perl", [writer.path, mode, appid, journal(appid, id).path] + (create ? ["--create"] : []) + ["\(id)=1"],
-                                 ["HOME": Paths.home.path])
+        let keep = mode == "status" || !keeps ? [] : playScript(appid).map { ["--keep", $0.path] } ?? []
+        return NotProtonPlugins.command("/usr/bin/perl", [writer.path, mode, appid, journal(appid, id).path] + keep + (create ? ["--create"] : []) + ["\(id)=1"],
+                                        ["HOME": Paths.home.path])
     }
 
     /// The rows whose plugin is installed and in place, by id.
@@ -254,9 +284,13 @@ enum RowsByGame {
         var done = Self.done()
         // A game fix laid down ahead is there by the script's word: its row is not a plugin of the list.
         // Its rows go in whether Steam has the game or not (2026-12-14); every other row waits for it.
+        // A game with a play script of ours waits for a writer that keeps it: without one its rows
+        // would be refused as starting with a program, and never tried again.
+        let keeps = keeps
         let todo = wanted().filter {
             (ready.contains($0.id) || $0.why == "ahead") && done["\($0.appid) \($0.id)"] == nil
                 && ($0.why == "ahead" || installed($0.appid)) && runsOn($0.appid, $0.id)
+                && (keeps || playScript($0.appid) == nil)
         }
         let recomps = onRecomps(done)
         guard !todo.isEmpty || !stale.isEmpty || !recomps.isEmpty, !NotProtonHost.open().contains("Steam") else { return [] }
@@ -298,9 +332,9 @@ enum RowsByGame {
                 done[key] = "on"
                 said.append("\(key): switched on (\(want.why))")
             } else if output.contains("start with a program") {
-                // The player's own: never touched, and not tried again.
-                done[key] = "refused the launch options start with a program"
-                said.append("\(key): not switched on, the game's launch options start with a program")
+                // The player's own, or another fix's: never touched, and not tried again.
+                done[key] = refused
+                said.append("\(key): not switched on, the game's launch options start with a program that is not ours")
             }
             // Anything else (a row that is not ahead, of a game Steam has not started yet, has no entry
             // to write into) is tried again at the next pass, without a word each time: the report
@@ -333,7 +367,7 @@ enum RowsByGame {
 
     /// One line for each wanted row, for --rows-by-game-report and the tests.
     static func report() -> String {
-        let ready = ready(), done = done(), map = PrefixRunner.toolMap()
+        let ready = ready(), done = done(), map = PrefixRunner.toolMap(), keeps = keeps
         // A recomp's rows are its own three: the others are not named for it, unless one is still
         // switched on there, to be given back.
         let lines = wanted().filter {
@@ -348,6 +382,7 @@ enum RowsByGame {
             else if !ready.contains(want.id) && want.why != "ahead" { state = "waits for its plugin" }
             else if want.why != "ahead" && !installed(want.appid) { state = "the game is not installed" }
             else if !runsOn(want.appid, want.id) { state = "the game does not run on a NotProton tool the row is for" }
+            else if !keeps && playScript(want.appid) != nil { state = "waits for a catalog of fixes that keeps the game's play script" }
             else { state = "to switch on while Steam is closed" }
             return "\(key) (\(want.why)): \(state)"
         }
@@ -361,7 +396,7 @@ enum RowsByGame {
 /// catalog's steam-launch-options.pl ("vars"), which only reads.
 enum LaunchRows {
     /// The rows NotProton switches on for every game by itself, which say nothing of a choice.
-    static let everyGame: Set<String> = ["DualSense controllers", "Video codecs", "Engine fixes"]
+    static let everyGame: Set<String> = ["DualSense controllers", "Video codecs", "Audio at any output rate", "Engine fixes"]
 
     /// App id to the names of MacGameFix's rows that are on for it, in the order they stand.
     static func on(_ appids: [String]) -> [String: [String]] {

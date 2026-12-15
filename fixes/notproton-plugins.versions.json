@@ -7,6 +7,10 @@
     "digest": "bdfe51254d431cc427c97635fb06152d07ca30a371486f177906964589161fc0",
     "version": "1.0.0"
   },
+  "NOTPROTON_MGF_AUDIO_RATE@any": {
+    "digest": "1630d4a5852c9a271fe0bbdfe394c55288ac2cf0b112bce5025649fbb0c5505d",
+    "version": "1.0.0"
+  },
   "NOTPROTON_MGF_CONTROLS@any": {
     "digest": "1db81d47e0039e0b881fb1489f65b7860190fc75e96f4202778d497c284b816c",
     "version": "1.0.2"
