@@ -103,7 +103,7 @@
 # MGVF-SCOPE: prefix
 # MGVF-INSTRUCTIONS: pbz-instructions.md
 # MGVF-GAME: Phantom Blade Zero | PBZ.exe | platform/steam
-# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start; not on NotProton's 41428 runner, where the game fell over twice while compiling with it and played without it (2026-12-12). On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. There, by NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1), a DLL also keeps Wine's rescan of the raw input devices, which the game's own calls set off in its game thread about every two seconds, on a thread of its own; whether play as a whole is smoother was not measured. Under NotProton the runtime and the decoder go in by a row of the game's own, which NotProton applies at each start and which is laid down before Steam has the game; not played that way yet.
+# MGVF-WHY: Never opens a window under Rosetta: its Denuvo checks the CPU for instructions Rosetta does not have. The Rosetta improvement's ntdll shows them to this executable alone, it loads Microsoft's Visual C++ runtime first, and an H.264 decoder that offers NV12 brings back the black menu video. In NotProton it also turns on a pipeline cache, so the shaders Metal's own cache has no room for are not compiled again at every start; not on NotProton's 41428 runner unless the plugin supports classic-only caching on Rosetta. On NotProton's 41303 runner on Rosetta the improvement is not needed: the fix switches on the shared Engine fixes row for the game (NOTPROTON_MGF_ENGINE=1), whose library shows the protection that CPU, on NotProton's own ntdll; played that way on 2026-11-25. There, by NotProton's Game fix row (NOTPROTON_MGF_GAME_FIX=1), a DLL also keeps Wine's rescan of the raw input devices, which the game's own calls set off in its game thread about every two seconds, on a thread of its own; whether play as a whole is smoother was not measured. Under NotProton the runtime and the decoder go in by a row of the game's own, which NotProton applies at each start and which is laid down before Steam has the game; not played that way yet.
 # MGVF-LOG: rawinput-fix.log
 # MGVF-WAYS: folder plugin
 #
@@ -179,9 +179,8 @@ CACHE_CONF="$PLUGINS/rosetta-pipeline-cache.conf"
 CACHE_LIVE="$PLUGINS/notproton-rosetta-pipeline-cache.dylib"
 APPID=4115450
 JOURNAL="$PFX/.mgf-pbz-launch-options.json"
-# The same code built before MacGameFix signed it: the experiment's own build and the
-# copy its install script signed ad hoc. Either is replaced by the signed one.
-CACHE_EARLIER="389defc20850ff9fdc43cfc87b804f15c5243ef738202de559717bdd3229f1d6 0d19abb364a827508b695300bcb85ceafadcf916f210a4a9b9c662366c48b9a2"
+# Earlier copies we can upgrade: the signed 2.1.0 library and the two original ad-hoc builds.
+CACHE_EARLIER="3747e2b589eb4e41b980b127372ff2d496dd84a46200a96d4bbc6afb3c33d937 389defc20850ff9fdc43cfc87b804f15c5243ef738202de559717bdd3229f1d6 0d19abb364a827508b695300bcb85ceafadcf916f210a4a9b9c662366c48b9a2"
 NOTPROTON=0
 if [ -n "$PFX" ] && { [ -f "$(dirname "$PFX")/notproton-build" ] || [ "$AHEAD" = 1 ]; } && [ -d "$NP_SUPPORT" ]; then NOTPROTON=1; fi
 
@@ -251,8 +250,10 @@ pbz_rows_setup() {
 # D3DMetal 4.0b4, Rosetta side, the game fell over twice while compiling with it: Metal's compiler
 # faulted in libdispatch, then D3DMetal in CreatePipelineState, and a nested exception ended it. With
 # its switch off in NotProton it compiled and played for 8 minutes (2026-12-12, M4 Max, macOS 26B131).
-# There it is not switched on, and an install takes out a switch an earlier one put in.
+# Keep #371's fallback for older payloads and unconfirmed runners. Only the rebuilt
+# plugin understands MGF_PBZ_CLASSIC_ONLY. Check the shipped library before opting in.
 CACHE_HERE=1
+CACHE_CLASSIC=0
 if [ "$NOTPROTON" = 1 ]; then
   . "$HERE/notproton-plugins.sh"
   . "$HERE/np-prefix-build.sh"
@@ -267,7 +268,15 @@ if [ "$NOTPROTON" = 1 ]; then
     # notproton-build: the runner's build, then what it runs on ("... - Rosetta" or "... - FEX").
     { IFS= read -r pbz_build || true; IFS= read -r pbz_side || true; } < <(np_prefix_build "$PFX" || true)
   fi
-  case "$pbz_build" in 27.0.0.41428|27.0.0.41428-fex) CACHE_HERE=0 ;; esac
+  case "$pbz_build" in 27.0.0.41428|27.0.0.41428-fex)
+    CACHE_HERE=0
+    case "$pbz_side" in *Rosetta*)
+      if [ -f "$CACHE_LIB" ] && LC_ALL=C /usr/bin/grep -aqF MGF_PBZ_CLASSIC_ONLY "$CACHE_LIB"; then
+        CACHE_HERE=1
+        CACHE_CLASSIC=1
+      fi ;;
+    esac ;;
+  esac
   case "$pbz_build" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex)
     case "$pbz_side" in *Rosetta*)
       # Without the plugin host the row's library loads and arms nothing, and nothing else on this runner
@@ -400,11 +409,23 @@ cache_lib_ours() {
 }
 # A descriptor for the plugin's id, ours or one the user wrote, and a library for it.
 cache_plugin_ok() { [ -f "$CACHE_CONF" ] && /usr/bin/grep -qx "\[$CACHE_ID\]" "$CACHE_CONF" && cache_lib_ours; }
-cache_options() { /usr/bin/perl "$OPTIONS" "$1" "$APPID" "$JOURNAL" "$CACHE_ID=1"; }
-cache_on() { cache_plugin_ok && cache_options status >/dev/null 2>&1; }
+cache_options() {
+  local mode="$1"
+  set -- "$CACHE_ID=1"
+  [ "$CACHE_CLASSIC" = 0 ] || set -- "$@" MGF_PBZ_CLASSIC_ONLY=1
+  /usr/bin/perl "$OPTIONS" "$mode" "$APPID" "$JOURNAL" "$@"
+}
+# Returning to 41303 should drop only the options we put in.
+cache_changed_runner() {
+  [ "$CACHE_CLASSIC" = 0 ] && [ -f "$JOURNAL" ] && /usr/bin/grep -q '"MGF_PBZ_CLASSIC_ONLY"' "$JOURNAL"
+}
+cache_on() {
+  cache_plugin_ok && ! cache_changed_runner && cache_options status >/dev/null 2>&1 || return 1
+  [ "$CACHE_CLASSIC" = 0 ] || cmp -s "$CACHE_LIVE" "$CACHE_LIB"
+}
 # The plugin can serve other games too: only PBZ's switch says the fix is partly here.
-cache_any() { cache_options status >/dev/null 2>&1; }
-# The cache as this runner wants it: on, or on 41428 not on by an install of ours (CACHE_HERE). Only a
+cache_any() { /usr/bin/perl "$OPTIONS" status "$APPID" "$JOURNAL" "$CACHE_ID=1" >/dev/null 2>&1; }
+# If this runner cannot use the cache, check only for switches we installed. Only a
 # switch the journal says an install put in counts: one the person switched on in NotProton, or that
 # was there before an install, is theirs, and an install could not take it out (steam-launch-options.pl
 # restores from its journal alone).
@@ -475,7 +496,9 @@ cache_install() {
     return 0
   fi
   cache_lay || return 1
-  cache_options install >/dev/null
+  if cache_changed_runner; then cache_options restore >/dev/null || return 1; fi
+  cache_options install >/dev/null || return 1
+  [ "$CACHE_CLASSIC" = 0 ] || echo "  pipeline cache: classic only (Metal 4 archives disabled)"
   echo "  pipeline cache: plugin in NotProton's plugins folder, $CACHE_ID=1 in PBZ's launch options"
 }
 
@@ -605,9 +628,8 @@ pbz_preflight() {
   if [ "$NOTPROTON" = 1 ]; then
     [ -f "$CACHE_LIB" ] && [ -f "$OPTIONS" ] || { echo "error: the pipeline cache's files are not beside this script" >&2; return 1; }
     cache_options preflight >/dev/null || return 1
-    # On 41428 the install takes an earlier install's switch out (cache_install), an edit the
-    # preflight above, which asks about putting it in, does not see.
-    if [ "$CACHE_HERE" = 0 ] && cache_ours_on && np_steam_running; then
+    # Preflight checks additions. A runner change can also remove earlier options.
+    if { { [ "$CACHE_HERE" = 0 ] && cache_ours_on; } || cache_changed_runner; } && np_steam_running; then
       echo "error: Quit Steam first: on this runner the pipeline cache's switch comes out of the game's launch options, which Steam rewrites when it quits. Nothing was changed." >&2
       return 1
     fi

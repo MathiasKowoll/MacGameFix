@@ -470,6 +470,34 @@ npbzr > "$W/pbzrows.install.log" 2>&1 && [ "$(npstr)" = installed ] \
 rm -f "$nplug/mgf-shared.conf"
 [ "$(npstr)" = half ] && say ok "pbz in NotProton on 41303 Rosetta: the shared row missing is half" || say FAIL "pbz rows: missing row ($(npstr))"
 npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] && say ok "pbz in NotProton on 41303 Rosetta: installing again puts it back" || say FAIL "pbz rows: repair ($(npstr))"
+# A 41428 Rosetta runner may opt in only with a plugin that understands classic-only.
+# This fixture checks launch options without loading a library or needing a signed rebuild.
+npbzr --restore > /dev/null 2>&1 || say FAIL "pbz: restore before classic-only fixture"
+npbuild="$npc/compatdata/4115450/notproton-build"
+nplib=notproton-rosetta-pipeline-cache.dylib
+printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - Rosetta\n' > "$npbuild"
+printf 'old plugin\n' > "$npc/fixes/$nplib"
+npbzr > "$W/pbzold.log" 2>&1 && [ "$(npstr)" = installed ] && ! /usr/bin/grep -q PIPELINE_CACHE "$nvdf" \
+  && say ok "pbz 41428 Rosetta: old payload keeps the cache off" || say FAIL "pbz 41428: old payload"
+printf 'fixture\000MGF_PBZ_CLASSIC_ONLY\000' > "$npc/fixes/$nplib"
+printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - FEX\n' > "$npbuild"
+npbzr > /dev/null 2>&1 && ! /usr/bin/grep -q PIPELINE_CACHE "$nvdf" \
+  && say ok "pbz 41428 FEX: rebuilt payload stays off" || say FAIL "pbz 41428 FEX: cache"
+printf '27.0.0.41428\nCrossOver 2026 12 11 - Rosetta\n' > "$npbuild"
+[ "$(npstr)" = half ] && npbzr > "$W/pbzclassic.log" 2>&1 && [ "$(npstr)" = installed ] \
+  && /usr/bin/grep -qF 'MGF_PBZ_CLASSIC_ONLY=1 ' "$nvdf" && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
+  && cmp -s "$npc/fixes/$nplib" "$nplug/$nplib" \
+  && say ok "pbz 41428 Rosetta: rebuilt payload turns on classic only" || say FAIL "pbz 41428: classic only"
+printf '27.0.0.41428-fex\nCrossOver 2026 12 11-ARM64 - Rosetta\n' > "$npbuild"
+[ "$(npstr)" = installed ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] \
+  && say ok "pbz 41428-fex on Rosetta: same classic-only mode" || say FAIL "pbz 41428 Rosetta: reinstall"
+printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$npbuild"
+[ "$(npstr)" = half ] && npbzr > /dev/null 2>&1 && [ "$(npstr)" = installed ] \
+  && ! /usr/bin/grep -q 'MGF_PBZ_CLASSIC_ONLY' "$nvdf" && /usr/bin/grep -qF 'NOTPROTON_ROSETTA_PIPELINE_CACHE=1 ' "$nvdf" \
+  && npbzr --restore > /dev/null 2>&1 && [ "$(cat "$nvdf")" = "$nvdf0" ] \
+  && say ok "pbz: 41303 gets full caching back and restore keeps user options" || say FAIL "pbz: return to 41303"
+cp "$FIX/$nplib" "$npc/fixes/$nplib"
+npbzr > /dev/null 2>&1 || say FAIL "pbz: reinstall after classic-only fixture"
 # No release of NotProton has the plugin host yet (1.2.9): without it the row's library
 # arms nothing, so the fix is not complete and says so, rather than reading installed.
 nphost="$nhome/Library/Application Support/notproton/plugin-host.dylib"; mv "$nphost" "$nphost.away"
