@@ -1846,7 +1846,7 @@ check 'has "$M" "needs you | Needs you: Fake Hand Word… | Its fix needs instal
 check '! has "$(agent)" "Fake Hand Word" && has "$(menu)" "Needs you: Fake Hand Word…"' "it is said once, and the menu keeps saying it"
 check 'has "$(menu)" "look now | on" && has "$(handset "[]"; menu)" "look now | off"' "Look at the Games Now is there for a fix installed by hand alone, with no game kept"
 handset "[{\"name\":\"Fake Hand Word\",\"folder\":\"$HW\"}]"
-check '[ "$("$BIN" --games-rows --review 2>&1 | grep "^review |")" = "review | Only the games that need you (1) | on | Fake Hand Word" ]' "opened from Needs you, the window lists that game alone, with the toggle on"
+check '[ "$("$BIN" --games-rows --review 2>&1 | grep "^review |")" = "review | Needs you (1) | on | Fake Hand Word" ]' "opened from Needs you, the window lists that game alone, with the toggle on"
 # Its folder gone (the game uninstalled, or its disk away): the menu leaves it out, and says it
 # again, with no second notification, once the folder is back.
 mv "$HW" "$HW.away"

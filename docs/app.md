@@ -131,7 +131,7 @@ cannot be done here.
   typed, under the filter chosen. The rows and the count under the table follow
   it. With no row left, the list says why and offers *Show All Games*, which
   sets the filter back to All (All fixes when every game here plays without its
-  fix), clears the search and turns *Only the games that need you* off. It shows
+  fix), clears the search and turns *Needs you* off. It shows
   only when that brings a game back.
 - **The sentence beside Scan** says how the fixes go in: without the Game fixes
   entry, "Install Game fixes, in Improvements, and most fixes go in by
@@ -537,7 +537,7 @@ but not while an installer holds the install lock. When it goes from in place
 to "broken" or an older build it posts one notification, titled with the game:
 "Its fix needs installing again: <the installer's reason>." The menu bar then
 has *Needs you: <game>…*, which opens the window on the games that need you
-(`--review`; the toggle *Only the games that need you*, which goes off by itself
+(`--review`; the toggle *Needs you*, which goes off by itself
 once no game is left to review), until the agent sees it in place again. The line
 is left out while the game's folder is not there, and *Look at the Games Now*
 works for such a fix even with no game kept. *Remove Fix…*,

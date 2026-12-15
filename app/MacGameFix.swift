@@ -375,7 +375,7 @@ final class Model: ObservableObject {
         guard let line = lines.first(where: { $0.key == hit.key }), line.needsUser else { return false }
         return !(line.byHand && hit.state == .installed)
     }
-    /// Only the games that need you stays on while one is left, and goes off by itself after the last
+    /// Needs you stays on while one is left, and goes off by itself after the last
     /// (a fix installed by hand that is in place again, a kept game the agent put back): the list is
     /// never left empty with no toggle to turn it off. Until 2026-12-09 nothing turned it off but the
     /// toggle, which goes with the last game.
@@ -3154,7 +3154,7 @@ struct GamesView: View {
         var id: String { hit?.id ?? "fix|" + game.name }
     }
 
-    /// The rows the filter shows (GameRowWords.shows), with Only the games that need you, those the
+    /// The rows the filter shows (GameRowWords.shows), with Needs you, those the
     /// agent needs the user for, and with a search, those whose name has it. The count, the rows and
     /// the selection follow this one rule, so nothing acts on a game the search hides.
     private func shows(_ hit: Hit) -> Bool {
@@ -3172,7 +3172,7 @@ struct GamesView: View {
         tabHits.contains { GameRowWords.shows($0, crossOver: scope == .crossOver, filter: .all) } ? .all : .allFixes
     }
 
-    /// Whether a filter, Only the games that need you or a search hides a game of this tab: then an
+    /// Whether a filter, Needs you or a search hides a game of this tab: then an
     /// empty list offers Show All Games, which always brings one back.
     private var narrowed: Bool {
         !tabHits.isEmpty && (filter != allFilter || model.onlyReview || searching)
@@ -3180,7 +3180,7 @@ struct GamesView: View {
 
     private var searching: Bool { !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    /// Why the list is empty, in a line (2.1.1: a search, Only the games that need you, or the filter).
+    /// Why the list is empty, in a line (2.1.1: a search, Needs you, or the filter).
     private var emptyLine: String {
         if model.busy { return "Looking…" }
         if scope == .crossOver && !model.hits.contains(where: \.crossOver) {
@@ -3345,8 +3345,9 @@ struct GamesView: View {
                     }
                 }
                 if !model.toReview.isEmpty || model.onlyReview {
-                    Toggle("Only the games that need you (\(model.toReview.count))", isOn: $model.onlyReview)
+                    Toggle("Needs you (\(model.toReview.count))", isOn: $model.onlyReview)
                         .font(.appCallout)
+                        .help("Shows only the games that need you: a kept fix that failed, or a fix installed by hand that needs installing again.")
                 }
                 Spacer()
                 // In Games the count is under the table: with the search this line would need about
@@ -6031,7 +6032,7 @@ enum Entry {
                     let lines = KeptLine.all(settings: settings, state: state) + KeptLine.byHand(settings: settings, state: state)
                     let left = Model.toReview(lines, hits: hits)
                     let on = Model.reviewStays(true, toReview: left)
-                    print("review | " + (left.isEmpty ? "no toggle" : "Only the games that need you (\(left.count))")
+                    print("review | " + (left.isEmpty ? "no toggle" : "Needs you (\(left.count))")
                           + " | " + (on ? "on | " + hits.filter { Model.needsReview($0, lines) }.map(\.game.name).joined(separator: ", ") : "off"))
                 }
                 return 0
