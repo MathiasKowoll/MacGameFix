@@ -521,16 +521,17 @@ final class Model: ObservableObject {
         let entry = plugins?.first { $0.id == GameFixesAhead.id }?.state
         let everyGame = id == GameFixesAhead.id || (entry != .inPlace && entry != .behind)
         Task {
-            let (said, refused, shown) = await Task.detached { () -> (said: [String], refused: Bool, shown: [String]) in
+            let (refused, shown, entry) = await Task.detached { () -> (refused: Bool, shown: [String], entry: [String]) in
                 let (said, refused) = remove && id != nil ? NotProtonPlugins.remove(id!) : NotProtonPlugins.install(only: id)
-                return (said, refused, RowsByGame.summary(said))
+                return (refused, PluginsOutcome.section(said, refused: refused, remove: remove), PluginsOutcome.entry(said))
             }.value
-            // Under the list, one sentence for each row and outcome (RowsByGame.summary); the
-            // activity log keeps every game's line, for a report.
-            pluginsLine = shown.isEmpty ? "Nothing to do." : shown.joined(separator: "\n")
+            // Under the list, a refusal or what failed, which the person has to act on; else one
+            // line that says the rest is in Settings › Log, which has the sentences for the rows
+            // first, then every line said, each game's too, for a report (PluginsOutcome).
+            pluginsLine = shown.joined(separator: "\n")
             let name = id.map { id in plugins?.first { $0.id == id }?.label ?? id }
             WindowLog.shared.note("NotProton plugins — " + (name.map { (remove ? "remove " : "install ") + $0 } ?? "install all"),
-                                  said.isEmpty ? "Nothing to do." : said.joined(separator: "\n"))
+                                  entry.joined(separator: "\n"))
             plugins = await Task.detached { NotProtonPlugins.states() }.value
             pluginVersions = await Task.detached { NotProtonPlugins.versions() }.value
             writePadOnce()
@@ -2912,7 +2913,8 @@ struct PluginsBanner: View {
                     .disabled(model.busy)
                     .help("Puts every plugin into NotProton. Quit Steam and NotProton first.")
             }
-            // What the install said when it could not go ahead: Steam open, or a NotProton too old.
+            // What the install said when it could not go ahead (Steam open, or a NotProton too old)
+            // or what failed; else one line that says the rest is in Settings › Log.
             if !model.pluginsLine.isEmpty {
                 Text(model.pluginsLine).font(.appNote).foregroundStyle(.secondary)
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
@@ -5885,12 +5887,25 @@ enum Entry {
             exit(refused ? 1 : 0)
         }
         if args.contains("--plugins-summary") {
-            // What the window shows under the plugins list after an install or a removal
-            // (RowsByGame.summary), for the tests: the lines --plugins-install or --plugins-remove
-            // print, on standard input.
+            // The sentences for the rows (RowsByGame.summary), for the tests: the lines
+            // --plugins-install or --plugins-remove print, on standard input.
             var lines: [String] = []
             while let line = readLine(strippingNewline: true) { lines.append(line) }
             RowsByGame.summary(lines).forEach { print($0) }
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--plugins-outcome") {
+            guard i + 2 < args.count, ["install", "remove"].contains(args[i + 1]), ["done", "refused"].contains(args[i + 2]) else {
+                FileHandle.standardError.write(Data("usage: --plugins-outcome <install|remove> <done|refused>\n".utf8))
+                exit(2)
+            }
+            // What the window shows under the plugins list after an install or a removal, then,
+            // after a line "--", what its Log keeps (PluginsOutcome), for the tests: the lines
+            // --plugins-install or --plugins-remove print, on standard input.
+            var lines: [String] = []
+            while let line = readLine(strippingNewline: true) { lines.append(line) }
+            let section = PluginsOutcome.section(lines, refused: args[i + 2] == "refused", remove: args[i + 1] == "remove")
+            (section + ["--"] + PluginsOutcome.entry(lines)).forEach { print($0) }
             exit(0)
         }
         if args.contains("--rows-by-game") || args.contains("--rows-by-game-report") {

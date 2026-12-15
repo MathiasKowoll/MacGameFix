@@ -929,6 +929,59 @@ enum NotProtonPlugins {
     }
 }
 
+/// What an install or a removal of the NotProton plugins leaves under the plugins list, and what
+/// the window's Log keeps of it. The list's states and versions already say how it went, so an
+/// install or removal that went through leaves one line, which says where the rest is (the user,
+/// 2026-12-15: what was done belongs in Settings › Log). A refusal, and what failed, stay under
+/// the list, because the person has to do something about them.
+enum PluginsOutcome {
+    /// Where the window lists what it did: Settings, its "Log" section.
+    static let log = "Settings › Log"
+
+    /// The lines under the plugins list. Nothing said is "Nothing to do."; a refusal is said as
+    /// it is; else what failed, as RowsByGame.summary says it, then where the rest is.
+    static func section(_ said: [String], refused: Bool, remove: Bool) -> [String] {
+        guard !said.isEmpty else { return ["Nothing to do."] }
+        if refused { return RowsByGame.summary(said) }
+        let failures = said.filter(failed)
+        guard !failures.isEmpty else { return ["\(remove ? "Removed" : "Installed"). What was done is in \(log)."] }
+        return RowsByGame.summary(failures) + (failures.count < said.count ? ["What else was done is in \(log)."] : [])
+    }
+
+    /// The Log's lines: the sentences for the rows first (RowsByGame.summary), then the plugins'
+    /// own lines, then each game's line, so a report still names every game.
+    static func entry(_ said: [String]) -> [String] {
+        guard !said.isEmpty else { return ["Nothing to do."] }
+        let games = said.filter { RowsByGame.parse($0) != nil }
+        return RowsByGame.summary(games) + said.filter { RowsByGame.parse($0) == nil } + games
+    }
+
+    /// Whether a line of an install or a removal that went through says something failed. A
+    /// line not known to say that something was done counts as failed, so a new error shows.
+    /// A game whose launch options start with a program is not one: its options are the
+    /// player's own, MacGameFix does not try that game again (RowsByGame.pass notes it as
+    /// refused), and the Games tab says how each row stands, so there is nothing to do here.
+    static func failed(_ line: String) -> Bool {
+        if let (_, _, kind) = RowsByGame.parse(line) {
+            if case .notBack = kind { return true }
+            return false
+        }
+        // The catalog's scripts: their own words, an error said as "error:" or "Why:".
+        for label in [EveryGameRows.label, GameFixesAhead.label] where line.hasPrefix(label + ": ") {
+            let rest = line.dropFirst(label.count + 2)
+            return rest.hasPrefix("error:") || rest.hasPrefix("Why:") || rest == "its installer failed"
+        }
+        // Taken out where it cannot work, or left out after it was deleted in NotProton: the
+        // list's state says so.
+        if line.contains(" row: taken out, ") { return false }
+        let done = [" row: written", " row: removed", " library: put in place", " library: removed",
+                    " decoders: put in place", " decoders: removed", " variant: its file put in place",
+                    " variant: written", " variant: removed",
+                    " row: deleted from NotProton's plugins, left out until it is installed again"]
+        return !done.contains { line.hasSuffix($0) }
+    }
+}
+
 
 /// "Engine fixes", the row MacGameFix keeps on every game's page for a game no fix knows (one
 /// with Denuvo needs it to start), and the library it loads. Every game's installer writes that
@@ -974,7 +1027,9 @@ enum EveryGameRows {
         if lines.isEmpty {
             return code != 0 ? ["\(label): its installer failed"] : arguments.isEmpty ? [] : ["\(label): removed"]
         }
-        return lines.map { "\(label): \($0)" }
+        // A failure that said no error of its own is named, so the plugins section shows it (PluginsOutcome).
+        let unsaid = code != 0 && !lines.contains { $0.hasPrefix("error:") || $0.hasPrefix("Why:") }
+        return lines.map { "\(label): \($0)" } + (unsaid ? ["\(label): its installer failed"] : [])
     }
 }
 
@@ -1054,7 +1109,9 @@ enum GameFixesAhead {
         if lines.isEmpty {
             return code != 0 ? ["\(label): its installer failed"] : arguments.isEmpty ? [] : ["\(label): removed"]
         }
-        return lines.map { "\(label): \($0)" }
+        // A failure that said no error of its own is named, so the plugins section shows it (PluginsOutcome).
+        let unsaid = code != 0 && !lines.contains { $0.hasPrefix("error:") || $0.hasPrefix("Why:") }
+        return lines.map { "\(label): \($0)" } + (unsaid ? ["\(label): its installer failed"] : [])
     }
 }
 
