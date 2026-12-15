@@ -1696,6 +1696,7 @@ check 'has "$(grow "Fake Row")" "| Turn Keep on to have it installed. |"' "with 
 # Remove Fix… takes a fix that goes in by itself out and turns its Keep off; Install Now puts it
 # back now (the user, 2026-12-13: Games had no way to take PBZ's fix out).
 check 'has "$(grow "Fake Row")" "| menu Install Now |" && ! has "$(grow "Fake Row")" "menu Remove Fix"' "out, with its Keep turned off: Install Now in the menu, and nothing to remove"
+check '[ "$(gmenu "Fake Row")" = "row menu | Fake Row | Install Now | It Works… (greyed) | Works Without the Fix…" ]' "and its ⋯ menu, which its right click shares, has Install Now first, from the same list"
 echo plugin > "$GR/row.marker"
 check 'has "$(grow "Fake Row")" "Fake Row | Installed | After a game update it is not put back. |"' "installed with its Keep turned off, the row says an update is not followed"
 check 'has "$(grow "Fake Row")" "| menu Remove Fix… |" && ! has "$(grow "Fake Row")" "menu Install Now"' "in place, with its Keep turned off: Remove Fix… in the menu, and no Install Now"
@@ -1726,6 +1727,12 @@ check '[ "$(sask hand installed install steam-closed game-running -)" = "gameRun
 check '[ "$(sask hand installed remove steam-closed game-running -)" = "gameRunning | OK | Quit it, then Steam, and remove the fix again." ]' "and from Remove Fix… it says to remove it again, not to install"
 check '[ "$(sask hand installed remove steam-open no-game -)" = "quitOrCancel | Quit Steam and Remove | Cancel" ]' "removing it with Steam open quits Steam first"
 check '[ "$(sask auto absent install steam-open no-game -)" = "three | Quit Steam and Install | Install with Steam Open | Cancel" ] && [ "$(sask auto absent install steam-open game-running -)" = "runningInstall | Install | Cancel" ]' "a fix that goes in by itself keeps its three answers"
+# A game with a Steam Play prefix has the prefix's item in its ⋯ menu, before the reports. Only a
+# fix that needs a prefix reads it (Fake Row Prefix's), once its appmanifest names the game's appid.
+printf '"AppState"\n{\n\t"appid"\t\t"4848"\n\t"name"\t\t"Fake Row Prefix"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"Fake Row Prefix"\n\t"buildid"\t\t"1"\n}\n' > "$SUPPORT/Steam/steamapps/appmanifest_4848.acf"
+mkdir -p "$SUPPORT/Steam/steamapps/compatdata/4848/pfx"; touch "$SUPPORT/Steam/steamapps/compatdata/4848/pfx/user.reg"
+check 'has "$(gmenu "Fake Row Prefix")" "| Run a Program in This Game'"'"'s Prefix… | It Works…"' "a game with a Steam Play prefix has Run a Program in This Game's Prefix… in its ⋯ menu"
+rm -rf "$SUPPORT/Steam/steamapps/compatdata/4848" "$SUPPORT/Steam/steamapps/appmanifest_4848.acf"
 rm -rf "$GR" "$GH" "$GN" "$GP" "$AGENTPLIST" "$SUPPORT/Steam/steamapps/appmanifest_4646.acf"
 printf '{"kept":[],"updates":false}' > "$SUPPORT/MacGameFix/automatic.json"
 

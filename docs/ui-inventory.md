@@ -67,7 +67,7 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
 
 **Header** (`GamesView`, scope `.notProton`)
 - Title "NotProton".
-- Subtitle, one sentence since 2.1.1 (from eliamarinen's PR 354): "NotProton loads each game's fix from its plugins, so a file check or an update in Steam leaves it alone." Tooltip (`GameRowWords.headerHelp`): "Nothing goes into the game's folder. A few fixes also go into the game's prefix, one into a macOS game's app, and a fix that has no plugin yet goes beside the game. Goes into says where each one goes. Quit a game before changing its fix." Until 2.1.0 the whole text was the subtitle, with no tooltip. The CrossOver tab's subtitle is as it was.
+- Subtitle, one sentence since 2.1.1 (from eliamarinen's PR 354): "NotProton loads most fixes from its plugins, so a file check or an update in Steam leaves them alone." Tooltip (`GameRowWords.headerHelp`): "Most fixes put nothing into the game's folder. A few fixes also go into the game's prefix, one into a macOS game's app, and a fix that has no plugin yet goes beside the game. The Goes into column says where each one goes. Quit a game before changing its fix." Until 2.1.1 the whole text was the subtitle, with no tooltip. The CrossOver tab's subtitle is as it was.
 - At the right of the button row, a sentence in small text that says how the fixes go in (`GameRowWords.bar`; the user, 2026-12-09):
   - The Game fixes entry not installed: "Install Game fixes, in Improvements, and most fixes go in by themselves." in orange, with the link **"Open Improvements"**, which brings the Improvements tab forward (help "Game fixes is in Improvements › NotProton plugins.").
   - The entry installed and the agent off (Settings › Run from the menu bar): "Turn on Run from the menu bar, in Settings, and most fixes go in by themselves." in orange, with the link **"Open Settings"**, which brings the Settings tab forward (help "Run from the menu bar is in Settings.").
@@ -116,22 +116,22 @@ Wherever a quoted string is built from a value, `<…>` stands for that value.
   - It is already on when the window was opened from the menu bar's "<n> to review…" item or a "Needs you: <game>…" item (`--review`, MacGameFix.swift:56).
   - A game whose folder is gone has no row, so in practice the kept games here are the "Failed" ones, beside the fixes installed by hand that need installing again ("Compile again", "Needs a new Live Editor", "Update ready"). This is my inference from the code.
   - `--games-rows --review` adds a line for the tests: "review | Only the games that need you (<n>) | on | <the games listed>", or "review | no toggle | off" once none is left.
-- A count on the right: "<n> fix(es), <m> of their games here" under All fixes, otherwise "<shown> game(s)" (986-991). Both count only the games the search keeps.
+- A count: "<n> fix(es), <m> of their games here" under All fixes, otherwise "<shown> game(s)" (`GamesView.count`). Both count only the games the search keeps. In the CrossOver tab it is on the right of this line; in Games it is under the table, on the right, while the list has a row (2.1.1: with the search, this line would need about 797 pt under All fixes, and the window's least width leaves 688).
 
 **Empty state** (`GamesView.emptyLine`; 2.1.1, from eliamarinen's PR 354)
 - One of these lines, the first that holds:
   - "Looking…" while busy
   - in the CrossOver tab with no game played in CrossOver, the line above
   - "No supported game found yet." when no games were found
-  - with a search: "No game matches "<search>"." or, with a filter other than All or Only the games that need you on, "No game matches "<search>" under this filter."
+  - with a search: "No game matches "<search>" under this filter." with a filter other than All, "No game matches "<search>" among the games that need you." under All with Only the games that need you on, otherwise "No game matches "<search>"."
   - with Only the games that need you on: "No game needs you." under All, else "No game that needs you is under <filter>."
-  - "No game is fixed yet." under Fixed (until 2.1.0 followed by "Not fixed shows the supported games found.")
+  - "No game is fixed yet." under Fixed (until 2.1.1 followed by "Not fixed shows the supported games found.")
   - "No game here is missing its fix." under Not fixed
   - "No game here." otherwise
-- Below it, when a filter other than All, Only the games that need you or a search left the list empty, games were found and the app is not busy: the button **"Show All Games"**, which sets the filter to All, clears the search and turns Only the games that need you off. Tooltip: "Shows every game found: All, with no search and not only the games that need you." In both tabs.
+- Below it, when a filter, Only the games that need you or a search left the list empty, the tab has games found and the app is not busy: the button **"Show All Games"**, which sets the filter to All (All fixes when every game of the tab plays without its fix, which All does not list), clears the search and turns Only the games that need you off, so a game always comes back (`GamesView.allFilter`, `narrowed`). Tooltip: "Shows every game found in this tab, with no search and not only the games that need you." In both tabs. Only the games that need you is one switch for both tabs, so the button turns it off in the other tab too. A tab with no game of its own, such as the CrossOver tab with no game played in CrossOver, has no button.
 - Below that: "Supported: <every game name>".
 
-**Table columns** (1008-1043). The table allows several rows to be selected. Any row that is not blocked can be selected (2026-12-09), so the CrossOver tab's It Works…, Works Without the Fix…, Prefix and Diagnostics work for every game, and in Games a row that can be selected can report from its menus (below); from 2026-12-08 to 2026-12-09 only a fix installed from the window only could be, and clicking any other NotProton row did nothing. A row that is blocked can never be selected, except one waiting for a recipe (Core.swift `Hit.selectable`). Opening a tab lets go of the rows selected in the other tab.
+**Table columns** (1008-1043). The CrossOver tab's table allows several rows to be selected; Games keeps one at most since 2.1.1 (below). Any row that is not blocked can be selected (2026-12-09), so the CrossOver tab's It Works…, Works Without the Fix…, Prefix and Diagnostics work for every game, and in Games a row that can be selected can report from its menus (below); from 2026-12-08 to 2026-12-09 only a fix installed from the window only could be, and clicking any other NotProton row did nothing. A row that is blocked can never be selected, except one waiting for a recipe (Core.swift `Hit.selectable`). Opening a tab lets go of the rows selected in the other tab.
 
 | Column | Content | Tooltip |
 |---|---|---|
@@ -252,7 +252,7 @@ Ideal widths (2.1.1): Game 160, Requires 110, Status 150 (wider so its orange li
 - Prefix names (Core.swift:243-248): "Steam Play prefix (<appid>)" and "CrossOver bottle “<name>”". Two bottles with the same name get " (<parent>/<root>)" appended (1104-1108).
 
 **Each row's ⋯ menu, in Games** (`GameRowMenu`, `GameRowMenuButton`, `GameRowWords.rowItems`; 2.1.1, from eliamarinen's PR 354)
-- An `ellipsis.circle` button at the right of the state, in the Status cell, on every row that is a game found (not on "Not on this Mac" rows). It sits in a cell both tabs have so that the CrossOver tab gets no empty column, since an `if` between a Table's columns needs macOS 14.4. Accessibility label "More actions for <game>"; tooltip "More actions for <game>. A right click on the row opens the same menu."
+- An `ellipsis.circle` button at the right of the state, in the Status cell, on every row that is a game found (not on "Not on this Mac" rows). It sits in a cell both tabs have so that the CrossOver tab gets no empty column, since an `if` between a Table's columns needs macOS 14.4. Accessibility label "More actions for <game>"; tooltip "More actions for <game>. A right click on the row opens the same menu." Games keeps one selected row at most (a Cmd-click keeps the row clicked, Cmd-A or a Shift-click the first row of those it adds), so a right click always opens the menu of the row clicked; the CrossOver tab still allows several.
 - The row's context menu in Games shows the same menu, from the same view. The CrossOver tab's context menu is as it was: the prefix's items alone.
 - Its items, in this order, with a divider between the three groups; each is disabled while busy:
   - **"Remove Fix…"** for a fix installed from the window only with something of it in place, **"Install Again"**, **"Install Now"** and **"Remove Fix…"** for a fix that goes in by itself, each where it applies (below);
@@ -263,7 +263,7 @@ Ideal widths (2.1.1): Game 160, Requires 110, Status 150 (wider so its orange li
   - Works Without the Fix…'s tooltip: "For a game whose fix is not installed: saves its fix report and opens a new issue on GitHub that says the game works without the fix, with the game and the versions filled in. Remove the fix and play the moment it was for first."
   - Either then works as the buttons below do: `--status` first, the Save panel, then the form.
 - `--games-rows` prints the menu of each game after every row's line: "row menu | <game> | <item> | <item> …", with " (greyed)" after an item that cannot act on the row.
-- Until 2.1.0 Games had the reports, Prefix and FH6's Diagnostics under the table, for the one selected game, and its context menu had neither the reports nor Diagnostics.
+- Until 2.1.1 Games had the reports, Prefix and FH6's Diagnostics under the table, for the one selected game, and its context menu had neither the reports nor Diagnostics.
 
 **Under the table, in the CrossOver tab: It Works… and Works Without the Fix…** (1047-1064). Games has no such bar since 2.1.1: its rows' menus replace it.
 - On the left, in small grey text: "Played a game? Select it to report that its fix works, or that it works without it."

@@ -2837,7 +2837,7 @@ enum GameRowWords {
 
     /// An item of a row's menus in Games: its ⋯ menu, in the Status cell, and its context menu. Both
     /// are drawn from one list (GameRowMenu), which --games-rows prints (2.1.1, from eliamarinen's
-    /// PR 354). Until 2.1.0 the reports and FH6's diagnostics were under the table, for the one
+    /// PR 354). Until 2.1.1 the reports and FH6's diagnostics were under the table, for the one
     /// selected game.
     enum RowItem: Equatable {
         case removeByHand, installAgain, installNow, removeByItself, runInPrefix
@@ -2898,9 +2898,9 @@ enum GameRowWords {
     static func isFH6(_ game: Game) -> Bool { game.exe.lowercased() == "forzahorizon6.exe" }
 
     /// The tooltip of the sentence above the table in Games: what that one sentence leaves out.
-    static let headerHelp = "Nothing goes into the game's folder. A few fixes also go into the game's prefix, one into "
-        + "a macOS game's app, and a fix that has no plugin yet goes beside the game. Goes into says where each one "
-        + "goes. Quit a game before changing its fix."
+    static let headerHelp = "Most fixes put nothing into the game's folder. A few fixes also go into the game's prefix, "
+        + "one into a macOS game's app, and a fix that has no plugin yet goes beside the game. The Goes into column "
+        + "says where each one goes. Quit a game before changing its fix."
     /// The tooltips of Scan and Add Folder…, in Games and the CrossOver tab; Settings' Add Folder… has the second.
     static let scanHelp = "Looks through the game folders again and asks each fix's installer how it is."
     static let addFolderHelp = "Adds a folder where MacGameFix looks for games: a Steam library, its steamapps/common "
@@ -3163,10 +3163,19 @@ struct GamesView: View {
         return GameRowWords.shows(hit, crossOver: scope == .crossOver, filter: filter)
     }
 
-    /// Whether a filter, Only the games that need you or a search hides any game: then an empty list
-    /// offers Show All Games.
+    /// This tab's games found.
+    private var tabHits: [Hit] { model.hits.filter { $0.crossOver == (scope == .crossOver) } }
+
+    /// The filter Show All Games sets: All, or All fixes where every game of this tab plays without
+    /// its fix, which All does not list.
+    private var allFilter: GamesFilter {
+        tabHits.contains { GameRowWords.shows($0, crossOver: scope == .crossOver, filter: .all) } ? .all : .allFixes
+    }
+
+    /// Whether a filter, Only the games that need you or a search hides a game of this tab: then an
+    /// empty list offers Show All Games, which always brings one back.
     private var narrowed: Bool {
-        filter != .all || model.onlyReview || searching
+        !tabHits.isEmpty && (filter != allFilter || model.onlyReview || searching)
     }
 
     private var searching: Bool { !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -3182,7 +3191,8 @@ struct GamesView: View {
         if model.hits.isEmpty { return "No supported game found yet." }
         if searching {
             let words = search.trimmingCharacters(in: .whitespacesAndNewlines)
-            return "No game matches \"\(words)\"" + (filter != .all || model.onlyReview ? " under this filter." : ".")
+            if filter != .all { return "No game matches \"\(words)\" under this filter." }
+            return "No game matches \"\(words)\"" + (model.onlyReview ? " among the games that need you." : ".")
         }
         if model.onlyReview {
             return filter == .all ? "No game needs you." : "No game that needs you is under \(filter.rawValue)."
@@ -3195,6 +3205,16 @@ struct GamesView: View {
     }
 
     private var shownHits: [Hit] { model.hits.filter(shows) }
+
+    /// How many games, or fixes under All fixes, the list shows.
+    @ViewBuilder private var count: some View {
+        if filter == .allFixes {
+            Text("\(model.games.filter { GameRowWords.named($0.name, search) }.count) fix(es), \(Set(model.hits.filter(shows).map(\.game.name)).count) of their games here")
+                .font(.appNote).foregroundStyle(.secondary)
+        } else if !shownHits.isEmpty {
+            Text("\(shownHits.count) game(s)").font(.appNote).foregroundStyle(.secondary)
+        }
+    }
 
     /// A fix installed from the window only (Game.byHand).
     private func byHand(_ hit: Hit) -> Bool { hit.game.byHand != nil }
@@ -3222,11 +3242,22 @@ struct GamesView: View {
     /// selected (the user, 2026-12-09): whether a fix goes in from here is asked by apply(), not by
     /// the selection. Until then a NotProton game whose fix goes in by itself could not be selected,
     /// and the buttons under the table never worked for it.
+    /// Games keeps one selected row at most, one of those just added: a right click on a row of
+    /// several selected ones hands the context menu all of them, and it opens only for one, so its
+    /// menu and the row's ⋯ menu would not be the same (2.1.1).
     private var selection: Binding<Set<Hit.ID>> {
         Binding(get: { Set(model.hits.filter(\.selected).map(\.id)) },
                 set: { ids in
+                    var keep = ids
+                    if scope == .notProton && ids.count > 1 {
+                        let before = Set(model.hits.filter(\.selected).map(\.id))
+                        let added = ids.subtracting(before)
+                        let pick = model.hits.first(where: { added.contains($0.id) && $0.selectable })
+                            ?? model.hits.first(where: { ids.contains($0.id) && $0.selectable })
+                        keep = pick.map { [$0.id] } ?? []
+                    }
                     for i in model.hits.indices {
-                        model.hits[i].selected = ids.contains(model.hits[i].id) && model.hits[i].selectable
+                        model.hits[i].selected = keep.contains(model.hits[i].id) && model.hits[i].selectable
                     }
                 })
     }
@@ -3250,7 +3281,7 @@ struct GamesView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     // One sentence, and the rest in its tooltip (2.1.1, from eliamarinen's PR 354).
-                    Text("NotProton loads each game's fix from its plugins, so a file check or an update in Steam leaves it alone.")
+                    Text("NotProton loads most fixes from its plugins, so a file check or an update in Steam leaves them alone.")
                         .font(.appCallout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .help(GameRowWords.headerHelp)
@@ -3318,25 +3349,23 @@ struct GamesView: View {
                         .font(.appCallout)
                 }
                 Spacer()
-                if filter == .allFixes {
-                    Text("\(model.games.filter { GameRowWords.named($0.name, search) }.count) fix(es), \(Set(model.hits.filter(shows).map(\.game.name)).count) of their games here")
-                        .font(.appNote).foregroundStyle(.secondary)
-                } else if !shownHits.isEmpty {
-                    Text("\(shownHits.count) game(s)").font(.appNote).foregroundStyle(.secondary)
-                }
+                // In Games the count is under the table: with the search this line would need about
+                // 797 pt under All fixes (AppKit's controls of these titles, measured 2026-12-14), and
+                // the window's least width leaves 688.
+                if scope == .crossOver { count }
             }
             if rows.isEmpty {
                 VStack(spacing: 8) {
                     Spacer()
                     Text(emptyLine).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     // Every game back, when a filter, the review toggle or a search left none (2.1.1).
-                    if !model.busy && narrowed && !model.hits.isEmpty {
+                    if !model.busy && narrowed {
                         Button("Show All Games") {
-                            filter = .all
+                            filter = allFilter
                             search = ""
                             model.onlyReview = false
                         }
-                        .help("Shows every game found: All, with no search and not only the games that need you.")
+                        .help("Shows every game found in this tab, with no search and not only the games that need you.")
                     }
                     Text("Supported: " + model.games.filter { scope == .notProton || $0.besideTheGame }
                             .map(\.name).joined(separator: ", "))
@@ -3502,6 +3531,11 @@ struct GamesView: View {
                 }
             }
 
+            // Games' count, where the CrossOver tab has its bar.
+            if scope == .notProton && !rows.isEmpty {
+                HStack { Spacer(); count }
+            }
+
             // Under the table in the CrossOver tab alone, not in the toolbar above: with these two its
             // seven buttons come to about 790 pt (AppKit's push buttons of those titles, measured
             // 2026-10-23), and the window's least width leaves 688. Games reports from each row's
@@ -3513,8 +3547,8 @@ struct GamesView: View {
                     Spacer()
                     if model.selected.count == 1, model.selected.first?.game.exe.lowercased() == "forzahorizon6.exe" {
                         Menu("Diagnostics") {
-                            Button("Enable HUD and counters") { model.setFH6Diagnostics(true) }
-                            Button("Disable HUD and counters") { model.setFH6Diagnostics(false) }
+                            Button("Enable HUD and Counters") { model.setFH6Diagnostics(true) }
+                            Button("Disable HUD and Counters") { model.setFH6Diagnostics(false) }
                         }
                         .disabled(model.busy)
                         .help("For the next FH6 launch. Quit Steam first so its settings can be saved safely.")

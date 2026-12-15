@@ -123,14 +123,16 @@ cannot be done here.
   Again* and *Remove Fix…* where they apply, *Run a Program in This Game's
   Prefix…* for a game with a prefix, *It Works…* and *Works Without the Fix…*,
   greyed where the row cannot report, and *FH6 Diagnostics* for Forza Horizon 6.
-  Nothing has to be selected first. Until 2.1.0 the reports, *Prefix* and FH6's
+  Nothing has to be selected first. Until 2.1.1 the reports, *Prefix* and FH6's
   *Diagnostics* were under the table, for the one selected game; the CrossOver
   tab keeps them there. Games has no *Select All*, *Install Selected* or
   *Remove Selected*; the CrossOver tab keeps them.
 - **Search games**, beside the filter, shows the games whose name has what is
-  typed, under the filter chosen. The count and the rows follow it. With no row
-  left, the list says why and offers *Show All Games*, which clears the filter,
-  the search and *Only the games that need you*.
+  typed, under the filter chosen. The rows and the count under the table follow
+  it. With no row left, the list says why and offers *Show All Games*, which
+  sets the filter back to All (All fixes when every game here plays without its
+  fix), clears the search and turns *Only the games that need you* off. It shows
+  only when that brings a game back.
 - **The sentence beside Scan** says how the fixes go in: without the Game fixes
   entry, "Install Game fixes, in Improvements, and most fixes go in by
   themselves." with *Open Improvements*; with the agent off, "Turn on Run from

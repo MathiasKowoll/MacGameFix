@@ -622,9 +622,9 @@ the Wisps, gets the other half of it: places already seen stop hitching again.
 
 A mod installer or a mod manager made for Windows has to run inside the game's
 prefix, with the same Wine the game runs on, to put its files where the game
-looks. In the Games tab, select a game NotProton runs and open **Prefix** under
-the table (or right-click its row): **Run a Program in This Game's Prefix…**
-picks an exe, msi, bat or cmd file, starting in the game's folder, and runs it
+looks. In the Games tab, open the game's **⋯** menu, or right-click its row (in
+the CrossOver tab, and in MacGameFix 2.1.0, select the game and open **Prefix**
+under the table): **Run a Program in This Game's Prefix…** picks an exe, msi, bat or cmd file, starting in the game's folder, and runs it
 with the game's own runner: the CrossOver build and FEX or Rosetta that the
 game's Steam Play tool names, as NotProton's Prefixes › Run Program… does.
 MacGameFix remembers the program for the game, so **Run <name> Again** starts
