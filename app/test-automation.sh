@@ -1638,6 +1638,11 @@ check '[ "$(grow "Fake Row")" = "Fake Row | Not installed | Goes in once Game fi
 check '[ "$(grow "Fake Hand")" = "Fake Hand | Not installed | no line | button Install… | hand: You install this one yourself: It works for minutes. | in All, Not fixed, All fixes" ]' "a fix installed from the window only has its own Install… and a hand in Keep, with its reason"
 check '[ "$(grow "Fake Needless")" = "Fake Needless | Not needed here | Plays without a fix here. | no button | Keep off | in All fixes" ]' "a game that plays without its fix is listed under All fixes alone, greyed, and says so"
 check 'has "$(grow "Fake Row Prefix")" "Fake Row Prefix | Not installed | orange: Start the game once from Steam for macOS with NotProton, then Scan again. | no line | no button"' "a game waiting for its first start says so in orange, with nothing more"
+# Each row's ⋯ menu, which its right click shares (GameRowMenu, 2.1.1): the reports are there with no
+# selecting first, greyed where 2.1.0's buttons under the table were (FixReport.target on the row).
+gmenu() { grows | grep -F "row menu | $1 |" | head -1; }
+check '[ "$(gmenu "Fake Row")" = "row menu | Fake Row | It Works… (greyed) | Works Without the Fix…" ]' "a fix that is not installed has Works Without the Fix… in its row's ⋯ menu, and It Works… greyed"
+check '[ "$(gmenu "Fake Row Prefix")" = "row menu | Fake Row Prefix | It Works… (greyed) | Works Without the Fix… (greyed)" ]' "a row that cannot be selected, as one waiting for its first start, cannot report, as under the table in 2.1.0"
 rowset '[]' '[]' true
 OUT="$(grows)"
 check 'has "$OUT" "bar | orange: Turn on Run from the menu bar, in Settings, and most fixes go in by themselves. [Open Settings]" && has "$(grow "Fake Row")" "| Goes in once Run from the menu bar is on. | no button | Keep off |"' "with the entry and the agent off, the bar sends the person to Settings, and the row says what it waits for, in grey"
@@ -1703,11 +1708,13 @@ check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | Or turn Keep on to
 rm -f "$GR/OLD"
 rowset "[{\"name\":\"Fake Row\",\"folder\":\"$GR\"}]" '[]' true
 check 'has "$(grow "Fake Row")" "Fake Row | Installed | no line | no button | Keep on | menu Install Again | menu Remove Fix… | in All, Fixed, All fixes"' "installed and kept, nothing more is said, and the context menu puts it in again or takes it out"
+check '[ "$(gmenu "Fake Row")" = "row menu | Fake Row | Install Again | Remove Fix… | It Works… | Works Without the Fix… (greyed)" ]' "its ⋯ menu has the same items, then It Works…, and Works Without the Fix… greyed while the fix is in"
 touch "$GR/OLD"
 check 'has "$(grow "Fake Row")" "Fake Row | Newer fix ready | The newer fix goes in by itself with the game closed, at times after Steam quits. |"' "an older build of a fix that goes in by itself reads Newer fix ready, not install to update"
 rm -f "$GR/OLD" "$GR/row.marker"
 /bin/bash "$SUPPORT/MacGameFix/catalog/current/install-fake.sh" "$GH" >/dev/null 2>&1
 check '[ "$(grow "Fake Hand")" = "Fake Hand | Installed | no line | button Install Again… | hand: You install this one yourself: It works for minutes. | Remove Fix…: The test'"'"'s own folder stays. | in All, Fixed, All fixes" ]' "installed by hand, it can be installed again and removed, and the removal says what stays"
+check '[ "$(gmenu "Fake Hand")" = "row menu | Fake Hand | Remove Fix… | It Works… | Works Without the Fix… (greyed)" ]' "and its ⋯ menu has Remove Fix… and It Works…"
 rm -f "$GH/fixed.marker"
 # What an install or a removal asks about Steam (GameRowWords.steamAsk): a fix installed from the
 # window only is never offered "Install with Steam Open", which its installer refuses.

@@ -1066,8 +1066,12 @@ final class Model: ObservableObject {
         return hit.crossOver ? "folder" : "plugin"
     }
 
-    func setFH6Diagnostics(_ on: Bool) {
-        let targets = selected.filter { $0.game.exe.lowercased() == "forzahorizon6.exe" }
+    /// FH6's HUD and counters for its next launch: for the one selected game, from the CrossOver tab's
+    /// menu under the table, or for `row`, from its menus in Games. Either way a row that cannot be
+    /// selected is left alone.
+    func setFH6Diagnostics(_ on: Bool, for row: Hit? = nil) {
+        let from = row.map { row in hits.filter { $0.id == row.id && $0.selectable } } ?? selected
+        let targets = from.filter { GameRowWords.isFH6($0.game) }
         guard !busy, targets.count == 1, let hit = targets.first else { return }
         busy = true
         Task {
@@ -2091,10 +2095,18 @@ extension Model {
 
     // MARK: A fix's report, from Games
 
-    /// The row It Works… or Works Without the Fix… acts on: one game selected in
-    /// Games, its fix installed, or not installed, as the row last read it.
+    /// The row It Works… or Works Without the Fix… under the CrossOver tab's table acts on: one
+    /// game selected, its fix installed, or not installed, as the row last read it.
     func fixReportHit(_ kind: FixReport.Kind) -> Hit? {
         FixReport.target(selected, kind: kind)
+    }
+
+    /// It Works… or Works Without the Fix… from a row's menus in Games, for that row, with no
+    /// selecting first (2.1.1): the same rule as the buttons (GameRowWords.canReport), on the row as
+    /// the window last read it.
+    func fixReport(_ kind: FixReport.Kind, for row: Hit) {
+        guard let hit = hits.first(where: { $0.id == row.id }), GameRowWords.canReport(hit, kind) else { return }
+        makeFixReport(kind, hit)
     }
 
     /// The game's fix report, saved where the user chooses, and the form for a fix
@@ -2103,7 +2115,12 @@ extension Model {
     /// the fix away, or the agent putting it back, does not show in the row until
     /// the next scan, and the report and the form would then say the other state.
     func fixReport(_ kind: FixReport.Kind) {
-        guard !busy, let hit = fixReportHit(kind) else { return }
+        guard let hit = fixReportHit(kind) else { return }
+        makeFixReport(kind, hit)
+    }
+
+    private func makeFixReport(_ kind: FixReport.Kind, _ hit: Hit) {
+        guard !busy else { return }
         busy = true
         status = "Making \(hit.game.name)'s fix report…"
         let session = FixReport.session(log, game: hit.game.name, folder: hit.folder)
@@ -2818,6 +2835,95 @@ enum GameRowWords {
             && hit.state == .absent && againCan(hit)
     }
 
+    /// An item of a row's menus in Games: its ⋯ menu, in the Status cell, and its context menu. Both
+    /// are drawn from one list (GameRowMenu), which --games-rows prints (2.1.1, from eliamarinen's
+    /// PR 354). Until 2.1.0 the reports and FH6's diagnostics were under the table, for the one
+    /// selected game.
+    enum RowItem: Equatable {
+        case removeByHand, installAgain, installNow, removeByItself, runInPrefix
+        case report(FixReport.Kind, enabled: Bool)
+        case fh6Diagnostics(enabled: Bool)
+
+        var title: String {
+            switch self {
+            case .removeByHand, .removeByItself: return "Remove Fix…"
+            case .installAgain: return "Install Again"
+            case .installNow: return "Install Now"
+            case .runInPrefix: return "Run a Program in This Game's Prefix…"
+            case .report(let kind, _): return kind.button
+            case .fh6Diagnostics: return "FH6 Diagnostics"
+            }
+        }
+
+        var enabled: Bool {
+            switch self {
+            case .report(_, let on), .fh6Diagnostics(let on): return on
+            default: return true
+            }
+        }
+
+        /// The fix's own actions, the prefix's, then the reports: a divider between two groups.
+        var group: Int {
+            switch self {
+            case .removeByHand, .installAgain, .installNow, .removeByItself: return 0
+            case .runInPrefix: return 1
+            case .report, .fh6Diagnostics: return 2
+            }
+        }
+    }
+
+    /// A row's menu items, in their order. The fix's own items follow the rules above; the prefix's
+    /// show for a game with a Steam Play prefix (`prefix`). It Works… and Works Without the Fix…
+    /// are always there, greyed where the row cannot report (canReport). FH6 Diagnostics shows for
+    /// Forza Horizon 6 alone, greyed where its row cannot be selected, as under the table in 2.1.0.
+    static func rowItems(_ hit: Hit, declined: Bool, prefix: Bool) -> [RowItem] {
+        var items: [RowItem] = []
+        if removable(hit) { items.append(.removeByHand) }
+        if installAgain(hit) { items.append(.installAgain) }
+        if installNow(hit, declined: declined) { items.append(.installNow) }
+        if removableByItself(hit) { items.append(.removeByItself) }
+        if prefix { items.append(.runInPrefix) }
+        items.append(.report(.works, enabled: canReport(hit, .works)))
+        items.append(.report(.without, enabled: canReport(hit, .without)))
+        if isFH6(hit.game) { items.append(.fh6Diagnostics(enabled: hit.selectable)) }
+        return items
+    }
+
+    /// Whether a row can report: 2.1.0's rule for the buttons under the table (FixReport.target),
+    /// with the row in place of the selection, so a row that cannot be selected cannot report.
+    static func canReport(_ hit: Hit, _ kind: FixReport.Kind) -> Bool {
+        FixReport.target([hit].filter(\.selectable), kind: kind) != nil
+    }
+
+    static func isFH6(_ game: Game) -> Bool { game.exe.lowercased() == "forzahorizon6.exe" }
+
+    /// The tooltip of the sentence above the table in Games: what that one sentence leaves out.
+    static let headerHelp = "Nothing goes into the game's folder. A few fixes also go into the game's prefix, one into "
+        + "a macOS game's app, and a fix that has no plugin yet goes beside the game. Goes into says where each one "
+        + "goes. Quit a game before changing its fix."
+    /// The tooltips of Scan and Add Folder…, in Games and the CrossOver tab; Settings' Add Folder… has the second.
+    static let scanHelp = "Looks through the game folders again and asks each fix's installer how it is."
+    static let addFolderHelp = "Adds a folder where MacGameFix looks for games: a Steam library, its steamapps/common "
+        + "folder, or a game folder that MacGameFix does not find by itself."
+
+    /// The tooltips of a row's It Works… and Works Without the Fix….
+    static func reportHelp(_ kind: FixReport.Kind) -> String {
+        kind == .works
+            ? "For a game whose fix is installed: saves its fix report and opens a new issue on GitHub that says "
+                + "the fix works, for the list of verified games, with the game, the versions and the fix's own log "
+                + "filled in, and where it runs when its folder shows it."
+            : "For a game whose fix is not installed: saves its fix report and opens a new issue on GitHub that "
+                + "says the game works without the fix, with the game and the versions filled in. Remove the fix "
+                + "and play the moment it was for first."
+    }
+
+    /// Whether a game's name has what the search field in Games holds: any case, any accents. An
+    /// empty search holds every game.
+    static func named(_ name: String, _ search: String) -> Bool {
+        let words = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return words.isEmpty || name.localizedStandardContains(words)
+    }
+
     /// Which filters list a row of Games (`crossOver`: the CrossOver tab's). A NotProton game that
     /// plays without its fix is under All fixes alone (the user, 2026-12-09). Fixed counts a fix of
     /// an older build, a half one and one that needs repair: each is on disk.
@@ -3032,6 +3138,8 @@ struct GamesView: View {
     @State private var filter = GamesFilter.all
     /// The game whose special instructions are open.
     @State private var instructionsFor: Game?
+    /// Part of a game's name, from the search field beside the filter (Games only, 2.1.1).
+    @State private var search = ""
 
     /// Fixed: the game has its fix in place. All fixes adds the fixes for games not on this Mac.
     enum GamesFilter: String, CaseIterable, Identifiable {
@@ -3046,11 +3154,44 @@ struct GamesView: View {
         var id: String { hit?.id ?? "fix|" + game.name }
     }
 
-    /// The rows the filter shows (GameRowWords.shows), and with Only the games that need you,
-    /// those the agent needs the user for.
+    /// The rows the filter shows (GameRowWords.shows), with Only the games that need you, those the
+    /// agent needs the user for, and with a search, those whose name has it. The count, the rows and
+    /// the selection follow this one rule, so nothing acts on a game the search hides.
     private func shows(_ hit: Hit) -> Bool {
         if model.onlyReview && !model.needsReview(hit) { return false }
+        if !GameRowWords.named(hit.game.name, search) { return false }
         return GameRowWords.shows(hit, crossOver: scope == .crossOver, filter: filter)
+    }
+
+    /// Whether a filter, Only the games that need you or a search hides any game: then an empty list
+    /// offers Show All Games.
+    private var narrowed: Bool {
+        filter != .all || model.onlyReview || searching
+    }
+
+    private var searching: Bool { !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Why the list is empty, in a line (2.1.1: a search, Only the games that need you, or the filter).
+    private var emptyLine: String {
+        if model.busy { return "Looking…" }
+        if scope == .crossOver && !model.hits.contains(where: \.crossOver) {
+            return "No game here is played in CrossOver." + (model.hits.contains(where: \.movable)
+                ? " A game that both Steam for macOS and the Steam in CrossOver have can be moved here with Play in CrossOver Instead, in Games."
+                : "")
+        }
+        if model.hits.isEmpty { return "No supported game found yet." }
+        if searching {
+            let words = search.trimmingCharacters(in: .whitespacesAndNewlines)
+            return "No game matches \"\(words)\"" + (filter != .all || model.onlyReview ? " under this filter." : ".")
+        }
+        if model.onlyReview {
+            return filter == .all ? "No game needs you." : "No game that needs you is under \(filter.rawValue)."
+        }
+        switch filter {
+        case .fixed: return "No game is fixed yet."
+        case .notFixed: return "No game here is missing its fix."
+        default: return "No game here."
+        }
     }
 
     private var shownHits: [Hit] { model.hits.filter(shows) }
@@ -3067,7 +3208,8 @@ struct GamesView: View {
         if filter == .allFixes && !model.onlyReview {
             // A game listed in the other tab is on this Mac too: not added as one that is not.
             let found = Set(model.hits.map(\.game.name))
-            rows += model.games.filter { !found.contains($0.name) && (scope == .notProton || $0.besideTheGame) }
+            rows += model.games.filter { !found.contains($0.name) && (scope == .notProton || $0.besideTheGame)
+                && GameRowWords.named($0.name, search) }
                 .map { GameRow(game: $0, hit: nil) }
             rows.sort { $0.game.name.localizedCaseInsensitiveCompare($1.game.name) == .orderedAscending }
         }
@@ -3075,10 +3217,11 @@ struct GamesView: View {
     }
 
     /// The table's selection is the hits' own, so the CrossOver tab's Install and Remove Selected,
-    /// It Works…, Works Without the Fix…, Prefix and Diagnostics act on it. Any row that is not
-    /// blocked can be selected (the user, 2026-12-09): whether a fix goes in from here is asked by
-    /// apply(), not by the selection. Until then a NotProton game whose fix goes in by itself could
-    /// not be selected, and the buttons under the table never worked for it.
+    /// It Works…, Works Without the Fix…, Prefix and Diagnostics act on it. Games has no buttons that
+    /// act on it since 2.1.1: each row's menus act on that row. Any row that is not blocked can be
+    /// selected (the user, 2026-12-09): whether a fix goes in from here is asked by apply(), not by
+    /// the selection. Until then a NotProton game whose fix goes in by itself could not be selected,
+    /// and the buttons under the table never worked for it.
     private var selection: Binding<Set<Hit.ID>> {
         Binding(get: { Set(model.hits.filter(\.selected).map(\.id)) },
                 set: { ids in
@@ -3101,11 +3244,17 @@ struct GamesView: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(scope == .crossOver ? "CrossOver" : "NotProton").font(.appTitle2.bold())
-                Text(scope == .crossOver
-                     ? "The games you play in CrossOver. Their fixes go beside the game, in its own folder; a fix that needs more than that works only with NotProton. Quit a game before changing its fix."
-                     : "NotProton loads each game's fix from its plugins: nothing goes into the game's folder, so a file check or an update in Steam leaves it alone. A few fixes also go into the game's prefix, one into a macOS game's app, and a fix that has no plugin yet goes beside the game. Quit a game before changing its fix.")
-                    .font(.appCallout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if scope == .crossOver {
+                    Text("The games you play in CrossOver. Their fixes go beside the game, in its own folder; a fix that needs more than that works only with NotProton. Quit a game before changing its fix.")
+                        .font(.appCallout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    // One sentence, and the rest in its tooltip (2.1.1, from eliamarinen's PR 354).
+                    Text("NotProton loads each game's fix from its plugins, so a file check or an update in Steam leaves it alone.")
+                        .font(.appCallout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(GameRowWords.headerHelp)
+                }
                 // CrossOver is CrossOver Preview alone from 2026-12-08 (the user): said where the games
                 // played in it are, not only in Improvements.
                 if scope == .crossOver && model.noCrossOverPreview {
@@ -3117,7 +3266,9 @@ struct GamesView: View {
 
             HStack {
                 Button("Scan") { model.scan() }.disabled(model.busy)
+                    .help(GameRowWords.scanHelp)
                 Button("Add Folder…") { model.addFolder() }.disabled(model.busy)
+                    .help(GameRowWords.addFolderHelp)
                 Spacer()
                 // A NotProton game's fix goes in with Game fixes and the agent (the user, 2026-12-08);
                 // one installed from the window only has its own button in its row (2026-12-09).
@@ -3146,13 +3297,29 @@ struct GamesView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+                // A game by its name, inside the filter (2.1.1, from eliamarinen's PR 354): in Games only,
+                // so the CrossOver tab, whose Select All and Remove Selected act on its rows, is as it was.
+                if scope == .notProton {
+                    TextField("Search games", text: $search, prompt: Text("Search games"))
+                        .textFieldStyle(.roundedBorder)
+                        .labelsHidden()
+                        .frame(minWidth: 100, maxWidth: 150)
+                        .accessibilityLabel("Search games")
+                        .help("Shows the games whose name has these letters, under the filter chosen.")
+                    if searching {
+                        Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.borderless).foregroundStyle(.secondary)
+                            .accessibilityLabel("Clear the search")
+                            .help("Clear the search")
+                    }
+                }
                 if !model.toReview.isEmpty || model.onlyReview {
                     Toggle("Only the games that need you (\(model.toReview.count))", isOn: $model.onlyReview)
                         .font(.appCallout)
                 }
                 Spacer()
                 if filter == .allFixes {
-                    Text("\(model.games.count) fix(es), \(Set(model.hits.filter(shows).map(\.game.name)).count) of their games here")
+                    Text("\(model.games.filter { GameRowWords.named($0.name, search) }.count) fix(es), \(Set(model.hits.filter(shows).map(\.game.name)).count) of their games here")
                         .font(.appNote).foregroundStyle(.secondary)
                 } else if !shownHits.isEmpty {
                     Text("\(shownHits.count) game(s)").font(.appNote).foregroundStyle(.secondary)
@@ -3161,15 +3328,16 @@ struct GamesView: View {
             if rows.isEmpty {
                 VStack(spacing: 8) {
                     Spacer()
-                    Text(model.busy ? "Looking…"
-                         : scope == .crossOver && !model.hits.contains(where: \.crossOver)
-                         ? "No game here is played in CrossOver." + (model.hits.contains(where: \.movable)
-                             ? " A game that both Steam for macOS and the Steam in CrossOver have can be moved here with Play in CrossOver Instead, in Games."
-                             : "")
-                         : model.hits.isEmpty ? "No supported game found yet."
-                         : filter == .fixed ? "No game is fixed yet. Not fixed shows the supported games found."
-                         : "No game here.")
-                        .foregroundStyle(.secondary)
+                    Text(emptyLine).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    // Every game back, when a filter, the review toggle or a search left none (2.1.1).
+                    if !model.busy && narrowed && !model.hits.isEmpty {
+                        Button("Show All Games") {
+                            filter = .all
+                            search = ""
+                            model.onlyReview = false
+                        }
+                        .help("Shows every game found: All, with no search and not only the games that need you.")
+                    }
                     Text("Supported: " + model.games.filter { scope == .notProton || $0.besideTheGame }
                             .map(\.name).joined(separator: ", "))
                         .font(.appNote).foregroundStyle(.secondary)
@@ -3244,7 +3412,7 @@ struct GamesView: View {
                                           + "of the game's folder, since both would load under NotProton. Games says what moves it.")
                             }
                             if row.game.instructions != nil {
-                                Button("Special instructions…") { instructionsFor = row.game }
+                                Button("Special Instructions…") { instructionsFor = row.game }
                                     .buttonStyle(.link).font(.appNote)
                                     .help("What this fix needs from you besides installing it, such as launch options.")
                             }
@@ -3276,7 +3444,10 @@ struct GamesView: View {
                     // widths add up to 599 pt (684 pt with the spacing), the minimums to 559 pt (644 pt).
                     // In 2.1.0 the ideal widths were 644 pt (729 pt), and Goes into was cut at 720 pt.
                     TableColumn("Status") { row in
-                        if let hit = row.hit { GameStatusCell(hit: hit, model: model) }
+                        // Games' rows have their ⋯ menu here, in a cell both tabs have: a column of its
+                        // own would be empty in the CrossOver tab, and an `if` between columns needs
+                        // macOS 14.4.
+                        if let hit = row.hit { GameStatusCell(hit: hit, model: model, menu: scope == .notProton) }
                         else { Text("Not on this Mac").foregroundStyle(.secondary) }
                     }
                     .width(min: 140, ideal: 150)
@@ -3320,60 +3491,48 @@ struct GamesView: View {
                 .frame(minHeight: 260)
                 .contextMenu(forSelectionType: String.self) { ids in
                     if ids.count == 1, let hit = model.hits.first(where: { ids.contains($0.id) }) {
-                        // A fix installed from the window only is taken out here; the CrossOver tab
-                        // keeps Remove Selected. Whatever the game's prefix.
-                        if scope == .notProton && GameRowWords.removable(hit) {
-                            Button("Remove Fix…") { model.removeByHand(hit) }
-                                .disabled(model.busy)
+                        // In Games, the row's ⋯ menu (GameRowMenu). The CrossOver tab's has the prefix's
+                        // items alone, as before.
+                        if scope == .notProton {
+                            GameRowMenu(hit: hit, model: model)
+                        } else if model.steamPlayPrefix(hit) != nil {
+                            PrefixRunItems(hit: hit, model: model)
                         }
-                        // A fix that goes in by itself, in place: put in again now, whatever its Keep.
-                        if scope == .notProton && GameRowWords.installAgain(hit) {
-                            Button("Install Again") { model.installByHand(hit, again: true) }
-                                .disabled(model.busy)
-                        }
-                        // One that is out: in now, and kept.
-                        if scope == .notProton && GameRowWords.installNow(hit, declined: model.isDeclined(hit)) {
-                            Button("Install Now") { model.installNow(hit) }
-                                .disabled(model.busy)
-                        }
-                        // And taken out, with its Keep off so nothing puts it back.
-                        if scope == .notProton && GameRowWords.removableByItself(hit) {
-                            Button("Remove Fix…") { model.removeByItself(hit) }
-                                .disabled(model.busy)
-                        }
-                        if model.steamPlayPrefix(hit) != nil { PrefixRunItems(hit: hit, model: model) }
                     }
                 }
             }
 
-            // Under the table, not in the toolbar above: with these two its seven buttons come to about
-            // 790 pt (AppKit's push buttons of those titles, measured 2026-10-23), and the window's least
-            // width leaves 688.
-            HStack {
-                Text("Played a game? Select it to report that its fix works, or that it works without it.")
-                    .font(.appNote).foregroundStyle(.secondary)
-                Spacer()
-                if model.selected.count == 1, model.selected.first?.game.exe.lowercased() == "forzahorizon6.exe" {
-                    Menu("Diagnostics") {
-                        Button("Enable HUD and counters") { model.setFH6Diagnostics(true) }
-                        Button("Disable HUD and counters") { model.setFH6Diagnostics(false) }
+            // Under the table in the CrossOver tab alone, not in the toolbar above: with these two its
+            // seven buttons come to about 790 pt (AppKit's push buttons of those titles, measured
+            // 2026-10-23), and the window's least width leaves 688. Games reports from each row's
+            // menus since 2.1.1 (from eliamarinen's PR 354).
+            if scope == .crossOver {
+                HStack {
+                    Text("Played a game? Select it to report that its fix works, or that it works without it.")
+                        .font(.appNote).foregroundStyle(.secondary)
+                    Spacer()
+                    if model.selected.count == 1, model.selected.first?.game.exe.lowercased() == "forzahorizon6.exe" {
+                        Menu("Diagnostics") {
+                            Button("Enable HUD and counters") { model.setFH6Diagnostics(true) }
+                            Button("Disable HUD and counters") { model.setFH6Diagnostics(false) }
+                        }
+                        .disabled(model.busy)
+                        .help("For the next FH6 launch. Quit Steam first so its settings can be saved safely.")
                     }
-                    .disabled(model.busy)
-                    .help("For the next FH6 launch. Quit Steam first so its settings can be saved safely.")
+                    if model.selected.count == 1, let hit = model.selected.first, model.steamPlayPrefix(hit) != nil {
+                        PrefixRunMenu(hit: hit, model: model, title: "Prefix")
+                    }
+                    Button("It Works…") { model.fixReport(.works) }
+                        .disabled(model.busy || model.fixReportHit(.works) == nil)
+                        .help("For one selected game whose fix is installed: saves its fix report and opens a new issue "
+                              + "on GitHub that says the fix works, for the list of verified games, with the game, the "
+                              + "versions and the fix's own log filled in, and where it runs when its folder shows it.")
+                    Button("Works Without the Fix…") { model.fixReport(.without) }
+                        .disabled(model.busy || model.fixReportHit(.without) == nil)
+                        .help("For one selected game whose fix is not installed: saves its fix report and opens a new "
+                              + "issue on GitHub that says the game works without the fix, with the game and the versions "
+                              + "filled in. Remove the fix and play the moment it was for first.")
                 }
-                if model.selected.count == 1, let hit = model.selected.first, model.steamPlayPrefix(hit) != nil {
-                    PrefixRunMenu(hit: hit, model: model, title: "Prefix")
-                }
-                Button("It Works…") { model.fixReport(.works) }
-                    .disabled(model.busy || model.fixReportHit(.works) == nil)
-                    .help("For one selected game whose fix is installed: saves its fix report and opens a new issue "
-                          + "on GitHub that says the fix works, for the list of verified games, with the game, the "
-                          + "versions and the fix's own log filled in, and where it runs when its folder shows it.")
-                Button("Works Without the Fix…") { model.fixReport(.without) }
-                    .disabled(model.busy || model.fixReportHit(.without) == nil)
-                    .help("For one selected game whose fix is not installed: saves its fix report and opens a new "
-                          + "issue on GitHub that says the game works without the fix, with the game and the versions "
-                          + "filled in. Remove the fix and play the moment it was for first.")
             }
         }
         .sheet(item: $instructionsFor) { InstructionsSheet(game: $0) }
@@ -3382,6 +3541,12 @@ struct GamesView: View {
             guard let game, scope == .notProton else { return }
             model.instructionsAsked = nil
             instructionsFor = game
+        }
+        // A row the search hides is let go too.
+        .onChange(of: search) { _, _ in
+            for i in model.hits.indices where model.hits[i].selected && !shows(model.hits[i]) {
+                model.hits[i].selected = false
+            }
         }
         // A row selected in the other tab is let go, so that nothing here acts on a game not shown.
         .onAppear {
@@ -3423,7 +3588,7 @@ struct PrefixRunItems: View {
     }
 }
 
-/// The same, as a menu under the games' table for the one selected game.
+/// The same, as a menu under the CrossOver tab's table for the one selected game (Games has its rows' menus).
 struct PrefixRunMenu: View {
     let hit: Hit
     @ObservedObject var model: Model
@@ -3434,6 +3599,68 @@ struct PrefixRunMenu: View {
             .fixedSize()
             .disabled(model.busy)
             .help("Run a Windows program, such as a mod installer or a mod manager, in \(hit.game.name)'s NotProton prefix.")
+    }
+}
+
+/// A row's actions in Games, for its ⋯ menu and its context menu alike (2.1.1, from eliamarinen's
+/// PR 354): the items of GameRowWords.rowItems, in their order, a divider between their groups.
+struct GameRowMenu: View {
+    let hit: Hit
+    @ObservedObject var model: Model
+
+    var body: some View {
+        let items = GameRowWords.rowItems(hit, declined: model.isDeclined(hit), prefix: model.steamPlayPrefix(hit) != nil)
+        ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+            if i > 0 && items[i - 1].group != item.group { Divider() }
+            switch item {
+            // A fix installed from the window only is taken out here; the CrossOver tab keeps Remove
+            // Selected. Whatever the game's prefix.
+            case .removeByHand:
+                Button(item.title) { model.removeByHand(hit) }.disabled(model.busy)
+            // A fix that goes in by itself, in place: put in again now, whatever its Keep.
+            case .installAgain:
+                Button(item.title) { model.installByHand(hit, again: true) }.disabled(model.busy)
+            // One that is out: in now, and kept.
+            case .installNow:
+                Button(item.title) { model.installNow(hit) }.disabled(model.busy)
+            // And taken out, with its Keep off so nothing puts it back.
+            case .removeByItself:
+                Button(item.title) { model.removeByItself(hit) }.disabled(model.busy)
+            case .runInPrefix:
+                PrefixRunItems(hit: hit, model: model)
+            case .report(let kind, let on):
+                Button(item.title) { model.fixReport(kind, for: hit) }
+                    .disabled(model.busy || !on)
+                    .help(GameRowWords.reportHelp(kind))
+            case .fh6Diagnostics(let on):
+                Menu(item.title) {
+                    Button("Enable HUD and Counters") { model.setFH6Diagnostics(true, for: hit) }
+                    Button("Disable HUD and Counters") { model.setFH6Diagnostics(false, for: hit) }
+                }
+                .disabled(model.busy || !on)
+                .help("For the next FH6 launch. Quit Steam first so its settings can be saved safely.")
+            }
+        }
+    }
+}
+
+/// The ⋯ button that opens a row's menu in Games, beside its state.
+struct GameRowMenuButton: View {
+    let hit: Hit
+    @ObservedObject var model: Model
+
+    var body: some View {
+        Menu {
+            GameRowMenu(hit: hit, model: model)
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("More actions for \(hit.game.name)")
+        .help("More actions for \(hit.game.name). A right click on the row opens the same menu.")
     }
 }
 
@@ -3617,20 +3844,35 @@ struct WhatHappenedSheet: View {
 struct GameStatusCell: View {
     let hit: Hit
     @ObservedObject var model: Model
+    /// Its row's ⋯ menu beside the state: in Games, not in the CrossOver tab.
+    var menu = false
+
+    /// The state, in a word or two.
+    @ViewBuilder private var state: some View {
+        // Greyed, not hidden: the game is there, and the reason says what to do (the user,
+        // 2026-12-08: in the CrossOver tab such a game shows "Works only with NotProton").
+        if hit.onlyNotProton {
+            Text("Works only with NotProton").foregroundStyle(.secondary)
+        } else if hit.notBesideYet {
+            // In NotProton's plugins, which a bottle never loads (the CrossOver tab's Goes into
+            // says Install moves it): not "Installed", which read as fixed.
+            Text("Not beside the game yet").foregroundStyle(.orange)
+        } else {
+            let label = GameRowWords.label(hit)
+            Text(label.text).foregroundStyle(label.color)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            // Greyed, not hidden: the game is there, and the reason says what to do (the user,
-            // 2026-12-08: in the CrossOver tab such a game shows "Works only with NotProton").
-            if hit.onlyNotProton {
-                Text("Works only with NotProton").foregroundStyle(.secondary)
-            } else if hit.notBesideYet {
-                // In NotProton's plugins, which a bottle never loads (the CrossOver tab's Goes into
-                // says Install moves it): not "Installed", which read as fixed.
-                Text("Not beside the game yet").foregroundStyle(.orange)
+            if menu {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    state
+                    Spacer(minLength: 0)
+                    GameRowMenuButton(hit: hit, model: model)
+                }
             } else {
-                let label = GameRowWords.label(hit)
-                Text(label.text).foregroundStyle(label.color)
+                state
             }
             // A fix installed from the window only has its button here, as Requires has Install…
             // for an improvement (the user, 2026-12-09): no selecting and no Install Selected.
@@ -5417,6 +5659,7 @@ struct SettingsView: View {
                     }
                 }
                 Button("Add Folder…") { model.addFolder() }.disabled(model.busy)
+                    .help(GameRowWords.addFolderHelp)
             } header: {
                 Text("Games")
             }
@@ -5700,8 +5943,9 @@ enum Entry {
         if args.contains("--games-rows") {
             // What Games shows for each NotProton game, as GameRowWords says it: the bar's sentence,
             // whether the CrossOver tab shows, then for each game its state, why nothing can be done yet, the line under it, its own
-            // button, its Keep cell, Remove Fix… and the filters that list it. Each game's installer
-            // is asked (--status), as the window asks it; nothing is installed.
+            // button, its Keep cell, Remove Fix… and the filters that list it, and after them each
+            // game's ⋯ menu ("row menu | <game> | <items>"). Each game's installer is asked
+            // (--status), as the window asks it; nothing is installed.
             wait {
                 let (dir, _) = Catalog.active()
                 let settings = AutoSettings.load()
@@ -5737,6 +5981,14 @@ enum Entry {
                     let filters = GamesView.GamesFilter.allCases.filter { GameRowWords.shows(hit, crossOver: false, filter: $0) }
                     parts.append("in " + filters.map(\.rawValue).joined(separator: ", "))
                     print(parts.joined(separator: " | "))
+                }
+                // Each row's ⋯ menu, which its context menu shares (GameRowMenu), item by item, after
+                // every row's line: "(greyed)" after an item that cannot act on it.
+                for hit in hits {
+                    let items = GameRowWords.rowItems(hit, declined: settings.keepDeclined.contains(hit.key),
+                                                      prefix: hit.prefixes.contains { $0.kind == .steamPlay })
+                    print((["row menu", hit.game.name] + items.map { $0.title + ($0.enabled ? "" : " (greyed)") })
+                        .joined(separator: " | "))
                 }
                 // With --review, the window as the menu bar opens it (--review): the toggle, whether it
                 // stays on with the rows as they are now, and the games it lists.

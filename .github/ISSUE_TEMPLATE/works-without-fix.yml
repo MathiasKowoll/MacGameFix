@@ -8,9 +8,11 @@ body:
       value: |
         This is how a game gets "Fixed by D3DMetal from GPTK …" on its page. It counts only if the fix was
         removed first: a game that works with its fix still installed shows nothing about the fix.
-        Remove it from the **Games** tab (**Remove Selected**) and play. Then select the game and click
-        **Works Without the Fix…**, under the table: it saves the report and opens this form with the game
-        and the versions filled in.
+        Remove it and play: **Remove Fix…** in the game's **⋯** menu in the **Games** tab, or **Remove
+        Selected** in the **CrossOver** tab. Then choose **Works Without the Fix…** in the same **⋯** menu,
+        or right-click the game's row (in the **CrossOver** tab and in MacGameFix 2.1.0, select the game and
+        click **Works Without the Fix…** under the table): it saves the report and opens this form with the
+        game and the versions filled in.
   - type: input
     id: game
     attributes:
