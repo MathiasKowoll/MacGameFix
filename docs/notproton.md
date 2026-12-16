@@ -704,6 +704,7 @@ this repository names the game by its Steam app:
 | Engine fixes | STAR WARS: Galactic Racer | `needed_for` | The game closes before its first frame. |
 | Engine fixes | Rayman Origins Enhanced Edition | `needed_for` | The game closes a few seconds after it starts. |
 | Engine fixes | Rayman Legends Retold | `needed_for` | The game does not start. |
+| Engine fixes | Tales of Berseria | `needed_for` | The game closes right after it starts. |
 | Engine fixes | Forza Horizon 6 | `improves` | Online sessions connect, and an idle timer thread stops using the processor. |
 | Rosetta exception priority | Forza Horizon 6 | `improves` | Cuts the waits while Rosetta handles the game's exceptions. |
 | Pipeline cache | Phantom Blade Zero | `improves` | About 40% of the game's shaders are compiled again at every start. |

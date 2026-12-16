@@ -110,6 +110,10 @@ Whose work each part of MacGameFix stands on, in detail. The short list is in th
   found that MacGameFix's Rosetta rows did not reach games on NotProton's
   `notproton-preview-*` tools, from Buckshot Roulette's report, and made the rows
   and their test name those tools too.
+- **[bxsonic](https://github.com/bxsonic)** ([PR 379](https://github.com/MathiasKowoll/MacGameFix/pull/379))
+  found why Tales of Berseria closes with exit code 10 under Rosetta (its copy
+  protection sets a breakpoint from another thread, which `rosetta-cpu` did not
+  arm), and made the fix, its Dr6 bit and the checks for it.
 - **Everyone who opened an issue**: a report of a game that does not work, of
   one that does, of settings that felt right, is what the lists here are made
   from.
