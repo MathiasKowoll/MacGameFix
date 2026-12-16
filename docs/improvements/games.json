@@ -277,6 +277,24 @@
           "notes": "Reported working on all three games with MacGameFix 2.1.0's Utawarerumono row (PR 387). The Mac, macOS and CrossOver are from the issue; the report did not name the runner."
         }
       ]
+    },
+    {
+      "name": "Tales of Berseria",
+      "steamAppId": "429660",
+      "improvement": "rosetta-copy-protection",
+      "fix": null,
+      "status": "reported",
+      "description": "Starts with NotProton's Engine fixes row on. Its copy protection sets an execution breakpoint on the main thread from another thread while the main thread waits; rosetta-cpu only armed breakpoints a thread set on itself, so the trap never fired and the game closed with exit code 10 right after Steam started it. bxsonic found the cause and made the fix (PR 379).",
+      "tests": [
+        {
+          "date": "2026-12-13",
+          "status": "reported",
+          "by": "bxsonic",
+          "crossover": "Preview 27.0.0.41428 and 26.3",
+          "runner": "NotProton, Intel side",
+          "notes": "Reported launching from Steam and reaching gameplay with the fix, on Apple Silicon. The Mac and macOS were not named."
+        }
+      ]
     }
   ]
 }

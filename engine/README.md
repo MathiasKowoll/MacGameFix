@@ -321,6 +321,15 @@ runner: with NotProton's `ntdll.so` and `rosetta-cpu` without the breakpoints,
 Denuvo spun for minutes, twice; with CodeWeavers' `ntdll.so` plus `0017` alone it
 started; with NotProton's `ntdll.so` and `rosetta-cpu` with the breakpoints it
 reached Unreal in 12 seconds, after more than ten emulated breakpoints.
+From 2026-12-16 (PR 379, by bxsonic) `rosetta-cpu` also arms a breakpoint that one
+thread sets on another with `SetThreadContext`, at once, rather than when the
+target next takes a signal from Wine, which a thread blocked in a server wait
+never does. It arms one set through a handle to the calling thread too, sets
+Dr6's bit for the breakpoint that fired, and leaves alone a thread of another
+process. Tales of Berseria's protection sets its breakpoint from a worker thread
+while the main thread waits, and closed with exit code 10 without it. Phantom
+Blade Zero, Rayman Legends Retold, STAR WARS: Galactic Racer and Forza Horizon 6
+still played with it, 2026-12-16.
 
 `ntdll.so` is built from the same CrossOver sources as CodeWeavers', so their
 hacks stay: CW HACK 22144, the loader link, among them. Like CodeWeavers', 26.3's is built with

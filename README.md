@@ -164,6 +164,8 @@ MacGameFix stands on other people's work. Thank you to:
   tab's row menus, its search and its empty list.
 - **[NsCrosu](https://github.com/NsCrosu)**: the Rosetta rows on NotProton's
   tools for the x86 CrossOver Preview builds.
+- **[bxsonic](https://github.com/bxsonic)**: execution breakpoints set from
+  another thread under Rosetta, which Tales of Berseria needs.
 - **[xAranaktu](https://github.com/xAranaktu)** (FC 27 Live Editor) and
   **[Swofty Launcher](https://f1.swofty.net)**: the mod tools two fixes start,
   and do not include.
