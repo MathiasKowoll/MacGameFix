@@ -70,6 +70,30 @@ static LONG CALLBACK on_breakpoint(EXCEPTION_POINTERS *e)
 static __attribute__((noinline)) int target(int x) { return x * 3 + 1; }
 static int (*volatile call_target)(int) = target;
 
+struct dr_worker {
+    HANDLE target_thread, ready, done;
+    int ok;
+};
+
+static DWORD WINAPI set_dr_worker(void *arg)
+{
+    struct dr_worker *w = arg;
+    CONTEXT c = { .ContextFlags = CONTEXT_DEBUG_REGISTERS };
+    if (WaitForSingleObject(w->ready, 5000) != WAIT_OBJECT_0) return 1;
+    Sleep(10);
+    if (SuspendThread(w->target_thread) == (DWORD)-1) goto out;
+    if (GetThreadContext(w->target_thread, &c)) {
+        c.Dr0 = (DWORD64)target;
+        c.Dr6 = 0;
+        c.Dr7 = 1;
+        w->ok = !!SetThreadContext(w->target_thread, &c);
+    }
+    ResumeThread(w->target_thread);
+out:
+    SetEvent(w->done);
+    return w->ok ? 0 : 1;
+}
+
 /* The non-canonical read below is 48 8b 00 (mov rax, [rax]): note the fault, step over it. */
 static LONG CALLBACK on_exception(EXCEPTION_POINTERS *e)
 {
@@ -148,6 +172,92 @@ int main(void)
             return 1;
         }
     }
-    printf("ok: execution breakpoints stop the thread on a faulting instruction and on a call\n");
+    {
+        HANDLE self = OpenThread(THREAD_ALL_ACCESS, FALSE, GetCurrentThreadId());
+        CONTEXT c = { .ContextFlags = CONTEXT_DEBUG_REGISTERS };
+        int r;
+        if (!self) { printf("FAIL: OpenThread\n"); return 1; }
+        c.Dr0 = (DWORD64)target;
+        c.Dr7 = 1;
+        step_at = 0;
+        step_dr6 = 0;
+        if (!SetThreadContext(self, &c)) { printf("FAIL: SetThreadContext (OpenThread)\n"); CloseHandle(self); return 1; }
+        CloseHandle(self);
+        r = call_target(4);
+        if (steps != 3 || step_at != (ULONG_PTR)target || !(step_dr6 & 1) || r != 13) {
+            printf("FAIL: a breakpoint via OpenThread on %p: %ld debug exceptions in all (last at %p, Dr6 %#llx), result %d\n",
+                   (void *)target, steps, (void *)step_at, (unsigned long long)step_dr6, r);
+            return 1;
+        }
+    }
+    {
+        struct dr_worker w = {0};
+        HANDLE worker;
+        int r;
+        w.target_thread = OpenThread(THREAD_ALL_ACCESS, FALSE, GetCurrentThreadId());
+        w.ready = CreateEventA(NULL, FALSE, FALSE, NULL);
+        w.done = CreateEventA(NULL, FALSE, FALSE, NULL);
+        if (!w.target_thread || !w.ready || !w.done) { printf("FAIL: cross-thread setup\n"); return 1; }
+        worker = CreateThread(NULL, 0, set_dr_worker, &w, 0, NULL);
+        if (!worker) { printf("FAIL: CreateThread\n"); return 1; }
+        if (SignalObjectAndWait(w.ready, w.done, 5000, FALSE) != WAIT_OBJECT_0) {
+            printf("FAIL: SignalObjectAndWait\n");
+            return 1;
+        }
+        WaitForSingleObject(worker, 5000);
+        CloseHandle(worker);
+        CloseHandle(w.done);
+        CloseHandle(w.ready);
+        CloseHandle(w.target_thread);
+        if (!w.ok) { printf("FAIL: cross-thread SetThreadContext\n"); return 1; }
+        step_at = 0;
+        step_dr6 = 0;
+        r = call_target(4);
+        if (steps != 4 || step_at != (ULONG_PTR)target || !(step_dr6 & 1) || r != 13) {
+            printf("FAIL: a cross-thread breakpoint on %p: %ld debug exceptions in all (last at %p, Dr6 %#llx), result %d\n",
+                   (void *)target, steps, (void *)step_at, (unsigned long long)step_dr6, r);
+            return 1;
+        }
+    }
+    {
+        char exe[MAX_PATH];
+        DWORD len = GetModuleFileNameA(NULL, exe, sizeof(exe));
+        STARTUPINFOA si = { .cb = sizeof(si) };
+        PROCESS_INFORMATION pi = {0};
+        CONTEXT self_c = { .ContextFlags = CONTEXT_DEBUG_REGISTERS };
+        CONTEXT child_c = { .ContextFlags = CONTEXT_DEBUG_REGISTERS };
+        BOOL ok;
+        DWORD err = 0;
+        int r;
+        if (!len || len >= sizeof(exe)) { printf("FAIL: GetModuleFileNameA\n"); return 1; }
+        self_c.Dr0 = (DWORD64)target;
+        self_c.Dr7 = 1;
+        if (!SetThreadContext(GetCurrentThread(), &self_c)) { printf("FAIL: SetThreadContext (before child)\n"); return 1; }
+        if (!CreateProcessA(exe, NULL, NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, NULL, &si, &pi)) {
+            printf("FAIL: CreateProcessA (err %lu)\n", (unsigned long)GetLastError());
+            return 1;
+        }
+        child_c.Dr0 = (DWORD64)on_breakpoint;
+        child_c.Dr7 = 1;
+        ok = SetThreadContext(pi.hThread, &child_c);
+        if (!ok) err = GetLastError();
+        TerminateProcess(pi.hProcess, 0);
+        WaitForSingleObject(pi.hProcess, 5000);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        if (!ok) {
+            printf("FAIL: SetThreadContext on suspended child thread (err %lu)\n", (unsigned long)err);
+            return 1;
+        }
+        step_at = 0;
+        step_dr6 = 0;
+        r = call_target(4);
+        if (steps != 5 || step_at != (ULONG_PTR)target || !(step_dr6 & 1) || r != 13) {
+            printf("FAIL: our breakpoint after child SetThreadContext on %p: %ld debug exceptions in all (last at %p, Dr6 %#llx), result %d\n",
+                   (void *)target, steps, (void *)step_at, (unsigned long long)step_dr6, r);
+            return 1;
+        }
+    }
+    printf("ok: execution breakpoints stop the thread on a faulting instruction and on a call (self, OpenThread, cross-thread, child)\n");
     return 0;
 }
