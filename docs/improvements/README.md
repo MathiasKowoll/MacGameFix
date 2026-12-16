@@ -2,7 +2,8 @@
 
 [`games.json`](games.json) lists the games that run because of one of the
 improvements in the app's **Improvements** tab: the Wine modules MacGameFix
-installs into a CrossOver app or a NotProton runner. They are not fixes. A fix
+installs into a CrossOver app or a NotProton runner, and its NotProton plugins
+([`../notproton.md`](../notproton.md)). They are not fixes. A fix
 goes into one game's folder or prefix and is listed in [`../fixes`](../fixes).
 A game that needs both a fix and an improvement names its fix in `fix`.
 

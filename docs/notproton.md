@@ -492,7 +492,9 @@ One patches Wine for three games alone:
   the row is for these three games and no other. The patch is found once in
   Preview 41428's and 41303's `imm32.dll`. Cuteshy found the cause and made
   the row (issue 363), and started all three games with it on the
-  reporter's runner for CrossOver Preview 41428; they were not run here.
+  reporter's runner for CrossOver Preview 41428. On 2026-12-16 Cuteshy
+  reported all three working with MacGameFix 2.1.0's row (PR 387); they were
+  not run here (`docs/improvements/games.json`).
   NotProton applies a patch only where its plugin host is installed, and this
   one only where it reads a patch's architecture (1.3.0 and later). Where
   either is missing, the row is not offered.

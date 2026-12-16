@@ -1,6 +1,6 @@
 {
-  "about": "The games that run because of an improvement: one of the Wine modules MacGameFix installs into a CrossOver app or a NotProton runner, not a fix in the game's folder or prefix. A game is added after it was played, by us or by someone who reported it, never from what it should do. A report from someone else stays 'reported' until we play it, and a game we tried that does not run yet is 'in-progress'. A game that also needs a fix of its own names it in 'fix' (docs/fixes/games/<fix>.json).",
-  "updated": "2026-12-07",
+  "about": "The games that run because of an improvement: one of the Wine modules MacGameFix installs into a CrossOver app or a NotProton runner, or one of its NotProton plugins, not a fix in the game's folder or prefix. A game is added after it was played, by us or by someone who reported it, never from what it should do. A report from someone else stays 'reported' until we play it, and a game we tried that does not run yet is 'in-progress'. A game that also needs a fix of its own names it in 'fix' (docs/fixes/games/<fix>.json).",
+  "updated": "2026-12-16",
   "improvements": {
     "rosetta-copy-protection": {
       "name": "Copy protection under Rosetta",
@@ -11,6 +11,11 @@
       "name": "DualSense controllers",
       "summary": "The DualSense's haptics, trigger effects and audio output, on a cable and over Bluetooth. Its games are in docs/vibration.json.",
       "page": "engine/README.md"
+    },
+    "notproton-plugins": {
+      "name": "NotProton plugins",
+      "summary": "The rows MacGameFix installs as NotProton plugins from the Improvements tab. Some patch a Wine module in memory as the game starts, through NotProton's plugin host, so nothing in the game's folder, its prefix or the runner changes. Utawarerumono's row makes Wine's IME answer 0 to WM_IME_CONTROL, as Wine 8 did.",
+      "page": "docs/notproton.md"
     }
   },
   "statuses": {
@@ -210,6 +215,66 @@
           "gptk": "4.0b3",
           "runner": "NotProton, Intel side",
           "notes": "Tokyo Ultra at 1920x1200 with NVIDIA RTX 4070 identity. Promoting 1-block-wide sparse BC textures (4x4x1 mips=3 BC7_UNORM_SRGB via CreateReservedResource2) to ordinary committed storage fixed black/glossy near-LOD building walls; re-enabling fix_dual_source eliminated 8 ShaderIncompatibleWithDualSourceBlending no-op PSOs. Turning off in-game Controller Vibration (removing ~50 Hz synchronous corehaptics stalls), disabling VSync (120 Hz cap), clearing STEAM_DYLD_INSERT_LIBRARIES and using a fan curve raised Tokyo Ultra from 44.7 fps (56% GPU) to 52-65 fps (90-91% GPU)."
+        }
+      ]
+    },
+    {
+      "name": "Utawarerumono: Mask of Deception",
+      "steamAppId": "1149550",
+      "improvement": "notproton-plugins",
+      "fix": null,
+      "status": "reported",
+      "description": "Starts with NotProton's Utawarerumono row on. Without it the game stops before its first window with its own \"SendMessage() error.\" (line 415): it needs Wine's IME window to answer 0 to WM_IME_CONTROL, and since CrossOver 25 Wine answers 1. The row patches the i386 imm32.dll in memory. Cuteshy found the cause (issue 363).",
+      "tests": [
+        {
+          "date": "2026-12-16",
+          "status": "reported",
+          "by": "Cuteshy",
+          "mac": "M5 Max",
+          "macos": "27.3",
+          "crossover": "Preview 27.0.0.41428",
+          "runner": "NotProton",
+          "notes": "Reported working on all three games with MacGameFix 2.1.0's Utawarerumono row (PR 387). The Mac, macOS and CrossOver are from the issue; the report did not name the runner."
+        }
+      ]
+    },
+    {
+      "name": "Utawarerumono: Mask of Truth",
+      "steamAppId": "1151440",
+      "improvement": "notproton-plugins",
+      "fix": null,
+      "status": "reported",
+      "description": "Starts with NotProton's Utawarerumono row on. Without it the game stops before its first window with its own \"SendMessage() error.\" (line 438): it needs Wine's IME window to answer 0 to WM_IME_CONTROL, and since CrossOver 25 Wine answers 1. The row patches the i386 imm32.dll in memory. Cuteshy found the cause (issue 363).",
+      "tests": [
+        {
+          "date": "2026-12-16",
+          "status": "reported",
+          "by": "Cuteshy",
+          "mac": "M5 Max",
+          "macos": "27.3",
+          "crossover": "Preview 27.0.0.41428",
+          "runner": "NotProton",
+          "notes": "Reported working on all three games with MacGameFix 2.1.0's Utawarerumono row (PR 387). The Mac, macOS and CrossOver are from the issue; the report did not name the runner."
+        }
+      ]
+    },
+    {
+      "name": "Utawarerumono: Prelude to the Fallen",
+      "steamAppId": "1151450",
+      "improvement": "notproton-plugins",
+      "fix": null,
+      "status": "reported",
+      "description": "Starts with NotProton's Utawarerumono row on. Without it the game stops before its first window with its own \"SendMessage() error.\" (line 439): it needs Wine's IME window to answer 0 to WM_IME_CONTROL, and since CrossOver 25 Wine answers 1. The row patches the i386 imm32.dll in memory. Cuteshy found the cause (issue 363).",
+      "tests": [
+        {
+          "date": "2026-12-16",
+          "status": "reported",
+          "by": "Cuteshy",
+          "mac": "M5 Max",
+          "macos": "27.3",
+          "crossover": "Preview 27.0.0.41428",
+          "runner": "NotProton",
+          "notes": "Reported working on all three games with MacGameFix 2.1.0's Utawarerumono row (PR 387). The Mac, macOS and CrossOver are from the issue; the report did not name the runner."
         }
       ]
     }
