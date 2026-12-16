@@ -3,4 +3,3 @@
 # as "notes"; the app shows them with the update and the agent in its notification. Rewrite
 # them with every change to a plugin: what stays here is said again with the next catalog.
 # Lines that start with # are not carried.
-Engine fixes: a copy protection that sets its breakpoint from another thread now gets it under Rosetta. Tales of Berseria closed right after it started because of this; it is now offered the row (reported working by the fix's author, not played here). Played with the new build: Phantom Blade Zero, Rayman Legends Retold, STAR WARS: Galactic Racer and Forza Horizon 6.
