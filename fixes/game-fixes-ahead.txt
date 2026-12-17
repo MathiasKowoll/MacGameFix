@@ -58,3 +58,4 @@
 292030|install-w3-fix.sh|The Witcher 3: Wild Hunt|bin/x64_dx12/witcher3.exe
 1879330|install-wo3u-bridge.sh|WARRIORS OROCHI 3 Ultimate Definitive Edition
 3884860|install-wolf-fix.sh|The Wolf Among Us Remastered
+1388590|install-yakuza6-fix.sh|Yakuza 6: The Song of Life

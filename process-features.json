@@ -378,6 +378,14 @@
       "env": {},
       "symptom": "Cutscene runs with sound, picture black",
       "codec_shipped_by": "CrossOver Preview 27"
+    },
+    "Yakuza6.exe": {
+      "title": "Yakuza 6: The Song of Life",
+      "backend": "dxmt",
+      "codec": "",
+      "gptk": "",
+      "env": {},
+      "symptom": "Closes before the title screen"
     }
   }
 }

@@ -2618,6 +2618,65 @@
       "graphicsBackend": "d3dmetal",
       "gptk": null,
       "notNeededFromGptk": null
+    },
+    {
+      "title": "Yakuza 6: The Song of Life",
+      "installer": "install-yakuza6-fix.sh",
+      "scope": "folder",
+      "executable": "Yakuza6.exe",
+      "carrierDirectory": null,
+      "alsoRuns": [],
+      "summary": "Closes before the title screen. The game asks for 8x MSAA textures, which Apple GPUs do not have; the fix makes them 4x on a device that has no 8x. Found by macprotips. Not played by us.",
+      "page": "legacy/wiki/Yakuza-6.md",
+      "installs": [
+        "bottles.sh",
+        "dinput8-yakuza6.dll",
+        "pe.pl"
+      ],
+      "builtFrom": [
+        "yakuza6-msaa-fix.c"
+      ],
+      "license": "GPL-3.0-or-later",
+      "credits": [
+        {
+          "name": "macprotips",
+          "url": "https://github.com/macprotips/yakuza6-cx-fix",
+          "note": "Found the cause and made the first fix, for DXMT in CrossOver; MacGameFix's DLL is its own build of the same change."
+        }
+      ],
+      "excerpts": [
+        {
+          "file": "fixes/yakuza6-msaa-fix.c",
+          "symbol": "hook_create_tex2d",
+          "note": "On a device that has no 8x, a texture asked for with 8 samples is made with 4; every other texture is passed on as it was asked for.",
+          "language": "c",
+          "startLine": 123,
+          "endLine": 152,
+          "commit": "f55e6c7410e276ed58d0f6e1f5ecb5c52ac4939b",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f55e6c7410e276ed58d0f6e1f5ecb5c52ac4939b/fixes/yakuza6-msaa-fix.c#L123-L152",
+          "code": "static HRESULT STDMETHODCALLTYPE hook_create_tex2d(ID3D11Device *dev, const D3D11_TEXTURE2D_DESC *desc,\n        const D3D11_SUBRESOURCE_DATA *data, ID3D11Texture2D **out)\n{\n    BOOL clamp;\n    create_tex2d_fn orig = original_for(dev, &clamp);\n    D3D11_TEXTURE2D_DESC mine;\n    HRESULT hr;\n    LONG n;\n\n    if (!orig)\n        return E_FAIL;\n    if (!clamp || !desc || desc->SampleDesc.Count != 8)\n        return orig(dev, desc, data, out);\n\n    mine = *desc;\n    mine.SampleDesc.Count = 4;\n    /* The two standard patterns mean the same at any count; any other quality was the 8x\n     * device's own and has no meaning at 4. */\n    if (mine.SampleDesc.Quality != D3D11_STANDARD_MULTISAMPLE_PATTERN\n            && mine.SampleDesc.Quality != D3D11_CENTER_MULTISAMPLE_PATTERN)\n        mine.SampleDesc.Quality = 0;\n    hr = orig(dev, &mine, data, out);\n    n = InterlockedIncrement(&g_clamped);\n    /* The first ten, every hundredth and every failure, so a long run keeps a short log. */\n    if (n <= 10 || n % 100 == 0 || FAILED(hr))\n        log_msg(\"texture %ux%u format %u: 8 samples made 4 (quality %u -> %u), hr 0x%08lx, %ld so far\",\n                desc->Width, desc->Height, desc->Format, desc->SampleDesc.Quality,\n                mine.SampleDesc.Quality, (unsigned long)hr, n);\n    return hr;\n}"
+        },
+        {
+          "file": "fixes/yakuza6-msaa-fix.c",
+          "symbol": "has_8x",
+          "note": "The device is asked once, when it is made, whether it has 8x; a device that has it is left alone.",
+          "language": "c",
+          "startLine": 155,
+          "endLine": 161,
+          "commit": "f55e6c7410e276ed58d0f6e1f5ecb5c52ac4939b",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f55e6c7410e276ed58d0f6e1f5ecb5c52ac4939b/fixes/yakuza6-msaa-fix.c#L155-L161",
+          "code": "static BOOL has_8x(ID3D11Device *dev)\n{\n    UINT levels = 0;\n    HRESULT hr = ID3D11Device_CheckMultisampleQualityLevels(dev, DXGI_FORMAT_R8G8B8A8_UNORM, 8, &levels);\n    log_msg(\"the device answers %u quality levels for 8 samples (hr 0x%08lx)\", levels, (unsigned long)hr);\n    return SUCCEEDED(hr) && levels > 0;\n}"
+        }
+      ],
+      "symptom": "The game closes before the title screen",
+      "cause": "The game makes some of its render targets with 8x MSAA. Apple GPUs have 1, 2 and 4 samples and no 8, and the texture is refused",
+      "fix": "On a device that has no 8x, a texture asked for with 8 samples is made with 4",
+      "backend": "**DXMT**, D3D11, as macprotips played it. On D3DMetal the 8x texture is made with 4 samples without the fix, so the game may not close there; not played",
+      "crossover": "macprotips: CrossOver and Sikarugir, with `ROSETTA_ADVERTISE_AVX=1` and `WINEMSYNC=1`. Not played by us",
+      "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Yakuza-6.md",
+      "graphicsBackend": "dxmt",
+      "gptk": null,
+      "notNeededFromGptk": null
     }
   ]
 }

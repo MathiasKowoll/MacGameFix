@@ -236,6 +236,7 @@ how, is in the game's page under `legacy/wiki/`.
 | `install-tormented-fix.sh` | Tormented Souls 2 | `OpenColorIO_2_3.dll` under `TormentedSouls2/Binaries/Win64` (from `OpenColorIO_2_3-tormented.dll`) | `d3d12-guards.c` | [Tormented Souls 2](../legacy/wiki/Tormented-Souls-2.md) |
 | `install-w3-fix.sh` | The Witcher 3: Wild Hunt | `amd_fidelityfx_loader_dx12.dll` under `bin/x64_dx12` (from `amd_fidelityfx_loader_dx12-w3.dll`), and a `bin/x64` link | `w3-streamout-fix.c` | [The Witcher 3](../legacy/wiki/The-Witcher-3.md) |
 | `install-wo3u-bridge.sh` | WARRIORS OROCHI 3 Ultimate Definitive Edition | `steam_api64.dll` (from `steam_api64-wo3u.dll`), and the reader | `p5s-video-bridge.c` | — |
+| `install-yakuza6-fix.sh` | Yakuza 6: The Song of Life | `dinput8.dll` (from `dinput8-yakuza6.dll`), the original copied from the bottle or prefix; by NotProton's Game fix row nothing in the game's folder | `yakuza6-msaa-fix.c` | [Yakuza 6](../legacy/wiki/Yakuza-6.md) |
 
 - **The reader** (`mgvf-asf-reader.dll`) is `asf-reader.c`, `wmv-dmo.c`,
   `wm-reader.c` and `dshow-graph.c` over a static FFmpeg 9.0.2 cut down to the
