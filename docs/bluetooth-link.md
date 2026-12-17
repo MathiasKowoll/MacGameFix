@@ -1,6 +1,6 @@
 # Keep the controller's Bluetooth link awake (design)
 
-Status: design, not built. An optional setting, off by default. Nothing changes for anyone who does
+Status: built in this pull request, as a test build. An optional setting, off by default. Nothing changes for anyone who does
 not turn it on.
 
 ## The problem
@@ -59,9 +59,18 @@ Turning it on:
 1. Refuses while a game runs, as the installers do: restarting Bluetooth drops the pad.
 2. Lists the paired DualSense and DualSense Edge pads. Each pad has its own switch.
 3. Installs the helper, below, as root (macOS asks for the password).
-4. The helper needs Full Disk Access: the device list is protected, even from root. MacGameFix
-   opens that page of System Settings and says which item to turn on. It checks that the
-   helper can read the list before it goes on.
+4. The device list is protected, even from root, so the helper needs Full Disk Access, and on
+   macOS 27 it gets it through MacGameFix (measured 2026-12-17, macOS 27.3):
+   - The helper's program carries an Info.plist that names MacGameFix as its app
+     (`SMAuthorizedClients`). macOS then counts the helper's file access as MacGameFix's, and the
+     person gives **MacGameFix** Full Disk Access. MacGameFix opens that list.
+   - What did not work: the helper as an app of its own. Full Disk Access's + sends it to
+     Files & Folders, which asks for a folder; and a Files & Folders grant is the person's, so a
+     root daemon gets nothing from it (`tccd`: forwardMessage error, Connection invalid).
+   - The old link to the list (`com.apple.preference.security?Privacy_AllFiles`) opens Files &
+     Folders on macOS 27; `com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles` opens
+     Full Disk Access.
+   - The helper reads and writes the file itself: `defaults` asks cfprefsd, which macOS refuses.
 5. The helper saves a copy of the device list, renames the chosen pads and restarts Bluetooth.
 6. The row shows the result: **Awake** or **Asleep** for each pad, read from System Information
    (`Minor Type: Car Stereo` or `Gamepad`), which needs no permission.
@@ -76,16 +85,28 @@ A macOS update resets it (seen by the author on the 27.3 update), and pairing a 
 too.
 
 The helper is a LaunchDaemon, like the fan helper (`app/fans/mgf-fans.c`). At start-up, and when
-the device list changes, it checks the pads that were turned on. When macOS gave one its own
-name back, it writes `Car Kit` again and restarts Bluetooth once. It never renames a pad that
-was not turned on, and it never renames a real car stereo back.
+the device list changes, it checks the pads that were turned on. It never renames a pad that was
+not turned on, and it never renames a real car stereo back.
 
-## Open before building
+`bluetoothd` writes the pad's own name back into the list every time the pad connects, while it
+keeps the pad awake: it decides the type when it starts. So a name in the list is not a sleeping
+pad. The first build took it for one and restarted Bluetooth three times in 21 s, each time
+dropping the pad, until its hourly limit held it (measured 2026-12-17). Now the helper asks System
+Information for the pads' type: an awake pad only gets `Car Kit` written again, for the next start
+of `bluetoothd`, with no restart; only a pad macOS really keeps as a gamepad gets the restart.
 
-- **Renaming in System Settings.** If renaming the pad to `Car Kit` in System Settings ›
-  Bluetooth also keeps the link awake, no root, no helper and no Full Disk Access are needed.
-  The setting would then guide that rename and check the result. To test first.
+## Still open
+
+- **Renaming in System Settings does not do it** (measured 2026-12-17). Renaming the Edge to
+  `Car Kit` in System Settings › Bluetooth sets an alias: System Information shows the new name,
+  but the pad stays a gamepad, at 62-66 input reports a second with the 3 s gap, also after
+  `bluetoothd` is restarted. So the root helper and Full Disk Access are needed.
 - **Restart.** Whether a restart keeps the name.
+- **Phantom Blade Zero's sticks** felt uneven after fights; Alt-Tab put them right (2026-12-17).
+  A monitor saw the input fall from ~600 to ~90 reports a second for 10-20 s twice, the first time
+  as the game began to play haptics. Haptics sent the same way from a bench do not lower the input
+  (590/s), so the haptics alone are not the cause. Being measured: the Mac's load at those
+  moments.
 - **Battery.** The pad probably drains faster with the link awake. Not measured.
 - **Long sessions.** The link stayed up through one game session. Hours not measured yet.
 
