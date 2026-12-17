@@ -1,0 +1,38 @@
+{
+  "title": "Yakuza 6: The Song of Life",
+  "installer": "install-yakuza6-fix.sh",
+  "scope": "folder",
+  "executable": "Yakuza6.exe",
+  "carrierDirectory": null,
+  "alsoRuns": [],
+  "summary": "Closes before the title screen. The game asks for 8x MSAA textures, which Apple GPUs do not have; the fix makes them 4x on a device that has no 8x. Found by macprotips. Not played by us.",
+  "page": "legacy/wiki/Yakuza-6.md",
+  "installs": [
+    "bottles.sh",
+    "dinput8-yakuza6.dll",
+    "pe.pl"
+  ],
+  "builtFrom": [
+    "yakuza6-msaa-fix.c"
+  ],
+  "license": "GPL-3.0-or-later",
+  "credits": [
+    {
+      "name": "macprotips",
+      "url": "https://github.com/macprotips/yakuza6-cx-fix",
+      "note": "Found the cause and made the first fix, for DXMT in CrossOver; MacGameFix's DLL is its own build of the same change."
+    }
+  ],
+  "excerpts": [
+    {
+      "file": "yakuza6-msaa-fix.c",
+      "symbol": "hook_create_tex2d",
+      "note": "On a device that has no 8x, a texture asked for with 8 samples is made with 4; every other texture is passed on as it was asked for."
+    },
+    {
+      "file": "yakuza6-msaa-fix.c",
+      "symbol": "has_8x",
+      "note": "The device is asked once, when it is made, whether it has 8x; a device that has it is left alone."
+    }
+  ]
+}

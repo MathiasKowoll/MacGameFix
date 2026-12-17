@@ -3,4 +3,4 @@
 # catalog.json as "notes"; the app shows them with the update and the agent in its
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
-Tales of Berseria: NotProton now offers it the Engine fixes row. Its copy protection sets a breakpoint from another thread, which the row did not arm under Rosetta, so the game closed right after it started. Reported working by bxsonic, who made the fix; not played here. Phantom Blade Zero, Rayman Legends Retold, STAR WARS: Galactic Racer and Forza Horizon 6 played as before with the new Engine fixes library.
+Yakuza 6: The Song of Life: a fix for the game closing before the title screen. The game asks for 8x MSAA textures, which Apple GPUs do not have, and the fix makes them 4x. Found by macprotips, who made the first fix; not played here.
