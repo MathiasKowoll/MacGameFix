@@ -1,0 +1,90 @@
+# Keep the controller's Bluetooth link awake (design)
+
+Status: design, not built. An optional setting, off by default. Nothing changes for anyone who does
+not turn it on.
+
+## The problem
+
+macOS puts a game controller's Bluetooth link into a power saving mode (sniff) a moment after
+every transfer. `bluetoothd` asks for it again about 60 ms after the link wakes, and no setting
+turns that off. In that mode the link carries about 5 KB/s each way, and that limit is behind
+three problems we had measured for months without knowing the cause:
+
+- Rumble over Bluetooth costs a game 3-5 fps: the game's writes queue behind the link.
+- Haptics feel choppy: they need 6.7 KB/s, more than the link carries.
+- The pad's input stops for about 73 ms every 3.03 s.
+
+## The way around it
+
+`bluetoothd` leaves one kind of device awake: a car stereo. It decides that a device is one by
+its name before it looks at the device's Bluetooth class, and the name `Car Kit` always counts.
+So the remembered name of the pad, in
+`/Library/Bluetooth/Library/Preferences/com.apple.MobileBluetooth.devices.plist`, is changed to
+`Car Kit`, and `bluetoothd` is restarted to read it.
+
+The HID side does not change. Apps and games still see `DualSense Wireless Controller` or
+`DualSense Edge Wireless Controller`, 054c:0ce6 or 054c:0df2. macOS lists no sound device for it.
+
+The way was found by [TxCsOffc/dualsense-mac-bluetooth](https://github.com/TxCsOffc/dualsense-mac-bluetooth)
+(MIT), whose `link.sh` does it for the regular DualSense.
+
+## Measured on our Mac (2026-12-17)
+
+DualSense Edge over Bluetooth, M4 Max, macOS 27.3, no game running, Steam closed:
+
+| | Link in sniff (as macOS ships) | Link kept awake |
+|---|---|---|
+| Input reports a second | 60 | 575-646 |
+| The 73 ms input gap every 3.03 s | there | gone |
+| Output 0x31 (78 bytes) | 62.6/s, 4.8 KB/s | 605/s, 46 KB/s |
+| Output 0x32 (142 bytes, the haptics size) | 30/s, 4.2 KB/s | 322/s, 45 KB/s |
+| Output writes over 10 ms, in 5 s | 161 | 25 |
+
+Then Marvel's Spider-Man 2 over Bluetooth with the link awake: rumble no longer costs frames
+(played by the owner). `bluetoothd` used 0.2-3.7% of a core, as before.
+
+## What the setting does
+
+In Controls, one switch: **Keep the controller's Bluetooth link awake**, with one line under it:
+"Less input delay, and rumble no longer costs frames. Asks for your password and restarts
+Bluetooth for a few seconds."
+
+Turning it on:
+
+1. Refuses while a game runs, as the installers do: restarting Bluetooth drops the pad.
+2. Lists the paired DualSense and DualSense Edge pads. Each pad has its own switch.
+3. Installs the helper, below, as root (macOS asks for the password).
+4. The helper needs Full Disk Access: the device list is protected, even from root. MacGameFix
+   opens that page of System Settings and says which item to turn on. It checks that the
+   helper can read the list before it goes on.
+5. The helper saves a copy of the device list, renames the chosen pads and restarts Bluetooth.
+6. The row shows the result: **Awake** or **Asleep** for each pad, read from System Information
+   (`Minor Type: Car Stereo` or `Gamepad`), which needs no permission.
+
+Turning it off gives every pad the helper renamed its own name back, restarts Bluetooth, and
+removes the helper.
+
+## Keeping it after a restart or an update
+
+The name lives in the device list, so a restart of the Mac should keep it (to be confirmed).
+A macOS update resets it (seen by the author on the 27.3 update), and pairing a pad again may
+too.
+
+The helper is a LaunchDaemon, like the fan helper (`app/fans/mgf-fans.c`). At start-up, and when
+the device list changes, it checks the pads that were turned on. When macOS gave one its own
+name back, it writes `Car Kit` again and restarts Bluetooth once. It never renames a pad that
+was not turned on, and it never renames a real car stereo back.
+
+## Open before building
+
+- **Renaming in System Settings.** If renaming the pad to `Car Kit` in System Settings ›
+  Bluetooth also keeps the link awake, no root, no helper and no Full Disk Access are needed.
+  The setting would then guide that rename and check the result. To test first.
+- **Restart.** Whether a restart keeps the name.
+- **Battery.** The pad probably drains faster with the link awake. Not measured.
+- **Long sessions.** The link stayed up through one game session. Hours not measured yet.
+
+## What the setting does not do
+
+The pad's speaker and microphone over Bluetooth, which the same project also adds, need a
+sound driver. They are not part of this.
