@@ -45,9 +45,14 @@ Then Marvel's Spider-Man 2 over Bluetooth with the link awake: rumble no longer 
 
 ## What the setting does
 
-In Controls, one switch: **Keep the controller's Bluetooth link awake**, with one line under it:
+In the Improvements tab, next to "Fans at full speed" (the other helper MacGameFix installs), one
+switch: **Keep the controller's Bluetooth link awake**, with one line under it:
 "Less input delay, and rumble no longer costs frames. Asks for your password and restarts
 Bluetooth for a few seconds."
+
+It is there and not in Game Feel because it helps the pad everywhere: native games, Steam and
+CrossOver too, and without the Wine controller modules, which Game Feel needs. Game Feel shows one
+status line (the link awake or asleep) with a button that opens Improvements.
 
 Turning it on:
 
