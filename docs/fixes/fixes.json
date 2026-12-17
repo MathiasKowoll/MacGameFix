@@ -2652,8 +2652,8 @@
           "language": "c",
           "startLine": 123,
           "endLine": 152,
-          "commit": "020c0c439a8b7387f77946b224bfcfa1bfcb61dc",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/020c0c439a8b7387f77946b224bfcfa1bfcb61dc/fixes/yakuza6-msaa-fix.c#L123-L152",
+          "commit": "f55e6c7410e276ed58d0f6e1f5ecb5c52ac4939b",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f55e6c7410e276ed58d0f6e1f5ecb5c52ac4939b/fixes/yakuza6-msaa-fix.c#L123-L152",
           "code": "static HRESULT STDMETHODCALLTYPE hook_create_tex2d(ID3D11Device *dev, const D3D11_TEXTURE2D_DESC *desc,\n        const D3D11_SUBRESOURCE_DATA *data, ID3D11Texture2D **out)\n{\n    BOOL clamp;\n    create_tex2d_fn orig = original_for(dev, &clamp);\n    D3D11_TEXTURE2D_DESC mine;\n    HRESULT hr;\n    LONG n;\n\n    if (!orig)\n        return E_FAIL;\n    if (!clamp || !desc || desc->SampleDesc.Count != 8)\n        return orig(dev, desc, data, out);\n\n    mine = *desc;\n    mine.SampleDesc.Count = 4;\n    /* The two standard patterns mean the same at any count; any other quality was the 8x\n     * device's own and has no meaning at 4. */\n    if (mine.SampleDesc.Quality != D3D11_STANDARD_MULTISAMPLE_PATTERN\n            && mine.SampleDesc.Quality != D3D11_CENTER_MULTISAMPLE_PATTERN)\n        mine.SampleDesc.Quality = 0;\n    hr = orig(dev, &mine, data, out);\n    n = InterlockedIncrement(&g_clamped);\n    /* The first ten, every hundredth and every failure, so a long run keeps a short log. */\n    if (n <= 10 || n % 100 == 0 || FAILED(hr))\n        log_msg(\"texture %ux%u format %u: 8 samples made 4 (quality %u -> %u), hr 0x%08lx, %ld so far\",\n                desc->Width, desc->Height, desc->Format, desc->SampleDesc.Quality,\n                mine.SampleDesc.Quality, (unsigned long)hr, n);\n    return hr;\n}"
         },
         {
@@ -2663,8 +2663,8 @@
           "language": "c",
           "startLine": 155,
           "endLine": 161,
-          "commit": "020c0c439a8b7387f77946b224bfcfa1bfcb61dc",
-          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/020c0c439a8b7387f77946b224bfcfa1bfcb61dc/fixes/yakuza6-msaa-fix.c#L155-L161",
+          "commit": "f55e6c7410e276ed58d0f6e1f5ecb5c52ac4939b",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/f55e6c7410e276ed58d0f6e1f5ecb5c52ac4939b/fixes/yakuza6-msaa-fix.c#L155-L161",
           "code": "static BOOL has_8x(ID3D11Device *dev)\n{\n    UINT levels = 0;\n    HRESULT hr = ID3D11Device_CheckMultisampleQualityLevels(dev, DXGI_FORMAT_R8G8B8A8_UNORM, 8, &levels);\n    log_msg(\"the device answers %u quality levels for 8 samples (hr 0x%08lx)\", levels, (unsigned long)hr);\n    return SUCCEEDED(hr) && levels > 0;\n}"
         }
       ],
