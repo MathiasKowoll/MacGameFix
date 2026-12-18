@@ -381,7 +381,7 @@ rm -rf "$APP"
 mkdir -p "$MACOS" "$RES" "$CACHE"
 
 echo "==> compiling"
-swiftc "$HERE/GamesReport.swift" "$HERE/LibraryFolders.swift" "$HERE/Core.swift" "$HERE/Engine.swift" "$HERE/GameMode.swift" "$HERE/ShaderCache.swift" "$HERE/Fans.swift" "$HERE/PrefixRunner.swift" "$HERE/ProcessorsRow.swift" "$HERE/GeneralRows.swift" "$HERE/NotProtonPlugins.swift" "$HERE/NotProtonVersion.swift" "$HERE/RowsByGame.swift" "$HERE/Pad.swift" "$HERE/PadTester.swift" "$HERE/Probe.swift" "$HERE/Automation.swift" "$HERE/AppUpdate.swift" "$HERE/MenuBar.swift" "$HERE/Instructions.swift" "$HERE/NativePort.swift" "$HERE/NativeInstallers.swift" "$HERE/MacGameFix.swift" -O -parse-as-library \
+swiftc "$HERE/GamesReport.swift" "$HERE/LibraryFolders.swift" "$HERE/Core.swift" "$HERE/Engine.swift" "$HERE/GameMode.swift" "$HERE/ShaderCache.swift" "$HERE/Fans.swift" "$HERE/BTLink.swift" "$HERE/PrefixRunner.swift" "$HERE/ProcessorsRow.swift" "$HERE/GeneralRows.swift" "$HERE/NotProtonPlugins.swift" "$HERE/NotProtonVersion.swift" "$HERE/RowsByGame.swift" "$HERE/Pad.swift" "$HERE/PadTester.swift" "$HERE/Probe.swift" "$HERE/Automation.swift" "$HERE/AppUpdate.swift" "$HERE/MenuBar.swift" "$HERE/Instructions.swift" "$HERE/NativePort.swift" "$HERE/NativeInstallers.swift" "$HERE/MacGameFix.swift" -O -parse-as-library \
   -o "$MACOS/MacGameFix" \
   -framework SwiftUI -framework AppKit -framework IOKit -framework UserNotifications -framework GameController \
   -framework AVFoundation -framework CoreAudio -framework AudioToolbox \
@@ -397,6 +397,39 @@ clang -O2 -Wall -Wextra -arch arm64 -mmacosx-version-min=14.0 -o "$RES/fans/io.g
 if [ "$SIGN_ID" != - ]; then
   codesign --force --options runtime --timestamp --identifier io.github.macgamefix.fans \
     --sign "$SIGN_ID" "$RES/fans/io.github.macgamefix.fans"
+fi
+
+# The Bluetooth link helper (BTLink.swift, btlink/mgf-btlink.c). It carries an Info.plist inside
+# the program that names MacGameFix as the app it belongs to (SMAuthorizedClients): macOS then
+# counts its file access as MacGameFix's, and MacGameFix is the one the person gives Full Disk
+# Access. macOS 27 keeps a helper of its own out of that list, and a daemon gets nothing from the
+# per-person Files & Folders list (measured 2026-12-17).
+echo "==> Bluetooth link helper"
+rm -rf "$RES/btlink"; mkdir -p "$RES/btlink"
+BTL="$RES/btlink/io.github.macgamefix.btlink"
+BTL_PLIST=$(mktemp)
+BTL_VERSION=$(/usr/bin/sed -n 's/^#define VERSION \([0-9]*\).*/\1/p' "$HERE/btlink/mgf-btlink.c")
+cat > "$BTL_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>io.github.macgamefix.btlink</string>
+  <key>CFBundleName</key><string>MacGameFix Bluetooth Link</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleShortVersionString</key><string>$BTL_VERSION</string>
+  <key>CFBundleVersion</key><string>$BTL_VERSION</string>
+  <key>SMAuthorizedClients</key><array>
+    <string>identifier "io.github.macgamefix" and anchor apple generic and certificate leaf[subject.OU] = "8S57F2XC5G"</string>
+  </array>
+</dict></plist>
+PLIST
+clang -O2 -Wall -Wextra -arch arm64 -mmacosx-version-min=14.0 -o "$BTL" "$HERE/btlink/mgf-btlink.c" \
+  -framework CoreFoundation -Wl,-sectcreate,__TEXT,__info_plist,"$BTL_PLIST"
+rm -f "$BTL_PLIST"
+if [ "$SIGN_ID" != - ]; then
+  codesign --force --options runtime --timestamp --identifier io.github.macgamefix.btlink --sign "$SIGN_ID" "$BTL"
+else
+  codesign --force --identifier io.github.macgamefix.btlink --sign - "$BTL"
 fi
 
 echo "==> Info.plist"

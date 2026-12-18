@@ -118,6 +118,13 @@ final class Model: ObservableObject {
     @Published var fansOldRule = false
     @Published var fansPresent = Fans.present
     @Published var fansError = ""
+    /// The Bluetooth link helper (BTLink.swift): in place or not, the pads it is on for, what it
+    /// last wrote, the paired pads as System Information lists them, and the last error.
+    @Published var btState = BTLink.state()
+    @Published var btOn = BTLink.switchedOn()
+    @Published var btStatus = BTLink.status()
+    @Published var btPads: [BTLink.Pad] = []
+    @Published var btError = ""
     /// The NotProton plugins MacGameFix carries (NotProtonPlugins.swift): how each stands, nil
     /// when there is no NotProton, and what the last install or update did.
     @Published var plugins: [(id: String, label: String, state: NotProtonPlugins.State)]? = nil
@@ -489,6 +496,43 @@ final class Model: ObservableObject {
             WindowLog.shared.note("Fans — helper " + (on ? "installed" : "removed"), error ?? "Done.")
             refreshFans()
             busy = false
+        }
+    }
+
+    /// The Bluetooth link helper installed for these pads, or removed with none: macOS asks for
+    /// the password. Refused while a game runs, as restarting Bluetooth drops its pad.
+    func setBTLink(_ models: Set<BTLink.Model>) {
+        guard !busy else { return }
+        if Self.processes().contains(where: { $0.contains("wineserver") }) {
+            plainAlert("A game is running", "Close it first: the change restarts Bluetooth, which drops the controller for a few seconds.")
+            return
+        }
+        busy = true
+        Task {
+            let error = await Task.detached { BTLink.change(models) }.value
+            btError = error == "Cancelled." ? "" : (error ?? "")
+            WindowLog.shared.note("Bluetooth link — helper " + (models.isEmpty ? "removed" : "installed for " + models.map(\.rawValue).sorted().joined(separator: ", ")),
+                                  error ?? "Done.")
+            busy = false
+            refreshBTLink()
+        }
+    }
+
+    /// The helper's status alone, cheap enough to read every few seconds; the pads too once it changed.
+    func refreshBTStatus() {
+        let next = BTLink.status()
+        guard next != btStatus else { return }
+        btStatus = next
+        refreshBTLink()
+    }
+
+    func refreshBTLink() {
+        btState = BTLink.state()
+        btOn = BTLink.switchedOn()
+        btStatus = BTLink.status()
+        Task {
+            let pads = await Task.detached { BTLink.pads() }.value
+            btPads = pads
         }
     }
 
@@ -4372,6 +4416,8 @@ struct EngineView: View {
                 }
             }
 
+            BTLinkSection(model: model)
+
             Section {
                 Toggle("Keep each game's compiled shaders whole", isOn: Binding(get: { model.settings.shaderCache },
                                                                               set: { model.setShaderCache($0) }))
@@ -4396,9 +4442,141 @@ struct EngineView: View {
         .onAppear {
             if model.engineRows.isEmpty { model.scanEngine() }
             model.refreshFans()
+            model.refreshBTLink()
             model.refreshPlugins()
             // With the option on the window does it too, for whoever keeps the menu bar item off.
             model.refreshShaders(keep: model.settings.shaderCache)
+        }
+    }
+}
+
+/// Improvements › Bluetooth: the helper that keeps the controller's Bluetooth link awake
+/// (BTLink.swift), beside the fans, as it is the same kind of thing: a helper installed with the
+/// password, for every game (the user, 2026-12-17). Off by default; one switch a pad model.
+struct BTLinkSection: View {
+    @ObservedObject var model: Model
+
+    private func binding(_ m: BTLink.Model) -> Binding<Bool> {
+        Binding(get: { model.btState != .absent && model.btOn.contains(m) },
+                set: { on in
+                    var next = model.btState == .absent ? [] : model.btOn
+                    if on { next.insert(m) } else { next.remove(m) }
+                    model.setBTLink(next)
+                })
+    }
+
+    var body: some View {
+        Section {
+            Toggle("Keep the controller's Bluetooth link awake", isOn: Binding(
+                get: { model.btState != .absent },
+                set: { on in
+                    // On with every paired model, or the regular DualSense when none is paired yet.
+                    let paired = Set(model.btPads.map(\.model))
+                    model.setBTLink(on ? (paired.isEmpty ? [.dualsense] : paired) : [])
+                }))
+                .disabled(model.busy)
+                .help("macOS puts a controller's Bluetooth link to sleep a moment after every transfer, which leaves "
+                      + "about a tenth of its speed. A device named \"Car Kit\" is left awake, so the helper gives the "
+                      + "pad that name in macOS's list of Bluetooth devices. Games still see a DualSense.")
+            Text("Less input delay, and rumble no longer costs frames. It installs a helper that runs as administrator "
+                 + "from the Mac's start and keeps the pad's Bluetooth name as \"Car Kit\", also after a macOS update. "
+                 + "macOS asks for your password, and Bluetooth restarts for a few seconds. Then MacGameFix needs Full "
+                 + "Disk Access, once, in System Settings: the steps show here. Off gives the pads their names back. "
+                 + "The pad then sends about 600 reports a second; games under Wine get 250 of them, as on a cable, "
+                 + "which Game Feel's Bluetooth input rate can change.")
+                .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if model.btState != .absent {
+                ForEach(BTLink.Model.allCases) { m in
+                    let paired = model.btPads.filter { $0.model == m }
+                    if !paired.isEmpty || model.btOn.contains(m) {
+                        Toggle(isOn: binding(m)) {
+                            HStack {
+                                Text(m.title)
+                                Spacer()
+                                Text(paired.isEmpty ? "Not paired" : paired.contains(where: \.awake) ? "Awake" : "Asleep")
+                                    .foregroundStyle(paired.contains(where: \.awake) ? .green : .secondary)
+                            }
+                        }
+                        .disabled(model.busy || (model.btOn.count == 1 && model.btOn.contains(m)))
+                    }
+                }
+                Text(BTLink.line(status: model.btStatus, pads: model.btPads, on: model.btOn))
+                    .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if model.btStatus?.state == "no-access" {
+                    BTLinkAccessSteps(model: model)
+                }
+                if model.btState == .outdated {
+                    LabeledContent("This MacGameFix carries a newer helper") {
+                        Button("Update…") { model.setBTLink(model.btOn) }.disabled(model.busy)
+                    }
+                    .foregroundStyle(.orange)
+                }
+                HStack {
+                    Spacer()
+                    Button("Check Again") { model.refreshBTLink() }.disabled(model.busy)
+                }
+            }
+            if !model.btError.isEmpty {
+                Text(model.btError).font(.appNote).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+        } header: {
+            ImprovementHeader(symbol: "gamecontroller", title: "Bluetooth controller",
+                              summary: "macOS keeps a controller's Bluetooth link half asleep: rumble then costs frames, and the pad's input pauses every 3 seconds.",
+                              count: model.btState == .absent ? "Off" : "On")
+        } footer: {
+            Text("DualSense and DualSense Edge. MacGameFix needs Full Disk Access for the helper to change the name. The pad's battery may last less with the link awake.")
+                .font(.appNote).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// What to do when the helper has no Full Disk Access, and why: the pads' names are in a file macOS
+/// protects even from an administrator, and the helper gets to it through MacGameFix's access
+/// (BTLink.installed). Said in steps, with MacGameFix's icon to drag into the list; while it
+/// shows, the helper's status is read again every few seconds, so the steps go away by themselves
+/// once the helper has the access (it looks again every minute).
+struct BTLinkAccessSteps: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("One more step: Full Disk Access for MacGameFix", systemImage: "lock.shield")
+                .font(.appHeadline).foregroundStyle(.orange)
+            Text("Why: macOS keeps the list of Bluetooth devices, where the pad's name is, in a protected file that "
+                 + "not even an administrator can change without Full Disk Access. The helper changes only that file, "
+                 + "and keeps a copy of it first. It uses MacGameFix's access, because macOS does not list a helper of "
+                 + "its own. You can take the access away at any time in the same list; the pad's link then sleeps again.")
+                .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("1. Click Open Full Disk Access. System Settings opens at Privacy & Security › Full Disk Access.")
+                Text("2. Drag the MacGameFix icon below into the list. Or click + under the list, choose MacGameFix "
+                     + "in Applications and click Open. macOS asks for your password or Touch ID.")
+                Text("3. Check that the switch beside MacGameFix is on. If MacGameFix is already in the list, just turn it on.")
+                Text("4. If macOS offers to quit and reopen MacGameFix, Later is fine: the helper needs the access, not this window.")
+                Text("5. Come back here. This message goes away within a minute, when the helper sees the access.")
+            }
+            .font(.appNote).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                VStack(spacing: 2) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
+                        .resizable().frame(width: 48, height: 48)
+                    Text("MacGameFix").font(.appNote)
+                }
+                .onDrag { NSItemProvider(object: Bundle.main.bundleURL as NSURL) }
+                .help("Drag this into the Full Disk Access list.")
+                Spacer()
+                Button("Show in Finder") { BTLink.revealHelper() }
+                Button("Open Full Disk Access…") { BTLink.openFullDiskAccess() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.08)))
+        .task {
+            while !Task.isCancelled, model.btStatus?.state == "no-access" {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                model.refreshBTStatus()
+            }
         }
     }
 }
