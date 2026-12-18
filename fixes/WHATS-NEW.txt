@@ -4,3 +4,4 @@
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
 Yakuza 6: The Song of Life: a fix for the game closing before the title screen. The game asks for 8x MSAA textures, which Apple GPUs do not have, and the fix makes them 4x. Found by macprotips, who made the first fix; not played here.
+NotProton plugins, DualSense controllers: with a DualSense on Bluetooth whose link is kept awake, Phantom Blade Zero's controls no longer lag more and more: the game gets the pad's input 250 times a second, as on a cable, and a button press at once. Game Feel's new Bluetooth input rate picks it, or every report as an experiment.

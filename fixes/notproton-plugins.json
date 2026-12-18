@@ -84,8 +84,8 @@
     {
       "id": "NOTPROTON_MGF_CONTROLS",
       "name": "DualSense controllers",
-      "version": "1.0.2",
-      "changes": "The pad's audio outputs carry their class, AudioEndpoint, which Ghost of Tsushima looks for before it plays the haptics (issue 380).",
+      "version": "1.0.3",
+      "changes": "A Bluetooth pad's input can reach the game 250 times a second, as on a cable, so a pad whose link is kept awake does not leave the game's controls lagging more and more (Game Feel, Bluetooth input rate).",
       "file": "mgf-controls.conf",
       "group": "MacGameFix / Controllers",
       "label": "DualSense controllers",

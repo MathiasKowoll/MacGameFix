@@ -58,6 +58,14 @@ struct PadOptions: Codable, Equatable, Hashable {
     /// own keeps the chosen one throughout, as without this.
     var triggerR2Replace: Bool?
     var triggerL2Replace: Bool?
+    /// How often a Bluetooth pad's input reaches the game: "250", a cable's rate,
+    /// or "max", every report the pad sends. A pad whose link is kept awake sends
+    /// some 600 a second, and Wine, which carries each to the game on its own,
+    /// fell behind with them in Phantom Blade Zero (2026-12-17): the controls
+    /// lagged more and more. A pad left to sleep sends about 64, which neither
+    /// changes. NotProton's DualSense controllers plugin reads it; a button
+    /// change goes at once either way.
+    var bluetoothInputRate: String?
 
     /// What the user starts with: everything the modules do turned on, and the
     /// haptics at the game's own strength on both pads. A game that wants more gets
@@ -67,7 +75,7 @@ struct PadOptions: Codable, Equatable, Hashable {
                                      hapticsGainBluetooth: 1, edgeHapticsGainBluetooth: 1,
                                      xinput: "rumble", rumbleHaptics: false, triggerR2: "off", triggerL2: "off",
                                      triggerR2WithL2: "off", triggerL2WithR2: "off",
-                                     triggerR2Replace: false, triggerL2Replace: false)
+                                     triggerR2Replace: false, triggerL2Replace: false, bluetoothInputRate: "250")
 
     /// These over `base`: each option this one sets, else base's.
     func over(_ base: PadOptions) -> PadOptions {
@@ -87,7 +95,8 @@ struct PadOptions: Codable, Equatable, Hashable {
                    triggerR2WithL2: triggerR2WithL2 ?? base.triggerR2WithL2,
                    triggerL2WithR2: triggerL2WithR2 ?? base.triggerL2WithR2,
                    triggerR2Replace: triggerR2Replace ?? base.triggerR2Replace,
-                   triggerL2Replace: triggerL2Replace ?? base.triggerL2Replace)
+                   triggerL2Replace: triggerL2Replace ?? base.triggerL2Replace,
+                   bluetoothInputRate: bluetoothInputRate ?? base.bluetoothInputRate)
     }
 
     var isEmpty: Bool { self == PadOptions() }
@@ -111,7 +120,8 @@ struct PadOptions: Codable, Equatable, Hashable {
                    triggerR2WithL2: triggerR2WithL2 == base.triggerR2WithL2 ? nil : triggerR2WithL2,
                    triggerL2WithR2: triggerL2WithR2 == base.triggerL2WithR2 ? nil : triggerL2WithR2,
                    triggerR2Replace: triggerR2Replace == base.triggerR2Replace ? nil : triggerR2Replace,
-                   triggerL2Replace: triggerL2Replace == base.triggerL2Replace ? nil : triggerL2Replace)
+                   triggerL2Replace: triggerL2Replace == base.triggerL2Replace ? nil : triggerL2Replace,
+                   bluetoothInputRate: bluetoothInputRate == base.bluetoothInputRate ? nil : bluetoothInputRate)
     }
 
     /// The lines the modules read, as engine/README.md lists them. Numbers with a
@@ -156,10 +166,12 @@ struct PadOptions: Codable, Equatable, Hashable {
         if let v = triggerL2WithR2, PadTrigger(v) != nil { out.append("trigger_l2_with_r2=" + v) }
         if let v = triggerR2Replace { out.append("trigger_r2_replace=" + (v ? "on" : "off")) }
         if let v = triggerL2Replace { out.append("trigger_l2_replace=" + (v ? "on" : "off")) }
+        if let v = bluetoothInputRate, PadOptions.inputRates.contains(v) { out.append("input_rate=" + v) }
         return out
     }
 
     static let xinputModes = ["off", "rumble", "pad"]
+    static let inputRates = ["250", "max"]
 
     static func number(_ v: Double) -> String { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), v) }
 
@@ -190,6 +202,9 @@ struct PadOptions: Codable, Equatable, Hashable {
         if let v = triggerL2WithR2, let t = PadTrigger(v), t.effect != "off" { out.append("L2 \(t.words) while R2 is pressed") }
         if let v = triggerR2Replace { out.append(v ? "R2's effect in place of the game's" : "R2's effect only where the game sets none") }
         if let v = triggerL2Replace { out.append(v ? "L2's effect in place of the game's" : "L2's effect only where the game sets none") }
+        if let v = bluetoothInputRate {
+            out.append(v == "max" ? "Bluetooth input as often as the pad sends it" : "Bluetooth input 250 times a second")
+        }
         return out
     }
 
@@ -203,7 +218,7 @@ extension PadOptions {
         case bluetoothAsCable, fullMotorPower, edgeAsDualSense, asDualShock4, ds4XInputRumble
         case hapticsGainCable, edgeHapticsGainCable, hapticsGainBluetooth, edgeHapticsGainBluetooth
         case xinput, rumbleHaptics, triggerR2, triggerL2, triggerR2WithL2, triggerL2WithR2
-        case triggerR2Replace, triggerL2Replace
+        case triggerR2Replace, triggerL2Replace, bluetoothInputRate
         /// Before the three modes: XInput's rumble on or off.
         case xinputRumble
         /// Before the two connections had their own: one gain per pad, for both.
@@ -232,7 +247,8 @@ extension PadOptions {
                   triggerR2WithL2: try c.decodeIfPresent(String.self, forKey: .triggerR2WithL2),
                   triggerL2WithR2: try c.decodeIfPresent(String.self, forKey: .triggerL2WithR2),
                   triggerR2Replace: try c.decodeIfPresent(Bool.self, forKey: .triggerR2Replace),
-                  triggerL2Replace: try c.decodeIfPresent(Bool.self, forKey: .triggerL2Replace))
+                  triggerL2Replace: try c.decodeIfPresent(Bool.self, forKey: .triggerL2Replace),
+                  bluetoothInputRate: try c.decodeIfPresent(String.self, forKey: .bluetoothInputRate))
     }
 
     func encode(to encoder: Encoder) throws {
@@ -254,6 +270,7 @@ extension PadOptions {
         try c.encodeIfPresent(triggerL2WithR2, forKey: .triggerL2WithR2)
         try c.encodeIfPresent(triggerR2Replace, forKey: .triggerR2Replace)
         try c.encodeIfPresent(triggerL2Replace, forKey: .triggerL2Replace)
+        try c.encodeIfPresent(bluetoothInputRate, forKey: .bluetoothInputRate)
     }
 }
 
