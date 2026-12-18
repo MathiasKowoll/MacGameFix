@@ -4,3 +4,4 @@
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
 Yakuza 6: The Song of Life: a fix for the game closing before the title screen. The game asks for 8x MSAA textures, which Apple GPUs do not have, and the fix makes them 4x. Found by macprotips, who made the first fix; not played here.
+Installing a fix that uses a NotProton plugin: when the install finds a MacGameFix library these fixes do not know, it now says the library may be newer than your fixes and asks you to check for updates first. The message also shows the file's sha256, so a report can tell which file it was.
