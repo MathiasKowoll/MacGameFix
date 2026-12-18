@@ -3,3 +3,4 @@
 # as "notes"; the app shows them with the update and the agent in its notification. Rewrite
 # them with every change to a plugin: what stays here is said again with the next catalog.
 # Lines that start with # are not carried.
+DualSense controllers 1.0.3: a Bluetooth pad's input can reach the game 250 times a second, as on a cable, so a pad whose link is kept awake does not leave the game's controls lagging more and more. It is set by Game Feel's Bluetooth input rate, in MacGameFix 2.1.2.

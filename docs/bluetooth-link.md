@@ -1,6 +1,6 @@
 # Keep the controller's Bluetooth link awake (design)
 
-Status: built in this pull request, as a test build. An optional setting, off by default. Nothing changes for anyone who does
+Status: in MacGameFix 2.1.2 (#406). An optional setting, off by default. Nothing changes for anyone who does
 not turn it on.
 
 ## The problem

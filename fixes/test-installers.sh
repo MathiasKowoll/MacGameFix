@@ -386,7 +386,8 @@ printf '"UserLocalConfigStore"\n{\n\t"Software" { "Valve" { "Steam" { "apps" {\n
 nvdf0="$(cat "$nvdf")"
 nplug="$nhome/Library/Application Support/notproton/plugins"
 npst() { HOME="$nhome" MGVF_BOTTLE="$npfx" /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" --status 2>/dev/null | tail -1; }
-npbz() { HOME="$nhome" MGVF_BOTTLE="$npfx" /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" "$@"; }
+# Steam closed unless a case says otherwise: the test must not see the Steam of the Mac it runs on.
+npbz() { HOME="$nhome" MGVF_BOTTLE="$npfx" MGVF_STEAM_RUNNING="${MGVF_STEAM_RUNNING:-0}" /bin/bash "$npc/fixes/install-pbz-fix.sh" "$npc/game" "$@"; }
 mkdir -p "$npc/game"
 npjournal="$npfx/.mgf-pbz-launch-options.json"; nplib=notproton-rosetta-pipeline-cache.dylib
 ncache="$nplug/rosetta-pipeline-cache.conf"

@@ -119,6 +119,11 @@ Whose work each part of MacGameFix stands on, in detail. The short list is in th
   found why Tales of Berseria closes with exit code 10 under Rosetta (its copy
   protection sets a breakpoint from another thread, which `rosetta-cpu` did not
   arm), and made the fix, its Dr6 bit and the checks for it.
+- **[TxCsOffc](https://github.com/TxCsOffc)** ([dualsense-mac-bluetooth](https://github.com/TxCsOffc/dualsense-mac-bluetooth), MIT)
+  found that macOS never puts a Bluetooth device named `Car Kit` to sleep, and
+  that renaming a DualSense so keeps its link awake. Keep the controller's
+  Bluetooth link awake, in Improvements, does the same for the DualSense and the
+  DualSense Edge.
 - **Everyone who opened an issue**: a report of a game that does not work, of
   one that does, of settings that felt right, is what the lists here are made
   from.
