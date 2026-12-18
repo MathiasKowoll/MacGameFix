@@ -4481,7 +4481,9 @@ struct BTLinkSection: View {
             Text("Less input delay, and rumble no longer costs frames. It installs a helper that runs as administrator "
                  + "from the Mac's start and keeps the pad's Bluetooth name as \"Car Kit\", also after a macOS update. "
                  + "macOS asks for your password, and Bluetooth restarts for a few seconds. Then MacGameFix needs Full "
-                 + "Disk Access, once, in System Settings: the steps show here. Off gives the pads their names back.")
+                 + "Disk Access, once, in System Settings: the steps show here. Off gives the pads their names back. "
+                 + "The pad then sends about 600 reports a second; games under Wine get 250 of them, as on a cable, "
+                 + "which Game Feel's Bluetooth input rate can change.")
                 .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if model.btState != .absent {
                 ForEach(BTLink.Model.allCases) { m in

@@ -110,11 +110,17 @@ of `bluetoothd`, with no restart; only a pad macOS really keeps as a gamepad get
   but the pad stays a gamepad, at 62-66 input reports a second with the 3 s gap, also after
   `bluetoothd` is restarted. So the root helper and Full Disk Access are needed.
 - **Restart.** Whether a restart keeps the name.
-- **Phantom Blade Zero's sticks** felt uneven after fights; Alt-Tab put them right (2026-12-17).
-  A monitor saw the input fall from ~600 to ~90 reports a second for 10-20 s twice, the first time
-  as the game began to play haptics. Haptics sent the same way from a bench do not lower the input
-  (590/s), so the haptics alone are not the cause. Being measured: the Mac's load at those
-  moments.
+- **Games under Wine at 600 a second.** Wine falls behind at that rate: its hidclass.sys hands
+  the game one report at a time, so input lags more and more (Wine bug 59955, seen in Phantom
+  Blade Zero). Game Feel's **Bluetooth input rate** gives the game 250 a second by default, as on
+  a cable, with a button change at once; over 76 minutes hidclass stayed 0-1 report behind
+  (measured 2026-12-17). Its experimental choice gives every report. Whether that holds on a
+  quieter Mac, for example with AWDL off (`sudo ifconfig awdl0 down`), is being tested.
+- **AirPods Max paging.** While macOS pages AirPods Max to reconnect them, the pad's input falls
+  to about 26 a second for 5-20 s, until the page times out. Setting the AirPods to connect
+  when last connected to this Mac avoids it.
+- **The 73 ms gap every 3 s** while the link sleeps is probably AWDL (AirDrop, Handoff) taking the
+  shared radio to another Wi-Fi channel. Not measured yet.
 - **Battery.** The pad probably drains faster with the link awake. Not measured.
 - **Long sessions.** The link stayed up through one game session. Hours not measured yet.
 
