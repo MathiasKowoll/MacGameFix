@@ -114,13 +114,15 @@ of `bluetoothd`, with no restart; only a pad macOS really keeps as a gamepad get
   the game one report at a time, so input lags more and more (Wine bug 59955, seen in Phantom
   Blade Zero). Game Feel's **Bluetooth input rate** gives the game 250 a second by default, as on
   a cable, with a button change at once; over 76 minutes hidclass stayed 0-1 report behind
-  (measured 2026-12-17). Its experimental choice gives every report. Whether that holds on a
-  quieter Mac, for example with AWDL off (`sudo ifconfig awdl0 down`), is being tested.
+  (measured 2026-12-17). Its experimental choice gives every report. Turning AWDL off
+  (`sudo ifconfig awdl0 down`) does not help: the awake link kept the same rate and the same short
+  gaps, and in a 39-minute game the queue still grew (35 reports, 278 ms) when the game took 9-11
+  cores (measured 2026-12-18). The queue follows the game's CPU use, not the radio.
 - **AirPods Max paging.** While macOS pages AirPods Max to reconnect them, the pad's input falls
   to about 26 a second for 5-20 s, until the page times out. Setting the AirPods to connect
   when last connected to this Mac avoids it.
-- **The 73 ms gap every 3 s** while the link sleeps is probably AWDL (AirDrop, Handoff) taking the
-  shared radio to another Wi-Fi channel. Not measured yet.
+- **The 73 ms gap every 3 s** while the link sleeps may be AWDL (AirDrop, Handoff) taking the
+  shared radio to another Wi-Fi channel. Not measured with the link asleep.
 - **Battery.** The pad probably drains faster with the link awake. Not measured.
 - **Long sessions.** The link stayed up through one game session. Hours not measured yet.
 
