@@ -518,6 +518,14 @@ final class Model: ObservableObject {
         }
     }
 
+    /// The helper's status alone, cheap enough to read every few seconds; the pads too once it changed.
+    func refreshBTStatus() {
+        let next = BTLink.status()
+        guard next != btStatus else { return }
+        btStatus = next
+        refreshBTLink()
+    }
+
     func refreshBTLink() {
         btState = BTLink.state()
         btOn = BTLink.switchedOn()
@@ -4472,7 +4480,8 @@ struct BTLinkSection: View {
                       + "pad that name in macOS's list of Bluetooth devices. Games still see a DualSense.")
             Text("Less input delay, and rumble no longer costs frames. It installs a helper that runs as administrator "
                  + "from the Mac's start and keeps the pad's Bluetooth name as \"Car Kit\", also after a macOS update. "
-                 + "macOS asks for your password, and Bluetooth restarts for a few seconds. Off gives the pads their names back.")
+                 + "macOS asks for your password, and Bluetooth restarts for a few seconds. Then MacGameFix needs Full "
+                 + "Disk Access, once, in System Settings: the steps show here. Off gives the pads their names back.")
                 .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if model.btState != .absent {
                 ForEach(BTLink.Model.allCases) { m in
@@ -4492,16 +4501,7 @@ struct BTLinkSection: View {
                 Text(BTLink.line(status: model.btStatus, pads: model.btPads, on: model.btOn))
                     .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if model.btStatus?.state == "no-access" {
-                    Text("In Full Disk Access, click + and choose MacGameFix in Applications, or drag it in from "
-                         + "the Finder window. The helper runs on MacGameFix's access: macOS keeps a helper of its own "
-                         + "out of that list.")
-                        .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    HStack {
-                        Spacer()
-                        Button("Show MacGameFix") { BTLink.revealHelper() }
-                        Button("Open Full Disk Access…") { BTLink.openFullDiskAccess() }
-                            .keyboardShortcut(.defaultAction)
-                    }
+                    BTLinkAccessSteps(model: model)
                 }
                 if model.btState == .outdated {
                     LabeledContent("This MacGameFix carries a newer helper") {
@@ -4524,6 +4524,57 @@ struct BTLinkSection: View {
         } footer: {
             Text("DualSense and DualSense Edge. MacGameFix needs Full Disk Access for the helper to change the name. The pad's battery may last less with the link awake.")
                 .font(.appNote).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// What to do when the helper has no Full Disk Access, and why: the pads' names are in a file macOS
+/// protects even from an administrator, and the helper gets to it through MacGameFix's access
+/// (BTLink.installed). Said in steps, with MacGameFix's icon to drag into the list; while it
+/// shows, the helper's status is read again every few seconds, so the steps go away by themselves
+/// once the helper has the access (it looks again every minute).
+struct BTLinkAccessSteps: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("One more step: Full Disk Access for MacGameFix", systemImage: "lock.shield")
+                .font(.appHeadline).foregroundStyle(.orange)
+            Text("Why: macOS keeps the list of Bluetooth devices, where the pad's name is, in a protected file that "
+                 + "not even an administrator can change without Full Disk Access. The helper changes only that file, "
+                 + "and keeps a copy of it first. It uses MacGameFix's access, because macOS does not list a helper of "
+                 + "its own. You can take the access away at any time in the same list; the pad's link then sleeps again.")
+                .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("1. Click Open Full Disk Access. System Settings opens at Privacy & Security › Full Disk Access.")
+                Text("2. Drag the MacGameFix icon below into the list. Or click + under the list, choose MacGameFix "
+                     + "in Applications and click Open. macOS asks for your password or Touch ID.")
+                Text("3. Check that the switch beside MacGameFix is on. If MacGameFix is already in the list, just turn it on.")
+                Text("4. If macOS offers to quit and reopen MacGameFix, Later is fine: the helper needs the access, not this window.")
+                Text("5. Come back here. This message goes away within a minute, when the helper sees the access.")
+            }
+            .font(.appNote).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                VStack(spacing: 2) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
+                        .resizable().frame(width: 48, height: 48)
+                    Text("MacGameFix").font(.appNote)
+                }
+                .onDrag { NSItemProvider(object: Bundle.main.bundleURL as NSURL) }
+                .help("Drag this into the Full Disk Access list.")
+                Spacer()
+                Button("Show in Finder") { BTLink.revealHelper() }
+                Button("Open Full Disk Access…") { BTLink.openFullDiskAccess() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.08)))
+        .task {
+            while !Task.isCancelled, model.btStatus?.state == "no-access" {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                model.refreshBTStatus()
+            }
         }
     }
 }

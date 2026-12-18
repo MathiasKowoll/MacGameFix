@@ -71,6 +71,14 @@ Turning it on:
      Folders on macOS 27; `com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles` opens
      Full Disk Access.
    - The helper reads and writes the file itself: `defaults` asks cfprefsd, which macOS refuses.
+   - In the window (2026-12-17, the user asked for it to say clearly why and how): while the
+     helper reports `no-access`, Improvements › Bluetooth controller shows "One more step: Full
+     Disk Access for MacGameFix": why (the device list is protected even from an administrator,
+     the helper changes only it and keeps a copy first, the access is MacGameFix's because macOS
+     lists no helper of its own, and it can be taken away), five numbered steps, MacGameFix's icon
+     to drag into the list, Show in Finder and Open Full Disk Access. The helper's status is read
+     again every 5 s while it shows, so it goes away by itself once the helper, which looks every
+     minute, has the access.
 5. The helper saves a copy of the device list, renames the chosen pads and restarts Bluetooth.
 6. The row shows the result: **Awake** or **Asleep** for each pad, read from System Information
    (`Minor Type: Car Stereo` or `Gamepad`), which needs no permission.

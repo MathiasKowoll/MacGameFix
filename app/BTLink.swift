@@ -171,7 +171,7 @@ enum BTLink {
         guard let status else { return "The helper has not looked at the pads yet." }
         switch status.state {
         case "no-access":
-            return "MacGameFix needs Full Disk Access for the helper to change the pads' names. Turn it on below; the helper looks again within a minute."
+            return "The helper is installed, but cannot change the pad's name yet: it needs Full Disk Access, below."
         case "waiting-game":
             return "A pad needs its name again. The helper waits until no game runs, as restarting Bluetooth drops the pad."
         case "held":
