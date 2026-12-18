@@ -44,6 +44,13 @@ struct pad {
     bool trigger_replace[2];    // the chosen effect takes the place of the game's, on its timing
     bool trigger_following[2];  // the game has set its own effect on a side that replaces it
     bool trigger_game_on[2];    // and that effect of the game's is on now
+    // input_rate=<n>: a Bluetooth pad's input given to the game at most n times a second, a
+    // button change at once (bus.c): the ticks between two, when the last went, its buttons, and
+    // what the first 10 s counted
+    uint64_t input_every, input_given, input_window;
+    uint8_t input_buttons[3];
+    unsigned input_sent, input_passed;
+    bool told_input_rate;
     uint64_t settings_checked;  // when Game Feel's files were last looked at
     long long settings_stamp;   // their modification times then
     uint64_t trigger_at[2];
