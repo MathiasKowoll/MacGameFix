@@ -5225,6 +5225,21 @@ struct PadOptionRows: View {
         }
     }
 
+    /// The input rate's choice: anything but "max" is a cable's 250 (PadOptions.bluetoothInputRate).
+    private var inputRate: Binding<String> {
+        let rate = choice(\.bluetoothInputRate)
+        return Binding(get: { rate.wrappedValue == "max" ? "max" : "250" }, set: { rate.wrappedValue = $0 })
+    }
+
+    private var inputRateAbout: String {
+        inputRate.wrappedValue == "max"
+            ? "Experimental: every report reaches the game. A pad whose Bluetooth link is kept awake sends some 600 a "
+              + "second, and Wine can fall behind with them: in Phantom Blade Zero the controls lagged more and more."
+            : "A pad whose Bluetooth link is kept awake sends some 600 reports a second; the game gets 250 of them, "
+              + "as on a cable, and a button press at once. With all of them, Phantom Blade Zero's controls lagged "
+              + "more and more. A pad left to sleep sends about 64, which this leaves as they are. On NotProton."
+    }
+
     var body: some View {
         Toggle(isOn: asDualShock4 ? .constant(true) : flag(\.bluetoothAsCable)) {
             label("Bluetooth as a cable", \.bluetoothAsCable,
@@ -5233,6 +5248,10 @@ struct PadOptionRows: View {
                   + "give it haptics and adaptive triggers as wired.")
         }
         .disabled(asDualShock4)
+        Picker(selection: inputRate) {
+            Text("250 a second, as on a cable").tag("250")
+            Text("As often as the pad sends it (experimental)").tag("max")
+        } label: { label("Bluetooth input rate", \PadOptions.bluetoothInputRate, inputRateAbout) }
         Toggle(isOn: flag(\.fullMotorPower)) {
             label("Full motor power on the Edge", \.fullMotorPower,
                   asDualShock4 ? "Shown as a DualShock 4, the game cannot set the motor power: a DualShock 4 has "

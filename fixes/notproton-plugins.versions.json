@@ -12,8 +12,8 @@
     "version": "1.0.0"
   },
   "NOTPROTON_MGF_CONTROLS@any": {
-    "digest": "1db81d47e0039e0b881fb1489f65b7860190fc75e96f4202778d497c284b816c",
-    "version": "1.0.2"
+    "digest": "77bc3503425a257c0627c8535a25f6f578f0bd6edb6a1c5b202f13581ce9a9bf",
+    "version": "1.0.3"
   },
   "NOTPROTON_MGF_PIPELINE_CACHE@any": {
     "digest": "6de8ea60c1151f160a2e433b925bc51a9ae165bdf0006837a58ed8b1543113fe",

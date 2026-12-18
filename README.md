@@ -88,6 +88,7 @@ CrossOver or D3DMetal version.
 | Tormented Souls 2 | Fatal error before the first frame | D3DMetal |
 | Town to City | Freezes on D3DMetal 3.0 and 4.0b2 | D3DMetal, NotProton |
 | WARRIORS OROCHI 3 Ultimate Definitive Edition | Startup and story videos are black | DXMT |
+| Yakuza 6: The Song of Life | Closes before the title screen; not played by us | DXMT, a prefix |
 | Wo Long: Fallen Dynasty | Cutscene with sound and a black picture, and Skip does nothing | D3DMetal, CrossOver Preview 27 |
 
 Two more are listed only with **Settings › Testing › Show fixes being tested**
@@ -143,8 +144,8 @@ MacGameFix stands on other people's work. Thank you to:
   Infinite.
 - **[Yxanu](https://github.com/Yxanu)**: the JSON report of the games found.
 - **[macprotips](https://github.com/macprotips)**: the fixes for Marvel's
-  Spider-Man 2, Need for Speed Unbound, Ori and the Will of the Wisps and The
-  Wolf Among Us Remastered.
+  Spider-Man 2, Need for Speed Unbound, Ori and the Will of the Wisps, The
+  Wolf Among Us Remastered and Yakuza 6: The Song of Life.
 - **[NightSightProductions](https://github.com/NightSightProductions)**: the
   Recomp-Framework, and the ports of DOOM (2016), DOOM Eternal and four
   Wolfenstein games.

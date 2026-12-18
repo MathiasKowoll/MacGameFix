@@ -8,7 +8,8 @@
 //     descriptor, and a USB interface for get_usb_device_info to read (interface 3, HID, as the
 //     pad has on a cable); its input 0x31 is given as the wired 0x01, its output goes to the
 //     pad's one writer (bt.c), and the wired client's "radio off" (feature 0x08, 2) is kept from
-//     it;
+//     it; with input_rate=<n> as well, its input reaches the game at most n times a second, a
+//     button change at once;
 //   - an Edge, with edge=dualsense, is the standard pad: its product id, name and descriptor,
 //     and on a cable its 48-byte output padded to the Edge's 64;
 //   - either pad, with pad_as=dualshock4, is a USB DualShock 4: its id, name, descriptor and
@@ -312,6 +313,21 @@ static void pad_found(IOHIDDeviceRef device) {
     }
 
     if (p->bt) pad_log("the Bluetooth %s at location %08x is shown as wired\n", p->model, p->location);
+    // input_rate=<n>, 30 to 1000: a pad whose link is kept awake sends some 600 reports a second,
+    // where a wired one sends 250, and Wine carries each to the game on several wineserver calls
+    // and a raw input message (hidclass.sys's hid_device_queue_input), which a busy game reads
+    // behind. Only a Bluetooth pad shown as wired, the one whose rate is not the cable's.
+    if (p->bt && pad_value("input_rate")[0]) {
+        float rate = pad_number(pad_value("input_rate"));
+        if (!strcmp(pad_value("input_rate"), "max"))
+            pad_log("the Bluetooth %s's input reaches the game as often as the pad sends it (input_rate=max)\n",
+                    p->model);
+        else if (rate >= 30 && rate <= 1000) {
+            p->input_every = pad_ticks(1.0 / rate);
+            pad_log("the Bluetooth %s's input reaches the game at most %.0f times a second, a button change at "
+                    "once (input_rate)\n", p->model, rate);
+        } else pad_log("input_rate=%s is not applied: it takes 30 to 1000, or max\n", pad_value("input_rate"));
+    }
     if (p->ds4)
         pad_log("the %s at location %08x is shown to the game as a USB DualShock 4 (054C:%04X)\n", p->model,
                 p->location, DS4_PID);
@@ -378,6 +394,32 @@ static void input(void *context, IOReturn result, void *sender, IOHIDReportType 
         }
     }
     if (result == kIOReturnSuccess) pad_triggers_follow(p, report, (unsigned)length);
+    // input_rate: the triggers above saw every report; the game gets the newest one once its
+    // interval has passed, and any whose buttons (bytes 8 to 10, the Edge's back and Fn buttons
+    // among them) differ from the last it got.
+    if (p->input_every && result == kIOReturnSuccess && length >= 11 && report[0] == 0x01) {
+        uint64_t now = mach_absolute_time();
+        bool button = memcmp(report + 8, p->input_buttons, sizeof(p->input_buttons)) != 0;
+        bool due = now - p->input_given >= p->input_every;
+        if (!p->input_window) p->input_window = now;
+        p->input_sent++;
+        if (button || due) {
+            memcpy(p->input_buttons, report + 8, sizeof(p->input_buttons));
+            // On the interval's own beat, so the reports between two given ones do not stretch it
+            // (every fourth of the pad's 600 would make 250 into 200); after a gap or a button
+            // change, from now.
+            p->input_given = !button && now - p->input_given < 2 * p->input_every ? p->input_given + p->input_every
+                                                                                  : now;
+            p->input_passed++;
+        }
+        bool give = button || due;
+        if (!p->told_input_rate && now - p->input_window >= pad_ticks(10)) {
+            p->told_input_rate = true;
+            pad_log("observed: in 10 s the Bluetooth %s sent %u reports and the game got %u (input_rate)\n",
+                    p->model, p->input_sent, p->input_passed);
+        }
+        if (!give) return;
+    }
     if (p->ds4) {
         if (result != kIOReturnSuccess || length < 64 || report[0] != 0x01) return;
         ds4_input_from_dualsense(report, ds4, p->ds4_counter++);

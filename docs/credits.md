@@ -37,6 +37,11 @@ Whose work each part of MacGameFix stands on, in detail. The short list is in th
 - **[WolfAmongUsFix](https://github.com/macprotips/WolfAmongUsFix) by macprotips**
   (public domain): The Wolf Among Us Remastered's diagnosis and the `d3d11.dll`
   it installs, shipped as published with its source.
+- **[yakuza6-cx-fix](https://github.com/macprotips/yakuza6-cx-fix) by macprotips.**
+  Yakuza 6: The Song of Life's diagnosis is theirs: the game asks for 8x MSAA
+  textures, which Apple GPUs do not have, and closes when they are refused. They
+  offered it to MacGameFix, which builds its own DLL for the same change and
+  credits them as co-author of the commit.
 - **The God of War fix** comes from a r/macgaming post, "God Of War 2018 White
   Dot Fix (through Crossover)", whose author found the depth test behind the
   white specks.

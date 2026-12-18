@@ -175,6 +175,17 @@ cp "$FIX/mgvf-asf-reader.dll" "$g/mgvf-asf-reader.dll"; older "$g/dinput8.dll"
 cp "$FIX/dinput8-nier.dll" "$g/dinput8.dll"
 [ "$(MGVF_BOTTLE="$pfx" st install-nier-bridge.sh "$g")" = installed ] && say ok "nier in a Steam Play prefix: the current bridge is installed" \
   || say FAIL "nier prefix: current bridge ($(MGVF_BOTTLE="$pfx" st install-nier-bridge.sh "$g"))"
+g="$W/yakuza6"; mkdir -p "$g"; touch "$g/Yakuza6.exe"
+cp "$FIX/dinput8-yakuza6.dll" "$g/dinput8.dll"; older "$g/dinput8.dll"; touch "$g/dinput8_real.dll"
+[ "$(st install-yakuza6-fix.sh "$g")" = outdated ] && say ok "yakuza6: an older fix is outdated" || say FAIL "yakuza6: older fix ($(st install-yakuza6-fix.sh "$g"))"
+rm "$g/dinput8_real.dll"
+[ "$(st install-yakuza6-fix.sh "$g")" = broken ] && say ok "yakuza6: the fix without the copy of dinput8 is broken" || say FAIL "yakuza6: no copy ($(st install-yakuza6-fix.sh "$g"))"
+touch "$g/dinput8_real.dll"
+[ "$(MGVF_BOTTLE="$pfx" st install-yakuza6-fix.sh "$g")" = outdated ] && say ok "yakuza6 in a Steam Play prefix: an older fix is outdated" \
+  || say FAIL "yakuza6 prefix: older fix ($(MGVF_BOTTLE="$pfx" st install-yakuza6-fix.sh "$g"))"
+cp "$FIX/dinput8-yakuza6.dll" "$g/dinput8.dll"
+[ "$(MGVF_BOTTLE="$pfx" st install-yakuza6-fix.sh "$g")" = installed ] && say ok "yakuza6 in a Steam Play prefix: the current fix is installed" \
+  || say FAIL "yakuza6 prefix: current fix ($(MGVF_BOTTLE="$pfx" st install-yakuza6-fix.sh "$g"))"
 
 # NINJA GAIDEN 3 goes into the prefix, not the game folder. A Steam Play prefix
 # is edited as a file while nothing runs in it, so its whole life is tried here:
@@ -2681,8 +2692,10 @@ if git -C "$FIX/.." show 5ac1817:fixes/mgf-engine.dylib > "$f6rplug/mgf-engine.d
     || say FAIL "fh6 rows: earlier library ($(tail -2 "$f6r/install3.log" | tr '\n' ' '))"
 else say ok "fh6 on 41303: skipped, #156's engine library is not in this checkout's history"; fi
 printf 'not ours\n' > "$f6rplug/mgf-engine.dylib"
-! f6rdo --install > "$f6r/install4.log" 2>&1 && /usr/bin/grep -q 'is a different library' "$f6r/install4.log" \
-  && say ok "fh6 on 41303: an engine library that is not ours is refused" || say FAIL "fh6 rows: other library ($(tail -2 "$f6r/install4.log" | tr '\n' ' '))"
+! f6rdo --install > "$f6r/install4.log" 2>&1 && /usr/bin/grep -q 'is not a build these fixes know; nothing was changed' "$f6r/install4.log" \
+  && /usr/bin/grep -q 'Check for Updates' "$f6r/install4.log" \
+  && /usr/bin/grep -qx "sha256 of the file found: $(printf 'not ours\n' | /usr/bin/shasum -a 256 | cut -d' ' -f1)" "$f6r/install4.log" \
+  && say ok "fh6 on 41303: an engine library that is not ours is refused, pointing at the update first, with its sha256" || say FAIL "fh6 rows: other library ($(tail -2 "$f6r/install4.log" | tr '\n' ' '))"
 cp "$FIX/mgf-engine.dylib" "$f6rplug/mgf-engine.dylib"
 # No release of NotProton has the plugin host yet (1.2.9). Without it the row's library arms
 # nothing, and on this runner nothing else carries its fixes (no online, freezes ending in "nested
@@ -3391,6 +3404,7 @@ rowonly() { # <label> <installer> <app id> <install dir> <exe> <proxy> <fix.txt'
 }
 rowonly kh install-kh-bridge.sh 990010 "KINGDOM HEARTS" "KINGDOM HEARTS HD 1.5+2.5 Launcher.exe" dinput8-kh.dll "KINGDOM HEARTS Dream Drop Distance.exe,KINGDOM HEARTS HD 2.8 Launcher.exe,KINGDOM HEARTS FINAL MIX.exe,KINGDOM HEARTS Re_Chain of Memories.exe,KINGDOM HEARTS II FINAL MIX.exe,KINGDOM HEARTS Birth by Sleep FINAL MIX.exe,KINGDOM HEARTS Theater.exe,KINGDOM HEARTS HD 1.5+2.5 Launcher.exe"
 rowonly nier install-nier-bridge.sh 990011 "NieR Replicant" "NieR Replicant ver.1.22474487139.exe" dinput8-nier.dll "NieR Replicant ver.1.22474487139.exe"
+rowonly yakuza6 install-yakuza6-fix.sh 990040 "Yakuza 6" "Yakuza6.exe" dinput8-yakuza6.dll "Yakuza6.exe"
 # NieR by the row where MacGameFix's Video codecs row can load and is on for the game: the reader stays out. Where the
 # row is switched off, or under NotProton's CrossOver 26 tool, whose GStreamer loads none of the row's plugins, it is back.
 ncg="$gl/common/NieR Replicant"; ncd="$gplug/mgf-game-fixes/990011"

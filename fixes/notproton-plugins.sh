@@ -571,8 +571,16 @@ np_plugins_preflight() {
   if [ ! -f "$NP_CONF" ] && [ ! -f "$NP_CONF_OTHER" ] && np_too_old; then return 1; fi
   while IFS= read -r l; do
     [ -f "$l" ] || { echo "error: $(basename "$l") is not beside the installer" >&2; return 1; }
+    # A library these fixes do not know may be a later build of ours, which only a later fixes
+    # catalog names (issue 408: a 2.1.1 catalog found the Engine fixes build of 2026-12-16). So the
+    # message points at the update first, and its sha256 goes on a line of its own, out of the
+    # sentence the window and a report's title show, for the report's output.
     if [ -f "$NP_PLUGINS/$(basename "$l")" ] && ! np_lib_ours "$l"; then
-      echo "error: $NP_PLUGINS/$(basename "$l") is a different library; nothing was changed." >&2; return 1
+      echo "error: $NP_PLUGINS/$(basename "$l") is not a build these fixes know; nothing was changed." >&2
+      echo "       It may be newer than these fixes: choose Check for Updates in MacGameFix's menu bar, then install again." >&2
+      echo "       If it still stops here, the file is not MacGameFix's." >&2
+      echo "sha256 of the file found: $(np_sha "$NP_PLUGINS/$(basename "$l")")" >&2
+      return 1
     fi
   done < <(np_libraries)
   taken="$(np_other_records)"
