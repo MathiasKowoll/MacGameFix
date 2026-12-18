@@ -2692,8 +2692,10 @@ if git -C "$FIX/.." show 5ac1817:fixes/mgf-engine.dylib > "$f6rplug/mgf-engine.d
     || say FAIL "fh6 rows: earlier library ($(tail -2 "$f6r/install3.log" | tr '\n' ' '))"
 else say ok "fh6 on 41303: skipped, #156's engine library is not in this checkout's history"; fi
 printf 'not ours\n' > "$f6rplug/mgf-engine.dylib"
-! f6rdo --install > "$f6r/install4.log" 2>&1 && /usr/bin/grep -q 'is a different library' "$f6r/install4.log" \
-  && say ok "fh6 on 41303: an engine library that is not ours is refused" || say FAIL "fh6 rows: other library ($(tail -2 "$f6r/install4.log" | tr '\n' ' '))"
+! f6rdo --install > "$f6r/install4.log" 2>&1 && /usr/bin/grep -q 'is not a build these fixes know; nothing was changed' "$f6r/install4.log" \
+  && /usr/bin/grep -q 'Check for Updates' "$f6r/install4.log" \
+  && /usr/bin/grep -qx "sha256 of the file found: $(printf 'not ours\n' | /usr/bin/shasum -a 256 | cut -d' ' -f1)" "$f6r/install4.log" \
+  && say ok "fh6 on 41303: an engine library that is not ours is refused, pointing at the update first, with its sha256" || say FAIL "fh6 rows: other library ($(tail -2 "$f6r/install4.log" | tr '\n' ' '))"
 cp "$FIX/mgf-engine.dylib" "$f6rplug/mgf-engine.dylib"
 # No release of NotProton has the plugin host yet (1.2.9). Without it the row's library arms
 # nothing, and on this runner nothing else carries its fixes (no online, freezes ending in "nested
