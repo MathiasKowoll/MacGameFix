@@ -2158,7 +2158,8 @@ extension Model {
         let log = (try? String(contentsOf: PadStore.log, encoding: .utf8)) ?? ""
         let padLines = log.split(separator: "\n").map(String.init).filter { $0.contains(" game=\(game.appid) ") }
         let text = Probe.report(game, symptom: symptom.rawValue, findings: findings, fix: probeFixes[game.id],
-                                engines: engines, padLines: padLines, rows: launchRows[game.appid])
+                                engines: engines, padLines: padLines, rows: launchRows[game.appid],
+                                fixState: Probe.fixState(hits.first { gameKey($0.folder, $0.game.name) == gameKey(game.folder, $0.game.name) }))
         guard saveReport(text, as: "MacGameFix game report", for: game.name) else { return }
         if let link = Issue.new(template: "game-report.yml",
                                 ["title": "[Game] \(game.name)",
@@ -6853,10 +6854,16 @@ enum Entry {
             let symptom = i + 3 < args.count ? ProbeSymptom.allCases.first { "\($0)" == args[i + 3] } ?? .other : .other
             let fix = Catalog.games(in: Catalog.active().dir).first { $0.isRooted(at: game.folder) }?.name
             let log = (try? String(contentsOf: PadStore.log, encoding: .utf8)) ?? ""
-            let text = Probe.report(game, symptom: symptom.rawValue, findings: Probe.look(game), fix: fix, engines: [],
-                                    padLines: log.split(separator: "\n").map(String.init).filter { $0.contains(" game=\(appid) ") })
-            try? text.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
-            exit(0)
+            // The fix's state as Games shows it: each installer asked (--status), as the window asks it.
+            wait {
+                let hits = fix == nil ? [] : await probedRows(AutoSettings.load(), catalog: Catalog.active().dir)
+                let hit = hits.first { gameKey($0.folder, $0.game.name) == gameKey(game.folder, $0.game.name) }
+                let text = Probe.report(game, symptom: symptom.rawValue, findings: Probe.look(game), fix: fix, engines: [],
+                                        padLines: log.split(separator: "\n").map(String.init).filter { $0.contains(" game=\(appid) ") },
+                                        fixState: Probe.fixState(hit))
+                try? text.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
+                return 0
+            }
         }
         if args.contains("--probe-games") {
             // The Report tab's games, for the tests.

@@ -8,8 +8,11 @@
   it is made of: its executable and the DLLs it imports, the graphics API, the engine, how it reads a
   controller, its videos by container and codec, its middleware and any anti-cheat. Follow the steps it gives
   for what goes wrong, then click **Save the Report and Open an Issue…** and attach the file to the form
-  that opens. The report adds the game's own log when it writes one (Unreal's `Saved/Logs`, Unity's
-  `Player.log`) and what the Wine modules saw of it. It names that game alone, writes your home folder as
+  that opens. For a game played with NotProton it also says the runner the game starts with, the game's
+  Steam launch options, the state of our fix as **Games** shows it, NotProton's own log lines about the game
+  and the last lines of the Wine output NotProton kept for its last start. The report adds the game's own
+  log when it writes one (Unreal's `Saved/Logs`, Unity's `Player.log`) and what the Wine modules saw of it.
+  It names that game alone, writes your home folder as
   `~` and leaves your Mac's name out: of the CrossOver bottles whose Steam lists the game's library, it
   names only one that holds the game, and counts the others.
 - **Controller, haptics or triggers.** In **Game Feel**, click the game, turn on **Diagnose this game**,

@@ -366,6 +366,75 @@ enum Probe {
         return nil
     }
 
+    // MARK: NotProton
+
+    /// The Steam tool NotProton starts the game with, and its runner's CrossOver build and
+    /// flavour, as PrefixRunner finds them; why they are not known when they are not. Nil for a
+    /// game with no Steam Play prefix (a CrossOver bottle's, or one never started).
+    static func runnerLine(_ game: ProbeGame) -> String? {
+        guard !game.appid.isEmpty,
+              let pfx = Libraries.prefixes(for: game.folder).first(where: { $0.kind == .steamPlay })?.path,
+              pfx.deletingLastPathComponent().lastPathComponent == game.appid else { return nil }
+        switch PrefixRunner.target(for: pfx) {
+        case .success(let t):
+            let flavour = t.flavor == .fex ? "FEX" : "Rosetta"
+            return (t.tool ?? "the build the prefix records") + " (CrossOver \(t.build), \(flavour))"
+        case .failure(let failure):
+            return (PrefixRunner.mappedTool(game.appid).map { "\($0): " } ?? "") + failure.message
+        }
+    }
+
+    /// The game's whole Steam launch options, in backquotes, or "none"; nil for a game with no
+    /// app id. Read with steam-launch-options.pl's "options": the active catalog's when it knows
+    /// it, else the copy in the app, so that an older catalog still gives them.
+    static func launchOptions(_ appid: String) -> String? {
+        guard !appid.isEmpty, appid.allSatisfy(\.isNumber) else { return nil }
+        var script = RowsByGame.writer
+        if (try? String(contentsOf: script, encoding: .utf8))?.contains("'options'") != true,
+           let bundled = Bundle.main.url(forResource: "steam-launch-options", withExtension: "pl") { script = bundled }
+        let (status, text) = NotProtonPlugins.command("/usr/bin/perl", [script.path, "options", appid], ["HOME": Paths.home.path])
+        guard status == 0 else { return "not read" }
+        guard let line = text.split(separator: "\n").first(where: { $0.hasPrefix(appid + " ") }) else { return "none" }
+        let options = line.dropFirst(appid.count + 1).trimmingCharacters(in: .whitespaces)
+        if options.isEmpty { return "none" }
+        let shown = options.count > FixReport.lineLength ? String(options.prefix(FixReport.lineLength)) + " [cut]" : options
+        return shown.contains("`") ? "`` \(shown) ``" : "`\(shown)`"
+    }
+
+    /// The fix's state for a report, as its row in Games says it, and the way it is in place;
+    /// nil for a game Games has no row for, or whose installer it has not asked yet.
+    static func fixState(_ hit: Hit?) -> String? {
+        guard let hit, hit.state != .unknown else { return nil }
+        let way = hit.way == "plugin" ? ", loaded by NotProton's Game fix row" : hit.way == "folder" ? ", beside the game" : ""
+        return GameRowWords.label(hit).text + way
+    }
+
+    /// The lines of NotProton's own log (notproton.log) about the game, the last 40: those that
+    /// name its app id or its folder, as a start's "[launch] handed to" line and compatsvc's do.
+    static func notProtonLines(_ game: ProbeGame, count: Int = 40) -> [String] {
+        let url = Engine.notproton.appendingPathComponent("notproton.log")
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let log = FixReport.ownLog(url, name: "notproton.log", path: url.path, lines: 20_000)
+        let folder = "/common/" + game.folder.lastPathComponent + "/"
+        let id = game.appid.isEmpty ? nil
+            : try? NSRegularExpression(pattern: "(?<![0-9])" + NSRegularExpression.escapedPattern(for: game.appid) + "(?![0-9])")
+        let mine = log.lines.filter { line in
+            line.contains(folder) || id.map { $0.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil } == true
+        }
+        return Array(mine.suffix(count))
+    }
+
+    /// The last lines of the Wine output NotProton keeps for the game's last start
+    /// (launchers/<app id>/notproton-wine.log); nil when there is none.
+    static func wineOutput(_ game: ProbeGame, lines: Int = 120) -> (name: String, text: String)? {
+        guard !game.appid.isEmpty else { return nil }
+        let url = Engine.notproton.appendingPathComponent("launchers/\(game.appid)/notproton-wine.log")
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let log = FixReport.ownLog(url, name: "notproton-wine.log", path: url.path, lines: lines)
+        guard log.error == nil, !log.lines.isEmpty else { return nil }
+        return ("notproton-wine.log", log.lines.joined(separator: "\n"))
+    }
+
     // MARK: The game's own log
 
     /// The newest log the game wrote itself, in a prefix it runs in: Unreal's
@@ -415,7 +484,7 @@ enum Probe {
     static func report(_ game: ProbeGame, symptom: String?, findings f: ProbeFindings, fix: String?,
                        engines: [(name: String, build: String, state: String)], padLines: [String],
                        title: String = "game report", given: [Prefix] = [], section: String = "",
-                       rows: [String]? = nil, now: Date = Date()) -> String {
+                       rows: [String]? = nil, fixState: String? = nil, now: Date = Date()) -> String {
         func shell(_ args: [String]) -> String {
             let p = Process(), pipe = Pipe()
             p.executableURL = URL(fileURLWithPath: args[0])
@@ -448,6 +517,11 @@ enum Probe {
         // MacGameFix's rows switched on for the game in Steam (LaunchRows), the improvements chosen.
         let on = rows ?? LaunchRows.on([game.appid])[game.appid] ?? []
         out += "- MacGameFix's rows on in NotProton: " + (on.isEmpty ? "none" : on.joined(separator: ", ")) + "\n"
+        // What a maintainer had to ask for by hand in issue 420 (2026-12-19): the fix's state as
+        // Games shows it, the runner NotProton starts the game with, and its launch options.
+        if fix != nil, let fixState { out += "- MacGameFix's fix here: \(fixState)\n" }
+        if let runner = runnerLine(game) { out += "- NotProton runner: \(runner)\n" }
+        if let options = launchOptions(game.appid) { out += "- Steam launch options: \(options)\n" }
         out += section
 
         out += "\n## What the game is made of\n\n"
@@ -468,6 +542,15 @@ enum Probe {
         out += engines.isEmpty ? "None found.\n" : engines.map { "- \($0.name) (\($0.build)): \($0.state)" }.joined(separator: "\n") + "\n"
         if !padLines.isEmpty {
             out += "\n## The modules' log for this game\n\n```\n" + padLines.suffix(400).joined(separator: "\n") + "\n```\n"
+        }
+        if symptom != nil {
+            let lines = notProtonLines(game)
+            if !lines.isEmpty {
+                out += "\n## NotProton's log for this game, its last lines\n\n```\n" + lines.joined(separator: "\n") + "\n```\n"
+            }
+            if let wine = wineOutput(game) {
+                out += "\n## The game's Wine output: \(wine.name), its last lines\n\n```\n" + wine.text + "\n```\n"
+            }
         }
         if let log = ownLog(game, findings: f) {
             out += "\n## The game's own log: \(log.name), its last lines\n\n```\n" + log.text + "\n```\n"
