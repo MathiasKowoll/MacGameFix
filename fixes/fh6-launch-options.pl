@@ -33,11 +33,30 @@ my $dxr_off=($ENV{MGF_FH6_DXR_OFF}//'') eq '1';
 sub readfile { my($f)=@_;open my $h,'<',$f or die "$f: $!\n";local $/;return <$h>; }
 sub decode_vdf { my($s)=@_;$s =~ s/\\([\\"])/$1/g;return $s; }
 sub encode_vdf { my($s)=@_;$s =~ s/([\\"])/\\$1/g;return '"'.$s.'"'; }
+# The next token at pos($_[0]): a quoted string, { or }, after blanks and // comments, as
+# [token, start, end]; undef at the end or before anything else. A quoted string is read by its
+# closing quote, one not escaped by an odd run of backslashes, and not by one regular expression
+# over the whole string: Perl stops such an expression after 65534 repeats, and a string in
+# localconfig.vdf can be longer than that (issue 419, 2026-12-19).
+sub vdf_token {
+ my $t=\$_[0];
+ 1 while $$t =~ /\G(?:\s+|\/\/[^\n]*(?:\n|$))/gc;
+ my $start=pos($$t)//0;my $c=substr($$t,$start,1);
+ if($c eq '{' || $c eq '}'){pos($$t)=$start+1;return [$c,$start,$start+1];}
+ return undef unless $c eq '"';
+ my $i=$start+1;
+ while(1){
+  my $q=index($$t,'"',$i);return undef if $q<0;
+  my $b=$q;--$b while $b>$start+1 && substr($$t,$b-1,1) eq '\\';
+  if(($q-$b)%2){$i=$q+1;next;}
+  pos($$t)=$q+1;return [substr($$t,$start,$q+1-$start),$start,$q+1];
+ }
+}
 sub locate {
  my($text)=@_;my @stack;my $pending;my @matches;my $insert;
  pos($text)=0;
- while($text =~ /\G(?:\s+|\/\/[^\n]*(?:\n|$)|("(?:\\.|[^"\\])*"|[{}]))/gc){
-  next unless defined $1;my $token=$1;my $start=$-[1];my $end=$+[1];
+ while(my $tok=vdf_token($text)){
+  my($token,$start,$end)=@$tok;
   if($token eq '{'){die "Malformed Steam config\n" unless defined $pending;push @stack,lc $pending;undef $pending;next;}
   if($token eq '}'){die "Malformed Steam config\n" if defined $pending || !@stack; if(join('/',@stack) eq 'userlocalconfigstore/software/valve/steam/apps/2483190'){$insert=$start;} pop @stack;next;}
   my $value=decode_vdf(substr($token,1,-1));
