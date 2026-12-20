@@ -17,6 +17,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BIN="$HERE/MacGameFix.app/Contents/MacOS/MacGameFix"
 [ -x "$BIN" ] || { echo "build MacGameFix.app first (build-app.sh)" >&2; exit 1; }
+# Every plugin activated (AutoSettings.activePlugins; installing is not activating since 2026-12-20):
+# these tests write automatic.json over many times, so MACGAMEFIX_ACTIVE_PLUGINS stands in for it.
+# The checks of activation itself run without it (env -u).
+export MACGAMEFIX_ACTIVE_PLUGINS=all
 T="${KEEP_T:-$(mktemp -d)}"
 trap '[ "${GAME_PID:-0}" -gt 0 ] && kill "$GAME_PID" 2>/dev/null; [ "${STUB_PID:-0}" -gt 0 ] && kill "$STUB_PID" 2>/dev/null; [ -n "${KEEP:-}" ] || rm -rf "$T"' EXIT
 export MACGAMEFIX_HOME="$T/home"
@@ -3100,6 +3104,13 @@ PYRG
 # An entry made for a game Steam had none for is on lines of its own (steam-launch-options.pl --create).
 opts() { /usr/bin/perl -0777 -ne 'print "$1\n" if /"'"$1"'"\s*\{\s*"LaunchOptions"\s*"((?:\\.|[^"\\])*)"/' "$RGVDF"; }
 check '[ "$(/usr/libexec/PlistBuddy -c "Print :MacGameFixRowsSchemaVersion" "$HERE/MacGameFix.app/Contents/Info.plist")" = 1 ] && [ -f "$NPRES/notproton-rows.json" ] && [ -f "$NPRES/steam-launch-options.pl" ]' "the app says which table it reads, and carries the table and the writer"
+# Installing a plugin is not activating it (the user, 2026-12-20): until its Activate is pressed, its
+# row goes into no game, and the install says so. Here activation itself is read.
+check 'has "$(env -u MACGAMEFIX_ACTIVE_PLUGINS "$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_SHADERS (catalog): the plugin is not activated"' "before anyone activated a plugin, the report says its rows wait for that"
+OUT=$(env -u MACGAMEFIX_ACTIVE_PLUGINS "$BIN" --plugins-install NOTPROTON_MGF_PIPELINE_CACHE 2>&1 || true)
+check '[ "$(cat "$RGVDF")" = "$RGVDF0" ] && ! has "$OUT" ": switched on (" && has "$OUT" "Installed, and in no game yet: press Activate" && [ -e "$NPP/mgf-pipeline-cache.conf" ]' "a plugin installed goes into NotProton and into no game's launch options, and the install says so"
+check 'has "$(env -u MACGAMEFIX_ACTIVE_PLUGINS "$BIN" --plugins-activate NOTPROTON_MGF_GAME_FIX on || true)" "has no Activate"' "a row that is no plugin with an Activate cannot be activated"
+"$BIN" --plugins-remove NOTPROTON_MGF_PIPELINE_CACHE >/dev/null 2>&1; "$BIN" --plugins-remove NOTPROTON_OPUS_VP9 >/dev/null 2>&1
 check 'has "$("$BIN" --rows-by-game-report)" "387290 NOTPROTON_MGF_SHADERS (catalog): waits for its plugin"' "a row waits for its plugin to be installed"
 # The Pipeline cache plugin installed alone, for games with no fix of MacGameFix's here: on by the
 # table for Phantom Blade Zero, EA SPORTS FC 27 and Forza Horizon 6 alone (notproton-rows.json), on a
@@ -3179,6 +3190,26 @@ check '[ "$(printf "%s\n" "$OUT" | /usr/bin/grep -c "NOTPROTON_MGF_AUDIO_RATE: s
 # Game Feel's own switch writes through the same journal and record: turned off there, the pass leaves it off.
 check '[ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 NOTPROTON_MGF_CONTROLS=1 %command%" ] && [ "$("$BIN" --controls-row status 3333)" = "on, switched on here" ] && [ "$("$BIN" --controls-row off 3333)" = off ] && [ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 %command%" ] && [ -z "$("$BIN" --rows-by-game | /usr/bin/grep ": switched on (")" ] && [ "$(opts 3333)" = "NOTPROTON_OPUS_VP9=1 %command%" ] && has "$("$BIN" --rows-by-game-report)" "3333 NOTPROTON_MGF_CONTROLS (Game Feel): switched off in Game Feel"' "a row the pass switched on reads in Game Feel as switched on here; turned off there, the pass does not switch it on again"
 check 'has "$("$BIN" --rows-by-game-report)" "1057090 NOTPROTON_MGF_SHADERS (catalog): the game is not installed" && ! has "$(cat "$RGVDF")" "1057090"' "a game no library has is left out"
+# Settings › Steam turned off: each row the pass switched on is given back, with Steam closed; a row
+# Game Feel's switch put in is the person's and stays. Everything is put back as it was after.
+RGOFF="$T/rows-off"; rm -rf "$RGOFF"; mkdir -p "$RGOFF"; cp "$RGVDF" "$RGOFF/vdf"; cp "$SUPPORT/MacGameFix/notproton-rows.applied" "$RGOFF/applied"; cp -R "$SUPPORT/MacGameFix/notproton-rows" "$RGOFF/journals"
+"$BIN" --controls-row on 3333 >/dev/null
+# Nobody pressed Activate or Deactivate yet (an earlier MacGameFix's settings): a plugin whose row
+# the pass switched on counts as activated, so what is there stays and goes on as before.
+rgact() { /usr/bin/python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d.pop("activePlugins",None); json.dump(d,open(p,"w"))' "$SUPPORT/MacGameFix/automatic.json"; }
+rgact
+OUT=$(env -u MACGAMEFIX_ACTIVE_PLUGINS "$BIN" --rows-by-game)
+check '! has "$OUT" "given back" && ! has "$OUT" ": switched on (" && has "$(opts 387290)" "NOTPROTON_MGF_SHADERS=1" && has "$(opts 6666)" "NOTPROTON_MGF_AUDIO_RATE=1"' "with no plugin activated by hand yet, the rows switched on before stay, and the file is not edited"
+OUT=$(env -u MACGAMEFIX_ACTIVE_PLUGINS MGVF_STEAM_RUNNING=1 "$BIN" --plugins-activate NOTPROTON_MGF_SHADERS off)
+check '! has "$OUT" "given back" && has "$(opts 387290)" "NOTPROTON_MGF_SHADERS=1" && /usr/bin/grep -q "NOTPROTON_MGF_AUDIO_RATE" "$SUPPORT/MacGameFix/automatic.json" && ! /usr/bin/grep -q "NOTPROTON_MGF_SHADERS" "$SUPPORT/MacGameFix/automatic.json"' "deactivated with Steam open, it is recorded and nothing is given back yet; the other plugins stay activated"
+OUT=$(env -u MACGAMEFIX_ACTIVE_PLUGINS "$BIN" --plugins-activate NOTPROTON_MGF_AUDIO_RATE off)
+check 'has "$OUT" "387290 NOTPROTON_MGF_SHADERS: launch options given back" && has "$OUT" "6666 NOTPROTON_MGF_AUDIO_RATE: launch options given back" && ! has "$(opts 387290)" "NOTPROTON_MGF_SHADERS" && has "$(opts 387290)" "NOTPROTON_MGF_CONTROLS=1" && ! has "$(opts 6666)" NOTPROTON_MGF_AUDIO_RATE && has "$(opts 6666)" NOTPROTON_MGF_CONTROLS' "with Steam closed, each deactivated plugin's rows are given back, and the other plugins' stay ($(opts 387290) | $(opts 6666))"
+OUT=$(env -u MACGAMEFIX_ACTIVE_PLUGINS "$BIN" --plugins-activate NOTPROTON_MGF_CONTROLS off)
+check 'has "$OUT" "387290 NOTPROTON_MGF_CONTROLS: launch options given back" && ! has "$OUT" "3333 NOTPROTON_MGF_CONTROLS" && ! has "$OUT" "1174180 NOTPROTON_MGF_CONTROLS" && has "$(opts 3333)" "NOTPROTON_MGF_CONTROLS=1" && has "$(opts 1174180)" "NOTPROTON_MGF_CONTROLS=1"' "a game set up in Game Feel, and one Game Feel's switch turned on, keep the controls row ($(opts 3333) | $(opts 1174180))"
+OUT=$(env -u MACGAMEFIX_ACTIVE_PLUGINS "$BIN" --plugins-activate NOTPROTON_MGF_AUDIO_RATE on)
+check 'has "$OUT" "6666 NOTPROTON_MGF_AUDIO_RATE: switched on (every game)" && has "$(opts 6666)" NOTPROTON_MGF_AUDIO_RATE=1 && ! has "$OUT" "NOTPROTON_MGF_SHADERS" && ! has "$(env -u MACGAMEFIX_ACTIVE_PLUGINS "$BIN" --rows-by-game)" ": switched on ("' "activated again, its rows go back in, and nothing of the plugins left deactivated"
+rgact
+cp "$RGOFF/vdf" "$RGVDF"; cp "$RGOFF/applied" "$SUPPORT/MacGameFix/notproton-rows.applied"; rm -rf "$SUPPORT/MacGameFix/notproton-rows" "$SUPPORT/MacGameFix/notproton-rows.by-hand"; cp -R "$RGOFF/journals" "$SUPPORT/MacGameFix/notproton-rows"
 # A game fix laid down before its game (GameFixesAhead, notproton-game-fixes-ahead.sh --list): its
 # rows go into its launch options with Steam closed, whether Steam has the game or not (the user,
 # 2026-12-14), a game Steam's settings have no entry for getting one; so a fix's files can go in

@@ -816,6 +816,10 @@ enum NotProtonPlugins {
         if ahead == .notInstalled || ahead == .behind { said += GameFixesAhead.run([]) }
         // The rows the catalog and Game Feel want, switched on for their games now that both are closed.
         said += RowsByGame.pass()
+        // Installing is not activating (RowsByGame.active): a plugin just put in that has an Activate
+        // is in no game until the person presses it.
+        let activatable = RowsByGame.activatable(), active = RowsByGame.active()
+        if fresh.contains(where: { activatable.contains($0.id) && !active.contains($0.id) }) { said.append(RowsByGame.leftAlone) }
         return (said, false)
     }
 
@@ -877,6 +881,12 @@ enum NotProtonPlugins {
         said += RowsByGame.retired.flatMap(RowsByGame.undo)
         // Each game it was switched on for gets its launch options back as they were.
         said += RowsByGame.undo(p.id)
+        // Taken out, it is no longer activated: installed again, it waits for Activate.
+        var settings = AutoSettings.load()
+        if let active = settings.activePlugins, active.contains(p.id) {
+            settings.activePlugins = active.filter { $0 != p.id }
+            settings.save()
+        }
         list.waiting[p.id] = nil
         list.save()
         return (said, false)
@@ -1112,7 +1122,7 @@ enum PluginsOutcome {
     static func section(_ said: [String], refused: Bool, remove: Bool) -> [String] {
         guard !said.isEmpty else { return ["Nothing to do."] }
         if refused { return RowsByGame.summary(said) }
-        let shown = said.filter { failed($0) || program($0) }
+        let shown = said.filter { failed($0) || program($0) || $0 == RowsByGame.leftAlone }
         guard said.contains(where: failed) else {
             return ["\(remove ? "Removed" : "Installed"). What was done is in \(log)."] + RowsByGame.summary(shown)
         }
@@ -1160,6 +1170,7 @@ enum PluginsOutcome {
         // Taken out where it cannot work, or left out after it was deleted in NotProton: the
         // list's state says so.
         if line.contains(" row: taken out, ") { return false }
+        if line == RowsByGame.leftAlone { return false }
         let done = [" row: written", " row: removed", " library: put in place", " library: removed",
                     " decoders: put in place", " decoders: removed", " variant: its file put in place",
                     " variant: its files put in place",  // a variant of more than one file, PR 397's audio row

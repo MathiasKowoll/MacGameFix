@@ -152,6 +152,10 @@ struct AutoSettings: Codable {
     /// (MGVF_STATUS_ONLY=1) when Steam's build, macOS or the catalog changes, and at each `recheck`,
     /// and says once when one needs installing again (Agent.byHandPass). Written by the window alone.
     var byHandInstalled: [KeptGame] = []
+    /// The NotProton plugins the person activated (Improvements › NotProton plugins, Activate): their
+    /// rows go into the games MacGameFix wants them in (RowsByGame.active; the user, 2026-12-20:
+    /// installing a plugin is not activating it). Nil until Activate or Deactivate is first pressed.
+    var activePlugins: [String]? = nil
 
     init() {}
 
@@ -183,6 +187,7 @@ struct AutoSettings: Codable {
         crossOverGames = try c.decodeIfPresent([String].self, forKey: .crossOverGames) ?? []
         chosenFolders = try c.decodeIfPresent([String: String].self, forKey: .chosenFolders) ?? [:]
         byHandInstalled = try c.decodeIfPresent([KeptGame].self, forKey: .byHandInstalled) ?? []
+        activePlugins = try c.decodeIfPresent([String].self, forKey: .activePlugins)
     }
 
     /// The Game fixes entry installed or removed outside the window (--plugins-install,

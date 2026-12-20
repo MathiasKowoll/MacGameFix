@@ -353,6 +353,23 @@ turned off in Game Feel is not switched on again, and neither switches a row
 on for a game that runs on a tool the row is not for. Removing the plugin
 gives every game its launch options back.
 
+Installing a plugin is not activating it (the user, 2026-12-20, after
+NotProton's author found the Audio at any output rate row and others written
+into his games' launch options without asking). Each plugin whose row
+MacGameFix puts into games, every game's and the catalog's, has an
+**Activate** beside its Remove in Improvements › NotProton plugins
+(`AutoSettings.activePlugins`, `RowsByGame.active`): pressed, its row goes into
+the games it is for, and into the ones Steam installs later; **Deactivate**
+gives each of them its launch options back through its journal, with Steam
+closed. One plugin at a time: there is no Activate All, since not every row is
+wanted in every game. A plugin just installed says it is in no game yet.
+Removing a plugin deactivates it. Before anyone pressed either, a plugin whose
+row an earlier MacGameFix switched on counts as activated, so what is there
+stays. A game's fix still switches its own rows on, laid down ahead or
+installed by the agent for a game Steam installs, since the fix does nothing
+without them; so does Game Feel for a game set up there, and its switch, which
+Deactivate leaves alone (`notproton-rows.by-hand`).
+
 After an install or a removal that went through, Improvements shows one line
 under the plugins list: "Installed. What was done is in Settings › Log." (or
 "Removed. …"). The list's states and versions already say how it went (the
@@ -470,9 +487,9 @@ One brings a runner variant and nothing else:
   controls' patches, so with both rows on the controls library still takes
   their CoreAudio calls (`engine/tests/audio-rate-variant/run.sh`). The row
   brings no library and no patch, so it needs no plugin host; a NotProton
-  that reads no variants does not get it. MacGameFix switches it on for every
-  Steam game on a tool the row is for (`app/RowsByGame.swift`), once, with
-  Steam closed, the user's decision of 2026-12-15: nobody can say which game
+  that reads no variants does not get it. Activated, MacGameFix switches it on for
+  every Steam game on a tool the row is for (`app/RowsByGame.swift`), once,
+  with Steam closed, the user's decision of 2026-12-15: nobody can say which game
   opens two streams, and with an output and streams at 48 kHz both files give
   the same periods. Removing the plugin takes out the row, the variant's
   descriptor and its files, and gives every game its launch options back; a
