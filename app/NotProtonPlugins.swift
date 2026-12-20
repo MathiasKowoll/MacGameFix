@@ -816,9 +816,10 @@ enum NotProtonPlugins {
         if ahead == .notInstalled || ahead == .behind { said += GameFixesAhead.run([]) }
         // The rows the catalog and Game Feel want, switched on for their games now that both are closed.
         said += RowsByGame.pass()
-        // Settings › Steam off: the plugin is in NotProton, and its row in no game until the person
-        // switches it on there (RowsByGame.switchesOn).
-        if !fresh.isEmpty && !RowsByGame.switchesOn { said.append(RowsByGame.leftAlone) }
+        // Installing is not activating (RowsByGame.active): a plugin just put in that has an Activate
+        // is in no game until the person presses it.
+        let activatable = RowsByGame.activatable(), active = RowsByGame.active()
+        if fresh.contains(where: { activatable.contains($0.id) && !active.contains($0.id) }) { said.append(RowsByGame.leftAlone) }
         return (said, false)
     }
 
@@ -880,6 +881,12 @@ enum NotProtonPlugins {
         said += RowsByGame.retired.flatMap(RowsByGame.undo)
         // Each game it was switched on for gets its launch options back as they were.
         said += RowsByGame.undo(p.id)
+        // Taken out, it is no longer activated: installed again, it waits for Activate.
+        var settings = AutoSettings.load()
+        if let active = settings.activePlugins, active.contains(p.id) {
+            settings.activePlugins = active.filter { $0 != p.id }
+            settings.save()
+        }
         list.waiting[p.id] = nil
         list.save()
         return (said, false)

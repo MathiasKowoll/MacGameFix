@@ -353,21 +353,22 @@ turned off in Game Feel is not switched on again, and neither switches a row
 on for a game that runs on a tool the row is not for. Removing the plugin
 gives every game its launch options back.
 
-None of what MacGameFix switches on by itself happens unless Settings › Steam,
-**Switch rows on in Steam's launch options**, is on
-(`AutoSettings.launchOptionsRows`). It is off until the person turns it on
-(the user, 2026-12-20, after NotProton's author found the Audio at any output
-rate row and others written into his games' launch options without asking):
-no row goes into every game, nor the catalog's, the ones laid down ahead or
-Game Feel's for a game set up there, and the agent installs no fix for a game
-Steam installs (`Agent.adoptFound`), since that install switches the game's
-rows on. Turned off, each row the agent switched on is given back through its
-journal while Steam is closed; one Game Feel's own switch put in stays
-(`notproton-rows.by-hand`). A plugin installed with it off goes into
-NotProton and into no game, and the install says so. What the person asks for
-in a game still changes that game's launch options: a game's fix installed
-from the window, a kept game's fix put back after an update, and Game Feel's
-switch.
+Installing a plugin is not activating it (the user, 2026-12-20, after
+NotProton's author found the Audio at any output rate row and others written
+into his games' launch options without asking). Each plugin whose row
+MacGameFix puts into games, every game's and the catalog's, has an
+**Activate** beside its Remove in Improvements › NotProton plugins
+(`AutoSettings.activePlugins`, `RowsByGame.active`): pressed, its row goes into
+the games it is for, and into the ones Steam installs later; **Deactivate**
+gives each of them its launch options back through its journal, with Steam
+closed. One plugin at a time: there is no Activate All, since not every row is
+wanted in every game. A plugin just installed says it is in no game yet.
+Removing a plugin deactivates it. Before anyone pressed either, a plugin whose
+row an earlier MacGameFix switched on counts as activated, so what is there
+stays. A game's fix still switches its own rows on, laid down ahead or
+installed by the agent for a game Steam installs, since the fix does nothing
+without them; so does Game Feel for a game set up there, and its switch, which
+Deactivate leaves alone (`notproton-rows.by-hand`).
 
 After an install or a removal that went through, Improvements shows one line
 under the plugins list: "Installed. What was done is in Settings › Log." (or
@@ -486,9 +487,9 @@ One brings a runner variant and nothing else:
   controls' patches, so with both rows on the controls library still takes
   their CoreAudio calls (`engine/tests/audio-rate-variant/run.sh`). The row
   brings no library and no patch, so it needs no plugin host; a NotProton
-  that reads no variants does not get it. With Settings › Steam on, MacGameFix
-  switches it on for every Steam game on a tool the row is for
-  (`app/RowsByGame.swift`), once, with Steam closed, the user's decision of 2026-12-15: nobody can say which game
+  that reads no variants does not get it. Activated, MacGameFix switches it on for
+  every Steam game on a tool the row is for (`app/RowsByGame.swift`), once,
+  with Steam closed, the user's decision of 2026-12-15: nobody can say which game
   opens two streams, and with an output and streams at 48 kHz both files give
   the same periods. Removing the plugin takes out the row, the variant's
   descriptor and its files, and gives every game its launch options back; a

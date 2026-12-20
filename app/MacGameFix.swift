@@ -131,6 +131,9 @@ final class Model: ObservableObject {
     /// Each plugin's own version: the catalog's, the one in place, and what the catalog's changed.
     @Published var pluginVersions: [String: (carried: String, installed: String?, changes: String, works: String, present: Bool)] = [:]
     @Published var pluginsLine = ""
+    /// The plugins activated, and those that have an Activate (RowsByGame.active, .activatable).
+    @Published var activePlugins: Set<String> = []
+    @Published var activatablePlugins: Set<String> = []
     /// How the installed NotProton stands to the first one MacGameFix's plugins are for (NotProtonVersion.swift).
     @Published var notProtonVersion: (text: String, warns: Bool)? = nil
     @Published var agentOn = LaunchAgent.enabled
@@ -420,6 +423,7 @@ final class Model: ObservableObject {
         settings.keepDeclined = disk.keepDeclined
         settings.gameFixes = disk.gameFixes
         settings.crossOverGames = disk.crossOverGames
+        settings.activePlugins = disk.activePlugins
     }
 
     /// The window's settings saved, with what the agent may have written meanwhile taken from the
@@ -561,6 +565,7 @@ final class Model: ObservableObject {
     func refreshPlugins() {
         Task {
             plugins = await Task.detached { NotProtonPlugins.states() }.value
+            (activePlugins, activatablePlugins) = await Task.detached { (RowsByGame.active(), RowsByGame.activatable()) }.value
             pluginVersions = await Task.detached { NotProtonPlugins.versions() }.value
             writePadOnce()
             notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
@@ -601,6 +606,7 @@ final class Model: ObservableObject {
             WindowLog.shared.note("NotProton plugins — " + (name.map { (remove ? "remove " : "install ") + $0 } ?? "install all"),
                                   entry.joined(separator: "\n"))
             plugins = await Task.detached { NotProtonPlugins.states() }.value
+            (activePlugins, activatablePlugins) = await Task.detached { (RowsByGame.active(), RowsByGame.activatable()) }.value
             pluginVersions = await Task.detached { NotProtonPlugins.versions() }.value
             writePadOnce()
             busy = false
@@ -710,21 +716,21 @@ final class Model: ObservableObject {
     }
 
     /// Games lists the fixes still being tested too, or stops listing them.
-    /// Settings › Steam (AutoSettings.launchOptionsRows): on, the rows MacGameFix wants go into
-    /// each game's launch options; off, those it put in come out. Both now when Steam is closed,
-    /// else at the agent's first pass after Steam quits (RowsByGame.pass).
-    func setLaunchOptionsRows(_ on: Bool) {
-        settings.launchOptionsRows = on
-        saveSettings()
-        objectWillChange.send()
-        let title = "Rows in Steam's launch options — " + (on ? "on" : "off")
-        guard !NotProtonHost.open().contains("Steam") else {
-            WindowLog.shared.note(title, "Steam is open: done once it is closed.")
-            return
-        }
+    /// A plugin activated or deactivated (RowsByGame.setActive): its rows go into its games, or
+    /// come out, now with Steam closed, else after Steam quits.
+    func setPluginActive(_ id: String, label: String, _ on: Bool) {
+        busy = true
         Task {
-            let said = await Task.detached { RowsByGame.pass() }.value
-            WindowLog.shared.note(title, said.isEmpty ? "Nothing to change." : RowsByGame.summary(said).joined(separator: "\n"))
+            let steamOpen = NotProtonHost.open().contains("Steam")
+            let said = await Task.detached { RowsByGame.setActive(id, on) }.value
+            reloadKept()
+            let title = "NotProton plugins — " + (on ? "activate " : "deactivate ") + label
+            let words = steamOpen ? "Steam is open: its games change once it is closed."
+                : said.isEmpty ? "Nothing to change." : RowsByGame.summary(said).joined(separator: "\n")
+            WindowLog.shared.note(title, words)
+            pluginsLine = words
+            activePlugins = await Task.detached { RowsByGame.active() }.value
+            busy = false
         }
     }
 
@@ -1068,6 +1074,7 @@ final class Model: ObservableObject {
             // written when they differ.
             await Task.detached { _ = NotProtonRow.keepAll(); Fans.keepNotProtonRow() }.value
             plugins = await Task.detached { NotProtonPlugins.states() }.value
+            (activePlugins, activatablePlugins) = await Task.detached { (RowsByGame.active(), RowsByGame.activatable()) }.value
             pluginVersions = await Task.detached { NotProtonPlugins.versions() }.value
             writePadOnce()
             notProtonVersion = await Task.detached { NotProtonVersion.line() }.value
@@ -4766,6 +4773,14 @@ struct NotProtonPluginsSection: View {
                                     .controlSize(.small).disabled(model.busy).frame(width: 64)
                                     .help("Puts this plugin into NotProton. Quit Steam and NotProton first.")
                             case .inPlace, .behind:
+                                // Installing is not activating (RowsByGame.active): one plugin at a time.
+                                if model.activatablePlugins.contains(plugin.id) {
+                                    let on = model.activePlugins.contains(plugin.id)
+                                    Button(on ? "Deactivate" : "Activate") { model.setPluginActive(plugin.id, label: plugin.label, !on) }
+                                        .controlSize(.small).disabled(model.busy).frame(width: 84)
+                                        .help(on ? "Takes this plugin's row out of the games MacGameFix put it in, as they were. Quit Steam first."
+                                                 : "Switches this plugin's row on in the games it is for, and in the ones Steam installs later. Quit Steam first.")
+                                }
                                 Button("Remove") { model.installPlugins(only: plugin.id, remove: true) }
                                     .controlSize(.small).disabled(model.busy).frame(width: 64)
                                     .help("Takes this plugin out of NotProton, and it stays out. Quit Steam and NotProton first.")
@@ -6014,20 +6029,6 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle("Switch rows on in Steam's launch options", isOn: Binding(get: { model.settings.launchOptionsRows },
-                                                                               set: { model.setLaunchOptionsRows($0) }))
-                    .help("MacGameFix puts NotProton's rows into each game's launch options by itself: the DualSense "
-                          + "controllers, the video codecs and audio at any output rate for every game, and the fix of "
-                          + "each game Steam installs. Off, it takes out the rows it put in, while Steam is closed.")
-            } header: {
-                Text("Steam")
-            } footer: {
-                Text("Off, a NotProton plugin does nothing in a game until you switch its row on in the game's NotProton "
-                     + "options in Steam. A game's fix you install, and Game Feel's switch, still change that game's options.")
-                    .font(.appNote).foregroundStyle(.secondary)
-            }
-
-            Section {
                 Toggle("Show fixes being tested", isOn: Binding(get: { model.settings.testingFixes },
                                                                set: { model.setTestingFixes($0) }))
                     .help("Games also lists the fixes nobody has validated yet, marked Testing. With this on, each goes "
@@ -6700,6 +6701,14 @@ enum Entry {
             // NotProton's rows for every game (GeneralRows.swift), as the agent keeps them.
             let lines = NotProtonRow.keepAll()
             print(lines.isEmpty ? "rows: nothing to do" : lines.joined(separator: "\n"))
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--plugins-activate"), i + 2 < args.count, ["on", "off"].contains(args[i + 2]) {
+            // One NotProton plugin activated or deactivated, by its id, as the window's Activate and
+            // Deactivate do (RowsByGame.setActive).
+            guard RowsByGame.activatable().contains(args[i + 1]) else { print("\(args[i + 1]) has no Activate."); exit(1) }
+            let said = RowsByGame.setActive(args[i + 1], args[i + 2] == "on")
+            print(said.isEmpty ? "plugins: nothing to do" : said.joined(separator: "\n"))
             exit(0)
         }
         if let i = args.firstIndex(of: "--plugins-remove"), i + 1 < args.count {

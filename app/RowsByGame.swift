@@ -41,13 +41,15 @@
 //                 are hidden, a game whose Keep was turned off or one played in CrossOver (the
 //                 review of 2026-12-14).
 //
-// None of this is done unless Settings › Steam says MacGameFix may switch rows on by itself
-// (AutoSettings.launchOptionsRows, off until the person turns it on; the user, 2026-12-20, after
-// NotProton's author found the Audio at any output rate row and others in his games' launch
-// options without having asked for them). Off, each row the pass switched on is given back,
-// through its journal, while Steam is closed; a row Game Feel's switch put in (byHand) is the
-// person's and stays. A game's fix installed from the window, and Game Feel's switch, still write
-// a game's launch options: the person asked for that game.
+// Installing a plugin is not activating it (the user, 2026-12-20, after NotProton's author found
+// the Audio at any output rate row and others in his games' launch options without having asked
+// for them). A plugin's row goes into the games of the catalog and of every game only once the
+// person presses that plugin's Activate (Improvements › NotProton plugins; `active`), and then
+// into the games Steam installs later too; Deactivate gives each of those games its launch options
+// back, through its journal, with Steam closed. One at a time: there is no Activate All, since not
+// every row is wanted in every game. A game's fix switches its own rows on (ahead, and the agent's
+// install of a game Steam installs), since the fix does nothing without them; so does Game Feel,
+// for a game set up there, and its switch (byHand), which Deactivate leaves alone.
 //
 // A row is switched on only where its plugin is installed and in place, only for a game a Steam
 // library has (an ahead row: any game) that runs on a NotProton tool the row is for (a game set up in Game Feel may run
@@ -263,16 +265,42 @@ enum RowsByGame {
         saveByHand(hand)
     }
 
-    /// Whether MacGameFix switches rows on by itself: Settings › Steam (AutoSettings.launchOptionsRows).
-    /// MACGAMEFIX_LAUNCH_OPTIONS_ROWS, "1" or "0", stands in for it in the tests, whose settings
-    /// file is written over many times.
-    static var switchesOn: Bool {
-        if let value = ProcessInfo.processInfo.environment["MACGAMEFIX_LAUNCH_OPTIONS_ROWS"] { return value == "1" }
-        return AutoSettings.load().launchOptionsRows
+    /// The plugins that have an Activate: those whose row MacGameFix puts into games, every game's
+    /// and the catalog's.
+    static func activatable(_ table: Table? = table()) -> Set<String> {
+        Set(everyGame + (table?.games ?? []).flatMap(\.rows)).intersection(NotProtonPlugins.all.map(\.id))
     }
 
-    /// What an install says when a plugin went in and Settings › Steam is off: its row is in no game.
-    static let leftAlone = "Rows: not switched on in your games, as Settings › Steam says. Switch one on in a game's NotProton options in Steam."
+    /// The plugins activated (AutoSettings.activePlugins). Before anyone pressed Activate or
+    /// Deactivate, a plugin whose row an earlier MacGameFix switched on in a game counts as
+    /// activated, so what is there stays and goes on as before. MACGAMEFIX_ACTIVE_PLUGINS stands
+    /// in for it in the tests, whose settings file is written over many times: "all", or ids
+    /// separated by commas.
+    static func active() -> Set<String> {
+        if let value = ProcessInfo.processInfo.environment["MACGAMEFIX_ACTIVE_PLUGINS"] {
+            return value == "all" ? activatable() : Set(value.split(separator: ",").map(String.init))
+        }
+        if let list = AutoSettings.load().activePlugins { return Set(list) }
+        // Not a row a game's fix or Game Feel switched on: that one says nothing of the plugin.
+        let ids = activatable(), hand = byHand()
+        let mine = Set(wanted().filter { $0.why == "ahead" || $0.why == "Game Feel" }.map { "\($0.appid) \($0.id)" })
+        return Set(done().filter { $0.value == "on" && !hand.contains($0.key) && !mine.contains($0.key) }.keys
+            .compactMap { $0.split(separator: " ").last.map(String.init) }.filter { ids.contains($0) })
+    }
+
+    /// A plugin activated or deactivated: recorded, then its rows switched on in its games or
+    /// given back, now if Steam is closed, else at the agent's first pass after it quits. What was done.
+    static func setActive(_ id: String, _ on: Bool) -> [String] {
+        var list = active()
+        if on { list.insert(id) } else { list.remove(id) }
+        var settings = AutoSettings.load()
+        settings.activePlugins = list.sorted()
+        settings.save()
+        return pass()
+    }
+
+    /// What an install says when a plugin with an Activate went in and is not activated.
+    static let leftAlone = "Installed, and in no game yet: press Activate to switch its row on in your games."
 
     static func byHand() -> Set<String> {
         let text = (try? String(contentsOf: byHandRecord, encoding: .utf8)) ?? ""
@@ -323,17 +351,24 @@ enum RowsByGame {
         // Its rows go in whether Steam has the game or not (2026-12-14); every other row waits for it.
         // A game with a play script of ours waits for a writer that keeps it: without one its rows
         // would be refused as starting with a program, and never tried again.
-        let keeps = keeps, on = switchesOn
-        let todo = !on ? [] : wanted().filter {
-            (ready.contains($0.id) || $0.why == "ahead") && done["\($0.appid) \($0.id)"] == nil
+        // A plugin's row goes in only once it is activated; a game's fix's own rows and Game Feel's always.
+        let keeps = keeps, active = active(), activatable = activatable()
+        let mine = Set(wanted().filter { $0.why == "ahead" || $0.why == "Game Feel" }.map { "\($0.appid) \($0.id)" })
+        let todo = wanted().filter {
+            ($0.why == "ahead" || $0.why == "Game Feel" || active.contains($0.id))
+                && (ready.contains($0.id) || $0.why == "ahead") && done["\($0.appid) \($0.id)"] == nil
                 && ($0.why == "ahead" || installed($0.appid)) && runsOn($0.appid, $0.id)
                 && (keeps || playScript($0.appid) == nil)
         }
         let recomps = onRecomps(done)
-        // Settings › Steam off: every row the pass switched on is given back, not one Game Feel's
-        // switch put in (byHand).
+        // A plugin deactivated: each row of it the pass switched on is given back, not one a game's
+        // fix or Game Feel wants, nor one Game Feel's switch put in (byHand).
         let hand = byHand()
-        let back = on ? [] : done.filter { $0.value == "on" && !hand.contains($0.key) }.keys.sorted()
+        let back = done.filter { entry in
+            guard entry.value == "on", !hand.contains(entry.key), !mine.contains(entry.key),
+                  let id = entry.key.split(separator: " ").last.map(String.init) else { return false }
+            return activatable.contains(id) && !active.contains(id)
+        }.keys.sorted()
         guard !todo.isEmpty || !stale.isEmpty || !recomps.isEmpty || !back.isEmpty,
               !NotProtonHost.open().contains("Steam") else { return [] }
         var said = stale.flatMap(undo)
@@ -564,7 +599,7 @@ enum RowsByGame {
 
     /// One line for each wanted row, for --rows-by-game-report and the tests.
     static func report() -> String {
-        let ready = ready(), done = done(), map = PrefixRunner.toolMap(), keeps = keeps, on = switchesOn
+        let ready = ready(), done = done(), map = PrefixRunner.toolMap(), keeps = keeps, active = active()
         // A recomp's rows are its own three: the others are not named for it, unless one is still
         // switched on there, to be given back.
         let lines = wanted().filter {
@@ -576,7 +611,7 @@ enum RowsByGame {
                 state = d == "on" ? "switched on" : d == "off" ? "switched off in Game Feel"
                     : d.replacingOccurrences(of: "refused ", with: "not switched on, ")
             }
-            else if !on { state = "not switched on, Settings › Steam leaves the launch options alone" }
+            else if want.why != "ahead" && want.why != "Game Feel" && !active.contains(want.id) { state = "the plugin is not activated" }
             else if !ready.contains(want.id) && want.why != "ahead" { state = "waits for its plugin" }
             else if want.why != "ahead" && !installed(want.appid) { state = "the game is not installed" }
             else if !runsOn(want.appid, want.id) { state = "the game does not run on a NotProton tool the row is for" }
