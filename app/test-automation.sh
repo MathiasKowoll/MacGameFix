@@ -680,6 +680,36 @@ check 'has "$PR" "Main executable: ProbeGame/Binaries/Win64/ProbeGame-Win64-Ship
 check 'has "$PR" "Video: Media Foundation, 1 WebM, VP9 (Content/Movies/intro.webm), 1 ASF, WMV3 (Content/Movies/old.wmv)" || has "$PR" "Video: Media Foundation, 1 ASF, WMV3 (Content/Movies/old.wmv), 1 WebM, VP9 (Content/Movies/intro.webm)"' "the videos by container and codec"
 check 'has "$PR" "Middleware: NVIDIA Streamline, XeSS" && has "$PR" "(and 1 Windows API sets)" && ! has "$PR" "api-ms-win" && has "$PR" "What goes wrong: Videos or cutscenes"' "the middleware, the imports without the API sets, and what goes wrong"
 check 'has "$PR" "ProbeGame.log, its last lines" && has "$PR" "PROBE LAST LINE" && has "$PR" "Z:~/Library" && ! has "$PR" "$MACGAMEFIX_HOME" && ! has "$PR" "$HOST_NAME" && ! has "$PR" "$(printf '%s' "$HOST_NAME" | tr '[:lower:]' '[:upper:]')" && ! has "$PR" "Fake Game"' "the game's own log, the home folder as ~, no Mac name and no other game"
+# What NotProton starts the game with (issue 420, 2026-12-19): the Steam tool it is mapped to and that tool's runner,
+# its whole launch options, NotProton's own lines about it and the Wine output of its last start, each naming the home folder.
+NPT="$SUPPORT/Steam/compatibilitytools.d/notproton-fex-rosetta-41303"; NPRN="$SUPPORT/notproton/runners/crossover-27.0.0.41303/CrossOver"
+mkdir -p "$NPT" "$NPRN/lib/wine/x86_64-unix" "$NPRN/bin" "$SUPPORT/Steam/config" "$SUPPORT/Steam/userdata/7/config" "$SUPPORT/notproton/launchers/4949"
+printf '27.0.0.41303\n' > "$NPT/build"; printf 'rosetta\n' > "$NPT/flavor"
+printf '#!/bin/sh\n' > "$NPRN/lib/wine/x86_64-unix/wine"; printf '#!/bin/sh\n' > "$NPRN/bin/wineserver"
+chmod +x "$NPRN/lib/wine/x86_64-unix/wine" "$NPRN/bin/wineserver"
+printf '"InstallConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"CompatToolMapping"\n\t\t\t\t{\n\t\t\t\t\t"4949"\n\t\t\t\t\t{\n\t\t\t\t\t\t"name"\t\t"notproton-fex-rosetta-41303"\n\t\t\t\t\t\t"config"\t\t""\n\t\t\t\t\t\t"priority"\t\t"250"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n' \
+  > "$SUPPORT/Steam/config/config.vdf"
+printf '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n\t\t\t\t{\n\t\t\t\t\t"4949"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LaunchOptions"\t\t"NOTPROTON_ENV_D3DM_VENDOR_ID=4318 NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION=\\"NVIDIA GeForce RTX 4070\\" %%command%% -dx12"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n' \
+  > "$SUPPORT/Steam/userdata/7/config/localconfig.vdf"
+{ printf '2026-12-19 14:00:00 [notproton] info compatsvc: app 4949 is offered 2 entr(ies), running under notproton-fex-rosetta-41303\n'
+  printf '2026-12-19 14:00:01 [notproton] info compatsvc: app 5050 is offered 1 entr(ies)\n'
+  printf '2026-12-19 14:00:02 [notproton] info [spawn] pid 49490 left\n'
+  printf "2026-12-19 14:00:03 [notproton] info [launch] handed to /bin/sh -c: X=1 '%s/Library/Application Support/Steam/compatibilitytools.d/notproton-fex-rosetta-41303/.'/run waitforexitandrun  '%s/ProbeGame.exe'\n" "$MACGAMEFIX_HOME" "$PG"
+} > "$SUPPORT/notproton/notproton.log"
+for n in $(seq 1 200); do
+  if [ "$n" = 199 ]; then printf 'err:module:load Z:%s/Library/x.dll\n' "$MACGAMEFIX_HOME"; else printf 'wine line %04d\n' "$n"; fi
+done > "$SUPPORT/notproton/launchers/4949/notproton-wine.log"
+"$BIN" --probe-report 4949 "$T/probe.md" start
+PR="$(cat "$T/probe.md")"
+check 'has "$PR" "- NotProton runner: notproton-fex-rosetta-41303 (CrossOver 27.0.0.41303, Rosetta)"' "the report names the Steam tool the game is mapped to, and its runner's CrossOver build and flavour"
+check 'has "$PR" "- Steam launch options: \`NOTPROTON_ENV_D3DM_VENDOR_ID=4318 NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION=\"NVIDIA GeForce RTX 4070\" %command% -dx12\`"' "and the game's whole launch options, as Steam holds them, quotes undone"
+check 'has "$PR" "## NotProton'"'"'s log for this game, its last lines" && has "$PR" "app 4949 is offered" && has "$PR" "handed to /bin/sh -c: X=1 '"'"'~/Library/Application Support/Steam" && ! has "$PR" "app 5050" && ! has "$PR" "pid 49490"' "NotProton's own lines about the game, by its app id or its folder, and no other game's, the home folder as ~"
+check 'has "$PR" "## The game'"'"'s Wine output: notproton-wine.log, its last lines" && has "$PR" "wine line 0200" && has "$PR" "wine line 0081" && ! has "$PR" "wine line 0080" && has "$PR" "Z:~/Library/x.dll" && ! has "$PR" "$MACGAMEFIX_HOME"' "the last 120 lines of the Wine output NotProton kept for its last start, the home folder as ~"
+rm "$SUPPORT/Steam/config/config.vdf" "$SUPPORT/Steam/userdata/7/config/localconfig.vdf" "$SUPPORT/notproton/launchers/4949/notproton-wine.log"
+"$BIN" --probe-report 4949 "$T/probe.md" start
+PR="$(cat "$T/probe.md")"
+check 'has "$PR" "- NotProton runner: MacGameFix cannot tell which NotProton runner this game uses." && has "$PR" "- Steam launch options: none" && ! has "$PR" "Wine output"' "a game mapped to no tool says the runner is not known; with no launch options, none; with no Wine output, no section"
+rm -rf "$NPT" "$SUPPORT/notproton/runners/crossover-27.0.0.41303" "$SUPPORT/Steam/userdata/7" "$SUPPORT/notproton/launchers/4949" "$SUPPORT/notproton/notproton.log"
 # The library It Vibrates fills in, by the list's names: Sony's library whenever the game ships it, as for Mortal
 # Kombat 11, which reads its input through DirectInput 8 and rumbles through libScePad, and for Crysis 2
 # Remastered, which rumbles through XInput (the list keeps XInput); DirectInput for a game with no other way.
@@ -758,6 +788,8 @@ check '! has "$FXR" "$MACGAMEFIX_HOME" && ! has "$FXR" "$HOST_NAME" && ! has "$F
 OUT="$(fixform --fix-works-url "Fake Fixed")"
 "$BIN" --works-without-url "Fake Fixed" >/dev/null 2>&1 || true
 check '[ "$BEFORE" = "$(homestat)" ]' "making the report and the forms writes nothing under the home: not in the game folder, its prefix or MacGameFix's own"
+"$BIN" --probe-report 5151 "$T/probe-fix.md" start
+check 'has "$(cat "$T/probe-fix.md")" "- MacGameFix'"'"'s fix here: Installed"' "a game report says the fix's state as its row in Games says it"
 check 'has "$OUT" "template: fix-works.yml" && has "$OUT" "title: [Works] Fake Fixed" && has "$OUT" "game: Fake Fixed (Steam app 5151)" && has "$OUT" "runs: A NotProton runner" && has "$OUT" "game-version: Steam build 77" && ! has "$OUT" "backend:"' "It Works… opens the form with the game, where it runs and the game's build, and leaves the backend, which is not read, to the player"
 check 'has "$OUT" "versions: MacGameFix " && has "$OUT" ", catalog 4000000002; NotProton runner · CrossOver Preview 20261006 (27.0.0.41069, D3DMetal 4.0b3); macOS "' "and the versions: MacGameFix and its catalog, the runner and its D3DMetal, macOS"
 check 'has "$OUT" "log: Bin/fake-fix.log, last written 20" && has "$OUT" " | fake fix line 0250 | " && ! has "$OUT" "fake fix line 0050" && has "$OUT" "Settings › Log: nothing this window ran for this game." && ! has "$OUT" "BAD" && ! has "$OUT" "$MACGAMEFIX_HOME" && ! has "$OUT" "$HOST_NAME"' "the fix's own log goes into the log field when it fits, and every field and option is the form's own"
