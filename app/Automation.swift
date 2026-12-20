@@ -152,6 +152,13 @@ struct AutoSettings: Codable {
     /// (MGVF_STATUS_ONLY=1) when Steam's build, macOS or the catalog changes, and at each `recheck`,
     /// and says once when one needs installing again (Agent.byHandPass). Written by the window alone.
     var byHandInstalled: [KeptGame] = []
+    /// Settings › Steam: MacGameFix switches NotProton rows on in Steam's launch options by itself
+    /// (RowsByGame.pass: every game's rows, the catalog's, the ones laid down ahead, Game Feel's).
+    /// Off until the person turns it on; off, what it switched on by itself is given back (the
+    /// user, 2026-12-20, after NotProton's author found the Audio at any output rate row and
+    /// others in his games' launch options). What the person asks for by hand, a game's fix
+    /// installed or Game Feel's switch, still writes them.
+    var launchOptionsRows = false
 
     init() {}
 
@@ -183,6 +190,7 @@ struct AutoSettings: Codable {
         crossOverGames = try c.decodeIfPresent([String].self, forKey: .crossOverGames) ?? []
         chosenFolders = try c.decodeIfPresent([String: String].self, forKey: .chosenFolders) ?? [:]
         byHandInstalled = try c.decodeIfPresent([KeptGame].self, forKey: .byHandInstalled) ?? []
+        launchOptionsRows = try c.decodeIfPresent(Bool.self, forKey: .launchOptionsRows) ?? false
     }
 
     /// The Game fixes entry installed or removed outside the window (--plugins-install,
@@ -736,7 +744,7 @@ enum Agent {
     /// NotProton closed (an install switches the row on in the game's launch options), unless the
     /// game's switches are in its launch options already (written ahead, RowsByGame): then its
     /// files alone go in with them open (2026-12-14). Never a game whose Keep the user turned off
-    /// (AutoSettings.keepDeclined). A game is looked at again when
+    /// (AutoSettings.keepDeclined), and nothing with Settings › Steam off. A game is looked at again when
     /// Steam's build or the catalog changes, or after `recheck`; what stops it is said once a
     /// build, and a failure once a build and catalog. The settings are read again before each game
     /// and just before they are saved, and only the games taken up are added, so neither the
@@ -745,7 +753,11 @@ enum Agent {
     private static func adoptFound(_ games: [Game], catalog dir: URL, version: Int, settings: AutoSettings,
                                    everything: Bool, state: inout AgentState, now: Date) async
         -> (settings: AutoSettings?, events: [AgentEvent]) {
-        guard settings.gameFixes == true, FileManager.default.fileExists(atPath: Engine.notproton.path) else { return (nil, []) }
+        // A fix installed this way switches its rows on in the game's launch options, which MacGameFix
+        // does by itself only with Settings › Steam on (RowsByGame.switchesOn; the user, 2026-12-20).
+        // Off, a game's fix goes in when the person installs it, and a kept game's is kept.
+        guard settings.gameFixes == true, RowsByGame.switchesOn,
+              FileManager.default.fileExists(atPath: Engine.notproton.path) else { return (nil, []) }
         let kept = Set(settings.kept.map(\.key)), declined = Set(settings.keepDeclined)
         var waiting: [(hit: Hit, steam: SteamApp, prefixes: [String], changed: Bool)] = []
         for hit in Libraries.find(games, extra: Libraries.extraFolders, crossOver: Set(settings.crossOverGames)).hits

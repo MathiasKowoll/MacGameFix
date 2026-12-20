@@ -816,6 +816,9 @@ enum NotProtonPlugins {
         if ahead == .notInstalled || ahead == .behind { said += GameFixesAhead.run([]) }
         // The rows the catalog and Game Feel want, switched on for their games now that both are closed.
         said += RowsByGame.pass()
+        // Settings › Steam off: the plugin is in NotProton, and its row in no game until the person
+        // switches it on there (RowsByGame.switchesOn).
+        if !fresh.isEmpty && !RowsByGame.switchesOn { said.append(RowsByGame.leftAlone) }
         return (said, false)
     }
 
@@ -1112,7 +1115,7 @@ enum PluginsOutcome {
     static func section(_ said: [String], refused: Bool, remove: Bool) -> [String] {
         guard !said.isEmpty else { return ["Nothing to do."] }
         if refused { return RowsByGame.summary(said) }
-        let shown = said.filter { failed($0) || program($0) }
+        let shown = said.filter { failed($0) || program($0) || $0 == RowsByGame.leftAlone }
         guard said.contains(where: failed) else {
             return ["\(remove ? "Removed" : "Installed"). What was done is in \(log)."] + RowsByGame.summary(shown)
         }
@@ -1160,6 +1163,7 @@ enum PluginsOutcome {
         // Taken out where it cannot work, or left out after it was deleted in NotProton: the
         // list's state says so.
         if line.contains(" row: taken out, ") { return false }
+        if line == RowsByGame.leftAlone { return false }
         let done = [" row: written", " row: removed", " library: put in place", " library: removed",
                     " decoders: put in place", " decoders: removed", " variant: its file put in place",
                     " variant: its files put in place",  // a variant of more than one file, PR 397's audio row

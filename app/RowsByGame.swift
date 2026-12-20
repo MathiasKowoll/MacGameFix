@@ -41,6 +41,14 @@
 //                 are hidden, a game whose Keep was turned off or one played in CrossOver (the
 //                 review of 2026-12-14).
 //
+// None of this is done unless Settings › Steam says MacGameFix may switch rows on by itself
+// (AutoSettings.launchOptionsRows, off until the person turns it on; the user, 2026-12-20, after
+// NotProton's author found the Audio at any output rate row and others in his games' launch
+// options without having asked for them). Off, each row the pass switched on is given back,
+// through its journal, while Steam is closed; a row Game Feel's switch put in (byHand) is the
+// person's and stays. A game's fix installed from the window, and Game Feel's switch, still write
+// a game's launch options: the person asked for that game.
+//
 // A row is switched on only where its plugin is installed and in place, only for a game a Steam
 // library has (an ahead row: any game) that runs on a NotProton tool the row is for (a game set up in Game Feel may run
 // on CrossOver 26.3's tool, where the controls row is not offered, or not on NotProton at all), only while
@@ -103,6 +111,10 @@ enum RowsByGame {
     static let refusedBefore = "refused the launch options start with a program"
 
     static var record: URL { Paths.support.appendingPathComponent("notproton-rows.applied") }
+    /// "<app id> <id>" of each row Game Feel's switch put in (ControlsRow.set), one a line: the
+    /// person's, so the pass does not give it back when Settings › Steam is off. A file of its own,
+    /// so an older app reading the record sees the same "on" as before.
+    static var byHandRecord: URL { Paths.support.appendingPathComponent("notproton-rows.by-hand") }
     static var journals: URL { Paths.support.appendingPathComponent("notproton-rows") }
     static func journal(_ appid: String, _ id: String) -> URL { journals.appendingPathComponent("\(appid)-\(id).json") }
 
@@ -246,6 +258,31 @@ enum RowsByGame {
         var all = done()
         all["\(appid) \(id)"] = what
         save(all)
+        var hand = byHand()
+        if what == "on" { hand.insert("\(appid) \(id)") } else { hand.remove("\(appid) \(id)") }
+        saveByHand(hand)
+    }
+
+    /// Whether MacGameFix switches rows on by itself: Settings › Steam (AutoSettings.launchOptionsRows).
+    /// MACGAMEFIX_LAUNCH_OPTIONS_ROWS, "1" or "0", stands in for it in the tests, whose settings
+    /// file is written over many times.
+    static var switchesOn: Bool {
+        if let value = ProcessInfo.processInfo.environment["MACGAMEFIX_LAUNCH_OPTIONS_ROWS"] { return value == "1" }
+        return AutoSettings.load().launchOptionsRows
+    }
+
+    /// What an install says when a plugin went in and Settings › Steam is off: its row is in no game.
+    static let leftAlone = "Rows: not switched on in your games, as Settings › Steam says. Switch one on in a game's NotProton options in Steam."
+
+    static func byHand() -> Set<String> {
+        let text = (try? String(contentsOf: byHandRecord, encoding: .utf8)) ?? ""
+        return Set(text.split(separator: "\n").map(String.init))
+    }
+
+    static func saveByHand(_ keys: Set<String>) {
+        guard !keys.isEmpty else { try? FileManager.default.removeItem(at: byHandRecord); return }
+        try? FileManager.default.createDirectory(at: Paths.support, withIntermediateDirectories: true)
+        try? (keys.sorted().joined(separator: "\n") + "\n").write(to: byHandRecord, atomically: true, encoding: .utf8)
     }
 
     /// The program that writes a game's launch options. MACGAMEFIX_LAUNCH_OPTIONS stands in for it
@@ -286,33 +323,40 @@ enum RowsByGame {
         // Its rows go in whether Steam has the game or not (2026-12-14); every other row waits for it.
         // A game with a play script of ours waits for a writer that keeps it: without one its rows
         // would be refused as starting with a program, and never tried again.
-        let keeps = keeps
-        let todo = wanted().filter {
+        let keeps = keeps, on = switchesOn
+        let todo = !on ? [] : wanted().filter {
             (ready.contains($0.id) || $0.why == "ahead") && done["\($0.appid) \($0.id)"] == nil
                 && ($0.why == "ahead" || installed($0.appid)) && runsOn($0.appid, $0.id)
                 && (keeps || playScript($0.appid) == nil)
         }
         let recomps = onRecomps(done)
-        guard !todo.isEmpty || !stale.isEmpty || !recomps.isEmpty, !NotProtonHost.open().contains("Steam") else { return [] }
+        // Settings › Steam off: every row the pass switched on is given back, not one Game Feel's
+        // switch put in (byHand).
+        let hand = byHand()
+        let back = on ? [] : done.filter { $0.value == "on" && !hand.contains($0.key) }.keys.sorted()
+        guard !todo.isEmpty || !stale.isEmpty || !recomps.isEmpty || !back.isEmpty,
+              !NotProtonHost.open().contains("Steam") else { return [] }
         var said = stale.flatMap(undo)
         done = Self.done()
-        for key in recomps where done[key] == "on" {
+        func giveBack(_ key: String, _ words: String) {
             let parts = key.split(separator: " ").map(String.init)
             if options("status", parts[0], parts[1]).0 != 0 {
                 // The player took it out in Steam already: nothing to give back, and it stays out
-                // if the game goes back to a NotProton tool.
+                // if the game goes back to a NotProton tool, or Settings › Steam is turned on again.
                 try? FileManager.default.removeItem(at: journal(parts[0], parts[1]))
                 done[key] = "refused the player took it out of the launch options"
-                continue
+                return
             }
             let (status, output) = options("restore", parts[0], parts[1])
             guard status == 0 else {
                 said.append("\(key): launch options not given back, \(output.split(separator: "\n").last.map(String.init) ?? "it failed")")
-                continue
+                return
             }
             done[key] = nil
-            said.append("\(key): launch options given back, the game is a recomp now")
+            said.append("\(key): \(words)")
         }
+        for key in recomps where done[key] == "on" { giveBack(key, "launch options given back, the game is a recomp now") }
+        for key in back where done[key] == "on" { giveBack(key, "launch options given back") }
         save(done)
         try? FileManager.default.createDirectory(at: journals, withIntermediateDirectories: true)
         for want in todo {
@@ -362,6 +406,7 @@ enum RowsByGame {
             done[key] = nil
         }
         save(done)
+        saveByHand(byHand().filter { !$0.hasSuffix(" \(id)") })
         return said
     }
 
@@ -519,7 +564,7 @@ enum RowsByGame {
 
     /// One line for each wanted row, for --rows-by-game-report and the tests.
     static func report() -> String {
-        let ready = ready(), done = done(), map = PrefixRunner.toolMap(), keeps = keeps
+        let ready = ready(), done = done(), map = PrefixRunner.toolMap(), keeps = keeps, on = switchesOn
         // A recomp's rows are its own three: the others are not named for it, unless one is still
         // switched on there, to be given back.
         let lines = wanted().filter {
@@ -531,6 +576,7 @@ enum RowsByGame {
                 state = d == "on" ? "switched on" : d == "off" ? "switched off in Game Feel"
                     : d.replacingOccurrences(of: "refused ", with: "not switched on, ")
             }
+            else if !on { state = "not switched on, Settings › Steam leaves the launch options alone" }
             else if !ready.contains(want.id) && want.why != "ahead" { state = "waits for its plugin" }
             else if want.why != "ahead" && !installed(want.appid) { state = "the game is not installed" }
             else if !runsOn(want.appid, want.id) { state = "the game does not run on a NotProton tool the row is for" }

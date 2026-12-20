@@ -710,6 +710,24 @@ final class Model: ObservableObject {
     }
 
     /// Games lists the fixes still being tested too, or stops listing them.
+    /// Settings › Steam (AutoSettings.launchOptionsRows): on, the rows MacGameFix wants go into
+    /// each game's launch options; off, those it put in come out. Both now when Steam is closed,
+    /// else at the agent's first pass after Steam quits (RowsByGame.pass).
+    func setLaunchOptionsRows(_ on: Bool) {
+        settings.launchOptionsRows = on
+        saveSettings()
+        objectWillChange.send()
+        let title = "Rows in Steam's launch options — " + (on ? "on" : "off")
+        guard !NotProtonHost.open().contains("Steam") else {
+            WindowLog.shared.note(title, "Steam is open: done once it is closed.")
+            return
+        }
+        Task {
+            let said = await Task.detached { RowsByGame.pass() }.value
+            WindowLog.shared.note(title, said.isEmpty ? "Nothing to change." : RowsByGame.summary(said).joined(separator: "\n"))
+        }
+    }
+
     func setTestingFixes(_ on: Bool) {
         settings.testingFixes = on
         saveSettings()
@@ -5992,6 +6010,20 @@ struct SettingsView: View {
                 Text("Updates")
             } footer: {
                 Text("One update brings everything: MacGameFix, the game fixes, the Wine modules and the NotProton plugins.")
+                    .font(.appNote).foregroundStyle(.secondary)
+            }
+
+            Section {
+                Toggle("Switch rows on in Steam's launch options", isOn: Binding(get: { model.settings.launchOptionsRows },
+                                                                               set: { model.setLaunchOptionsRows($0) }))
+                    .help("MacGameFix puts NotProton's rows into each game's launch options by itself: the DualSense "
+                          + "controllers, the video codecs and audio at any output rate for every game, and the fix of "
+                          + "each game Steam installs. Off, it takes out the rows it put in, while Steam is closed.")
+            } header: {
+                Text("Steam")
+            } footer: {
+                Text("Off, a NotProton plugin does nothing in a game until you switch its row on in the game's NotProton "
+                     + "options in Steam. A game's fix you install, and Game Feel's switch, still change that game's options.")
                     .font(.appNote).foregroundStyle(.secondary)
             }
 
