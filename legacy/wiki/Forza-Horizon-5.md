@@ -6,18 +6,18 @@
 | Cause | D3DMetal reports a 24-byte CBV/SRV/UAV descriptor where FH5 sizes its descriptor pool for NVIDIA's 32, among other D3D12 gaps |
 | Fix | A source-built D3D12 proxy reports 32 and translates every handle to D3DMetal's 24; an Xbox UDP proxy keeps the online socket open; the prefix gets the Xbox sign-in values. The GPU identity goes in the game's Steam launch options: `NOTPROTON_ENV_D3DM_VENDOR_ID=4318 NOTPROTON_ENV_D3DM_DEVICE_ID=10118 NOTPROTON_ENV_D3DM_DEVICE_DESCRIPTION="NVIDIA GeForce RTX 4070" %command%` |
 | Backend | **D3DMetal** 4, D3D12 |
-| CrossOver | NotProton's CrossOver Preview 27.0.0.41303 runner on Rosetta, Steam Play prefix; first played on the `crossover-27.0.0.41073-fex` runner |
-
-## Current result
-
-Use NotProton's runner for CrossOver Preview 27.0.0.41303 on Rosetta. The
-`crossover-27.0.0.41073-fex` runner below is where the fix was first made, and
-NotProton no longer keeps it up to date. The way MacGameFix 2.1 installs, the
+| CrossOver | NotProton's CrossOver Preview 27.0.0.41428 (Preview 20261211) runner on Rosetta, Steam Play prefix; played on the 41303 runner, first made on the `crossover-27Use NotProton's runner for CrossOver Preview 27.0.0.41428 on Rosetta. This is
+CrossOver Preview 20261211, the Preview that CodeWeavers offers now.
+MacGameFix stopped keeping the 41303 Preview up to date on 2026-12-12, and
+NotProton no longer keeps the `crossover-27.0.0.41073-fex` runner below up to
+date. The fix was first made on 41073. The way MacGameFix 2.1 installs, the
 Game fix row, was played on 41303 on 2026-12-06. In the second of two runs Xbox
 sign-in completed and the game drove without problems. The first run stopped at
-the sign-in with a nested exception, which is not explained. The sign-in
-window's row is put in only on 41303 or 41428 on Rosetta. The installer also
-accepts 41428, where this fix has not been played yet.
+the sign-in with a nested exception, which is not explained. On 41428 the fix
+installs, and the sign-in window's row is put in, but the game has not been
+played there yet. The installer accepts only 41303 or 41428 on Rosetta.
+
+28, where this fix has not been played yet.
 
 Tested on 2026-11-10 with the native macOS Steam, NotProton's
 `crossover-27.0.0.41073-fex` FEX runner, D3DMetal 4 and Steam build 688.109.
