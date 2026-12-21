@@ -386,6 +386,14 @@
       "gptk": "",
       "env": {},
       "symptom": "Closes before the title screen"
+    },
+    "Atelier_Ayesha.exe": {
+      "title": "Atelier Ayesha: The Alchemist of Dusk DX",
+      "backend": "dxmt",
+      "codec": "",
+      "gptk": "",
+      "env": {},
+      "symptom": "Movies are black or skipped"
     }
   }
 }

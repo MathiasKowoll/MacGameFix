@@ -52,6 +52,7 @@ CrossOver or D3DMetal version.
 | --- | --- | --- |
 | A.O.T. 3 | Its demo's two faults; not tried on the full game, out 2026-12-09 | D3DMetal, CrossOver Preview 27; the freeze is fixed only by NotProton's Game fix row |
 | A.O.T. 3 DEMO | Menu video plays with sound, no picture; in play the picture stops while the sound goes on | D3DMetal, CrossOver Preview 27; the freeze is fixed only by NotProton's Game fix row |
+| Atelier Ayesha: The Alchemist of Dusk DX | Movies are black or skipped; not played by us | DXMT, NotProton |
 | Beast of Reincarnation | Startup video plays with sound, no picture | D3DMetal, CrossOver Preview 27 |
 | Buckshot Roulette | Square tiles of the picture flicker black; the sound crackles | Any backend: the game draws through Vulkan |
 | CONTROL Resonant | Lit rooms behind windows drawn in flat colours | D3DMetal |

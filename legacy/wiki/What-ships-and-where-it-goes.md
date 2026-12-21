@@ -28,6 +28,7 @@ refuses a release where the shipped copy differs.
 | `dinput8-kh.dll` | `dwo-video-bridge.c` | Kingdom Hearts (both) |
 | `dinput8-nier.dll` | `dwo-video-bridge.c` | NieR Replicant |
 | `dinput8-yakuza6.dll` | `yakuza6-msaa-fix.c` | Yakuza 6: The Song of Life |
+| `dinput8-ayesha.dll` | `p5s-video-bridge.c` | Atelier Ayesha: The Alchemist of Dusk DX |
 | `libogg_64.dll` | `ue5-media-fix.c` | Mortal Shell 2, Beast of Reincarnation, Life is Strange (both) |
 | `libogg_64_electra.dll` | `electra-h264-fix.c` | **none — superseded, does not travel** |
 | `dstorage-ng4.dll` | `ng4-observe.c` | NINJA GAIDEN 4 |

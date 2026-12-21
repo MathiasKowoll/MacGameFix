@@ -209,6 +209,7 @@ how, is in the game's page under `legacy/wiki/`.
 
 | Installer | Games | What goes in the game folder | Built from | Findings |
 | --- | --- | --- | --- | --- |
+| `install-ayesha-bridge.sh` | Atelier Ayesha: The Alchemist of Dusk DX | `dinput8.dll` (from `dinput8-ayesha.dll`), the original copied from the bottle or prefix, and the reader; by NotProton's Game fix row nothing in the game's folder | `p5s-video-bridge.c` | [Atelier Ayesha](../legacy/wiki/Atelier-Ayesha.md) |
 | `install-runtime-fix.sh` | Beast of Reincarnation, FATAL FURY: City of the Wolves, Life is Strange: Double Exposure, Life is Strange: Reunion, Mortal Shell 2, Town to City | `libogg_64.dll` under `Engine/Binaries/ThirdParty/Ogg/Win64` | `ue5-media-fix.c` | [Beast](../legacy/wiki/Beast-of-Reincarnation.md), [Double Exposure](../legacy/wiki/Life-is-Strange-Double-Exposure.md), [Reunion](../legacy/wiki/Life-is-Strange-Reunion.md), [Mortal Shell 2](../legacy/wiki/Mortal-Shell-2.md) |
 | `install-ctl-fix.sh` | CONTROL Resonant | `PxFoundation_x64.dll` (from `PxFoundation_x64-ctl.dll`) | `ctl-window-fix.c` | [CONTROL Resonant](../legacy/wiki/Control-Resonant.md) |
 | `install-buckshot-fix.sh` | Buckshot Roulette | `steam_api64.dll` under `Buckshot Roulette_windows` (from `steam_api64-buckshot.dll`) | `godot-crossover-fix.c` | [Buckshot Roulette](../legacy/wiki/Buckshot-Roulette.md) |

@@ -27,6 +27,7 @@
 # (store.steampowered.com/app/<id>).
 2916700|install-aot3-fix.sh|A.O.T. 3
 4517540|install-aot3-fix.sh|A.O.T. 3 DEMO
+1152300|install-ayesha-bridge.sh|Atelier Ayesha: The Alchemist of Dusk DX
 2835570|install-buckshot-fix.sh|Buckshot Roulette
 3669870|install-ctl-fix.sh|CONTROL Resonant
 2384580|install-dwo-bridge.sh|DYNASTY WARRIORS: ORIGINS|libxess.dll
