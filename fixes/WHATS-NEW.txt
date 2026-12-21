@@ -3,4 +3,4 @@
 # catalog.json as "notes"; the app shows them with the update and the agent in its
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
-Installing a fix that sets launch options: the install no longer stops with "Ambiguous or malformed Steam config" when Steam keeps a very long text in its settings, such as a long set of launch options for another game. The text is now read whatever its length, and the settings are written back as they were. This was Forza Horizon 6's install in the report, and it applies to every fix that turns on NotProton rows.
+Atelier Ayesha: The Alchemist of Dusk DX: a fix for its movies, which are black or skipped. They are VC-1 in ASF, which the fix decodes itself, and the game shares their picture between Direct3D 9 and 11, which Wine cannot do alone. The game must run on DXMT. We have not played it: it was made from a report.
