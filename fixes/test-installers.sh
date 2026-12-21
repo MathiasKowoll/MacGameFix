@@ -175,6 +175,29 @@ cp "$FIX/mgvf-asf-reader.dll" "$g/mgvf-asf-reader.dll"; older "$g/dinput8.dll"
 cp "$FIX/dinput8-nier.dll" "$g/dinput8.dll"
 [ "$(MGVF_BOTTLE="$pfx" st install-nier-bridge.sh "$g")" = installed ] && say ok "nier in a Steam Play prefix: the current bridge is installed" \
   || say FAIL "nier prefix: current bridge ($(MGVF_BOTTLE="$pfx" st install-nier-bridge.sh "$g"))"
+# Atelier Ayesha DX: the Strikers bridge on dinput8, with the reader, for two executables.
+g="$W/ayesha"; mkdir -p "$g"; touch "$g/Atelier_Ayesha.exe"
+cp "$FIX/dinput8-ayesha.dll" "$g/dinput8.dll"; older "$g/dinput8.dll"; touch "$g/dinput8_real.dll"
+cp "$FIX/mgvf-asf-reader.dll" "$g/mgvf-asf-reader.dll"
+[ "$(st install-ayesha-bridge.sh "$g")" = outdated ] && say ok "ayesha: an older bridge is outdated" || say FAIL "ayesha: older bridge ($(st install-ayesha-bridge.sh "$g"))"
+rm "$g/mgvf-asf-reader.dll"
+[ "$(st install-ayesha-bridge.sh "$g")" = broken ] && say ok "ayesha: a missing reader is broken" || say FAIL "ayesha: missing reader ($(st install-ayesha-bridge.sh "$g"))"
+rm -f "$g/dinput8.dll" "$g/dinput8_real.dll"
+ap="$W/ayeshapfx"; mkdir -p "$ap/drive_c/windows/system32"; touch "$ap/system.reg"
+printf 'WINE REGISTRY Version 2\n;; All keys relative to \\\\User\\\\S-1-5-21-0-0-0-1000\n\n#arch=win64\n' > "$ap/user.reg"
+cp "$FIX/dinput8-yakuza6.dll" "$ap/drive_c/windows/system32/dinput8.dll"
+ast() { MGVF_BOTTLE="$ap" st install-ayesha-bridge.sh "$g"; }
+ayesha() { MGVF_BOTTLE="$ap" /bin/bash "$FIX/install-ayesha-bridge.sh" "$g" "$@"; }
+akeys() { [ "$(/usr/bin/grep -cE '^\[Software\\\\Wine\\\\AppDefaults\\\\Atelier_Ayesha(_EN)?\.exe\\\\DllOverrides\]' "$ap/user.reg")" = 2 ] \
+  && [ "$(/usr/bin/grep -cF '"dinput8"="native,builtin"' "$ap/user.reg")" = 2 ]; }
+[ "$(ast)" = absent ] && say ok "ayesha in a Steam Play prefix: absent before" || say FAIL "ayesha prefix: absent before ($(ast))"
+ayesha > "$W/ayesha.install.log" 2>&1 && [ "$(ast)" = installed ] && cmp -s "$g/dinput8.dll" "$FIX/dinput8-ayesha.dll" \
+  && cmp -s "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll" && akeys \
+  && say ok "ayesha in a Steam Play prefix: the bridge, its reader and an override for each of its two executables" \
+  || say FAIL "ayesha prefix: install ($(ast)): $(tail -2 "$W/ayesha.install.log")"
+last="$(ayesha --restore 2>/dev/null | tail -1)"
+[ "$(ast)" = absent ] && ! /usr/bin/grep -qF '"dinput8"' "$ap/user.reg" && [ ! -e "$g/mgvf-asf-reader.dll" ] && [ ! -e "$g/dinput8_real.dll" ] \
+  && say ok "ayesha in a Steam Play prefix: restored, both overrides and the files gone" || say FAIL "ayesha prefix: restore ($last, $(ast))"
 g="$W/yakuza6"; mkdir -p "$g"; touch "$g/Yakuza6.exe"
 cp "$FIX/dinput8-yakuza6.dll" "$g/dinput8.dll"; older "$g/dinput8.dll"; touch "$g/dinput8_real.dll"
 [ "$(st install-yakuza6-fix.sh "$g")" = outdated ] && say ok "yakuza6: an older fix is outdated" || say FAIL "yakuza6: older fix ($(st install-yakuza6-fix.sh "$g"))"
@@ -3423,6 +3446,7 @@ rowonly() { # <label> <installer> <app id> <install dir> <exe> <proxy> <fix.txt'
 rowonly kh install-kh-bridge.sh 990010 "KINGDOM HEARTS" "KINGDOM HEARTS HD 1.5+2.5 Launcher.exe" dinput8-kh.dll "KINGDOM HEARTS Dream Drop Distance.exe,KINGDOM HEARTS HD 2.8 Launcher.exe,KINGDOM HEARTS FINAL MIX.exe,KINGDOM HEARTS Re_Chain of Memories.exe,KINGDOM HEARTS II FINAL MIX.exe,KINGDOM HEARTS Birth by Sleep FINAL MIX.exe,KINGDOM HEARTS Theater.exe,KINGDOM HEARTS HD 1.5+2.5 Launcher.exe"
 rowonly nier install-nier-bridge.sh 990011 "NieR Replicant" "NieR Replicant ver.1.22474487139.exe" dinput8-nier.dll "NieR Replicant ver.1.22474487139.exe"
 rowonly yakuza6 install-yakuza6-fix.sh 990040 "Yakuza 6" "Yakuza6.exe" dinput8-yakuza6.dll "Yakuza6.exe"
+rowonly ayesha install-ayesha-bridge.sh 990041 "Atelier Ayesha DX" "Atelier_Ayesha.exe" dinput8-ayesha.dll "Atelier_Ayesha.exe,Atelier_Ayesha_EN.exe"
 # NieR by the row where MacGameFix's Video codecs row can load and is on for the game: the reader stays out. Where the
 # row is switched off, or under NotProton's CrossOver 26 tool, whose GStreamer loads none of the row's plugins, it is back.
 ncg="$gl/common/NieR Replicant"; ncd="$gplug/mgf-game-fixes/990011"

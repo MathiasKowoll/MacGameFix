@@ -1,0 +1,41 @@
+{
+  "title": "Atelier Ayesha: The Alchemist of Dusk DX",
+  "installer": "install-ayesha-bridge.sh",
+  "scope": "folder",
+  "executable": "Atelier_Ayesha.exe",
+  "carrierDirectory": null,
+  "alsoRuns": [
+    "Atelier_Ayesha_EN.exe"
+  ],
+  "summary": "Movies are black or skipped. They are VC-1 in ASF, which the fix decodes itself, and the game shares their surface between Direct3D 9 and 11, which Wine cannot. Runs on DXMT only. Not played by us.",
+  "page": "legacy/wiki/Atelier-Ayesha.md",
+  "installs": [
+    "bottles.sh",
+    "dinput8-ayesha.dll",
+    "mgvf-asf-reader-LICENCES.md",
+    "mgvf-asf-reader.dll",
+    "pe.pl"
+  ],
+  "builtFrom": [
+    "p5s-video-bridge.c",
+    "asf-reader.c",
+    "wmv-dmo.c",
+    "wm-reader.c",
+    "dshow-graph.c"
+  ],
+  "license": "GPL-3.0-or-later",
+  "credits": [
+    {
+      "name": "iAwoo",
+      "url": "https://github.com/iAwoo",
+      "note": "Reported the movies in issue 414 with a game report, and found that with the Video codecs row on they are skipped rather than black."
+    }
+  ],
+  "excerpts": [
+    {
+      "file": "p5s-video-bridge.c",
+      "symbol": "my_CreateRenderTarget",
+      "note": "Wine's d3d9 answers a shared render target with S_OK and a null handle; where it leaves that hole, the bridge hands the game a real shared handle."
+    }
+  ]
+}
