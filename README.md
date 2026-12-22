@@ -6,6 +6,9 @@ through [NotProton](https://github.com/NotProtonNot/NotProton), the Steam Play
 tool for macOS. NotProton is the recommended way to use MacGameFix: it sets
 things up for each game, and some games work only through it.
 
+> **We are away for the holidays.** Replies to issues, new fixes and releases will
+> be back after the holidays. You can still open an issue, and we will read it then.
+
 **[Download the latest release](https://github.com/MathiasKowoll/MacGameFix/releases/latest)**
 · [Guide](https://macgamefix.app/docs) · [Report a problem](docs/reporting.md)
 
