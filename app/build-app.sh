@@ -140,6 +140,14 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
     # The logs the fix's DLL writes beside itself while the game runs, by name:
     # a fix's report (It Works… in Games) carries their last lines.
     logs = re.search(r"^# MGVF-LOG: (.*)$", text, re.M)
+    # Companion files required alongside a generic executable name (MGVF-BESIDE:
+    # amd_ags_x64.dll, amd_ags_x64_real.dll): any one present matches, so generic
+    # names like game.exe (RPG Maker titles) do not match Persona 5 Strikers.
+    beside = re.search(r"^# MGVF-BESIDE: (.*)$", text, re.M)
+    # Steam AppIDs for a title whose executable name is too generic on its own
+    # (MGVF-APPID: 1382330): checked when the folder has a Steam appmanifest,
+    # while non-Steam and manually added folders still match by exe and beside.
+    appid = re.search(r"^# MGVF-APPID: (.*)$", text, re.M)
     # The improvements of the Improvements tab the fix needs in the CrossOver that runs
     # the game (MGVF-NEEDS: rosetta), and, for a fix in the prefix, whether it writes
     # registry values alone (MGVF-IN-PREFIX: registry) rather than DLLs as well.
@@ -230,6 +238,8 @@ for script in sorted((root / "fixes").glob("install-*.sh")):
             "supportStatus": "WIP" if "# MGVF-STATUS: WIP" in text else "",
             "exe": exe,
             "alsoRuns": also,
+            **({"beside": [x.strip() for x in beside.group(1).split(",") if x.strip()]} if beside else {}),
+            **({"steamAppIds": [x for x in re.split(r"[\s,]+", appid.group(1).strip()) if x]} if appid else {}),
             "logs": logs.group(1).split() if logs else [],
             "improvements": needs.group(1).split() if needs else [],
             "inPrefixWhat": in_prefix.group(1) if in_prefix else "",
