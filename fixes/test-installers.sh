@@ -198,6 +198,29 @@ ayesha > "$W/ayesha.install.log" 2>&1 && [ "$(ast)" = installed ] && cmp -s "$g/
 last="$(ayesha --restore 2>/dev/null | tail -1)"
 [ "$(ast)" = absent ] && ! /usr/bin/grep -qF '"dinput8"' "$ap/user.reg" && [ ! -e "$g/mgvf-asf-reader.dll" ] && [ ! -e "$g/dinput8_real.dll" ] \
   && say ok "ayesha in a Steam Play prefix: restored, both overrides and the files gone" || say FAIL "ayesha prefix: restore ($last, $(ast))"
+# Stranger of Paradise: the same bridge and reader on dinput8, for its one executable.
+g="$W/sop"; mkdir -p "$g"; touch "$g/SOPFFO.exe"
+cp "$FIX/dinput8-sop.dll" "$g/dinput8.dll"; older "$g/dinput8.dll"; touch "$g/dinput8_real.dll"
+cp "$FIX/mgvf-asf-reader.dll" "$g/mgvf-asf-reader.dll"
+[ "$(st install-sop-bridge.sh "$g")" = outdated ] && say ok "sop: an older bridge is outdated" || say FAIL "sop: older bridge ($(st install-sop-bridge.sh "$g"))"
+rm "$g/mgvf-asf-reader.dll"
+[ "$(st install-sop-bridge.sh "$g")" = broken ] && say ok "sop: a missing reader is broken" || say FAIL "sop: missing reader ($(st install-sop-bridge.sh "$g"))"
+rm -f "$g/dinput8.dll" "$g/dinput8_real.dll"
+sp="$W/soppfx"; mkdir -p "$sp/drive_c/windows/system32"; touch "$sp/system.reg"
+printf 'WINE REGISTRY Version 2\n;; All keys relative to \\\\User\\\\S-1-5-21-0-0-0-1000\n\n#arch=win64\n' > "$sp/user.reg"
+cp "$FIX/dinput8-yakuza6.dll" "$sp/drive_c/windows/system32/dinput8.dll"
+sst() { MGVF_BOTTLE="$sp" st install-sop-bridge.sh "$g"; }
+sop() { MGVF_BOTTLE="$sp" /bin/bash "$FIX/install-sop-bridge.sh" "$g" "$@"; }
+skeys() { [ "$(/usr/bin/grep -cE '^\[Software\\\\Wine\\\\AppDefaults\\\\SOPFFO\.exe\\\\DllOverrides\]' "$sp/user.reg")" = 1 ] \
+  && [ "$(/usr/bin/grep -cF '"dinput8"="native,builtin"' "$sp/user.reg")" = 1 ]; }
+[ "$(sst)" = absent ] && say ok "sop in a Steam Play prefix: absent before" || say FAIL "sop prefix: absent before ($(sst))"
+sop > "$W/sop.install.log" 2>&1 && [ "$(sst)" = installed ] && cmp -s "$g/dinput8.dll" "$FIX/dinput8-sop.dll" \
+  && cmp -s "$g/mgvf-asf-reader.dll" "$FIX/mgvf-asf-reader.dll" && skeys \
+  && say ok "sop in a Steam Play prefix: the bridge, its reader and an override for its executable" \
+  || say FAIL "sop prefix: install ($(sst)): $(tail -2 "$W/sop.install.log")"
+last="$(sop --restore 2>/dev/null | tail -1)"
+[ "$(sst)" = absent ] && ! /usr/bin/grep -qF '"dinput8"' "$sp/user.reg" && [ ! -e "$g/mgvf-asf-reader.dll" ] && [ ! -e "$g/dinput8_real.dll" ] \
+  && say ok "sop in a Steam Play prefix: restored, the override and the files gone" || say FAIL "sop prefix: restore ($last, $(sst))"
 g="$W/yakuza6"; mkdir -p "$g"; touch "$g/Yakuza6.exe"
 cp "$FIX/dinput8-yakuza6.dll" "$g/dinput8.dll"; older "$g/dinput8.dll"; touch "$g/dinput8_real.dll"
 [ "$(st install-yakuza6-fix.sh "$g")" = outdated ] && say ok "yakuza6: an older fix is outdated" || say FAIL "yakuza6: older fix ($(st install-yakuza6-fix.sh "$g"))"
@@ -3447,6 +3470,7 @@ rowonly kh install-kh-bridge.sh 990010 "KINGDOM HEARTS" "KINGDOM HEARTS HD 1.5+2
 rowonly nier install-nier-bridge.sh 990011 "NieR Replicant" "NieR Replicant ver.1.22474487139.exe" dinput8-nier.dll "NieR Replicant ver.1.22474487139.exe"
 rowonly yakuza6 install-yakuza6-fix.sh 990040 "Yakuza 6" "Yakuza6.exe" dinput8-yakuza6.dll "Yakuza6.exe"
 rowonly ayesha install-ayesha-bridge.sh 990041 "Atelier Ayesha DX" "Atelier_Ayesha.exe" dinput8-ayesha.dll "Atelier_Ayesha.exe,Atelier_Ayesha_EN.exe"
+rowonly sop install-sop-bridge.sh 990042 "STRANGER OF PARADISE FINAL FANTASY ORIGIN" "SOPFFO.exe" dinput8-sop.dll "SOPFFO.exe"
 # NieR by the row where MacGameFix's Video codecs row can load and is on for the game: the reader stays out. Where the
 # row is switched off, or under NotProton's CrossOver 26 tool, whose GStreamer loads none of the row's plugins, it is back.
 ncg="$gl/common/NieR Replicant"; ncd="$gplug/mgf-game-fixes/990011"

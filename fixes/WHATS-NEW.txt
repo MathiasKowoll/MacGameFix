@@ -3,4 +3,4 @@
 # catalog.json as "notes"; the app shows them with the update and the agent in its
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
-Atelier Ayesha: The Alchemist of Dusk DX: a fix for its movies, which are black or skipped. They are VC-1 in ASF, which the fix decodes itself, and the game shares their picture between Direct3D 9 and 11, which Wine cannot do alone. The game must run on DXMT. We have not played it: it was made from a report.
+STRANGER OF PARADISE FINAL FANTASY ORIGIN: a fix for New Game, which never finishes loading. Its movies are VC-1 in ASF, which the fix decodes itself, and the game shares their picture between Direct3D 9 and 11, which Wine cannot do alone. The game must run on DXMT. We have not played it: it was made from a report.

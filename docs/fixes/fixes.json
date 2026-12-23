@@ -2316,6 +2316,60 @@
       "notNeededFromGptk": "4.0b3"
     },
     {
+      "title": "STRANGER OF PARADISE FINAL FANTASY ORIGIN",
+      "installer": "install-sop-bridge.sh",
+      "scope": "folder",
+      "executable": "SOPFFO.exe",
+      "carrierDirectory": null,
+      "alsoRuns": [],
+      "summary": "New Game never finishes loading, or the game says a decoder is missing. Its movies are VC-1 in ASF, which the fix decodes itself, and the game shares their surface between Direct3D 9 and 11, which Wine cannot. Runs on DXMT only. Not played by us.",
+      "page": "legacy/wiki/Stranger-of-Paradise.md",
+      "installs": [
+        "bottles.sh",
+        "dinput8-sop.dll",
+        "mgvf-asf-reader-LICENCES.md",
+        "mgvf-asf-reader.dll",
+        "pe.pl"
+      ],
+      "builtFrom": [
+        "p5s-video-bridge.c",
+        "asf-reader.c",
+        "wmv-dmo.c",
+        "wm-reader.c",
+        "dshow-graph.c"
+      ],
+      "license": "GPL-3.0-or-later",
+      "credits": [
+        {
+          "name": "Lokilittle",
+          "url": "https://github.com/Lokilittle",
+          "note": "Reported the endless loading in issue 434 with a game report, tried it with and without the Video codecs row, and pointed to the games it resembles."
+        }
+      ],
+      "excerpts": [
+        {
+          "file": "fixes/p5s-video-bridge.c",
+          "symbol": "my_CreateRenderTarget",
+          "note": "Wine's d3d9 answers a shared render target with S_OK and a null handle; where it leaves that hole, the bridge hands the game a real shared handle.",
+          "language": "c",
+          "startLine": 1438,
+          "endLine": 1467,
+          "commit": "a14823fe023640413b9a758733fc4797d8a25511",
+          "url": "https://github.com/MathiasKowoll/MacGameFix/blob/a14823fe023640413b9a758733fc4797d8a25511/fixes/p5s-video-bridge.c#L1438-L1467",
+          "code": "static HRESULT WINAPI my_CreateRenderTarget(void *self, UINT w, UINT h, DWORD fmt,\n                                            DWORD ms, DWORD msq, BOOL lockable,\n                                            void **surface, HANDLE *shared)\n{\n    HRESULT hr = real_CreateRenderTarget(self, w, h, fmt, ms, msq, lockable, surface, shared);\n    note_shared(\"CreateRenderTarget\", w, h, fmt, hr, shared);\n    /* Only where Wine left a hole: it succeeded and shared nothing. */\n    if (SUCCEEDED(hr) && shared && !*shared && make_sidecar(w, h))\n    {\n        static LONG said;\n        *shared = sidecar_handle;\n        sidecar_w = w; sidecar_h = h;\n        if (surface && *surface)\n        {\n            static void *su;\n            void **vt;\n            shared_surface = *surface;\n            vt = *(void ***)shared_surface;\n            real_SurfUnlock = (HRESULT (WINAPI *)(void *))vt[SLOT_SURF_UNLOCKRECT];\n            if (!watch_write_path || !patch_slot(\"surface UnlockRect\", shared_surface,\n                    SLOT_SURF_UNLOCKRECT, (void *)my_SurfUnlock, &su))\n                real_SurfUnlock = NULL;\n        }\n        if (InterlockedIncrement(&said) == 1)\n            logf_(\"  handed the game a real shared handle %p instead of null -- \"\n                  \"nothing copies into it yet; this only asks whether the game \"\n                  \"then carries on\", sidecar_handle);\n    }\n    return hr;\n}"
+        }
+      ],
+      "symptom": "\"Missing decoder: Windows Media Video 9\". With the Video codecs row on, New Game never finishes loading",
+      "cause": "The movies are VC-1 in ASF, read through Media Foundation, which has no VC-1 decoder in CrossOver. With a decoder, the last line of the log is DXMT's \"ImportSharedTexture: Invalid shared handle type\". The likely cause, not measured, is the one in Nioh 2 and Persona 5 Strikers: the surface shared between Direct3D 9 and 11 comes back without a handle",
+      "fix": "The Persona 5 Strikers bridge on `dinput8.dll` hands the game a real shared surface, and `mgvf-asf-reader.dll` decodes the movies that Media Foundation refuses",
+      "backend": "**DXMT**, as the person who reported it plays it. On D3DMetal the bridge's shared surface stays null in WARRIORS OROCHI 3 Ultimate",
+      "crossover": "NotProton's CrossOver Preview 27.0.0.41428 runner, the Rosetta tool, as reported. Not played by us",
+      "pageUrl": "https://github.com/MathiasKowoll/MacGameFix/blob/main/legacy/wiki/Stranger-of-Paradise.md",
+      "graphicsBackend": "dxmt",
+      "gptk": null,
+      "notNeededFromGptk": null
+    },
+    {
       "title": "The Witcher 3: Wild Hunt",
       "installer": "install-w3-fix.sh",
       "scope": "folder",
