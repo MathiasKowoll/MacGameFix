@@ -48,6 +48,7 @@
 4115450|install-pbz-fix.sh|Phantom Blade Zero
 4084710|install-rayman-retold-fix.sh|Rayman Legends Retold
 2713000|install-resonance-fix.sh|RESONANCE: A PLAGUE TALE LEGACY
+1358700|install-sop-bridge.sh|STRANGER OF PARADISE FINAL FANTASY ORIGIN
 2584270|install-runtime-fix.sh|Mortal Shell 2|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll
 2001760|install-runtime-fix.sh|Beast of Reincarnation|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll
 2624870|install-runtime-fix.sh|Life is Strange: Reunion|Engine/Binaries/ThirdParty/Ogg/Win64/libogg/libogg_64.dll

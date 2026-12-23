@@ -87,6 +87,7 @@ CrossOver or D3DMetal version.
 | RESIDENT EVIL 2 | Crashes when a video plays | D3DMetal |
 | RESIDENT EVIL 3 | Crashes when a video plays | D3DMetal |
 | RESONANCE: A Plague Tale Legacy | "Shader Model 6.7 is not supported" | D3DMetal |
+| STRANGER OF PARADISE FINAL FANTASY ORIGIN | New Game never finishes loading, or a decoder is said to be missing; not played by us | DXMT, NotProton |
 | TMNT: Splintered Fate | Opens a window, then closes | D3DMetal |
 | The Witcher 3: Wild Hunt | Black screen at start; DLSS said to be unsupported | D3DMetal |
 | Tormented Souls 2 | Fatal error before the first frame | D3DMetal |
@@ -184,7 +185,7 @@ MacGameFix stands on other people's work. Thank you to:
   fixes, and everyone who opened an issue:
   1matiasm, 5z6pfz878h-bit, aliafridi666-cmd, AliAnam71, Anger-leleda,
   BagulDemonRules, CrushCil, doniyordevv, eliaaventuri, Finalsoar,
-  fpunch1000, HansenMulia, HarizoR, iAwoo, Kaysocco, liuyahaox,
+  fpunch1000, HansenMulia, HarizoR, iAwoo, Kaysocco, liuyahaox, Lokilittle,
   macsRnot4gaming, nevershow, oluwalonimioyepariola, produceraid, Psicojoey,
   Radek27, sibai2501, suruiij, therealbeastkaya, TimmyTurner51,
   vishaltripathi224-maker, yd5sdjt7s4-collab.

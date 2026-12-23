@@ -394,6 +394,14 @@
       "gptk": "",
       "env": {},
       "symptom": "Movies are black or skipped"
+    },
+    "SOPFFO.exe": {
+      "title": "STRANGER OF PARADISE FINAL FANTASY ORIGIN",
+      "backend": "dxmt",
+      "codec": "",
+      "gptk": "",
+      "env": {},
+      "symptom": "New Game never finishes loading"
     }
   }
 }

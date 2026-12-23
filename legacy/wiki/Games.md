@@ -48,6 +48,7 @@ engine of ours are the ones where that was not enough.
 | [Rayman Legends Retold](Rayman-Legends-Retold.md) | Ubisoft, not identified | Glows and sparks burst into large bright shapes that flicker | Three-float particle buffers copied into four-float ones as the game makes its views | D3DMetal | 12 | 4.0b3 | Stock | Preview 27, through NotProton | Fixed -- world map and levels, with ray tracing on |
 | [Yakuza 6: The Song of Life](Yakuza-6.md) | Dragon Engine, RGG Studio | Closes before the title screen | 8x MSAA textures made 4x on a device that has no 8x; found by macprotips | **DXMT** | 11 | not measured | Stock | not played by us | Not played |
 | [Atelier Ayesha: The Alchemist of Dusk DX](Atelier-Ayesha.md) | Koei Tecmo, Gust | Movies black, or skipped with the Video codecs row on | The Persona 5 Strikers bridge and the reader, on dinput8 | **DXMT** | 11 | not measured | Stock | Preview 27, through NotProton; not played by us | Not played |
+| [STRANGER OF PARADISE FINAL FANTASY ORIGIN](Stranger-of-Paradise.md) | Team Ninja, in-house | New Game never finishes loading, or a decoder is said to be missing | The Persona 5 Strikers bridge and the reader, on dinput8 | **DXMT** | 11 | not measured | Stock | Preview 27, through NotProton; not played by us | Not played |
 
 **One engine, and update its toolkit.** The supported engine is stable
 CrossOver 26.3.0.39832 and nothing else: the winegstreamer pair this project
@@ -350,6 +351,7 @@ to prefer our file at all.
 | [Rayman Legends Retold](Rayman-Legends-Retold.md) | D3DMetal | 12 | 4.0b3 | `amd_ags_x64.dll` | `amd_ags_x64_real.dll` | `rayman-retold-fix.c` | — | — | — |
 | [Yakuza 6: The Song of Life](Yakuza-6.md) | **DXMT** | 11 | not measured | `dinput8.dll` | `dinput8_real.dll` | `yakuza6-msaa-fix.c` | — | — | yes |
 | [Atelier Ayesha: The Alchemist of Dusk DX](Atelier-Ayesha.md) | **DXMT** | 11 | not measured | `dinput8.dll` | `dinput8_real.dll` | `p5s-video-bridge.c` | `mgvf-asf-reader.dll` | — | yes |
+| [STRANGER OF PARADISE FINAL FANTASY ORIGIN](Stranger-of-Paradise.md) | **DXMT** | 11 | not measured | `dinput8.dll` | `dinput8_real.dll` | `p5s-video-bridge.c` | `mgvf-asf-reader.dll` | — | yes |
 
 **Carrier** is the DLL the fix rides on -- one the game already loads, chosen
 because it has nothing to do with video. **Kept as** is what the original is
