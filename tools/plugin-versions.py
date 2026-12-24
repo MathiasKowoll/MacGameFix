@@ -37,9 +37,9 @@ def files(plugin):
     if plugin.get("library"):
         names.append(plugin["library"])
     names += plugin.get("codecs", {}).get("files", [])
-    if plugin.get("companion"):
-        names.append(plugin["companion"]["program"])
-        names += [f["program"] for f in plugin["companion"].get("also", [])]
+    for c in ([plugin["companion"]] if plugin.get("companion") else []) + plugin.get("companions", []):
+        names.append(c["program"])
+        names += [f["program"] for f in c.get("also", [])]
     return names
 
 

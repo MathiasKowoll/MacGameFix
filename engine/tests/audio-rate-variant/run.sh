@@ -3,16 +3,17 @@
 # VARIANT=audio-rate ../../build.sh wrote into fixes/, for each side. Nothing of Wine runs.
 #
 #   /bin/bash engine/tests/audio-rate-variant/run.sh
-#   CROSSOVER_WINE=<a CrossOver lib/wine of build 27.0.0.41428> /bin/bash engine/tests/audio-rate-variant/run.sh
+#   CROSSOVER_WINE_41428=<a CrossOver lib/wine of build 27.0.0.41428> /bin/bash engine/tests/audio-rate-variant/run.sh
 #
-# Each file has to be:
+# One pair of files for each build the row has a variant for (41428 and, from 2026-12-24, 41531),
+# each from its series' 0045. Each file has to be:
 #   - a Mach-O dylib of its side's architecture, signed (tools/check-signatures.sh checks whose);
 #   - 0045's: the TRACE line the patch adds is in it;
 #   - free of the controls' patches: no "/tmp/macgamefix-", the string the controls library
 #     (fixes/controls/mgf-controls.c, ours()) takes for MacGameFix's own file and steps aside
 #     from. With it, the DualSense controllers row would leave the pad's audio undone.
-# And beside CodeWeavers' own file of that build (CROSSOVER_WINE, NotProton's 41428 runner by
-# default; without one these are skipped and that is said):
+# And beside CodeWeavers' own file of that build (CROSSOVER_WINE_<build number>, NotProton's runner
+# of the build by default; without one these are skipped and that is said):
 #   - the same linked libraries, exports and imports;
 #   - each CoreAudio call the controls library takes (fixes/controls/audio.c, hooks[]) bound by
 #     exactly one pointer, as that library asks before it takes any;
@@ -21,21 +22,11 @@
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
-patch_file="$root/engine/patches/wine-11.23/0045-winecoreaudio-period-at-device-rate.patch"
 audio_c="$root/fixes/controls/audio.c"
-cw="${CROSSOVER_WINE:-}"
-if [ -z "$cw" ]; then
-  for r in "$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41428-fex" \
-           "$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41428"; do
-    [ -d "$r/CrossOver/lib/wine" ] && { cw="$r/CrossOver/lib/wine"; break; }
-  done
-fi
 fail=0
 ok() { echo "  ok    $1"; }
 bad() { echo "  FAIL  $1"; fail=1; }
 
-trace="$(sed -n 's/^+ *TRACE("\(Period %u ([^"]*\)\\n".*/\1/p' "$patch_file")"
-[ -n "$trace" ] || { echo "no TRACE line in $patch_file"; exit 1; }
 hooks="$(sed -n '/^static const struct hook hooks\[\] = {/,/^};/s/^ *{"\([A-Za-z]*\)", hook_.*/\1/p' "$audio_c")"
 [ "$(printf '%s\n' "$hooks" | /usr/bin/grep -c .)" -ge 9 ] || { echo "the hooks of $audio_c were not found"; exit 1; }
 
@@ -58,10 +49,22 @@ PY
 }
 listing() { "$@" | tail -n +2 | sed -E 's/^[0-9a-f]+ //; s/ \(compatibility.*//' | LC_ALL=C sort; }
 
+for pair in 41428:wine-11.23 41531:wine-12.0; do
+build="${pair%%:*}"
+patch_file="$root/engine/patches/${pair#*:}/0045-winecoreaudio-period-at-device-rate.patch"
+trace="$(sed -n 's/^+ *TRACE("\(Period %u ([^"]*\)\\n".*/\1/p' "$patch_file")"
+[ -n "$trace" ] || { echo "no TRACE line in $patch_file"; exit 1; }
+cw="$(eval "printf '%s' \"\${CROSSOVER_WINE_$build:-}\"")"
+if [ -z "$cw" ]; then
+  for r in "$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.$build-fex" \
+           "$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.$build"; do
+    [ -d "$r/CrossOver/lib/wine" ] && { cw="$r/CrossOver/lib/wine"; break; }
+  done
+fi
 for side in x86_64 aarch64; do
-  so="$root/fixes/mgf-winecoreaudio-41428-$side.so"
+  so="$root/fixes/mgf-winecoreaudio-$build-$side.so"
   arch=$side; [ "$side" = aarch64 ] && arch=arm64
-  echo "== $side"
+  echo "== $build $side"
   [ -f "$so" ] || { bad "$side: fixes/$(basename "$so") is missing (VARIANT=audio-rate engine/build.sh)"; continue; }
   case "$(file -b "$so")" in "Mach-O 64-bit dynamically linked shared library $arch") ok "$side: a dylib for $arch" ;; *) bad "$side: not a dylib for $arch" ;; esac
   codesign --verify --strict "$so" 2>/dev/null && ok "$side: its signature verifies" || bad "$side: its signature does not verify"
@@ -70,7 +73,7 @@ for side in x86_64 aarch64; do
     || ok "$side: no controls' patch, so the controls library takes its calls"
   stock="$cw/$side-unix/winecoreaudio.so"
   if [ -z "$cw" ] || [ ! -f "$stock" ]; then
-    echo "  skip  $side: no CodeWeavers winecoreaudio.so of 27.0.0.41428 here (set CROSSOVER_WINE)"
+    echo "  skip  $side: no CodeWeavers winecoreaudio.so of 27.0.0.$build here (set CROSSOVER_WINE_$build)"
     continue
   fi
   for t in "otool -L" "nm -gU" "nm -u"; do
@@ -87,6 +90,7 @@ for side in x86_64 aarch64; do
   [ "$once" = "$(printf '%s\n' "$hooks" | /usr/bin/grep -c .)" ] && ok "$side: each of the $once CoreAudio calls the controls library takes is bound once"
   a="$(table "$stock")"; b="$(table "$so")"
   [ "$a" -gt 0 ] && [ "$a" = "$b" ] && ok "$side: a Unix call table of $b entries, as CodeWeavers' file" || bad "$side: a Unix call table of $b entries, CodeWeavers' file $a"
+done
 done
 
 echo
