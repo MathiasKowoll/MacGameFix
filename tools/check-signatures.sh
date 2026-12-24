@@ -27,6 +27,7 @@ TARGET="${1:-}"; TEAM="${2:-}"
 TARGET="$(cd "$(dirname "$TARGET")" && pwd)/$(basename "$TARGET")"
 BASE="$(dirname "$TARGET")/"
 
+NL=$'\n'
 n=0; bad=0
 while IFS= read -r -d '' f; do
   case "$(file -b "$f")" in Mach-O*) ;; *) continue ;; esac
@@ -37,9 +38,11 @@ while IFS= read -r -d '' f; do
   [ -n "$TEAM" ] || TEAM="$team"
   why=""
   codesign --verify --strict "$f" 2>/dev/null || why="$why, does not verify"
-  printf '%s\n' "$d" | /usr/bin/grep -q '^Authority=Developer ID Application: ' || why="$why, not signed with a Developer ID"
+  # Matched here and not by grep -q in a pipe: grep leaves at its first match, and on a busy Mac
+  # printf could still be writing, so pipefail turned a good signature into a failure (2026-12-23).
+  case "$NL$d" in *"${NL}Authority=Developer ID Application: "*) ;; *) why="$why, not signed with a Developer ID" ;; esac
   [ "$team" = "$TEAM" ] || why="$why, team ${team:-none} and not $TEAM"
-  printf '%s\n' "$d" | /usr/bin/grep -q '^Timestamp=' || why="$why, no secure timestamp"
+  case "$NL$d" in *"${NL}Timestamp="*) ;; *) why="$why, no secure timestamp" ;; esac
   case "$flags" in *adhoc*) why="$why, ad hoc" ;; esac
   case "$flags" in *runtime*) ;; *) why="$why, no hardened runtime" ;; esac
   if [ -z "$why" ]; then

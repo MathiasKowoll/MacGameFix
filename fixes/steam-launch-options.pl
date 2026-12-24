@@ -44,6 +44,11 @@
 # taken out and not needed for status. It counts only written as the fix writes it, "PATH" in
 # double quotes; any other program is refused as before. Not with --wrapper.
 #
+# Options with no %command% that start with - or + are arguments alone, such as --launcher-skip.
+# Steam puts those after the game's command, so they are read as "%command% " and then the same
+# text, and written that way (issue 436, 2026-12-23). Restore takes that %command% out again
+# when nothing else is left in front of it.
+#
 # Only leading VAR=value words before %command% are looked at: options with any other
 # program are refused, and everything else in them is kept byte for byte, as is the rest of
 # the file.
@@ -109,6 +114,11 @@ sub locate {
  die "Ambiguous or malformed Steam config\n" if @stack || defined $pending || @matches>1 || substr($text,pos($text)//0) =~ /\S/;
  return $matches[0] if @matches;return defined($insert)?[$insert,$insert,'']:undef;
 }
+# The options as Steam reads them: %command% for empty ones, and in front of arguments alone.
+# Only a first word that starts with - or + is taken for an argument: a line that starts with
+# anything else and has no %command% is left to words(), which refuses it.
+sub arguments { my($s)=@_;return $s =~ /^\s*[-+]/ && index($s,'%command%')<0; }
+sub whole { my($s)=@_;return '%command%' unless $s =~ /\S/;return arguments($s)?"%command% $s":$s; }
 # What stands before %command%: vars, the leading VAR=value words as [start, end, key, value];
 # wrapper, [start, end] of our wrapper (or of a --keep program) when it is the word right
 # before %command%; command, where %command% starts. Dies on any other program or no %command%.
@@ -131,7 +141,7 @@ sub words {
 # The options with %$set given (KEY=>VALUE) and %$drop taken out (KEY=>VALUE they must still have);
 # $wrap 'add' puts our wrapper before %command%, 'remove' takes it out.
 sub edit {
- my($old,$set,$drop,$wrap)=@_;my $s=$old;$s='%command%' unless $s =~ /\S/;
+ my($old,$set,$drop,$wrap)=@_;my $s=whole($old);
  my $p=words($s);my @w=@{$p->{vars}};my %seen;my @edits;
  if(defined $wrap && $wrap eq 'add' && !$p->{wrapper}){push @edits,[$p->{command},$p->{command},'"'.$wrapper.'" '];}
  if(defined $wrap && $wrap eq 'remove' && $p->{wrapper}){my($a,$b)=@{$p->{wrapper}};pos($s)=$b;my $e=$b;$e=$+[0] if $s =~ /\G\s+/gc;push @edits,[$a,$e,''];}
@@ -155,7 +165,7 @@ sub entry {
  if(defined $sibling){my $l=rindex($text,"\n",$sibling-1)+1;my $s=substr($text,$l,$sibling-$l);$in=$s if $s =~ /^[ \t]*$/;}
  return [$line,"$in\"$app\"\n$in\{\n$in\t\"LaunchOptions\"\t\t".encode_vdf($options)."\n$in\}\n"];
 }
-sub current { my($old)=@_;my %h;my $s=$old =~ /\S/?$old:'%command%';my $p=words($s);$h{$_->[2]}//=$_->[3] for @{$p->{vars}};return (\%h,$p->{wrapper}?1:0); }
+sub current { my($old)=@_;my %h;my $s=whole($old);my $p=words($s);$h{$_->[2]}//=$_->[3] for @{$p->{vars}};return (\%h,$p->{wrapper}?1:0); }
 my @files;
 if(opendir(my $users,"$steam/userdata")){
  @files=sort map { "$steam/userdata/$_/config/localconfig.vdf" } grep { /^\d+$/ && -f "$steam/userdata/$_/config/localconfig.vdf" } readdir($users);
@@ -166,7 +176,7 @@ if($mode eq 'vars' || $mode eq 'options'){
  for my $a(@apps){$where="userlocalconfigstore/software/valve/steam/apps/$a";
   for my $f(@files){my $loc=eval { locate($text{$f}) };next unless $loc;
    if($mode eq 'options'){(my $o=$loc->[2])=~s/\\(.)/$1/gs;$o=~s/[\r\n]+/ /g;print "$a $o\n";last;}
-   my $s=$loc->[2] =~ /\S/?$loc->[2]:'%command%';
+   my $s=whole($loc->[2]);
    my $p=eval { words($s) };last unless $p;print "$a $_->[2]=$_->[3]\n" for @{$p->{vars}};last;}
  }
  exit 0;
@@ -197,10 +207,15 @@ for my $f(@files){
   # Keys restored to an earlier value keep their place; the others go.
   $new=edit($old,\%set,\%drop,(defined $wrapper && exists $saved->{$f}{wrapper})?'remove':undef);
   $new='' if $saved->{$f}{empty} && $new eq '%command%';
+  # The user's line is arguments alone now: nothing of ours is in it.
+  $new=$old if arguments($old);
+  # Arguments alone, as they were: the %command% install put in front of them goes too.
+  $new=$1 if $saved->{$f}{arguments} && $new =~ /^%command% (.*)$/s && arguments($1);
  } else {
   $new=edit($old,\%want,{},defined $wrapper?'add':undef);
   if($mode eq 'install'){
    $saved->{$f}{empty}=JSON::PP::true if !exists $saved->{$f} && $old !~ /\S/;
+   $saved->{$f}{arguments}=JSON::PP::true if !exists $saved->{$f} && arguments($old);
    $saved->{$f}{wrapper}={ours=>$wrapper} if defined $wrapper && !$wrapped && !(exists $saved->{$f} && exists $saved->{$f}{wrapper});
    for my $k(keys %want){
     next if (exists $saved->{$f} && exists $saved->{$f}{vars} && exists $saved->{$f}{vars}{$k}) || (defined $have->{$k} && $have->{$k} eq $want{$k});

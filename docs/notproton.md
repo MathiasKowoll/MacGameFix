@@ -340,7 +340,10 @@ front of the script, which stays right before `%command%`, and turning the row
 off gives the options back with the script in them
 (`steam-launch-options.pl --keep`). Only that game's own script counts, at
 that path and in the double quotes its installer writes; any other program is
-refused. A game such a script was refused for before 2026-12-15 is tried once
+refused. Options that are arguments alone, such as `--launcher-skip`, are not a
+program: Steam puts them after the game's command, so the row goes in as
+`NAME=1 %command% --launcher-skip`, and turning it off gives the
+line back. A game such a script was refused for before 2026-12-15 is tried once
 more. With a catalog of fixes whose writer does not know `--keep`, from before
 that day, the two games' rows wait for a newer catalog. The variables before the script reach it and the game, since the script
 hands its own environment on. It is offered for a Steam game on one of the
