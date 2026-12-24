@@ -29,7 +29,7 @@ S_LIVE="$SYS/advapi32.dll"
 S_KEPT="$S_LIVE.mgf-fh6-original"
 S_VALUE=advapi32
 S_ORDER=native,builtin
-S_BUILDS="26.3.0.39832 27.0.0.41073 27.0.0.41303 27.0.0.41428"
+S_BUILDS="26.3.0.39832 27.0.0.41073 27.0.0.41303 27.0.0.41428 27.0.0.41531"
 
 signin_sha() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; }
 signin_build() {
@@ -38,6 +38,7 @@ signin_build() {
     7c5e5f2f573e001eabfc39d252428dfcc79c773262b7d00b46301f53fb143dab) echo 27.0.0.41073 ;;
     8790c1b25ce4805c6f5fe1f5f103ea51c9439869c04297763652f2970b94febc) echo 27.0.0.41303 ;;
     73c37dde328e9721d26ca5e49db4d7eb1702bd9fb145214b0a62141eb96892d0) echo 27.0.0.41428 ;;
+    cd7b1fe2b24381ce720b0fcc169c60050304994eee7526d2ea6a613174b99b28) echo 27.0.0.41531 ;;
     *) return 1 ;;
   esac
 }
