@@ -2559,6 +2559,17 @@ printf 'another file\n' > "$f6cw/apd12.dll"
   && [ "$(f6st)" = absent ] && [ ! -e "$f6run/lib/wine/x86_64-windows/apd12.dll" ] && [ "$(cat "$f6cw/apd12.dll")" = "another file" ] \
   && say ok "fh6 on a fake prefix: a copy with another apd12.dll stops the install before anything changes" || say FAIL "fh6: a copy with another file ($(f6st), $(tail -2 "$f6/copy-other.log" | tr '\n' ' '))"
 rm -rf "${f6copy%/CrossOver}"
+# NotProton 1.3.3's copy for a game (launchers/<app id>/runner) links every lib/wine folder but
+# <arch>-unix to the runner's, so its x86_64-windows is the runner's own. Restoring FH6 while FH5
+# still owns the carrier leaves the runner's apd12.dll in place.
+f6clw="$f6clone/lib/wine/x86_64-windows"; f6rw="$f6run/lib/wine/x86_64-windows"
+mv "$f6clw" "$f6/clone-x86_64-windows"; ln -s "$f6rw" "$f6clw"
+f6do --install > "$f6/linked.log" 2>&1 && [ "$(f6st)" = installed ] && printf 'owner=/another/prefix\n' > "$f6rw/.mgf-fh5-d3d12-owners" \
+  && f6do --restore > "$f6/linked-restore.log" 2>&1 && [ -f "$f6rw/apd12.dll" ] && [ -L "$f6run/lib/wine/x86_64-unix/apd12.so" ] \
+  && say ok "fh6 on a fake prefix: a game copy that links the runner's folder keeps the carrier FH5 still owns" \
+  || say FAIL "fh6: a linked game copy ($(f6st), $([ -f "$f6rw/apd12.dll" ] && echo kept || echo deleted), $(tail -2 "$f6/linked-restore.log" | tr '\n' ' '))"
+rm -f "$f6rw/.mgf-fh5-d3d12-owners" "$f6rw/apd12.dll" "$f6run/lib/wine/x86_64-unix/apd12.so" "$f6clw"; mv "$f6/clone-x86_64-windows" "$f6clw"
+[ "$(f6st)" = absent ] && say ok "fh6 on a fake prefix: once FH5 lets the carrier go too, nothing of the fix is left" || say FAIL "fh6: after the linked copy ($(f6st))"
 
 # The priority plugin: an earlier MacGameFix build is replaced by the one beside the installer,
 # a user's own is kept. The fixture's "earlier build" is a fake whose hash stands for 28315251.
