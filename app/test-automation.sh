@@ -85,27 +85,27 @@ check 'has "$(engine 20261099)" "noModules"' "a runner of a build with no module
 # 20261015 (41073) is an older Preview: its modules are kept (engine/support.json) for its NotProton
 # runner alone, not maintained.
 check 'has "$(engine 20261015)" "| kept" && ! has "$(engine 20261099)" "| kept"' "a runner of a Preview that is only kept says so, and one with no modules does not"
-# 20261211 (41428): NotProton's runner and the CrossOver Preview app are both maintained (the latest
-# Preview's app since 2026-11-28; from 2026-12-08 the only CrossOver app that is). 20261111 (41303),
-# the Preview before it, is kept from 2026-12-12: its runner says so.
-KR="$SUPPORT/notproton/runners/crossover-27.0.0.41428-fex/CrossOver"
-OR="$SUPPORT/notproton/runners/crossover-27.0.0.41303-fex/CrossOver"
+# 20261223 (41531): NotProton's runner and the CrossOver Preview app are both maintained (the latest
+# Preview's app since 2026-11-28; from 2026-12-08 the only CrossOver app that is). 20261211 (41428),
+# the Preview before it, is kept from 2026-12-24: its runner says so.
+KR="$SUPPORT/notproton/runners/crossover-27.0.0.41531-fex/CrossOver"
+OR="$SUPPORT/notproton/runners/crossover-27.0.0.41428-fex/CrossOver"
 KA="$MACGAMEFIX_HOME/Applications/CrossOver Preview Latest.app"; KX="$KA/Contents/SharedSupport/CrossOver"
 for root in "$KR" "$KX" "$OR"; do
   mkdir -p "$root/lib/wine/x86_64-unix" "$root/etc"
-  printf 'x wine-11.23-1 x' > "$root/lib/wine/x86_64-unix/ntdll.so"
-  printf '"BuildTag" = "cxpreview-20261211-rc1"\n' > "$root/etc/CrossOver.conf"
+  printf 'x wine-12.0-rc2-1 x' > "$root/lib/wine/x86_64-unix/ntdll.so"
+  printf '"BuildTag" = "cxpreview-20261223-rc1"\n' > "$root/etc/CrossOver.conf"
 done
-printf 'x wine-11.21-1 x' > "$OR/lib/wine/x86_64-unix/ntdll.so"
-printf '"BuildTag" = "cxpreview-20261111-rc1"\n' > "$OR/etc/CrossOver.conf"
-/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 27.0.0.41428' "$KA/Contents/Info.plist" >/dev/null
+printf 'x wine-11.23-1 x' > "$OR/lib/wine/x86_64-unix/ntdll.so"
+printf '"BuildTag" = "cxpreview-20261211-rc1"\n' > "$OR/etc/CrossOver.conf"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 27.0.0.41531' "$KA/Contents/Info.plist" >/dev/null
 KREP="$("$BIN" --engine-report 2>&1)"
-krunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261211 |" || true)"
-kapp="$(printf '%s\n' "$KREP" | grep -F "CrossOver Preview 20261211" | grep -v -F "runner ·" || true)"
-orunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261111 |" || true)"
-check '[ -n "$krunner" ] && ! has "$krunner" "| kept" && [ -n "$kapp" ] && ! has "$kapp" "| kept"' "41428: NotProton's runner and the CrossOver Preview app are both maintained"
+krunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261223 |" || true)"
+kapp="$(printf '%s\n' "$KREP" | grep -F "CrossOver Preview 20261223" | grep -v -F "runner ·" || true)"
+orunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261211 |" || true)"
+check '[ -n "$krunner" ] && ! has "$krunner" "| kept" && [ -n "$kapp" ] && ! has "$kapp" "| kept"' "41531: NotProton's runner and the CrossOver Preview app are both maintained"
 check '! has "$kapp" "not kept up"' "and the CrossOver Preview app is kept up"
-check 'has "$orunner" "| kept"' "41303, the Preview before it, is kept"
+check 'has "$orunner" "| kept"' "41428, the Preview before it, is kept"
 # MacGameFix keeps up the latest CrossOver Preview alone (the user, 2026-12-08): the bundle has no
 # modules for the stable CrossOver 26.3, and 41073's are for its NotProton runner, not its app. Each
 # such app says so, with nothing to install.
@@ -121,7 +121,7 @@ k26="$(printf '%s\n' "$KREP" | grep -F "CrossOver 26.3 |" | grep -v -F "runner �
 k73="$(printf '%s\n' "$KREP" | grep -F "CrossOver Preview 20261015 |" | grep -v -F "runner ·" || true)"
 check '[ -n "$k26" ] && has "$k26" "| not kept up" && has "$k26" "| controls noModules"' "the bundle keeps nothing up for a CrossOver 26.3 app: not kept up, nothing to install"
 check '[ -n "$k73" ] && has "$k73" "| not kept up" && has "$k73" "| controls noModules"' "nor for an app of the older Preview whose runner it keeps"
-rm -rf "$KA" "$K26" "$K73" "$SUPPORT/notproton/runners/crossover-27.0.0.41428-fex" "$SUPPORT/notproton/runners/crossover-27.0.0.41303-fex"
+rm -rf "$KA" "$K26" "$K73" "$SUPPORT/notproton/runners/crossover-27.0.0.41531-fex" "$SUPPORT/notproton/runners/crossover-27.0.0.41428-fex"
 "$BIN" --engine-install "$RUNNER" >/dev/null 2>&1 || true
 same=1
 for f in $ENGINE_FILES; do
