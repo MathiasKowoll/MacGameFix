@@ -61,6 +61,29 @@ with tempfile.TemporaryDirectory() as td:
     run('install'); assert '"LaunchOptions" "NOTPROTON_ROSETTA_PIPELINE_CACHE=1 %command%"' in opts(), opts(); run('status')
     run('restore')
 
+    # Arguments alone, with no %command%, as Steam takes them (issue 436): ours go in front of a
+    # %command% put before them, and both come out again.
+    for line in ('--launcher-skip', '-dx11 --launcher-skip', '-width 1920 -name "a b"', '+set x 1', '  --launcher-skip '):
+        journal.unlink(missing_ok=True); cfg.write_text(vdf(line)); original = cfg.read_text()
+        run('status', ok=False); run('preflight'); assert cfg.read_text() == original
+        run('install'); run('status'); installed = cfg.read_text()
+        assert json.dumps('NOTPROTON_ROSETTA_PIPELINE_CACHE=1 %command% ' + line) in opts(), opts()
+        run('install'); assert cfg.read_text() == installed
+        run('restore'); assert cfg.read_text() == original and not journal.exists()
+    # Something the user put in front since keeps the %command%, and one they wrote themselves stays.
+    cfg.write_text(vdf('--launcher-skip')); run('install')
+    cfg.write_text(cfg.read_text().replace('"NOTPROTON_ROSETTA', '"X=2 NOTPROTON_ROSETTA')); run('restore')
+    assert '"X=2 %command% --launcher-skip"' in opts(), opts()
+    # Empty at the install, arguments alone since: left as they are.
+    cfg.write_text(vdf('')); run('install'); cfg.write_text(vdf('--launcher-skip')); before = cfg.read_text()
+    run('restore'); assert cfg.read_text() == before and not journal.exists()
+    cfg.write_text(vdf('%command% --launcher-skip')); before = cfg.read_text()
+    run('install'); run('restore'); assert cfg.read_text() == before
+    # A line with no %command% that starts with anything else is refused, as is a program before one.
+    for bad in ('wrapper --launcher-skip', 'X=1 --launcher-skip', '/w/play.sh', '--launcher-skip %command%'):
+        cfg.write_text(vdf(bad)); before = cfg.read_text()
+        run('install', ok=False); assert cfg.read_text() == before and not journal.exists()
+
     # Refused: a wrapper, and a game Steam has never started.
     cfg.write_text(vdf('wrapper %command%')); before = cfg.read_text()
     run('install', ok=False); assert cfg.read_text() == before
@@ -78,7 +101,8 @@ with tempfile.TemporaryDirectory() as td:
     run('install', '--wrapper', W); assert cfg.read_text() == wrapped
     run('install', '--wrapper', W, 'A=1'); assert 'A=1 MGF_FANS=max \\"' + W + '\\" %command%' in opts(), opts()
     run('status', '--wrapper', W, 'A=1'); run('status', '--wrapper', W, 'A=2', ok=False)
-    run('status', 'A=1', ok=False)  # a caller that does not name the wrapper sees a program it does not know
+    run('status', 'A=1')  # status reads the variables in front of a program it is not told of too
+    run('status', 'A=2', ok=False)
     run('restore', '--wrapper', W, 'A=1'); assert cfg.read_text() == original and not journal.exists()
     cfg.write_text(vdf('')); run('install', '--wrapper', W)
     assert '"LaunchOptions" "\\"' + W + '\\" %command%"' in opts(), opts()
@@ -100,4 +124,4 @@ with tempfile.TemporaryDirectory() as td:
     print('PASS: status reads only; Steam refusal only when writing; quoting kept; other apps untouched; '
           'idempotent; exact restore; earlier value given back; user values kept; empty and absent field; '
           'wrapper and unknown game refused; our wrapper goes in before %command% and comes out, with '
-          'variables or alone; another program, a misplaced wrapper and an unwritable path refused')
+          'variables or alone; arguments alone get a %command% and give it back; another program, a misplaced wrapper and an unwritable path refused')

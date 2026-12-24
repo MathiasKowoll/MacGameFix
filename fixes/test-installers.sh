@@ -4142,4 +4142,7 @@ for t in list(fix.glob("np-plugin-*.conf")):
 assert b"NOTPROTON_ROSETTA_PIPELINE_CACHE_FULL" in (fix / "notproton-rosetta-pipeline-cache.dylib").read_bytes()
 PYPC
 
+# Steam's launch options, on settings of the test's own (steam-launch-options.pl).
+slo="$(/usr/bin/python3 "$FIX/test-steam-launch-options.py" 2>&1)" && say ok "Steam's launch options: put in, read and given back" || { say FAIL "Steam's launch options"; printf '%s\n' "$slo" | tail -n 5; }
+
 if [ "$fails" = 0 ]; then echo "==> every installer: installed, outdated, updated, restored; Cyberpunk 2077's app patched, signed and put back"; else echo "==> $fails failed"; exit 1; fi
