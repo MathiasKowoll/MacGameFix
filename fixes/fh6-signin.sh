@@ -20,7 +20,7 @@
 #
 # The build is the one made against the advapi32.dll the prefix's system32 has (or had,
 # before ours): its sha256 names the CrossOver it came from.
-# Bundled: $HERE/advapi32-fh6-26.3.0.39832.dll $HERE/advapi32-fh6-27.0.0.41073.dll $HERE/advapi32-fh6-27.0.0.41303.dll $HERE/advapi32-fh6-27.0.0.41428.dll
+# Bundled: $HERE/advapi32-fh6-26.3.0.39832.dll $HERE/advapi32-fh6-27.0.0.41073.dll $HERE/advapi32-fh6-27.0.0.41303.dll $HERE/advapi32-fh6-27.0.0.41428.dll $HERE/advapi32-fh6-27.0.0.41531.dll
 #
 # Part of MacGameFix -- https://github.com/MathiasKowoll/MacGameFix
 # SPDX-License-Identifier: GPL-3.0-only

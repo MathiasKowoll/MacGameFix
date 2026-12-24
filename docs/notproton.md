@@ -465,7 +465,11 @@ One brings a runner variant and nothing else:
   (`VARIANT=audio-rate engine/build.sh`), laid into
   `~/Library/Application Support/MacGameFix/audio-rate/<side>-unix/`. Its
   descriptor names builds `27.0.0.41428` and `27.0.0.41428-fex` alone, so the
-  26.3 runner and older Previews never get it. NotProton lays each file where
+  26.3 runner and older Previews never get it. From 2026-12-24 a second variant,
+  `mgf-audio-rate-41531`, carries the same files built for CrossOver Preview
+  41531 (`mgf-winecoreaudio-41531-*.so`, into `.../MacGameFix/audio-rate-41531/`)
+  and names builds `27.0.0.41531` and `27.0.0.41531-fex`; the row names both
+  variants, and NotProton lays the one whose builds name the game's runner. NotProton lays each file where
   the runner has its folder, over a copy of the runner for a game with the row
   on: an APFS clone, so the copy costs little more than the file it replaces.
   NotProton makes one copy for each set of variants a game has on. With the

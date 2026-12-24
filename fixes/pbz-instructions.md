@@ -10,9 +10,9 @@ On any other NotProton runner, and on the FEX side of these, `NOTPROTON_MGF_PIPE
 
 | Variable and value | What it does |
 |---|---|
-| `NOTPROTON_MGF_PIPELINE_CACHE=1` | The Pipeline cache plugin's row, on NotProton's 41428 or 41303 runner on Rosetta (see Shaders). Once the plugin is in, MacGameFix switches it on the first time Steam is closed and keeps the options you already had. Without it the game compiles its shaders again at every start. |
+| `NOTPROTON_MGF_PIPELINE_CACHE=1` | The Pipeline cache plugin's row, on NotProton's 41531, 41428 or 41303 runner on Rosetta (see Shaders). Once the plugin is in, MacGameFix switches it on the first time Steam is closed and keeps the options you already had. Without it the game compiles its shaders again at every start. |
 | `NOTPROTON_MGF_PBZ_DLLS_4115450=1` | Needed in NotProton when the fix is installed by its row (see Its own row). MacGameFix writes it. Without it the game quits on Wine's Visual C++ runtime and its menu video stays black. |
-| `NOTPROTON_MGF_ENGINE=1` | Needed on NotProton's 41428 or 41303 runner on Rosetta (see Engine fixes row). MacGameFix writes it. Without it the game never opens a window. |
+| `NOTPROTON_MGF_ENGINE=1` | Needed on NotProton's 41531, 41428 or 41303 runner on Rosetta (see Engine fixes row). MacGameFix writes it. Without it the game never opens a window. |
 | `NOTPROTON_MGF_GAME_FIX=1` | On the same runner, where NotProton loads a Windows DLL from a row (see Raw input row). MacGameFix writes it. It loads the raw-input part; the game plays without it. |
 | `D3DM_SUPPORT_DXR=0` | Needed for DLSS. With DLSS available the game closes as it loads a level, whatever upscaler is chosen; this keeps DLSS and stops that. Write it yourself, before `%command%`. |
 

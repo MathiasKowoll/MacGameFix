@@ -955,14 +955,15 @@ the device's own rate.
   controls' patches too (`0002`, `0005`, `0012`, `0042`), which reach a game only with the
   DualSense controllers row. So on NotProton `0045` comes from a row of its own, **Audio at
   any output rate** (`docs/notproton.md`): a runner variant with a `winecoreaudio.so` that has
-  `0045` alone on CodeWeavers' sources, both sides, for the 41428 runners only.
+  `0045` alone on CodeWeavers' sources, both sides, for the 41428 and 41531 runners only, one
+  variant for each build (`companions` in `fixes/notproton-plugins.json`).
   `VARIANT=audio-rate ./build.sh` builds it from the patches `AUDIO_RATE` names in the
-  series' `build.conf`, into `fixes/mgf-winecoreaudio-41428-x86_64.so` and
-  `fixes/mgf-winecoreaudio-41428-aarch64.so` (Building them, below). They export and import
+  series' `build.conf`, into `fixes/mgf-winecoreaudio-<41428|41531>-x86_64.so` and
+  `fixes/mgf-winecoreaudio-<41428|41531>-aarch64.so` (Building them, below). They export and import
   what CodeWeavers' files do, bind each CoreAudio call the controls library takes once and
   have the same Unix call table, so with both rows on the controls still take their calls
   (`tests/audio-rate-variant/run.sh`). MacGameFix switches the row on for every Steam game on
-  a 41428 tool.
+  a 41428 or 41531 tool.
 - **Left as it was:** a stream made with `IAudioClient3::InitializeSharedAudioStream` asks for
   its own period (mmdevapi's `stream_init` without `force_def_period`), and that period still
   becomes the device's buffer frame size. A stream opened before it keeps its own period, so
@@ -1378,7 +1379,8 @@ do it.
 
 ## Which CrossOver builds are maintained
 
-One is: the latest CrossOver Preview (20261111, build 27.0.0.41303, now). New patches are built for
+One is: the latest CrossOver Preview (20261223, build 27.0.0.41531 on Wine 12.0-rc2, the `wine-12.0`
+series, since 2026-12-24). New patches are built for
 it, and what is played is played on it (the user, 2026-12-08: "the future is NotProton, for
 simplicity and maintenance"; of CrossOver, MacGameFix keeps up only the fixes that go beside a game
 and these controls, and the controls only for CrossOver Preview 27).
@@ -1418,7 +1420,9 @@ does. Nothing new is built or checked for them. Kept that way: Preview 20261015 
 since 2026-11-18, on the `wine-11.17` series), because Forza Horizon 6's fix still puts its ntdll
 pair into NotProton's runner of that build (`fixes/fh6-runtime.sh`) and NotProton still offers its
 tools (`SupportedRunner.swift`). Its app has been refused since 2026-12-08, and the CrossOver tab
-says to update CrossOver Preview.
+says to update CrossOver Preview. Kept the same way: Preview 20261111 (27.0.0.41303, since
+2026-12-12) and Preview 20261211 (27.0.0.41428, since 2026-12-24), whose NotProton runners the
+games' tools still point at when 41531 comes.
 
 `support.json` here holds it: `"kept"` names each build kept for its runner, with the day it stopped
 being maintained, and `"fixFiles"` the files of the maintained build that ship for a fix.

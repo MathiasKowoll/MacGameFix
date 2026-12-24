@@ -368,7 +368,7 @@ mv "$rw32.away" "$rw32"
 printf '27.0.0.41303-fex\nCrossOver Preview 27.0.0.41303 - FEX\n' > "$rc/notproton-build"
 rout="$(rdo --status 2>&1)"
 [ "$(rdost)" = blocked ] && ! rdo > /dev/null 2>&1 && [ "$(cat "$rvdf")" = "$rvdf0" ] \
-  && case "$rout" in *"Why: Needs NotProton's runner for CrossOver Preview 41428 or 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
+  && case "$rout" in *"Why: Needs NotProton's runner for CrossOver Preview 41531, 41428 or 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
   && say ok "rdo: the FEX side is blocked, says which runner it needs and what to do, and is refused" || say FAIL "rdo: FEX ($(rdost)): $rout"
 # 41428's runner on Rosetta: its own win32u.so and a variant for that build.
 rw32n="$rfix/engine-27.0.0.41428-x86_64-unix-win32u.so"; echo "ours win32u.so, 41428" > "$rw32n"
@@ -804,7 +804,7 @@ npbzr > /dev/null 2>&1; [ "$(npstr)" = installed ] && [ "$(cat "$nshared")" = "$
 # no NotProton in Steam loaded a Windows DLL from a row, and Steam Play's prefix above has no NotProton: the
 # fix read installed without it, and each install said that it is not put in.
 npraw="$nplug/mgf-game-fixes/4115450"
-/usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 or 41428 runner on Rosetta, with its plugin host" "$W/pbz.install.log" \
+/usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303, 41428 or 41531 runner on Rosetta, with its plugin host" "$W/pbz.install.log" \
   && /usr/bin/grep -qx 'note: the raw-input fix is not put in here: the NotProton in Steam does not load a Windows DLL from a row: update NotProton' "$W/pbzrows.install.log" \
   && [ ! -e "$nplug/mgf-game-fixes" ] && [ ! -e "$nplug/mgf-game-fixes.dll" ] && ! /usr/bin/grep -q NOTPROTON_MGF_GAME_FIX "$nvdf" \
   && say ok "pbz: where no Game fix row can load it the raw-input fix stays out, the install says so, and the fix reads installed" \
@@ -917,7 +917,7 @@ rm -f "$nconfig"
 # out and says why, and the restore still takes its folder, the loader and the Game fix row out.
 printf '27.0.0.41073-fex\nCrossOver Preview 27.0.0.41073 - Rosetta\n' > "$npc/compatdata/4115450/notproton-build"
 npbzr > "$W/pbzraw.5.log" 2>&1 && [ "$(npstr)" = installed ] && [ -f "$npraw/fix.txt" ] \
-  && /usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 or 41428 runner on Rosetta, with its plugin host" "$W/pbzraw.5.log" \
+  && /usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303, 41428 or 41531 runner on Rosetta, with its plugin host" "$W/pbzraw.5.log" \
   && last="$(npbzr --restore 2>/dev/null | tail -1)" && [ "$last" = restored ] && [ "$(npstr)" = absent ] && [ "$(cat "$nvdf")" = "$nvdf0" ] \
   && [ ! -e "$nplug/mgf-game-fixes" ] && [ ! -e "$nplug/mgf-game-fixes.dll" ] && [ ! -e "$nplug/mgf-4115450.uses" ] && [ ! -e "$nplug/mgf-shared.conf" ] \
   && say ok "pbz moved off the 41303 Rosetta runner: the install says the raw-input fix is not put in, and the restore still takes its folder and the loader out" \
@@ -1176,7 +1176,7 @@ case "$(npwst)" in *"way: plugin|installed|") true ;; *) false ;; esac && /usr/b
   && ! /usr/bin/grep -q 'native,builtin' "$npfx/user.reg" && ! /usr/bin/grep -q '^# shared rows' "$nplug/mgf-4115450.conf" && ! /usr/bin/grep -q 'NOTPROTON_MGF_ENGINE' "$nvdf" \
   && /usr/bin/grep -q 'note: this runner.s ntdll.so does not read WINE_ROSETTA_CPUID7_OR' "$W/pbzway.3.log" \
   && [ ! -e "$nprow/fix.txt" ] && [ ! -e "$nprow/mgf-rawinput-fix.dll" ] && ! /usr/bin/grep -q 'NOTPROTON_MGF_GAME_FIX' "$nvdf" \
-  && /usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 or 41428 runner on Rosetta, with its plugin host" "$W/pbzway.3.log" \
+  && /usr/bin/grep -qx "note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303, 41428 or 41531 runner on Rosetta, with its plugin host" "$W/pbzway.3.log" \
   && say ok "pbz by its row on 41073: the CPUID value for PBZ.exe in the registry, no Engine fixes row nor raw-input fix, and the notes that the runner's ntdll.so must read it and why the raw-input fix is not put in" \
   || say FAIL "pbz by its row on 41073 ($(npwst), $(tail -3 "$W/pbzway.3.log" | tr '\n' '|'))"
 MGVF_STEAM_RUNNING=0 HOME="$nhome" MGVF_BOTTLE="$npfx" /bin/bash -c '. "$0/bottles.sh"; user_reg_edit "$1" delete "Software\\Wine\\AppDefaults\\PBZ.exe\\Environment" "WINE_ROSETTA_CPUID7_OR"' "$npc/fixes" "$npfx"
@@ -1504,7 +1504,7 @@ mv "$fsteam/config/loginusers.vdf.away" "$fsteam/config/loginusers.vdf"
 # The FEX side and a CrossOver bottle are blocked, with what to do: no catalog brings either.
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - FEX\n' > "$fc/compatdata/3059520/notproton-build"
 fout="$(f1 --status 2>&1)"
-[ "$(f1st)" = blocked ] && case "$fout" in *"Why: Needs NotProton's runner for CrossOver Preview 41428 or 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
+[ "$(f1st)" = blocked ] && case "$fout" in *"Why: Needs NotProton's runner for CrossOver Preview 41531, 41428 or 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
   && say ok "f1 25 in NotProton: the FEX side is blocked, and says which runner it needs and what to do" || say FAIL "f1 25: FEX ($(f1st)): $fout"
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$fc/compatdata/3059520/notproton-build"
 # The play script, with a tool that only says what it was given: the rows are variables in its
@@ -1791,7 +1791,7 @@ MGVF_NOTPROTON_GROUPS=1 e1 --restore > "$W/fc27.restore.log" 2>&1
 # What stops it is blocked, with what to do on its "Why:" line: no catalog brings any of it.
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - FEX\n' > "$ec/compatdata/4080220/notproton-build"
 eout="$(e1 --status 2>&1)"
-[ "$(e1st)" = blocked ] && case "$eout" in *"Why: Needs NotProton's runner for CrossOver Preview 41428 or 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
+[ "$(e1st)" = blocked ] && case "$eout" in *"Why: Needs NotProton's runner for CrossOver Preview 41531, 41428 or 41303 on Rosetta; the game runs on the one for CrossOver 27.0.0.41303 (FEX). Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."*) true ;; *) false ;; esac \
   && say ok "fc 27: the FEX side is blocked, and says which runner it needs and what to do" || say FAIL "fc 27: FEX ($(e1st)): $eout"
 printf '27.0.0.41303-fex\nCrossOver 2026 11 11-ARM64 - Rosetta\n' > "$ec/compatdata/4080220/notproton-build"
 touch "$epfx/cxbottle.conf"; eout="$(e1 --status 2>&1)"
@@ -4065,7 +4065,7 @@ for ahcase in loader host; do
   if [ "$ahcase" = loader ]; then printf 'MZ another loader' > "$ahdp/mgf-game-fixes.dll"
     ahwhy="note: the raw-input fix is not put in here: NotProton's plugins folder has an mgf-game-fixes.dll that MacGameFix did not ship"
   else mv "$ahdh/Library/Application Support/notproton/plugin-host.dylib" "$ahd/plugin-host.dylib.aside"
-    ahwhy="note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 or 41428 runner on Rosetta, with its plugin host"; fi
+    ahwhy="note: the raw-input fix is not put in here: only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303, 41428 or 41531 runner on Rosetta, with its plugin host"; fi
   ahout="$(ahdfull --install 2>&1)" && ahrc=0 || ahrc=$?
   [ "$ahrc" = 0 ] && [ "$(printf '%s\n' "$ahout" | tail -1)" = installed ] && printf '%s\n' "$ahout" | /usr/bin/grep -qxF "$ahwhy" \
     && [ "$(ahdfull --status 2>/dev/null | tail -1)" = installed ] && [ -f "$ahdpz/row.template" ] && [ ! -e "$ahdpz/fix.txt" ] && [ ! -e "$ahdpz/mgf-rawinput-fix.dll" ] \
@@ -4141,9 +4141,9 @@ fix = pathlib.Path(sys.argv[1])
 plugins = [p for p in json.load(open(fix / "notproton-plugins.json"))["plugins"] if p["id"] == "NOTPROTON_MGF_PIPELINE_CACHE"]
 assert len(plugins) == 1
 p = plugins[0]
-assert p["library"] == "notproton-rosetta-pipeline-cache.dylib" and p["version"] == "1.0.0" and p["label"] == "Pipeline cache"
+assert p["library"] == "notproton-rosetta-pipeline-cache.dylib" and p["version"] == "1.0.1" and p["label"] == "Pipeline cache"
 assert [r for r in p["rest"] if r.startswith("tools")] == ["tools = notproton-fex-rosetta*", "tools = notproton-preview*"]
-assert "notproton" not in p.get("worksWith", {}) and p.get("worksWith", {}).get("crossover") == ["27.0.0.41303", "27.0.0.41428"]
+assert "notproton" not in p.get("worksWith", {}) and p.get("worksWith", {}).get("crossover") == ["27.0.0.41303", "27.0.0.41428", "27.0.0.41531"]
 assert p["description"].count(".") == 1 and "not on D3DMetal are not helped" in p["description"]
 rows = json.load(open(fix / "notproton-rows.json"))["games"]
 on = sorted(g["appid"] for g in rows if "NOTPROTON_MGF_PIPELINE_CACHE" in g["rows"])

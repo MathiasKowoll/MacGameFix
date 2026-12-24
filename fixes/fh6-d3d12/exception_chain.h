@@ -16,7 +16,8 @@
 // ntdll.dll, CodeWeavers' and NotProton's alike (NotProton's patch changes 8 bytes at 0x34a99 and adds a
 // section), that call is at RVA 0x23ba9 (e8, to the thunk at 0x2344c), and 17 bytes of int3 padding follow the
 // thunk at 0x2346f. On Preview 41428's (Wine 11.23), both of them, the thunk and the padding are where they
-// were and the call is 16 bytes on, at 0x23bb9, with the same instructions around it (chain_sites). The hook
+// were and the call is 16 bytes on, at 0x23bb9, with the same instructions around it (chain_sites). Preview
+// 41531's (Wine 12.0-rc2, 2026-12-24) has all three where 41428's are, so 41428's site serves it. The hook
 // writes a jump to chain_entry into the padding, then points the call's rel32 at it, in one 8-byte
 // compare-and-exchange. Every byte is checked first: any other ntdll.dll (another build, or
 // MacGameFix's own FH6 ntdll.dll, which carries the chain itself) is left alone and the chain stays where it
