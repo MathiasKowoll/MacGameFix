@@ -85,27 +85,27 @@ check 'has "$(engine 20261099)" "noModules"' "a runner of a build with no module
 # 20261015 (41073) is an older Preview: its modules are kept (engine/support.json) for its NotProton
 # runner alone, not maintained.
 check 'has "$(engine 20261015)" "| kept" && ! has "$(engine 20261099)" "| kept"' "a runner of a Preview that is only kept says so, and one with no modules does not"
-# 20261211 (41428): NotProton's runner and the CrossOver Preview app are both maintained (the latest
-# Preview's app since 2026-11-28; from 2026-12-08 the only CrossOver app that is). 20261111 (41303),
-# the Preview before it, is kept from 2026-12-12: its runner says so.
-KR="$SUPPORT/notproton/runners/crossover-27.0.0.41428-fex/CrossOver"
-OR="$SUPPORT/notproton/runners/crossover-27.0.0.41303-fex/CrossOver"
+# 20261223 (41531): NotProton's runner and the CrossOver Preview app are both maintained (the latest
+# Preview's app since 2026-11-28; from 2026-12-08 the only CrossOver app that is). 20261211 (41428),
+# the Preview before it, is kept from 2026-12-24: its runner says so.
+KR="$SUPPORT/notproton/runners/crossover-27.0.0.41531-fex/CrossOver"
+OR="$SUPPORT/notproton/runners/crossover-27.0.0.41428-fex/CrossOver"
 KA="$MACGAMEFIX_HOME/Applications/CrossOver Preview Latest.app"; KX="$KA/Contents/SharedSupport/CrossOver"
 for root in "$KR" "$KX" "$OR"; do
   mkdir -p "$root/lib/wine/x86_64-unix" "$root/etc"
-  printf 'x wine-11.23-1 x' > "$root/lib/wine/x86_64-unix/ntdll.so"
-  printf '"BuildTag" = "cxpreview-20261211-rc1"\n' > "$root/etc/CrossOver.conf"
+  printf 'x wine-12.0-rc2-1 x' > "$root/lib/wine/x86_64-unix/ntdll.so"
+  printf '"BuildTag" = "cxpreview-20261223-rc1"\n' > "$root/etc/CrossOver.conf"
 done
-printf 'x wine-11.21-1 x' > "$OR/lib/wine/x86_64-unix/ntdll.so"
-printf '"BuildTag" = "cxpreview-20261111-rc1"\n' > "$OR/etc/CrossOver.conf"
-/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 27.0.0.41428' "$KA/Contents/Info.plist" >/dev/null
+printf 'x wine-11.23-1 x' > "$OR/lib/wine/x86_64-unix/ntdll.so"
+printf '"BuildTag" = "cxpreview-20261211-rc1"\n' > "$OR/etc/CrossOver.conf"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 27.0.0.41531' "$KA/Contents/Info.plist" >/dev/null
 KREP="$("$BIN" --engine-report 2>&1)"
-krunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261211 |" || true)"
-kapp="$(printf '%s\n' "$KREP" | grep -F "CrossOver Preview 20261211" | grep -v -F "runner ·" || true)"
-orunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261111 |" || true)"
-check '[ -n "$krunner" ] && ! has "$krunner" "| kept" && [ -n "$kapp" ] && ! has "$kapp" "| kept"' "41428: NotProton's runner and the CrossOver Preview app are both maintained"
+krunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261223 |" || true)"
+kapp="$(printf '%s\n' "$KREP" | grep -F "CrossOver Preview 20261223" | grep -v -F "runner ·" || true)"
+orunner="$(printf '%s\n' "$KREP" | grep -F "runner · CrossOver Preview 20261211 |" || true)"
+check '[ -n "$krunner" ] && ! has "$krunner" "| kept" && [ -n "$kapp" ] && ! has "$kapp" "| kept"' "41531: NotProton's runner and the CrossOver Preview app are both maintained"
 check '! has "$kapp" "not kept up"' "and the CrossOver Preview app is kept up"
-check 'has "$orunner" "| kept"' "41303, the Preview before it, is kept"
+check 'has "$orunner" "| kept"' "41428, the Preview before it, is kept"
 # MacGameFix keeps up the latest CrossOver Preview alone (the user, 2026-12-08): the bundle has no
 # modules for the stable CrossOver 26.3, and 41073's are for its NotProton runner, not its app. Each
 # such app says so, with nothing to install.
@@ -121,7 +121,7 @@ k26="$(printf '%s\n' "$KREP" | grep -F "CrossOver 26.3 |" | grep -v -F "runner �
 k73="$(printf '%s\n' "$KREP" | grep -F "CrossOver Preview 20261015 |" | grep -v -F "runner ·" || true)"
 check '[ -n "$k26" ] && has "$k26" "| not kept up" && has "$k26" "| controls noModules"' "the bundle keeps nothing up for a CrossOver 26.3 app: not kept up, nothing to install"
 check '[ -n "$k73" ] && has "$k73" "| not kept up" && has "$k73" "| controls noModules"' "nor for an app of the older Preview whose runner it keeps"
-rm -rf "$KA" "$K26" "$K73" "$SUPPORT/notproton/runners/crossover-27.0.0.41428-fex" "$SUPPORT/notproton/runners/crossover-27.0.0.41303-fex"
+rm -rf "$KA" "$K26" "$K73" "$SUPPORT/notproton/runners/crossover-27.0.0.41531-fex" "$SUPPORT/notproton/runners/crossover-27.0.0.41428-fex"
 "$BIN" --engine-install "$RUNNER" >/dev/null 2>&1 || true
 same=1
 for f in $ENGINE_FILES; do
@@ -2511,6 +2511,7 @@ NPLIB="$HERE/MacGameFix.app/Contents/Resources"; NPHOST="$SUPPORT/notproton/plug
 NPO="$NPP/45-opus-vp9.conf"; NPG="$NPP/mgf-gstreamer"; rm -rf "$NPO" "$NPG"
 NPW="$NPP/mgf-utawarerumono.conf"
 NPA="$NPP/mgf-audio-rate.conf"; NPAV="$SUPPORT/notproton/variants/mgf-audio-rate.conf"; NPAF="$SUPPORT/MacGameFix/audio-rate"; rm -rf "$NPA" "$NPAV" "$NPAF"
+NPAV9="$SUPPORT/notproton/variants/mgf-audio-rate-41531.conf"; NPAF9="$SUPPORT/MacGameFix/audio-rate-41531"; rm -rf "$NPAV9" "$NPAF9"
 export MACGAMEFIX_CPUS=16,12 MACGAMEFIX_DISPLAY=120,240
 rm -f "$NPU" "$NPZ" "$NPN" "$NPT" "$NPC" "$NPH" "$NPW" "$NPP"/d3dmetal-freeze.dylib "$NPP"/d3dmetal-notifier.dylib "$NPP"/tcp-noopt.dylib "$NPP"/mgf-controls.dylib "$NPP"/mgf-shaders.dylib
 mkdir -p "$CT/notproton-a"
@@ -2596,14 +2597,15 @@ check '/usr/bin/grep -q "^variants = mgf-controls-fex" "$NPC" && [ -f "$NPV" ]' 
 # Audio at any output rate: a row that brings a runner variant and nothing else, CodeWeavers'
 # winecoreaudio.so with engine patch 0045 alone, one file a side, for the 41428 runners alone.
 A6=$(cat "$NPA" 2>/dev/null)
-check 'has "$A6" "[NOTPROTON_MGF_AUDIO_RATE]" && has "$A6" "label = Audio at any output rate" && has "$A6" "group = MacGameFix / Game fixes" && has "$A6" "description = Game audio crackles when the Mac'"'"'s sound output does not run at 48 kHz." && [ "$(/usr/bin/grep -c "^tools = " "$NPA")" = 3 ] && /usr/bin/grep -qx "tools = notproton-fex-rosetta-41428" "$NPA" && /usr/bin/grep -qx "tools = notproton-fex-41428" "$NPA" && /usr/bin/grep -qx "tools = notproton-preview-41428" "$NPA" && /usr/bin/grep -qx "variants = mgf-audio-rate" "$NPA" && has "$A6" "improves = 2420110 " && ! /usr/bin/grep -Eq "^(inject|requires|env|patch|apps|on) " "$NPA" && [ "$(/usr/bin/grep -c "^\[" "$NPA")" = 1 ] && has "$("$BIN" --plugins-report)" "Audio at any output rate: in place"' "the Audio at any output rate row is on every game's page of the 41428 tools, brings its variant and nothing else: no library, no patch"
+check 'has "$A6" "[NOTPROTON_MGF_AUDIO_RATE]" && has "$A6" "label = Audio at any output rate" && has "$A6" "group = MacGameFix / Game fixes" && has "$A6" "description = Game audio crackles when the Mac'"'"'s sound output does not run at 48 kHz." && [ "$(/usr/bin/grep -c "^tools = " "$NPA")" = 6 ] && /usr/bin/grep -qx "tools = notproton-fex-rosetta-41428" "$NPA" && /usr/bin/grep -qx "tools = notproton-fex-41428" "$NPA" && /usr/bin/grep -qx "tools = notproton-preview-41428" "$NPA" && /usr/bin/grep -qx "tools = notproton-fex-rosetta-41531" "$NPA" && /usr/bin/grep -qx "tools = notproton-fex-41531" "$NPA" && /usr/bin/grep -qx "tools = notproton-preview-41531" "$NPA" && /usr/bin/grep -qx "variants = mgf-audio-rate" "$NPA" && /usr/bin/grep -qx "variants = mgf-audio-rate-41531" "$NPA" && has "$A6" "improves = 2420110 " && ! /usr/bin/grep -Eq "^(inject|requires|env|patch|apps|on) " "$NPA" && [ "$(/usr/bin/grep -c "^\[" "$NPA")" = 1 ] && has "$("$BIN" --plugins-report)" "Audio at any output rate: in place"' "the Audio at any output rate row is on every game's page of the 41428 and 41531 tools, brings its variants and nothing else: no library, no patch"
 check '/usr/bin/grep -qx "\[mgf-audio-rate\]" "$NPAV" && /usr/bin/grep -qx "variant = Audio driver" "$NPAV" && /usr/bin/grep -qx "src = $NPAF" "$NPAV" && /usr/bin/grep -qx "dst = lib/wine" "$NPAV" && [ "$(/usr/bin/grep "^build = " "$NPAV" | tr "\n" " ")" = "build = 27.0.0.41428 build = 27.0.0.41428-fex " ] && /usr/bin/grep -q "MacGameFix" "$NPAV"' "its variant is laid over lib/wine of the 41428 runners alone, Rosetta's and FEX's, and of no 26.3 or older runner"
 check 'cmp -s "$NPLIB/mgf-winecoreaudio-41428-x86_64.so" "$NPAF/x86_64-unix/winecoreaudio.so" && cmp -s "$NPLIB/mgf-winecoreaudio-41428-aarch64.so" "$NPAF/aarch64-unix/winecoreaudio.so" && [ "$(lipo -archs "$NPAF/x86_64-unix/winecoreaudio.so")" = x86_64 ] && [ "$(lipo -archs "$NPAF/aarch64-unix/winecoreaudio.so")" = arm64 ] && [ "$(ls "$NPAF" | tr "\n" " ")" = "aarch64-unix x86_64-unix " ]' "one variant holds both sides' winecoreaudio.so, the ones the app carries, each where NotProton lays it"
+check '/usr/bin/grep -qx "\[mgf-audio-rate-41531\]" "$NPAV9" && /usr/bin/grep -qx "variant = Audio driver" "$NPAV9" && /usr/bin/grep -qx "src = $NPAF9" "$NPAV9" && [ "$(/usr/bin/grep "^build = " "$NPAV9" | tr "\n" " ")" = "build = 27.0.0.41531 build = 27.0.0.41531-fex " ] && cmp -s "$NPLIB/mgf-winecoreaudio-41531-x86_64.so" "$NPAF9/x86_64-unix/winecoreaudio.so" && cmp -s "$NPLIB/mgf-winecoreaudio-41531-aarch64.so" "$NPAF9/aarch64-unix/winecoreaudio.so" && ! cmp -s "$NPAF/x86_64-unix/winecoreaudio.so" "$NPAF9/x86_64-unix/winecoreaudio.so"' "a second variant, for the 41531 runners alone, holds the files built for 41531, in a folder of its own"
 printf 'an older build' > "$NPAF/aarch64-unix/winecoreaudio.so"
 check 'has "$("$BIN" --plugins-report)" "Audio at any output rate: update available" && has "$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)" "Audio at any output rate variant: its file put in place" && cmp -s "$NPLIB/mgf-winecoreaudio-41428-aarch64.so" "$NPAF/aarch64-unix/winecoreaudio.so"' "a side's file that differs from the carried one is put back, Steam open or not"
 sed -i '' 's/ patch variants group / patch group /' "$CT/notproton-a/run"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
-check 'has "$OUT" "Audio at any output rate row: taken out, the NotProton in Steam does not read variants" && has "$OUT" "Audio at any output rate variant: removed" && [ ! -e "$NPA" ] && [ ! -e "$NPAV" ] && [ ! -e "$NPAF" ] && has "$("$BIN" --plugins-report)" "Audio at any output rate: not offered, the NotProton in Steam does not read variants"' "a NotProton that reads no variants does not get the row, which would do nothing there, nor its variant"
+check 'has "$OUT" "Audio at any output rate row: taken out, the NotProton in Steam does not read variants" && has "$OUT" "Audio at any output rate variant: removed" && [ ! -e "$NPA" ] && [ ! -e "$NPAV" ] && [ ! -e "$NPAF" ] && [ ! -e "$NPAV9" ] && [ ! -e "$NPAF9" ] && has "$("$BIN" --plugins-report)" "Audio at any output rate: not offered, the NotProton in Steam does not read variants"' "a NotProton that reads no variants does not get the row, which would do nothing there, nor its variant"
 sed -i '' 's/has no variant for this tool/has no variant here/' "$CT/notproton-a/run"; sed -i '' 's/ patch group / patch variants group /' "$CT/notproton-a/run"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
 check '[ ! -e "$NPA" ] && [ ! -e "$NPAV" ] && has "$("$BIN" --plugins-report)" "Audio at any output rate: not offered, the NotProton in Steam cannot lay its runner variant"' "nor one that skips a row whose variant has nothing for the tool"
@@ -2614,7 +2616,7 @@ check 'has "$OUT" "Audio at any output rate row: written" && [ -f "$NPA" ] && [ 
 # or NotProton's variant picker would still offer it for every game.
 rm -f "$NPA"
 OUT=$(MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep)
-check 'has "$OUT" "Audio at any output rate row: deleted from NotProton'"'"'s plugins" && has "$OUT" "Audio at any output rate variant: removed" && [ ! -e "$NPAV" ] && [ ! -e "$NPAF" ] && [ ! -e "$NPA" ]' "a row deleted in NotProton takes its variant and its files with it"
+check 'has "$OUT" "Audio at any output rate row: deleted from NotProton'"'"'s plugins" && has "$OUT" "Audio at any output rate variant: removed" && [ ! -e "$NPAV" ] && [ ! -e "$NPAF" ] && [ ! -e "$NPA" ] && [ ! -e "$NPAV9" ] && [ ! -e "$NPAF9" ]' "a row deleted in NotProton takes its variants and their files with it"
 "$BIN" --plugins-install NOTPROTON_MGF_AUDIO_RATE >/dev/null; MGVF_STEAM_RUNNING=1 "$BIN" --rows-keep >/dev/null
 check '[ -f "$NPA" ] && [ -f "$NPAV" ] && cmp -s "$NPLIB/mgf-winecoreaudio-41428-aarch64.so" "$NPAF/aarch64-unix/winecoreaudio.so" && has "$("$BIN" --plugins-report)" "Audio at any output rate: in place"' "and installed again, all of it is back"
 S6=$(cat "$NPH")
@@ -2874,7 +2876,7 @@ ptake() { update "$T/$1.release" --kind plugins --pubkey "$PUB"; }
 "$BIN" --plugins-install NOTPROTON_MGF_SHADERS >/dev/null; "$BIN" --plugins-install NOTPROTON_TCP_NOOPT >/dev/null; "$BIN" --rows-keep >/dev/null
 OUT=$("$BIN" --plugins-report)
 check 'has "$OUT" "plugins catalog: $PVER" && has "$OUT" "version | Shader cache | 1.0.0" && has "$OUT" "version | Red Dead Online | 1.0.0" && /usr/bin/grep -qx "NOTPROTON_MGF_SHADERS 1.0.0" "$NPNOTE"' "each plugin has a version of its own: the report says it, and the note of what is installed records the one that went in"
-check 'has "$OUT" "works with | Unreal Engine videos | NotProton 1.3.1 and later; CrossOver 26.3, 27.0.0.41303, and 27.0.0.41428" && has "$OUT" "works with | Video codecs | NotProton 1.3.1 and later; CrossOver 27.0.0.41303 and 27.0.0.41428" && has "$OUT" "works with | Shader cache | NotProton 1.3.1 and later" && has "$OUT" "works with | DualSense controllers | NotProton 1.3.1 and later; CrossOver "' "and which NotProton and CrossOver each build is made for: from the first version of the table where it names no range, and the controls from their checks"
+check 'has "$OUT" "works with | Unreal Engine videos | NotProton 1.3.1 and later; CrossOver 26.3, 27.0.0.41303, 27.0.0.41428, and 27.0.0.41531" && has "$OUT" "works with | Video codecs | NotProton 1.3.1 and later; CrossOver 27.0.0.41303, 27.0.0.41428, and 27.0.0.41531" && has "$OUT" "works with | Shader cache | NotProton 1.3.1 and later" && has "$OUT" "works with | DualSense controllers | NotProton 1.3.1 and later; CrossOver "' "and which NotProton and CrossOver each build is made for: from the first version of the table where it names no range, and the controls from their checks"
 check 'has "$("$BIN" --updates-report 2>&1)" "plugins | catalog $PVER"' "Settings shows the plugins catalog in use beside the fixes' and the modules'"
 check 'has "$(update "$T/release" --kind plugins --pubkey "$PUB")" "The NotProton plugins are up to date (catalog $PVER)." && [ ! -e "$PCAT" ]' "a release from before the plugins catalog has none: that reads as up to date, not as a failure"
 # One that asks for a newer MacGameFix than this one is refused, and nothing is taken: so a 2.1.0 app

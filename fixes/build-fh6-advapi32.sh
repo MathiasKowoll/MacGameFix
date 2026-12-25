@@ -7,7 +7,8 @@
 #
 # The source is wine/ from the crossover-sources tarball the build was made from
 # (26.3.0.39832: 26.3.0, Wine 11.0; 27.0.0.41073: 20261015, Wine 11.17; 27.0.0.41303:
-# 20261111, Wine 11.21; 27.0.0.41428: 20261211, Wine 11.23). The patch is
+# 20261111, Wine 11.21; 27.0.0.41428: 20261211, Wine 11.23;
+# 27.0.0.41531: 20261223, Wine 12.0-rc2). The patch is
 # fh6-advapi32/; only the x86_64 half is built (FH6 runs on the Intel side), configured as
 # engine/build.sh configures CrossOver's modules. The 32-byte Wine builtin signature at 0x40
 # is cleared: install-fh6-fix.sh puts the file in the bottle's system32, where Wine loads it
@@ -27,6 +28,7 @@ case "$BUILD" in
   27.0.0.41073) want='Wine version 11.17' ;;
   27.0.0.41303) want='Wine version 11.21' ;;
   27.0.0.41428) want='Wine version 11.23' ;;
+  27.0.0.41531) want='Wine version 12.0-rc2' ;;
   *) echo "no recipe for build $BUILD" >&2; exit 1 ;;
 esac
 [ "$(cat "$SRC/VERSION")" = "$want" ] || { echo "$SRC is not $want" >&2; exit 1; }

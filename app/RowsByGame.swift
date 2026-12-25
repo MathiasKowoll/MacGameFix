@@ -22,7 +22,7 @@
 //                 winecoreaudio.so makes a game crackle at an output that does not run at
 //                 48 kHz, and nobody can say which game opens two streams; with an output and
 //                 streams at 48 kHz both files give the same periods. Its tools are the 41428
-//                 ones alone.
+//                 and 41531 ones alone.
 //   ahead         a game fix laid down before its game (GameFixesAhead, NotProtonPlugins.swift):
 //                 the rows it uses, the Game fix row, a row the fix brings with it (Engine fixes
 //                 for Rayman Legends Retold and Phantom Blade Zero) or a row of the game's own

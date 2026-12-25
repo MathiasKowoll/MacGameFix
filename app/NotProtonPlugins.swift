@@ -102,12 +102,19 @@ enum NotProtonPlugins {
         var neededFor: [String] = []
         var improves: [String] = []
         var companion: Companion? = nil
+        /// More runner variants, each for builds of its own: Audio at any output rate carries a
+        /// winecoreaudio.so built for each CrossOver, and NotProton lays the one whose builds name
+        /// the game's runner (compat_run.sh, np_variant_for_tool). A MacGameFix before 2.1.4 reads
+        /// `companion` alone, so the first build's variant stays there.
+        var companions: [Companion] = []
+        /// Every variant the row can bring, `companion` first.
+        var allCompanions: [Companion] { (companion.map { [$0] } ?? []) + companions }
         var codecs: Codecs? = nil
         /// What this build of the plugin is made for (WorksWith); nil where nothing is said.
         var worksWith: WorksWith? = nil
 
         private enum Keys: String, CodingKey {
-            case name, file, id, version, changes, group, label, description, library, fields, rest, neededFor, improves, companion, codecs, worksWith
+            case name, file, id, version, changes, group, label, description, library, fields, rest, neededFor, improves, companion, companions, codecs, worksWith
         }
         // What a definition leaves out is empty: most rows have no games, no variant, no decoders.
         init(from decoder: Decoder) throws {
@@ -126,6 +133,7 @@ enum NotProtonPlugins {
             neededFor = try c.decodeIfPresent([String].self, forKey: .neededFor) ?? []
             improves = try c.decodeIfPresent([String].self, forKey: .improves) ?? []
             companion = try c.decodeIfPresent(Companion.self, forKey: .companion)
+            companions = try c.decodeIfPresent([Companion].self, forKey: .companions) ?? []
             codecs = try c.decodeIfPresent(Codecs.self, forKey: .codecs)
             worksWith = try c.decodeIfPresent(WorksWith.self, forKey: .worksWith)
         }
@@ -331,7 +339,9 @@ enum NotProtonPlugins {
     ///   does, binds each CoreAudio call the controls library takes once, and has no
     ///   "/tmp/macgamefix-", so with both rows on the controls still take its calls
     ///   (engine/tests/audio-rate-variant). The row brings nothing else, so it needs no
-    ///   plugin host. MacGameFix switches it on for every Steam game on a 41428 tool
+    ///   plugin host. From 2026-12-24 a second variant (companions) carries the same files built
+    ///   for 41531 (mgf-winecoreaudio-41531-*.so), for the 41531 runners alone; NotProton lays the
+    ///   one whose builds name the game's runner. MacGameFix switches it on for every Steam game on a 41428 or 41531 tool
     ///   (RowsByGame.everyGame), the user's decision of 2026-12-15. Not played with yet.
     /// - Shaders kept whole: ShaderCache.swift's work, done by the game as it starts (mgf-shaders.c):
     ///   the first process of a start clones the latest full Metal cache file over the others while
@@ -446,7 +456,7 @@ enum NotProtonPlugins {
         for file in p.codecs?.files ?? [] {
             lines.append("requires = Library/Application Support/notproton/plugins/\(Codecs.folder)/\(file)")
         }
-        if !alone, let c = companion(p) { lines.append("variants = \(c.variant)") }
+        if !alone { lines += companions(p).map { "variants = \($0.variant)" } }
         return lines.joined(separator: "\n") + "\n"
     }
 
@@ -472,6 +482,13 @@ enum NotProtonPlugins {
             c.builds = builds
         }
         return c
+    }
+
+    /// Every variant of a plugin that can be offered, as companion(_:) has it for the first; one
+    /// whose file this MacGameFix does not carry is left out, the others still go.
+    static func companions(_ p: Plugin) -> [Companion] {
+        guard NotProtonRow.knows("variants"), NotProtonRow.runsRowWithoutVariant() else { return [] }
+        return (companion(p).map { [$0] } ?? []) + p.companions.filter { c in c.files.allSatisfy { carried($0.program) != nil } }
     }
 
     static var variants: URL { Engine.notproton.appendingPathComponent("variants") }
@@ -555,8 +572,8 @@ enum NotProtonPlugins {
         }
         // A row whose runner variant is all it brings (Audio at any output rate) does nothing
         // without it, so it is not offered where the variant cannot be.
-        if let c = p.companion, variantOnly(p), companion(p) == nil {
-            if let missing = c.files.first(where: { carried($0.program) == nil }) {
+        if variantOnly(p), companions(p).isEmpty {
+            if let missing = p.allCompanions.flatMap(\.files).first(where: { carried($0.program) == nil }) {
                 return "this build of MacGameFix carries no \(missing.program)"
             }
             return "the NotProton in Steam cannot lay its runner variant"
@@ -567,7 +584,7 @@ enum NotProtonPlugins {
     /// Whether a row's runner variant is all it brings: no library, no decoders, no patch and no
     /// environment line (Audio at any output rate).
     static func variantOnly(_ p: Plugin) -> Bool {
-        p.companion != nil && p.library == nil && p.codecs == nil
+        !p.allCompanions.isEmpty && p.library == nil && p.codecs == nil
             && !p.rest.contains { $0.hasPrefix("patch = ") || $0.hasPrefix("env = ") }
     }
 
@@ -675,7 +692,7 @@ enum NotProtonPlugins {
                   fm.contents(atPath: p.codecs!.lands(file).path) == carried
             else { return .behind }
         }
-        if let c = companion(p), !variantInPlace(c) { return .behind }
+        if companions(p).contains(where: { !variantInPlace($0) }) { return .behind }
         return .inPlace
     }
 
@@ -877,7 +894,7 @@ enum NotProtonPlugins {
             }
             if left.isEmpty { try? fm.removeItem(at: folder) }
         }
-        if let c = p.companion { said += removeVariant(c, name: p.name) }
+        for c in p.allCompanions { said += removeVariant(c, name: p.name) }
         said += RowsByGame.retired.flatMap(RowsByGame.undo)
         // Each game it was switched on for gets its launch options back as they were.
         said += RowsByGame.undo(p.id)
@@ -952,7 +969,7 @@ enum NotProtonPlugins {
                     said.append("\(p.name) row: taken out, \(why)")
                 }
                 // A variant that is all the row brings goes with it: nothing else asks for it.
-                if variantOnly(p), let c = p.companion { said += removeVariant(c, name: p.name) }
+                if variantOnly(p) { for c in p.allCompanions { said += removeVariant(c, name: p.name) } }
                 list.waiting[p.id] = true
                 continue
             }
@@ -979,7 +996,7 @@ enum NotProtonPlugins {
                 said.append("\(p.name) row: deleted from NotProton's plugins, left out until it is installed again")
                 // NotProton deletes the row's file alone, never a variant (Plugins.swift): the
                 // row's goes with it, or NotProton's variant picker would still offer it.
-                if let c = p.companion { said += removeVariant(c, name: p.name) }
+                for c in p.allCompanions { said += removeVariant(c, name: p.name) }
                 continue
             }
             if let library = p.library {
@@ -1017,8 +1034,11 @@ enum NotProtonPlugins {
                 }
             }
             // The variant before the row that names it; one NotProton cannot offer goes out.
-            if let c = companion(p) { said += keepVariant(c, name: p.name) }
-            else if let c = p.companion { said += removeVariant(c, name: p.name) }
+            let offered = companions(p)
+            for c in p.allCompanions {
+                if let o = offered.first(where: { $0.variant == c.variant }) { said += keepVariant(o, name: p.name) }
+                else { said += removeVariant(c, name: p.name) }
+            }
             if let line = NotProtonRow.keep(name: p.name, id: p.id, file: p.file, written: "written",
                                             text: { .success(text(p, grouped: $0)) }) {
                 said.append(line)

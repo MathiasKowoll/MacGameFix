@@ -13,7 +13,12 @@
     "27.0.0.41428-fex": {
       "rosetta": "passed",
       "fex": "passed",
-      "checked": "2026-12-18"
+      "checked": "2026-12-24"
+    },
+    "27.0.0.41531-fex": {
+      "rosetta": "passed",
+      "fex": "passed",
+      "checked": "2026-12-24"
     }
   }
 }

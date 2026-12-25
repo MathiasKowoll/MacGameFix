@@ -231,7 +231,7 @@ if [ -f "$(dirname "$PFX")/notproton-build" ] && [ -d "$HOME/Library/Application
   # notproton-build: the runner's build, then what it runs on ("... - Rosetta" or "... - FEX").
   fh5_build=""; fh5_side=""
   { IFS= read -r fh5_build || true; IFS= read -r fh5_side || true; } < <(np_prefix_build "$PFX" || true)
-  case "$fh5_build" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex)
+  case "$fh5_build" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex|27.0.0.41531|27.0.0.41531-fex)
     case "$fh5_side" in *Rosetta*)
       if [ -f "$NP_SUPPORT/plugin-host.dylib" ]; then
         [ "$fh5_runs" = 1 ] && [ "$fh5_patch" = 1 ] && ROWS_ON=1
@@ -599,7 +599,10 @@ folder_out() {
   user_reg_edit "$PFX" delete "$KEY" "$VALUE" || true
   if [ -n "$CLONE" ]; then
     local cw="$CLONE/lib/wine/x86_64-windows/apd12.dll" cu="$CLONE/lib/wine/x86_64-unix/apd12.so"
-    is_alias "$cw" && rm -f "$cw"
+    # From NotProton 1.3.3 a game's copy links every lib/wine folder but <arch>-unix to the
+    # runner's, so its x86_64-windows can be the runner's own: that file is left to drop_owner,
+    # which keeps it while another prefix owns it.
+    [ "$CLONE/lib/wine/x86_64-windows" -ef "$RUNNER/lib/wine/x86_64-windows" ] || { is_alias "$cw" && rm -f "$cw"; }
     [ -L "$cu" ] && [ "$(readlink "$cu")" = "../../$CLONE_BACKEND/wine/x86_64-unix/d3d12.so" ] && rm -f "$cu"
   fi
   drop_owner

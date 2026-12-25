@@ -4,13 +4,14 @@
     {
       "id": "NOTPROTON_UNREAL_VIDEO",
       "name": "Unreal video",
-      "version": "1.0.1",
-      "changes": "Also for CrossOver Preview 41428, where each of its patterns matches once.",
+      "version": "1.0.2",
+      "changes": "Also for CrossOver Preview 41531, where each of its patterns matches as on 41428.",
       "worksWith": {
         "crossover": [
           "26.3",
           "27.0.0.41303",
-          "27.0.0.41428"
+          "27.0.0.41428",
+          "27.0.0.41531"
         ]
       },
       "file": "40-unreal-video.conf",
@@ -84,8 +85,8 @@
     {
       "id": "NOTPROTON_MGF_CONTROLS",
       "name": "DualSense controllers",
-      "version": "1.0.3",
-      "changes": "A Bluetooth pad's input can reach the game 250 times a second, as on a cable, so a pad whose link is kept awake does not leave the game's controls lagging more and more (Game Feel, Bluetooth input rate).",
+      "version": "1.0.4",
+      "changes": "Also for CrossOver Preview 41531, whose runner passed the controls' checks on both sides.",
       "file": "mgf-controls.conf",
       "group": "MacGameFix / Controllers",
       "label": "DualSense controllers",
@@ -97,7 +98,8 @@
         "inject = 1",
         "tools = notproton-fex-rosetta*",
         "tools = notproton-fex-41303",
-        "tools = notproton-fex-41428"
+        "tools = notproton-fex-41428",
+        "tools = notproton-fex-41531"
       ],
       "companion": {
         "folder": "controls-fex",
@@ -108,7 +110,8 @@
         "variantLabel": "DualSense controllers on FEX",
         "builds": [
           "27.0.0.41303-fex",
-          "27.0.0.41428-fex"
+          "27.0.0.41428-fex",
+          "27.0.0.41531-fex"
         ]
       }
     },
@@ -135,11 +138,13 @@
     {
       "id": "NOTPROTON_MGF_PIPELINE_CACHE",
       "name": "Pipeline cache",
-      "version": "1.0.0",
+      "version": "1.0.1",
+      "changes": "Also for CrossOver Preview 41531, whose D3DMetal is 41428's.",
       "worksWith": {
         "crossover": [
           "27.0.0.41303",
-          "27.0.0.41428"
+          "27.0.0.41428",
+          "27.0.0.41531"
         ]
       },
       "file": "mgf-pipeline-cache.conf",
@@ -161,12 +166,13 @@
     {
       "id": "NOTPROTON_OPUS_VP9",
       "name": "Video codecs",
-      "version": "1.1.1",
-      "changes": "Also for CrossOver Preview 41428, whose GStreamer 1.28.4 still lacks these decoders.",
+      "version": "1.1.2",
+      "changes": "Also for CrossOver Preview 41531, whose GStreamer 1.28.4 still lacks these decoders.",
       "worksWith": {
         "crossover": [
           "27.0.0.41303",
-          "27.0.0.41428"
+          "27.0.0.41428",
+          "27.0.0.41531"
         ]
       },
       "file": "45-opus-vp9.conf",
@@ -194,10 +200,12 @@
     {
       "id": "NOTPROTON_MGF_AUDIO_RATE",
       "name": "Audio at any output rate",
-      "version": "1.0.0",
+      "version": "1.0.1",
+      "changes": "Also for CrossOver Preview 41531, with a winecoreaudio.so built for it.",
       "worksWith": {
         "crossover": [
-          "27.0.0.41428"
+          "27.0.0.41428",
+          "27.0.0.41531"
         ]
       },
       "file": "mgf-audio-rate.conf",
@@ -210,7 +218,10 @@
       "rest": [
         "tools = notproton-fex-rosetta-41428",
         "tools = notproton-fex-41428",
-        "tools = notproton-preview-41428"
+        "tools = notproton-preview-41428",
+        "tools = notproton-fex-rosetta-41531",
+        "tools = notproton-fex-41531",
+        "tools = notproton-preview-41531"
       ],
       "improves": [
         "2420110 The game's audio crackles when the Mac's output is not at 48 kHz.",
@@ -233,16 +244,38 @@
           "27.0.0.41428",
           "27.0.0.41428-fex"
         ]
-      }
+      },
+      "companions": [
+        {
+          "folder": "audio-rate-41531",
+          "lands": "x86_64-unix/winecoreaudio.so",
+          "program": "mgf-winecoreaudio-41531-x86_64.so",
+          "also": [
+            {
+              "lands": "aarch64-unix/winecoreaudio.so",
+              "program": "mgf-winecoreaudio-41531-aarch64.so"
+            }
+          ],
+          "slot": "Audio driver",
+          "variant": "mgf-audio-rate-41531",
+          "variantLabel": "Audio at any output rate",
+          "builds": [
+            "27.0.0.41531",
+            "27.0.0.41531-fex"
+          ]
+        }
+      ]
     },
     {
       "id": "NOTPROTON_MGF_UTAWARERUMONO",
       "name": "Utawarerumono",
-      "version": "1.0.0",
+      "version": "1.0.1",
+      "changes": "Also for CrossOver Preview 41531, where its pattern matches once.",
       "worksWith": {
         "crossover": [
           "27.0.0.41303",
-          "27.0.0.41428"
+          "27.0.0.41428",
+          "27.0.0.41531"
         ]
       },
       "file": "mgf-utawarerumono.conf",

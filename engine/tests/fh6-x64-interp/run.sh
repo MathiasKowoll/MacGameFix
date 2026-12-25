@@ -9,7 +9,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41428-fex/CrossOver}"
+RUNNER="${MGVF_CHECK_RUNNER:-$HOME/Library/Application Support/notproton/runners/crossover-27.0.0.41531-fex/CrossOver}"
 CC="${MGVF_MINGW_CC:-}"
 if [ -z "$CC" ]; then
   for c in "$HOME/.local/cxge/toolchains/llvm-mingw/bin/x86_64-w64-mingw32-clang" x86_64-w64-mingw32-clang x86_64-w64-mingw32-gcc; do
@@ -43,7 +43,7 @@ trap 'WINEPREFIX="$WORK/pfx" "$SERVER" -k 2>/dev/null || true; rm -rf "$WORK"' E
 
 # 2. End-to-end Phase 2C test through the real exception_chain.h hook patched into stock 41428 ntdll.dll.
 # CodeWeavers' own files: MacGameFix's backup of them where the Improvements tab replaced the app's, else the app's.
-STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/CrossOver Preview.app-27.0.0.41428}"
+STOCK="${MGVF_CHECK_STOCK:-$HOME/Library/Application Support/MacGameFix/engine-backup/CrossOver Preview.app-27.0.0.41531}"
 [ -n "${MGVF_CHECK_STOCK:-}" ] || [ -f "$STOCK/x86_64-windows/ntdll.dll" ] || STOCK="/Applications/CrossOver Preview.app/Contents/SharedSupport/CrossOver/lib/wine"
 if [ -f "$STOCK/x86_64-windows/ntdll.dll" ] && [ -f "$STOCK/x86_64-unix/ntdll.so" ]; then
   echo "==> Phase 2C end-to-end ntdll.dll hook check (off vs MGF env vs the default)"

@@ -160,7 +160,7 @@ BUILD=""; SIDE=""
 RUNNER="${MGVF_CX:-$HOME/Library/Application Support/notproton/runners/crossover-$BUILD/CrossOver}"
 RUNNER="${RUNNER%/}"
 right_runner() {
-  case "$BUILD" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex) ;; *) return 1 ;; esac
+  case "$BUILD" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex|27.0.0.41531|27.0.0.41531-fex) ;; *) return 1 ;; esac
   case "$SIDE" in *Rosetta*) return 0 ;; esac
   return 1
 }
@@ -208,7 +208,7 @@ MODULES="${MGVF_MODULES:-$HERE}"
 WINDOW="$STORE/window"
 WINDOW_DLLS="dwrite.dll directmanipulation.dll"
 VARIANT="$NP_SUPPORT/variants/mgf-f125-swofty.conf"
-# The two modules are the ones built for the game's runner's CrossOver (41303 or 41428), and the
+# The two modules are the ones built for the game's runner's CrossOver (41303, 41428 or 41531), and the
 # variant is for that build alone: a game moved to the other runner reads half until installed again.
 window_src() { printf '%s/engine-%s-x86_64-windows-%s' "$MODULES" "${BUILD%-fex}" "$1"; }
 window_conf() {
@@ -365,7 +365,7 @@ take_launcher() {  # <launcher folder>
 
 case "$MODE" in
 --status)
-  right_runner || blocked "Needs NotProton's runner for CrossOver Preview 41428 or 41303 on Rosetta; the game runs on the one for CrossOver ${BUILD%-fex}${SIDE:+ (${SIDE##* - })}. Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."
+  right_runner || blocked "Needs NotProton's runner for CrossOver Preview 41531, 41428 or 41303 on Rosetta; the game runs on the one for CrossOver ${BUILD%-fex}${SIDE:+ (${SIDE##* - })}. Choose the Rosetta 41428 runner for the game in NotProton, start the game once, then Scan again."
   echo "looking at $PFX, $STORE and Steam's launch options"
   have=0; of=9; why=""
   miss() { why="${why:+$why; }$1"; }
@@ -415,7 +415,7 @@ case "$MODE" in
   exit 0 ;;
 esac
 
-right_runner || refuse "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41428's or 41303's, on Rosetta."
+right_runner || refuse "the game runs on NotProton's runner for CrossOver $BUILD${SIDE:+ ($SIDE)}; this needs CrossOver Preview 41531's, 41428's or 41303's, on Rosetta."
 ACCOUNT="$(steam_account)" || refuse "cannot tell which account Steam is signed in with ($STEAM_LOGIN): open Steam, sign in, quit it, and install again."
 np_plugins_ready || refuse "NotProton's support folder ($NP_SUPPORT) is not there: open NotProton once, then install again."
 host_ok || refuse "NotProton's plugin host ($NP_SUPPORT/plugin-host.dylib) is not there, and the row that keeps the game's memory low needs it: $NP_HOST_NEEDED. Install such a NotProton, then install again."

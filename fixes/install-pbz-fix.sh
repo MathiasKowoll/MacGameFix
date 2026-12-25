@@ -317,7 +317,7 @@ if [ "$NOTPROTON" = 1 ]; then
     # notproton-build: the runner's build, then what it runs on ("... - Rosetta" or "... - FEX").
     { IFS= read -r pbz_build || true; IFS= read -r pbz_side || true; } < <(np_prefix_build "$PFX" || true)
   fi
-  case "$pbz_build" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex)
+  case "$pbz_build" in 27.0.0.41303|27.0.0.41303-fex|27.0.0.41428|27.0.0.41428-fex|27.0.0.41531|27.0.0.41531-fex)
     case "$pbz_side" in *Rosetta*)
       # Without the plugin host the row's library loads and arms nothing, and nothing else on this runner
       # shows the game the CPU: the rest of the fix goes in, and the status reads half and says why.
@@ -328,7 +328,7 @@ if [ "$NOTPROTON" = 1 ]; then
   esac
 fi
 if [ -n "$BOTTLE" ]; then RAW_WHY="only NotProton's Game fix row loads it, and a CrossOver bottle has no such row"
-elif [ "$ROWS_ON" = 0 ]; then RAW_WHY="only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303 or 41428 runner on Rosetta, with its plugin host"
+elif [ "$ROWS_ON" = 0 ]; then RAW_WHY="only NotProton's Game fix row loads it, and it goes in with the Engine fixes row: on NotProton's 41303, 41428 or 41531 runner on Rosetta, with its plugin host"
 elif ! np_knows_dll_rows; then RAW_WHY="the NotProton in Steam does not load a Windows DLL from a row: update NotProton"
 elif ! pbz_raw_free; then :
 else RAW_ON=1; fi

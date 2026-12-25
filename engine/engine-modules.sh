@@ -126,11 +126,13 @@ XINPUT_DLLS="xinput1_1.dll xinput1_2.dll xinput1_3.dll xinput1_4.dll xinput9_1_0
 # sides: what they carried comes from the same rows there (fixes/build-engine.sh and
 # fixes/check-controls-runners.sh passed on that runner, both sides), FH6's chain from its proxy
 # (exception_chain.h knows 41428's ntdll.dll), and F1 25's and RDR2's windows from their variants.
+# 41531's (NotProton 1.3.3, 2026-12-24) changes the same files of CodeWeavers' as 41428's, and the
+# same checks passed on it, so it leaves the same.
 LEAVE=""
-if [ -z "$APP" ]; then case "$BUILD" in 27.0.0.41303|27.0.0.41428|26.3.0.39832)
+if [ -z "$APP" ]; then case "$BUILD" in 27.0.0.41303|27.0.0.41428|27.0.0.41531|26.3.0.39832)
   LEAVE="x86_64-windows/ntdll.dll x86_64-unix/ntdll.so x86_64-windows/kernel32.dll x86_64-windows/kernelbase.dll x86_64-windows/user32.dll x86_64-unix/win32u.so x86_64-windows/dwrite.dll x86_64-windows/directmanipulation.dll"
   LEAVE="$LEAVE x86_64-unix/winebus.so x86_64-unix/winecoreaudio.so x86_64-windows/winebus.sys x86_64-windows/mmdevapi.dll x86_64-windows/hidclass.sys x86_64-windows/setupapi.dll x86_64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'x86_64-windows/%s ' "$x"; done)" ;; esac
-  case "$BUILD" in 27.0.0.41303|27.0.0.41428)
+  case "$BUILD" in 27.0.0.41303|27.0.0.41428|27.0.0.41531)
   LEAVE="$LEAVE aarch64-unix/ntdll.so aarch64-windows/kernel32.dll aarch64-windows/kernelbase.dll aarch64-windows/user32.dll aarch64-unix/win32u.so aarch64-windows/dwrite.dll aarch64-windows/directmanipulation.dll"
   LEAVE="$LEAVE aarch64-unix/winebus.so aarch64-unix/winecoreaudio.so aarch64-windows/winebus.sys aarch64-windows/mmdevapi.dll aarch64-windows/hidclass.sys aarch64-windows/setupapi.dll aarch64-windows/xaudio2_9.dll $(for x in $XINPUT_DLLS; do printf 'aarch64-windows/%s ' "$x"; done)" ;; esac; fi
 leaves() { case " $LEAVE " in *" $1 "*) return 0 ;; esac; return 1; }
