@@ -3,4 +3,4 @@
 # "notes"; the app shows them with the update and the agent in its notification.
 # Rewrite them with every change to the modules: what stays here is said again with
 # the next catalog. Lines that start with # are not carried.
-Sound in CrossOver Preview: Horizon Forbidden West crackled when the Mac's sound output did not run at 48 kHz, because CrossOver's audio driver gave its two audio streams different timings (issue 359). The driver now gives every stream on one output the same timing. It comes with DualSense controllers in the CrossOver Preview app (20261211, 27.0.0.41428). MacGameFix does not change a CrossOver app by itself: it goes in with Update on the app's row in Improvements. With NotProton it comes from the new Audio at any output rate plugin instead. The same fix was clean in Horizon Forbidden West on NotProton's runner with the speakers at 44,100 Hz; in the CrossOver Preview app no game was played with it yet.
+MacGameFix's Wine modules are built for CrossOver Preview 20261223 (27.0.0.41531, Wine 12.0-rc2), the CrossOver Preview MacGameFix now keeps up to date, and for NotProton's 41531 runner. The 41428 runner keeps the modules it has.

@@ -3,4 +3,5 @@
 # catalog.json as "notes"; the app shows them with the update and the agent in its
 # notification. Rewrite them with every change to the fixes: what stays here is said
 # again with the next catalog. Lines that start with # are not carried.
-A game whose Steam launch options are only arguments, such as --launcher-skip for The Witcher 3: its fix installs now, instead of stopping at that line. The arguments stay, and removing the fix gives the line back as it was.
+NotProton 1.3.3 brings a runner for CrossOver Preview 27.0.0.41531. The fixes for F1 25, EA SPORTS FC 27, Forza Horizon 5, Forza Horizon 6, Phantom Blade Zero and Red Dead Online now install on that runner, on Rosetta, as they did on 41428's. Before, MacGameFix said they could not be installed there.
+Forza Horizon 5 and 6 on NotProton 1.3.3: taking one game's fix out no longer removes a file the other game's fix still uses.
