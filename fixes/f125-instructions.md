@@ -10,7 +10,7 @@ It is a fix being tested, played on one Mac. If that is not acceptable to you, d
 
 - Download Swofty Launcher yourself, from [Swofty's site](https://f1.swofty.net): its Windows release, a .zip. It is not part of MacGameFix, and MacGameFix does not download it. You can leave it as it came, or unpacked if your browser unpacked it.
 - Start F1 25 once from Steam, so NotProton makes the game's prefix. The game's own launcher does not open on a Mac; close it and go on.
-- The game must be on NotProton's runner for CrossOver Preview 41303, on Rosetta. The fix loads a library through NotProton's plugin host, which NotProton has from 1.3.0: update NotProton if yours is older; without the plugin host the install stops.
+- The game must be on NotProton's runner for CrossOver Preview 41531, 41428 or 41303, on Rosetta. The fix loads a library through NotProton's plugin host, which NotProton has from 1.3.0: update NotProton if yours is older; without the plugin host the install stops.
 - Quit Steam before you install: it writes the launch options when it quits.
 
 The first install asks where your Swofty download is: choose the .zip, or, if your browser unpacked it, `swofty.exe` in its `bin` folder. MacGameFix copies it and keeps it; Swofty updates itself from then on, so installing again later asks nothing.
@@ -44,7 +44,7 @@ The fix adds no row of its own. It uses three of MacGameFix's rows, in the group
 
 Choose **The mod tool's window** to turn addons on or off, install mods, edit the game database or change the profile. Its own Play starts the game from there. Set the row back to **The game** to go straight into the game again.
 
-The window needs MacGameFix's fonts and window fixes for CrossOver Preview 41303 (engine patches 0039 and 0040). The fix installs them for F1 25 alone, as a NotProton runner variant; NotProton's shared runner keeps CodeWeavers' own. Without them it closes as it opens, and `f125-swofty-window.log` beside the play script says "failed to resolve font" or "initializing Direct Manipulation". Touchpad pinch and inertia do not work in it; the wheel and two-finger scrolling do.
+The window needs MacGameFix's fonts and window fixes for the runner's CrossOver Preview (engine patches 0039 and 0040). The fix installs them for F1 25 alone, as a NotProton runner variant; NotProton's shared runner keeps CodeWeavers' own. Without them it closes as it opens, and `f125-swofty-window.log` beside the play script says "failed to resolve font" or "initializing Direct Manipulation". Touchpad pinch and inertia do not work in it; the wheel and two-finger scrolling do.
 
 # Profiles
 
