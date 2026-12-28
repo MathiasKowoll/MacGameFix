@@ -19,6 +19,10 @@
     "digest": "b19c9714bc459cb2181aab90d1023a19f48b83a29833dd7cc714c7df8ae9a4c9",
     "version": "1.0.4"
   },
+  "NOTPROTON_MGF_MIDNIGHT_SUNS@any": {
+    "digest": "a01b7d69da2b6e1a1ab8c92150c104069b8ef81384166c83d078afd3c3c35dbd",
+    "version": "1.0.0"
+  },
   "NOTPROTON_MGF_PIPELINE_CACHE@any": {
     "digest": "b5f932e553d92a2e775d16f3eb9ed5784ff2f98f8512315f9af145d928557c64",
     "version": "1.0.1"

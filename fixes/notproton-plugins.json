@@ -328,6 +328,27 @@
         "1151440 The game stops at start with a SendMessage() error.",
         "1151450 The game stops at start with a SendMessage() error."
       ]
+    },
+    {
+      "id": "NOTPROTON_MGF_MIDNIGHT_SUNS",
+      "name": "Marvel's Midnight Suns",
+      "version": "1.0.0",
+      "file": "mgf-midnight-suns.conf",
+      "group": "MacGameFix / Game fixes",
+      "label": "Marvel's Midnight Suns",
+      "description": "The game closes right after it starts.",
+      "library": "mgf-linux-uname.dylib",
+      "fields": [
+        "apps"
+      ],
+      "rest": [
+        "on = 1",
+        "inject = 1",
+        "apps = 368260"
+      ],
+      "neededFor": [
+        "368260 The game closes right after it starts."
+      ]
     }
   ]
 }

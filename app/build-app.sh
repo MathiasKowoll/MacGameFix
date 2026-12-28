@@ -333,7 +333,7 @@ PAYLOAD+=("notproton-versions.json")
 # The NotProton plugins' libraries (NotProtonPlugins.swift), built and signed in fixes/ by
 # build-plugins.sh (the pipeline cache's by build-pbz-pipeline-cache.sh) and tools/sign-payload.sh:
 # part of the catalog, so a change to one needs no new app.
-PAYLOAD+=("d3dmetal-freeze.dylib" "d3dmetal-notifier.dylib" "tcp-noopt.dylib" "mgf-shaders.dylib" "mgf-controls.dylib"
+PAYLOAD+=("d3dmetal-freeze.dylib" "d3dmetal-notifier.dylib" "tcp-noopt.dylib" "mgf-shaders.dylib" "mgf-linux-uname.dylib" "mgf-controls.dylib"
   "notproton-rosetta-pipeline-cache.dylib")
 # The winedevice.exe the DualSense controllers plugin brings to a game on the FEX tool, as a runner
 # variant (fixes/controls/fex, build-controls.sh): a Windows program, so nothing signs it.

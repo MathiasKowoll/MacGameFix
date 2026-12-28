@@ -1,6 +1,6 @@
 {
   "about": "The games that run because of an improvement: one of the Wine modules MacGameFix installs into a CrossOver app or a NotProton runner, or one of its NotProton plugins, not a fix in the game's folder or prefix. A game is added after it was played, by us or by someone who reported it, never from what it should do. A report from someone else stays 'reported' until we play it, and a game we tried that does not run yet is 'in-progress'. A game that also needs a fix of its own names it in 'fix' (docs/fixes/games/<fix>.json).",
-  "updated": "2026-12-16",
+  "updated": "2026-12-28",
   "improvements": {
     "rosetta-copy-protection": {
       "name": "Copy protection under Rosetta",
@@ -293,6 +293,36 @@
           "crossover": "Preview 27.0.0.41428 and 26.3",
           "runner": "NotProton, Intel side",
           "notes": "Reported launching from Steam and reaching gameplay with the fix, on Apple Silicon. The Mac and macOS were not named."
+        }
+      ]
+    },
+    {
+      "name": "Marvel's Midnight Suns",
+      "steamAppId": "368260",
+      "improvement": "notproton-plugins",
+      "fix": null,
+      "status": "played",
+      "description": "On the Intel side it starts with NotProton's Marvel's Midnight Suns and Engine fixes rows on; on the ARM64 side with its own row and CX_X86_EMULATOR=crossarch. Without its own row the game closed seconds after it started (\"rosetta error: unsupported privilege level\"): it makes Linux's uname system call, which Wine on a Mac does not answer, and the row's library answers it with macOS's. With that row alone it stayed on its loading screen after \"nested exception on signal stack\". NotProton's creator wrote the row and the library.",
+      "tests": [
+        {
+          "date": "2026-12-28",
+          "status": "played",
+          "by": "MacGameFix",
+          "mac": "M4 Max",
+          "macos": "27.3",
+          "crossover": "Preview 27.0.0.41531",
+          "runner": "NotProton, Intel side",
+          "notes": "One start with each set of rows: neither (closed at start), its own row alone (loading screen for many minutes), both (reached the game). Engine fixes armed rosetta-cpu and once-reentry; direct-syscall was not armed. The first start compiles shaders for some minutes."
+        },
+        {
+          "date": "2026-12-28",
+          "status": "played",
+          "by": "MacGameFix",
+          "mac": "M4 Max",
+          "macos": "27.3",
+          "crossover": "Preview 27.0.0.41531",
+          "runner": "NotProton, ARM64 side",
+          "notes": "CX_X86_EMULATOR=crossarch in the launch options, its own row on. Reached the game; Engine fixes was loaded but armed nothing there. One start."
         }
       ]
     }
