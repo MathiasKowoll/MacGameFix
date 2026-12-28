@@ -32,6 +32,8 @@
 #
 # MGVF-SCOPE: folder
 # MGVF-GAME: Persona 5 Strikers | game.exe | 
+# MGVF-BESIDE: amd_ags_x64.dll, amd_ags_x64_real.dll
+# MGVF-APPID: 1382330
 # MGVF-WHY: Cutscene runs with sound and no picture. Its video is VC-1 with WMA Pro audio, which the fix decodes itself where the engine cannot. Runs on DXMT only.
 # MGVF-WAYS: folder plugin
 
@@ -93,6 +95,11 @@ gfr_main "$0" "$MODE" "${3:-}" "$GAME"
 
 case "$MODE" in
 --status)
+  [ -f "$LIVE" ] || [ -f "$REAL" ] || {
+    echo "error: no amd_ags_x64.dll in $GAME" >&2
+    echo "       This build of the game has no carrier for the bridge to ride on." >&2
+    exit 1
+  }
   # Without its reader the bridge still works where the codec is staged, and
   # nowhere else -- an install from before the reader existed. Broken, so the
   # app offers the repair, which is an install.
@@ -121,6 +128,11 @@ case "$MODE" in
 esac
 
 [ -f "$READER" ] || { echo "error: no reader at $READER" >&2; exit 1; }
+[ -f "$LIVE" ] || [ -f "$REAL" ] || {
+  echo "error: no amd_ags_x64.dll in $GAME" >&2
+  echo "       This build of the game has no carrier for the bridge to ride on." >&2
+  exit 1
+}
 
 # Installed already: bring both files up to date. A bridge from before the
 # reader existed would otherwise stay as it was, without the reader, while

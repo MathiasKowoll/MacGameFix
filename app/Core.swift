@@ -219,6 +219,17 @@ struct Game: Decodable, Identifiable, Hashable {
     /// Other executables the title runs as (Mortal Kombat 11's DirectX 11 one);
     /// absent from catalogs older than the field.
     let alsoRuns: [String]?
+    /// Files that must sit beside a generic executable name for this folder to
+    /// count as this game: any one present matches (an installer's MGVF-BESIDE
+    /// line, e.g. Persona 5 Strikers's amd_ags_x64.dll or its saved
+    /// amd_ags_x64_real.dll, so RPG Maker titles shipping Game.exe do not match).
+    /// Absent from catalogs older than the field.
+    var beside: [String]? = nil
+    /// Steam AppIDs this title is known under (an installer's MGVF-APPID line).
+    /// Checked only when the folder belongs to a Steam library with an
+    /// appmanifest, so non-Steam and manually added copies still match by
+    /// executable and `beside`. Absent from catalogs older than the field.
+    var steamAppIds: [String]? = nil
     /// The logs the fix's DLL writes beside itself while the game runs, by name
     /// (an installer's MGVF-LOG line); absent from catalogs older than the field.
     let logs: [String]?
@@ -359,21 +370,40 @@ struct Game: Decodable, Identifiable, Hashable {
     /// Is this folder this game? Identity is the shipping executable, looked for
     /// where these titles keep it: the folder itself, the carrier's folder (The
     /// Witcher 3 keeps both in bin/x64_dx12), and Unreal's
-    /// <Project>/Binaries/Win64.
+    /// <Project>/Binaries/Win64. Titles with a generic executable name (such as
+    /// Persona 5 Strikers's game.exe) may also require a companion file (`beside`)
+    /// and, when an appmanifest is present, a matching Steam AppID (`steamAppIds`).
     func isRooted(at folder: URL) -> Bool {
         let fm = FileManager.default
-        if fm.fileExists(atPath: folder.appendingPathComponent(exe).path) { return true }
-        if !carrierDir.isEmpty,
-           fm.fileExists(atPath: folder.appendingPathComponent(carrierDir).appendingPathComponent(exe).path) {
-            return true
-        }
-        let subs = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        for sub in subs where sub.lastPathComponent != "Engine" {
-            if fm.fileExists(atPath: sub.appendingPathComponent("Binaries/Win64").appendingPathComponent(exe).path) {
-                return true
+        var foundExe = false
+        if fm.fileExists(atPath: folder.appendingPathComponent(exe).path) {
+            foundExe = true
+        } else if !carrierDir.isEmpty,
+                  fm.fileExists(atPath: folder.appendingPathComponent(carrierDir).appendingPathComponent(exe).path) {
+            foundExe = true
+        } else {
+            let subs = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            for sub in subs where sub.lastPathComponent != "Engine" {
+                if fm.fileExists(atPath: sub.appendingPathComponent("Binaries/Win64").appendingPathComponent(exe).path) {
+                    foundExe = true
+                    break
+                }
             }
         }
-        return false
+        guard foundExe else { return false }
+        if let beside, !beside.isEmpty {
+            let base = carrierDir.isEmpty ? folder : folder.appendingPathComponent(carrierDir)
+            let hasCompanion = beside.contains { name in
+                fm.fileExists(atPath: folder.appendingPathComponent(name).path)
+                    || (!carrierDir.isEmpty && fm.fileExists(atPath: base.appendingPathComponent(name).path))
+            }
+            guard hasCompanion else { return false }
+        }
+        if let steamAppIds, !steamAppIds.isEmpty,
+           let steam = SteamApp.of(folder: folder), !steam.appid.isEmpty {
+            guard steamAppIds.contains(steam.appid) else { return false }
+        }
+        return true
     }
 
     /// Whose work the fix is, and for one being tested, that nobody has validated it
