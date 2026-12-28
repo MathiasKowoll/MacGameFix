@@ -4,7 +4,7 @@
 
 The games played for vibration with a DualSense or DualSense Edge on a Mac. A game is added after a session, from what was felt and what the Wine modules logged, never from what it should do. Each test names its controller and its connection.
 
-Played with MacGameFix's Wine modules in a NotProton runner (CrossOver Preview 27), Steam Input off for the game, unless a result says otherwise. Updated 2026-11-18.
+Played with MacGameFix's Wine modules in a NotProton runner (CrossOver Preview 27), Steam Input off for the game, unless a result says otherwise. Updated 2026-12-28.
 
 **How a game vibrates** decides what Game Feel needs to give it:
 
@@ -35,7 +35,7 @@ plays its haptics as audio on the pad's output, whatever its library.
 | [Onimusha: Way of the Sword](#2638890) | XInput | XInput | Not played yet | DualSense Edge: Works (2026-10-20) |
 | [God of War](#1593500) | Motors | Sony libScePad | DualSense Edge shown as a DualSense: Works (2026-10-16, connection not recorded) | DualSense Edge shown as a DualSense: Works (2026-10-16, connection not recorded) |
 | [Resonance: A Plague Tale Legacy](#2713000) | Haptics | Raw HID | Not played yet | DualSense Edge: Works (2026-10-21) |
-| [Resident Evil Requiem](#3764200) | Motors | Sony libScePad | Not played yet | DualSense Edge: Works (2026-10-21) |
+| [Resident Evil Requiem](#3764200) | Motors | Sony libScePad | DualSense: Does not vibrate (2026-12-19) | DualSense Edge: Works (2026-10-21); DualSense: Works (2026-12-19) |
 | [PRAGMATA](#3357650) | Motors | Sony libScePad | Not played yet | DualSense Edge: Works (2026-10-21) |
 | [Crysis Remastered](#1715130) | XInput | XInput | Not played yet | DualSense Edge: Works (2026-10-21) |
 | [Crysis 2 Remastered](#2096600) | XInput | XInput | Not played yet | DualSense Edge: Works (2026-10-21); DualSense Edge shown as a DualShock 4: Does not vibrate (2026-10-22); DualSense Edge shown as a DualShock 4: Does not vibrate (2026-10-22) |
@@ -316,18 +316,21 @@ Over Bluetooth it vibrates with Bluetooth as a cable turned off for the game: it
 - **Library:** Sony libScePad
 - **Technology:** Capcom's RE Engine, with Sony's pad library linked in, over raw HID. It chooses between its own audio vibration device, when it believes the pad's audio output exists, and the motors, and it tells Bluetooth from a cable.
 - **Features:** Motors, Adaptive triggers
-- **Settings:** Game Feel: Bluetooth as a cable off for this game.
+- **Settings:** Suggested: Bluetooth as a cable off for this game.
 - **Steam app:** 3764200
 
 Tested:
 
 - DualSense Edge, Bluetooth: Works (2026-10-21). Bluetooth as a cable off for the game.
+- DualSense, Bluetooth: Works (2026-12-19). Bluetooth as a cable off for the game; no vibration with it on. Reported in issue 418.
+- DualSense, Cable: Does not vibrate (2026-12-19). Trigger effects only. Reported in issue 418.
 
 What was measured:
 
 - With Bluetooth as a cable on (the default), the modules logged trigger effects and motor values always at 0, and no haptics output opened (2026-10-21).
 - It vibrated the same way on NotProton's direct mode, without an audio output (2026-10-16).
-- Not played on a cable with the modules yet.
+- A standard DualSense did the same in three sessions on a cable and one over Bluetooth shown as a cable: trigger effects and the motor power claimed at 0x00, no motor and no haptics output opened (2026-12-19, issue 418).
+- On a cable it did not vibrate without the modules either (2026-12-19, issue 418).
 
 <a id="3357650"></a>
 ## PRAGMATA
@@ -338,7 +341,7 @@ Over Bluetooth it vibrates with Bluetooth as a cable turned off for the game, as
 - **Library:** Sony libScePad
 - **Technology:** Capcom's RE Engine, with Sony's pad library linked in, over raw HID, the same as Resident Evil Requiem.
 - **Features:** Motors, Adaptive triggers
-- **Settings:** Game Feel: Bluetooth as a cable off for this game.
+- **Settings:** Suggested: Bluetooth as a cable off for this game.
 - **Steam app:** 3357650
 
 Tested:
