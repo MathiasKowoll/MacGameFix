@@ -1,6 +1,6 @@
 {
   "about": "The games played for vibration with a DualSense or DualSense Edge on a Mac. A game is added after a session, from what was felt and what the Wine modules logged, never from what it should do. Each test names its controller and its connection. docs/vibration.md is made from this file by tools/vibration-md.py.",
-  "updated": "2026-11-18",
+  "updated": "2026-12-28",
   "stack": "MacGameFix's Wine modules in a NotProton runner (CrossOver Preview 27), Steam Input off for the game, unless a result says otherwise.",
   "results": {
     "works": "Works",
@@ -443,11 +443,12 @@
         "Adaptive triggers"
       ],
       "description": "Over Bluetooth it vibrates with Bluetooth as a cable turned off for the game: it then sees a Bluetooth pad with no audio output and vibrates it itself. With the pad shown as wired it sets the trigger effects, never opens the pad's audio output and leaves the motors at zero.",
-      "settings": "Game Feel: Bluetooth as a cable off for this game.",
+      "settings": "Suggested: Bluetooth as a cable off for this game.",
       "details": [
         "With Bluetooth as a cable on (the default), the modules logged trigger effects and motor values always at 0, and no haptics output opened (2026-10-21).",
         "It vibrated the same way on NotProton's direct mode, without an audio output (2026-10-16).",
-        "Not played on a cable with the modules yet."
+        "A standard DualSense did the same in three sessions on a cable and one over Bluetooth shown as a cable: trigger effects and the motor power claimed at 0x00, no motor and no haptics output opened (2026-12-19, issue 418).",
+        "On a cable it did not vibrate without the modules either (2026-12-19, issue 418)."
       ],
       "tests": [
         {
@@ -456,6 +457,20 @@
           "result": "works",
           "date": "2026-10-21",
           "notes": "Bluetooth as a cable off for the game."
+        },
+        {
+          "controller": "DualSense",
+          "connection": "bluetooth",
+          "result": "works",
+          "date": "2026-12-19",
+          "notes": "Bluetooth as a cable off for the game; no vibration with it on. Reported in issue 418."
+        },
+        {
+          "controller": "DualSense",
+          "connection": "cable",
+          "result": "no-vibration",
+          "date": "2026-12-19",
+          "notes": "Trigger effects only. Reported in issue 418."
         }
       ]
     },
@@ -471,7 +486,7 @@
         "Adaptive triggers"
       ],
       "description": "Over Bluetooth it vibrates with Bluetooth as a cable turned off for the game, as Resident Evil Requiem does.",
-      "settings": "Game Feel: Bluetooth as a cable off for this game.",
+      "settings": "Suggested: Bluetooth as a cable off for this game.",
       "details": [
         "On NotProton's older bridge, with the pad's audio output visible, it set trigger effects and did not vibrate, and on a cable it did not vibrate either (2026-10-16).",
         "Not played on a cable with the modules yet."

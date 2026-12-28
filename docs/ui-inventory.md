@@ -595,7 +595,7 @@ Below the rows:
   - **"Make a Report…"**. Tooltip: "Saves this game's report and opens a new issue on GitHub to attach it to."
   - Three captions (2016-2025): "To report a problem: turn on Diagnose, play the moment that goes wrong, close the game, then make a report and attach it to the issue that opens. …", "If these settings feel right, share them the same way: shared settings that a report backs become this game's suggested ones for everyone." and "If it vibrates, say so the same way, once for each controller and connection you played: a game's report that it vibrates adds it to the list of games played for vibration."
   - Info lines:
-    - "Suggested: <summary>. <measured note>" when a preset exists. Presets exist for God of War 1593500, F1 23 2108330, Nioh 3 3681010 and Marvel's Spider-Man 2 2651280 (pad-presets.json).
+    - "Suggested: <summary>. <measured note>" when a preset exists. Presets exist for God of War 1593500, F1 23 2108330, Nioh 3 3681010, Phantom Blade Zero 4115450, Resident Evil Requiem 3764200, PRAGMATA 3357650 and Marvel's Spider-Man 2 2651280 (pad-presets.json).
     - One of: "The Steam store lists it as supporting the DualSense.", "The Steam store does not list it as supporting the DualSense, so it gets the pad as an XInput controller.", or "Not asked of the Steam store yet."
     - "Seen: …." when something was seen.
     - "Steam app <id>".

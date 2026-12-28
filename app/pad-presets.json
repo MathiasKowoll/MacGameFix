@@ -21,6 +21,16 @@
       "options": { "xinput": "off", "edgeHapticsGainCable": 1, "edgeHapticsGainBluetooth": 1 },
       "measured": "2026-11-01, MacGameFix's modules on CrossOver Preview 41073's NotProton runner, Intel side, a DualSense and a DualSense Edge over Bluetooth shown as a cable: the game drives the pad itself through its own SDL 3 (HIDAPI), reads features 0x09, 0x20 and 0x05, sets trigger effects, claims the motor power at 0x00 for both pads, asks for the old rumble emulation (given the improved one), and plays its haptics on the pad's audio output. A standard DualSense at 1× already reached full scale (sent 127 of 127), so the Edge stays at 1× too. It never wrote to XInput in any session, so XInput is off and the pad is one HID device; controls and prompts with XInput off not yet played."
     },
+    "3764200": {
+      "title": "Resident Evil Requiem",
+      "options": { "bluetoothAsCable": false },
+      "measured": "2026-10-21, MacGameFix's modules, an Edge over Bluetooth: shown as a cable the game set trigger effects, left the motors at zero and never opened the pad's audio output; left as a Bluetooth pad it vibrated. 2026-12-19, issue 418, a standard DualSense: the same over Bluetooth, and no vibration on a real cable."
+    },
+    "3357650": {
+      "title": "PRAGMATA",
+      "options": { "bluetoothAsCable": false },
+      "measured": "2026-10-21, MacGameFix's modules, an Edge over Bluetooth left as a Bluetooth pad: it vibrated. It is on the same engine as Resident Evil Requiem. 2026-10-16, on NotProton's older bridge, with the pad's audio output visible: trigger effects and no vibration, on a cable too."
+    },
     "2651280": {
       "title": "Marvel's Spider-Man 2",
       "options": { "fullMotorPower": true, "edgeHapticsGainCable": 2, "edgeHapticsGainBluetooth": 2 },
