@@ -103,6 +103,11 @@ Whose work each part of MacGameFix stands on, in detail. The short list is in th
   found why the three Utawarerumono games stop at start on CrossOver 25 and
   later (Wine's IME answers 1 where they need 0), and made the NotProton row
   that patches it, with which all three started.
+- **[Deceased-prince](https://github.com/Deceased-prince)** ([issue 358](https://github.com/MathiasKowoll/MacGameFix/issues/358))
+  and **[Kokonico](https://github.com/Kokonico)** ([issue 446](https://github.com/MathiasKowoll/MacGameFix/issues/446))
+  reported the looping videos that freeze, and Kokonico was the first to play
+  with the row that keeps them going. **[2eru](https://github.com/2eru/crossover-winegstreamer-loopfix)**
+  had found the same fault in the AAC decoder on CrossOver 26.3.
 - **[tlzxsun](https://github.com/tlzxsun)** ([PR 392](https://github.com/MathiasKowoll/MacGameFix/pull/392))
   found Phantom Blade Zero's precompile stalling on CrossOver Preview 41428 with the
   pipeline cache's Metal 4 half, and made its classic-only mode, the installer's
