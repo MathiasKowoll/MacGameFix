@@ -91,9 +91,12 @@ find_runner() {
     printf '%s\n' "${MGVF_CX%/}"
     return 0
   fi
-  local build candidate
+  local build="" candidate
   # The runner Steam's tool for the game names, else the one notproton-build says (np-prefix-build.sh).
-  if build="$(np_prefix_build "$PFX" | /usr/bin/head -1)" && [ -n "$build" ]; then
+  # Both lines are read: piped into head -1, its second line can meet a closed pipe, and under
+  # pipefail the runner then counted as not found, by timing.
+  { IFS= read -r build || true; IFS= read -r _ || true; } < <(np_prefix_build "$PFX" || true)
+  if [ -n "$build" ]; then
     candidate="$HOME/Library/Application Support/notproton/runners/crossover-$build/CrossOver"
     [ -x "$candidate/bin/wine" ] || return 1
     printf '%s\n' "$candidate"

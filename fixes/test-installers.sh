@@ -2409,6 +2409,19 @@ rm -f "$nb/lib/steamapps/compatdata/42/notproton-build"
 [ -z "$(npb "$nb/lib/steamapps/compatdata/42/pfx")" ] \
   && say ok "neither a tool with its runner nor notproton-build: np_prefix_build says nothing" \
   || say FAIL "np_prefix_build made a runner up: $(npb "$nb/lib/steamapps/compatdata/42/pfx")"
+# The Forza installers' own lookup, with the runner's two lines written apart: piped into head -1,
+# the second met a closed pipe, and the runner counted as not found (21 of 6000 tries, 2026-12-25).
+nbrun="$nbh/Library/Application Support/notproton/runners/crossover-27.0.0.41428-fex/CrossOver"
+nbslow() { # nbslow <installer>: what its find_runner prints
+  /usr/bin/sed -n '/^find_runner() {/,/^}/p' "$FIX/$1" > "$nb/lookup.sh"
+  HOME="$nbh" /bin/bash -c 'set -euo pipefail; unset MGVF_CX; PFX=/nonexistent
+    np_prefix_build() { printf "27.0.0.41428-fex\n"; sleep 0.3; printf "a tool - Rosetta\n"; }
+    . "$1"; find_runner' nbslow "$nb/lookup.sh" 2>/dev/null
+}
+for n in install-fh5-fix.sh install-fh5-netfix.sh install-fh6-fix.sh; do
+  [ "$(nbslow "$n")" = "$nbrun" ] && say ok "$n: finds the runner when its two lines come apart" \
+    || say FAIL "$n: the runner whose two lines come apart was not found"
+done
 
 for n in install-fh6-fix.sh fh6-runtime.sh fh6-launch-options.pl bottles.sh np-prefix-build.sh np-runner-copies.sh pe.pl d3d12-fh6.dll fh5-THIRD-PARTY-LICENCES.md notproton-rosetta-trap-boost.dylib fh6-signin.sh advapi32-fh6-26.3.0.39832.dll advapi32-fh6-27.0.0.41073.dll advapi32-fh6-27.0.0.41303.dll advapi32-fh6-27.0.0.41428.dll notproton-plugins.sh np-plugin-fh6.conf np-plugin-shared.conf mgf-engine.dylib steam-launch-options.pl game-fix-row.sh np-plugin-game-fix.conf mgf-game-fixes.dll fh6-plugin.dll; do cp "$FIX/$n" "$f6fix/$n"; done
 # The prefix's own advapi32.dll stands for 41073's: that build's hash is the fake's. The
