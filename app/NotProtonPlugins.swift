@@ -7,7 +7,7 @@
 //   55-d3dmetal-notifier.conf  D3DMetal video crash fix  d3dmetal-notifier.dylib
 //   60-red-dead-online.conf    Red Dead Online           tcp-noopt.dylib, RDR2 and RDO only
 //
-// and seven of MacGameFix's own, kept the same way:
+// and eight of MacGameFix's own, kept the same way:
 //
 //   mgf-controls.conf          DualSense controllers     mgf-controls.dylib (fixes/controls)
 //   mgf-shaders.conf           Shader cache              mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
@@ -16,6 +16,7 @@
 //   mgf-audio-rate.conf        Audio at any output rate  a runner variant: winecoreaudio.so with engine patch 0045
 //   mgf-aac-loop.conf          Videos that repeat        patches winegstreamer.dll in memory
 //   mgf-utawarerumono.conf     Utawarerumono             patches the i386 imm32.dll in memory, three games only
+//   mgf-midnight-suns.conf     Marvel's Midnight Suns    mgf-linux-uname.dylib (notproton-plugins/mgf-linux-uname.c), that game only
 //
 // A CATALOG OF THEIR OWN. What each row says is data, fixes/notproton-plugins.json, and it
 // travels with every file a row brings in the plugins catalog (CatalogKind.plugins: plugins.zip,

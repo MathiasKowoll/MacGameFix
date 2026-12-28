@@ -76,6 +76,8 @@ Whose work each part of MacGameFix stands on, in detail. The short list is in th
   Town to City, which keeps the adapter-node guard alone.
   They ported four of MacGameFix's fixes to NotProton plugins, which MacGameFix
   carries as they wrote them (`app/notproton-plugins/`).
+  They found that Marvel's Midnight Suns makes Linux's `uname` system call at
+  start and wrote the row and library that answer it (`mgf-linux-uname.c`).
 - **[NightSightProductions](https://github.com/NightSightProductions)**
   (MIT): the Recomp-Framework behind the native ports, and the ports of DOOM
   (2016), DOOM Eternal and four Wolfenstein games whose installers the Recomp

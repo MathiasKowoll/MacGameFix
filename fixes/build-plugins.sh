@@ -4,6 +4,7 @@
 #
 #   d3dmetal-freeze.dylib, d3dmetal-notifier.dylib, tcp-noopt.dylib   app/notproton-plugins/plugins/
 #   mgf-shaders.dylib                                                 app/notproton-plugins/mgf-shaders.c
+#   mgf-linux-uname.dylib                                             app/notproton-plugins/mgf-linux-uname.c
 #   mgf-controls.dylib                                                fixes/controls/ (build-controls.sh)
 #   mgf-winedevice-fex.exe                                            fixes/controls/fex/ (build-controls.sh, with llvm-mingw)
 #
@@ -34,10 +35,11 @@ for p in d3dmetal-freeze d3dmetal-notifier tcp-noopt; do
 done
 /usr/bin/clang "${FLAGS[@]}" -framework CoreFoundation -install_name "@rpath/mgf-shaders.dylib" \
   -o "$OUT/mgf-shaders.dylib" "$SRC/mgf-shaders.c"
-for p in d3dmetal-freeze d3dmetal-notifier tcp-noopt mgf-shaders; do
+/usr/bin/clang "${FLAGS[@]}" -install_name "@rpath/mgf-linux-uname.dylib" -o "$OUT/mgf-linux-uname.dylib" "$SRC/mgf-linux-uname.c"
+for p in d3dmetal-freeze d3dmetal-notifier tcp-noopt mgf-shaders mgf-linux-uname; do
   /usr/bin/codesign -f -s - "$OUT/$p.dylib" 2>/dev/null
 done
 /bin/bash "$HERE/build-controls.sh" "$OUT" >/dev/null
-for p in d3dmetal-freeze d3dmetal-notifier tcp-noopt mgf-shaders mgf-controls; do
+for p in d3dmetal-freeze d3dmetal-notifier tcp-noopt mgf-shaders mgf-linux-uname mgf-controls; do
   echo "built: $OUT/$p.dylib $(/usr/bin/shasum -a 256 "$OUT/$p.dylib" | cut -c1-8)"
 done

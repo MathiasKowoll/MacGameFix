@@ -702,7 +702,8 @@ nrun notproton-a " group improves needed_for"
   && /usr/bin/grep -qx 'needed_for = 4315530 The game closes a few seconds after it starts.' "$nshared" \
   && /usr/bin/grep -qx 'needed_for = 4084710 The game does not start.' "$nshared" \
   && /usr/bin/grep -qx 'needed_for = 429660 The game closes right after it starts.' "$nshared" \
-  && [ "$(/usr/bin/grep -c '^needed_for = ' "$nshared")" = 8 ] && [ "$(/usr/bin/grep -c '^improves = ' "$nshared")" = 1 ] \
+  && /usr/bin/grep -qx 'needed_for = 368260 The game stays on its loading screen.' "$nshared" \
+  && [ "$(/usr/bin/grep -c '^needed_for = ' "$nshared")" = 9 ] && [ "$(/usr/bin/grep -c '^improves = ' "$nshared")" = 1 ] \
   && /usr/bin/grep -qx 'improves = 2483190 Online sessions do not connect, and an idle timer thread keeps a processor busy.' "$nshared" \
   && [ "$(/usr/bin/grep -vE '^(needed_for|improves) = ' "$nshared")" = "$nshared0" ] \
   && say ok "pbz in NotProton: a NotProton that reads the fields gets the games each row is for, Engine fixes for every game it has a fix for, and nothing else changes" \

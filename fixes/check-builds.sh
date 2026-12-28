@@ -566,7 +566,7 @@ plug_code() {
 PLUG="$TMP/plugins"
 if /bin/bash "$HERE/build-plugins.sh" "$PLUG" > /dev/null 2> "$TMP/plugins.err"; then
   plug_same=0
-  for p in d3dmetal-freeze d3dmetal-notifier tcp-noopt mgf-shaders mgf-controls; do
+  for p in d3dmetal-freeze d3dmetal-notifier tcp-noopt mgf-shaders mgf-linux-uname mgf-controls; do
     if [ ! -f "$HERE/$p.dylib" ]; then
       echo "  plugins: fixes/$p.dylib is missing; fixes/build-plugins.sh builds it and tools/sign-payload.sh signs it"
       plug_drift=1

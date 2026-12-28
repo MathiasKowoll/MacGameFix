@@ -540,6 +540,20 @@ One patches Wine for three games alone:
   one only where it reads a patch's architecture (1.3.0 and later). Where
   either is missing, the row is not offered.
 
+One answers a system call for one game:
+
+- **Marvel's Midnight Suns** (`mgf-midnight-suns.conf`, `mgf-linux-uname.dylib`,
+  on that game's page only): the game makes Linux's `uname` system call at
+  start, from code it writes itself. CrossOver's Intel side answers it for
+  Borderlands 4 and PGA TOUR 2K25 alone, and its ARM64 side for no game. The
+  library answers it on both. `engine/tests/linux-uname/run.sh` checks it. The
+  game also needs the Engine fixes row: with this row alone it stayed on its
+  loading screen, with both it reached the game (Intel side, CrossOver Preview
+  41531, 2026-12-28). On the ARM64 tool the game needs
+  `CX_X86_EMULATOR=crossarch`: with FEX it stops before its window opens
+  (CrossOver Preview 41531, 2026-12-24). NotProton's creator wrote the row and
+  the library.
+
 And one is for every game:
 
 - **Engine fixes** (`mgf-shared.conf`, `mgf-engine.dylib`, the Rosetta tools):
