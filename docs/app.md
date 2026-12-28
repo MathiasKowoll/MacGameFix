@@ -467,7 +467,8 @@ install by itself). Say how one went with **It Works…** or
 **Report**. Once it has been played, it loses the mark and is listed for everyone.
 
 The switch is off by default, so a fix nobody has validated reaches only someone
-who turned it on. In the repository, an installer marks it with
+who turned it on. While it is off, the Report tab and a game's report still say
+that the game has a fix being tested, and where the switch is. In the repository, an installer marks it with
 `# MGVF-TESTING: <who is testing it>`, and `build-app.sh` puts its game into
 `games.json`'s `testing` table, which apps before 1.6.0 never read. Its
 `# MGVF-CREDIT: <name> | <url>` lines name whose work it is, in the app and in

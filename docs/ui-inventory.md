@@ -384,7 +384,7 @@ Below the rows:
 - Table (1260-1274). A single click opens the Report sheet (1275-1277).
   - **"Game"**: cover and name.
   - **"Runs in"**: the prefix and bottle names, or "—".
-  - **"MacGameFix"**: "Has a fix" or "—".
+  - **"MacGameFix"**: "Has a fix", "Has a fix being tested" for one Games does not list while its switch is off, or "—".
 - Footer: the same count texts as Game Feel, plus the "Show" picker (15/25/50/100, no tooltip, saved under `reportPerPage`), chevrons and "Page x of y" (1278-1292).
 - The list is every Steam appmanifest whose install folder exists, except app 228980 (Probe.swift:23-43).
 
@@ -500,7 +500,7 @@ Below the rows:
 **D. Report sheet.** Opened by clicking a game in the Report tab (`ReportSheet`, 1306-1406).
 - **Header**: a large cover and the name, then:
   - "Steam app <id>. Runs in: <places>." or "Steam app <id>. No prefix or bottle found beside its library."
-  - "MacGameFix has a fix for it in Games: <fix>." or "MacGameFix has no fix for it yet."
+  - "MacGameFix has a fix for it in Games: <fix>.", "MacGameFix has a fix being tested for it: <fix>. To see it in Games, turn on Settings › Testing › Show fixes being tested." while that switch is off, or "MacGameFix has no fix for it yet."
 - **Picker "What goes wrong"** (Probe.swift:527-534):
   - "It does not start, or closes at once"
   - "It crashes while playing"

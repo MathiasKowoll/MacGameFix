@@ -481,7 +481,7 @@ enum Probe {
     /// home folder is written ~ and the Mac's name is left out. A fix's report
     /// (FixReport) is this one with no symptom, its own title, the prefixes its
     /// fix was given named, and its section on the fix after the first lines.
-    static func report(_ game: ProbeGame, symptom: String?, findings f: ProbeFindings, fix: String?,
+    static func report(_ game: ProbeGame, symptom: String?, findings f: ProbeFindings, fix: String?, hiddenFix: String? = nil,
                        engines: [(name: String, build: String, state: String)], padLines: [String],
                        title: String = "game report", given: [Prefix] = [], section: String = "",
                        rows: [String]? = nil, fixState: String? = nil, now: Date = Date()) -> String {
@@ -513,7 +513,8 @@ enum Probe {
         }
         if let others = others(found.others.count) { prefixes.append(others) }
         out += "- Runs in: " + (prefixes.isEmpty ? "no prefix or bottle found beside its library" : prefixes.joined(separator: "; ")) + "\n"
-        out += "- MacGameFix: " + (fix.map { "has a fix for it (\($0))" } ?? "has no fix for it") + "\n"
+        out += "- MacGameFix: " + (fix.map { "has a fix for it (\($0))" } ?? hiddenFix.map { "has a fix being tested for it (\($0)), not shown in Games: Show fixes being tested is off" }
+            ?? "has no fix for it") + "\n"
         // MacGameFix's rows switched on for the game in Steam (LaunchRows), the improvements chosen.
         let on = rows ?? LaunchRows.on([game.appid])[game.appid] ?? []
         out += "- MacGameFix's rows on in NotProton: " + (on.isEmpty ? "none" : on.joined(separator: ", ")) + "\n"

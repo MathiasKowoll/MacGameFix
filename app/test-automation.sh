@@ -260,7 +260,10 @@ cat > "$RES/games.json" <<'JSON'
  "testing": [{"name": "Fake Trial", "exe": "FakeGame.exe", "carrierDir": "", "script": "install-fake.sh",
   "needsPrefix": false, "symptom": "test", "backend": "d3dmetal", "gptk": "", "gptkAlso": "",
   "codecShippedBy": "", "engineFreeOn": "", "notNeededFrom": "", "why": "", "testing": "a friend",
-  "credits": ["A Friend | https://example.invalid/fix"]}],
+  "credits": ["A Friend | https://example.invalid/fix"]},
+  {"name": "Fake Hidden", "exe": "FakeHidden.exe", "carrierDir": "", "script": "install-fake.sh",
+  "needsPrefix": false, "symptom": "test", "backend": "d3dmetal", "gptk": "", "gptkAlso": "",
+  "codecShippedBy": "", "engineFreeOn": "", "notNeededFrom": "", "why": "", "testing": "a friend"}],
  "byHand": [{"name": "Fake Hand", "exe": "FakeHand.exe", "carrierDir": "", "script": "install-fake.sh",
   "needsPrefix": false, "symptom": "test", "backend": "d3dmetal", "gptk": "", "gptkAlso": "",
   "codecShippedBy": "", "engineFreeOn": "", "notNeededFrom": "", "why": "", "byHand": "It works for minutes."}]}
@@ -686,6 +689,16 @@ check 'has "$PR" "Main executable: ProbeGame/Binaries/Win64/ProbeGame-Win64-Ship
 check 'has "$PR" "Video: Media Foundation, 1 WebM, VP9 (Content/Movies/intro.webm), 1 ASF, WMV3 (Content/Movies/old.wmv)" || has "$PR" "Video: Media Foundation, 1 ASF, WMV3 (Content/Movies/old.wmv), 1 WebM, VP9 (Content/Movies/intro.webm)"' "the videos by container and codec"
 check 'has "$PR" "Middleware: NVIDIA Streamline, XeSS" && has "$PR" "(and 1 Windows API sets)" && ! has "$PR" "api-ms-win" && has "$PR" "What goes wrong: Videos or cutscenes"' "the middleware, the imports without the API sets, and what goes wrong"
 check 'has "$PR" "ProbeGame.log, its last lines" && has "$PR" "PROBE LAST LINE" && has "$PR" "Z:~/Library" && ! has "$PR" "$MACGAMEFIX_HOME" && ! has "$PR" "$HOST_NAME" && ! has "$PR" "$(printf '%s' "$HOST_NAME" | tr '[:lower:]' '[:upper:]')" && ! has "$PR" "Fake Game"' "the game's own log, the home folder as ~, no Mac name and no other game"
+check 'has "$PR" "- MacGameFix: has no fix for it"' "a game with no fix at all says so"
+# A fix being tested that Games leaves out while its switch is off (issue 443, 2026-12-28): the report said no fix.
+touch "$PG/FakeHidden.exe"; AUTO="$SUPPORT/MacGameFix/automatic.json"; [ ! -f "$AUTO" ] || cp "$AUTO" "$T/automatic.aside"
+printf '{"testingFixes":false,"updates":false}' > "$AUTO"
+"$BIN" --probe-report 4949 "$T/probe.md" start
+check 'has "$(cat "$T/probe.md")" "- MacGameFix: has a fix being tested for it (Fake Hidden), not shown in Games: Show fixes being tested is off" && ! has "$(cat "$T/probe.md")" "has no fix for it"' "a fix being tested is named in the report while its switch is off, and the switch with it"
+printf '{"testingFixes":true,"updates":false}' > "$AUTO"
+"$BIN" --probe-report 4949 "$T/probe.md" start
+check 'has "$(cat "$T/probe.md")" "- MacGameFix: has a fix for it (Fake Hidden)"' "and with the switch on it is a fix like any other"
+rm -f "$PG/FakeHidden.exe" "$AUTO"; [ ! -f "$T/automatic.aside" ] || mv "$T/automatic.aside" "$AUTO"
 # What NotProton starts the game with (issue 420, 2026-12-19): the Steam tool it is mapped to and that tool's runner,
 # its whole launch options, NotProton's own lines about it and the Wine output of its last start, each naming the home folder.
 NPT="$SUPPORT/Steam/compatibilitytools.d/notproton-fex-rosetta-41303"; NPRN="$SUPPORT/notproton/runners/crossover-27.0.0.41303/CrossOver"

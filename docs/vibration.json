@@ -471,6 +471,13 @@
           "result": "no-vibration",
           "date": "2026-12-19",
           "notes": "Trigger effects only. Reported in issue 418."
+        },
+        {
+          "controller": "DualSense",
+          "connection": "cable",
+          "result": "no-vibration",
+          "date": "2026-12-28",
+          "notes": "With XInput off: trigger effects only, no motor and no haptics output opened. Reported in issue 418."
         }
       ]
     },

@@ -189,6 +189,8 @@ final class Model: ObservableObject {
     /// for each one that has one, by ProbeGame.id.
     @Published var probeGames: [ProbeGame] = []
     @Published var probeFixes: [String: String] = [:]
+    /// The same for a fix being tested that Games does not list, its switch being off.
+    @Published var probeHiddenFixes: [String: String] = [:]
     /// MacGameFix's rows switched on in each game's Steam launch options, by app id (LaunchRows).
     @Published var launchRows: [String: [String]] = [:]
     /// Each NotProton game of Games' Steam app id, by the hit's id.
@@ -745,6 +747,7 @@ final class Model: ObservableObject {
         hits.removeAll { !listed.contains($0.game.name) }
         objectWillChange.send()
         scan()
+        if !probeGames.isEmpty { scanProbe() }
     }
 
     func setPadBattery(_ on: Bool) {
@@ -2161,17 +2164,19 @@ extension Model {
     func scanProbe() {
         let extra = extraFolders
         Task {
-            let (games, fixes) = await Task.detached { () -> ([ProbeGame], [String: String]) in
+            let (games, fixes, hidden) = await Task.detached { () -> ([ProbeGame], [String: String], [String: String]) in
                 let games = ProbeGames.all(extra: extra)
-                let catalog = Catalog.games(in: Catalog.active().dir)
-                var fixes: [String: String] = [:]
+                let catalog = Catalog.fixes(in: Catalog.active().dir)
+                var fixes: [String: String] = [:], hidden: [String: String] = [:]
                 for game in games {
-                    if let fix = catalog.first(where: { $0.isRooted(at: game.folder) }) { fixes[game.id] = fix.name }
+                    guard let fix = Catalog.fix(at: game.folder, in: catalog) else { continue }
+                    if fix.hidden { hidden[game.id] = fix.name } else { fixes[game.id] = fix.name }
                 }
-                return (games, fixes)
+                return (games, fixes, hidden)
             }.value
             probeGames = games
             probeFixes = fixes
+            probeHiddenFixes = hidden
             await readLaunchRows(games.map(\.appid))
         }
     }
@@ -2183,6 +2188,7 @@ extension Model {
         let log = (try? String(contentsOf: PadStore.log, encoding: .utf8)) ?? ""
         let padLines = log.split(separator: "\n").map(String.init).filter { $0.contains(" game=\(game.appid) ") }
         let text = Probe.report(game, symptom: symptom.rawValue, findings: findings, fix: probeFixes[game.id],
+                                hiddenFix: probeHiddenFixes[game.id],
                                 engines: engines, padLines: padLines, rows: launchRows[game.appid],
                                 fixState: Probe.fixState(hits.first { gameKey($0.folder, $0.game.name) == gameKey(game.folder, $0.game.name) }))
         guard saveReport(text, as: "MacGameFix game report", for: game.name) else { return }
@@ -4925,7 +4931,7 @@ struct ReportView: View {
 
     private var filtered: [ProbeGame] {
         var games = model.probeGames
-        if onlyOurs { games = games.filter { model.probeFixes[$0.id] != nil || !chosen($0).isEmpty } }
+        if onlyOurs { games = games.filter { model.probeFixes[$0.id] != nil || model.probeHiddenFixes[$0.id] != nil || !chosen($0).isEmpty } }
         guard !search.isEmpty else { return games }
         return games.filter { $0.name.localizedCaseInsensitiveContains(search) || $0.appid == search }
     }
@@ -4965,7 +4971,8 @@ struct ReportView: View {
                         Text(game.places.isEmpty ? "—" : game.places.joined(separator: ", ")).foregroundStyle(.secondary)
                     }
                     TableColumn("MacGameFix") { game in
-                        let parts = (model.probeFixes[game.id] == nil ? [] : ["Has a fix"]) + chosen(game)
+                        let parts = (model.probeFixes[game.id] != nil ? ["Has a fix"]
+                                     : model.probeHiddenFixes[game.id] != nil ? ["Has a fix being tested"] : []) + chosen(game)
                         Text(parts.isEmpty ? "—" : parts.joined(separator: ", ")).foregroundStyle(.secondary)
                             .help((model.launchRows[game.appid] ?? []).isEmpty ? "No row of MacGameFix's is on for it in NotProton."
                                   : "On in NotProton: " + (model.launchRows[game.appid] ?? []).joined(separator: ", "))
@@ -5027,8 +5034,11 @@ struct ReportSheet: View {
                                     : "Runs in: " + game.places.joined(separator: ", ") + "."))
                                 .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             Text(model.probeFixes[game.id].map { "MacGameFix has a fix for it in Games: \($0)." }
+                                 ?? model.probeHiddenFixes[game.id].map {
+                                     "MacGameFix has a fix being tested for it: \($0). To see it in Games, turn on "
+                                         + "Settings › Testing › Show fixes being tested." }
                                  ?? "MacGameFix has no fix for it yet.")
-                                .font(.appNote).foregroundStyle(.secondary)
+                                .font(.appNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .padding(.bottom, 4)
@@ -6894,13 +6904,15 @@ enum Entry {
             let appid = args[i + 1], path = args[i + 2]
             guard let game = ProbeGames.all().first(where: { $0.appid == appid }) else { print("no such game: \(appid)"); exit(1) }
             let symptom = i + 3 < args.count ? ProbeSymptom.allCases.first { "\($0)" == args[i + 3] } ?? .other : .other
-            let fix = Catalog.games(in: Catalog.active().dir).first { $0.isRooted(at: game.folder) }?.name
+            let found = Catalog.fix(at: game.folder, in: Catalog.fixes(in: Catalog.active().dir))
+            let fix = found.flatMap { $0.hidden ? nil : $0.name }
             let log = (try? String(contentsOf: PadStore.log, encoding: .utf8)) ?? ""
             // The fix's state as Games shows it: each installer asked (--status), as the window asks it.
             wait {
                 let hits = fix == nil ? [] : await probedRows(AutoSettings.load(), catalog: Catalog.active().dir)
                 let hit = hits.first { gameKey($0.folder, $0.game.name) == gameKey(game.folder, $0.game.name) }
-                let text = Probe.report(game, symptom: symptom.rawValue, findings: Probe.look(game), fix: fix, engines: [],
+                let text = Probe.report(game, symptom: symptom.rawValue, findings: Probe.look(game), fix: fix,
+                                        hiddenFix: found.flatMap { $0.hidden ? $0.name : nil }, engines: [],
                                         padLines: log.split(separator: "\n").map(String.init).filter { $0.contains(" game=\(appid) ") },
                                         fixState: Probe.fixState(hit))
                 try? text.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
