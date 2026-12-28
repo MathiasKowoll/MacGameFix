@@ -298,9 +298,9 @@ The libraries are built and signed in `fixes/`
 `fixes/check-builds.sh` builds them again
 and compares their code, so a source changed without them does not pass. They
 need NotProton's plugin host, which NotProton has from 1.3.0. So do the rows
-that patch Wine in memory, Unreal and Utawarerumono: without the host
+that patch Wine in memory, Unreal, Videos that repeat and Utawarerumono: without the host
 NotProton skips every patch, and the row would be on and do nothing. Those
-two also need a NotProton that reads `patch`. Where one cannot
+three also need a NotProton that reads `patch`. Where one cannot
 work its row is taken out again. A row another plugin file already declares is
 left alone, with its library, so a NotProton that ships the same plugins keeps
 its own.
@@ -501,6 +501,23 @@ One brings a runner variant and nothing else:
   the same periods. Removing the plugin takes out the row, the variant's
   descriptor and its files, and gives every game its launch options back; a
   copy NotProton made stays until NotProton clears it. Not played with yet.
+
+One patches Wine's video sound, for any game that needs it:
+
+- **Videos that repeat** (`mgf-aac-loop.conf`, on every game's page, off until
+  it is switched on; Previews 41428 and 41531, Rosetta and FEX tools): some
+  videos that play in a loop freeze after a few turns. Each time a video
+  starts over, Unreal Engine's player sends its decoders a flush
+  (`MFT_MESSAGE_COMMAND_FLUSH`), and Wine's AAC decoder ignores it. A piece of
+  sound from one turn then comes out in a later one, and the player stops the
+  video. The row patches `winegstreamer.dll` in memory so that a flush makes a
+  new decoder. A small program that repeats a sound clip had 3 of 4 turns
+  wrong without the row and 20 of 20 right with it, on the four tools it names,
+  also together with **Unreal video fix**. The reporter of issue 446 played
+  PUKEY GODDESS SHOT TRICK with both rows on Preview 41428's FEX tool, and its
+  videos went on past ten turns. No game was played on the Rosetta tools or on
+  41531. CrossOver 26.3 is left out: there the H.264 decoder stops at
+  a loop as well, which this row does not change.
 
 One patches Wine for three games alone:
 
@@ -736,6 +753,7 @@ this repository names the game by its Steam app:
 | Ray tracing off | Forza Horizon 6 | `improves` | With ray tracing turned on, the game no longer closes with FHE21 at every start. |
 | NVIDIA driver version | EA SPORTS FC 27 | `improves` | The game stops asking for a driver update at every start. |
 | Red Dead Online fix | Red Dead Redemption 2, Red Dead Online | `improves` | Red Dead Online connects to its servers. |
+| Videos that repeat | PUKEY GODDESS SHOT TRICK | `improves` | Videos that play in a loop freeze after a few turns. |
 | Utawarerumono | Utawarerumono: Mask of Deception, Mask of Truth, Prelude to the Fallen | `needed_for` | The game stops at start with a SendMessage() error. |
 
 The other rows name no game. NotProton allows neither field on a row with a

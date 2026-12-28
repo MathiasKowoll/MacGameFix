@@ -164,6 +164,9 @@ MacGameFix stands on other people's work. Thank you to:
   **[d9vk](https://github.com/Sikarugir-App/d9vk)**: NINJA GAIDEN 3.
 - **Hrava**: the patch that shows Denuvo the CPU it checks for under Rosetta.
 - **[Cuteshy](https://github.com/Cuteshy)**: the Utawarerumono games' fix.
+- **[Deceased-prince](https://github.com/Deceased-prince)** and
+  **[Kokonico](https://github.com/Kokonico)**: the reports and the test behind
+  the row for videos that repeat.
 - **[tlzxsun](https://github.com/tlzxsun)**: Phantom Blade Zero's classic-only
   pipeline cache, for NotProton's 41428 runner.
 - **[eliamarinen](https://github.com/eliamarinen)**: the ideas behind the Games

@@ -7,13 +7,14 @@
 //   55-d3dmetal-notifier.conf  D3DMetal video crash fix  d3dmetal-notifier.dylib
 //   60-red-dead-online.conf    Red Dead Online           tcp-noopt.dylib, RDR2 and RDO only
 //
-// and five of MacGameFix's own, kept the same way:
+// and seven of MacGameFix's own, kept the same way:
 //
 //   mgf-controls.conf          DualSense controllers     mgf-controls.dylib (fixes/controls)
 //   mgf-shaders.conf           Shader cache              mgf-shaders.dylib (notproton-plugins/mgf-shaders.c)
 //   mgf-pipeline-cache.conf    Pipeline cache            notproton-rosetta-pipeline-cache.dylib (fixes/pbz-pipeline-cache)
 //   45-opus-vp9.conf           Video codecs              libgstopus.dylib, libgstvpx.dylib, libgstlibav.dylib
 //   mgf-audio-rate.conf        Audio at any output rate  a runner variant: winecoreaudio.so with engine patch 0045
+//   mgf-aac-loop.conf          Videos that repeat        patches winegstreamer.dll in memory
 //   mgf-utawarerumono.conf     Utawarerumono             patches the i386 imm32.dll in memory, three games only
 //
 // A CATALOG OF THEIR OWN. What each row says is data, fixes/notproton-plugins.json, and it
@@ -30,8 +31,8 @@
 //
 // The libraries and the patches need NotProton's plugin host (plugin-host.dylib, in its support
 // folder; NotProton has it from 1.3.0, released 2026-12-07): without it a library loads and does
-// nothing, and NotProton skips every patch, so the row is not offered. That holds for the Unreal
-// and Utawarerumono rows too, which bring patches alone (2026-12-14). They also need a NotProton
+// nothing, and NotProton skips every patch, so the row is not offered. That holds for the Unreal,
+// Videos that repeat and Utawarerumono rows too, which bring patches alone (2026-12-14). They also need a NotProton
 // that reads "patch", and the Utawarerumono row one that reads a patch's architecture: its one
 // patch is for i386, and an older NotProton gets the x86_64 patches alone. Where a row cannot
 // work, the one MacGameFix wrote is taken out; a file MacGameFix did not write is never touched.
@@ -319,6 +320,15 @@ enum NotProtonPlugins {
     ///   user's decision of 2026-12-07: a game whose videos want one of these decoders then
     ///   plays them without being named first. The fixes that carry MacGameFix's own reader
     ///   leave it out where this row is on (game-fix-row.sh, gfr_codecs_drop).
+    /// - Videos that repeat (2026-12-28, issues 358 and 446): Wine's AAC decoder ignores
+    ///   MFT_MESSAGE_COMMAND_FLUSH, which Unreal's player sends each time a video starts over, so
+    ///   sound left from one turn comes out in a later one and the player stops the video. The
+    ///   patch sends FLUSH to the code that makes a new decoder (try_create_wg_transform), one
+    ///   place for x86_64 and one for arm64. Read against Preview 41428's and 41531's files; a
+    ///   program that repeats a clip had 3 of 4 turns wrong without it and 20 of 20 right with
+    ///   it, on the Rosetta and FEX tools of both. Played by the reporter of issue 446 on
+    ///   41428's FEX tool, with Unreal Engine videos on: the loops went on past ten turns. Not
+    ///   played here, nor on the Rosetta tools or 41531. It names the tools it was checked on.
     /// - Audio at any output rate (2026-12-15, issue 359): CodeWeavers' winecoreaudio.so from
     ///   CrossOver Preview 20261006 on writes the device's buffer frame size counted at the
     ///   stream's rate, so at an output that does not run at 48 kHz each new stream lengthens

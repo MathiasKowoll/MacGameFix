@@ -267,6 +267,36 @@
       ]
     },
     {
+      "id": "NOTPROTON_MGF_AAC_LOOP",
+      "name": "Videos that repeat",
+      "version": "1.0.0",
+      "worksWith": {
+        "crossover": [
+          "27.0.0.41428",
+          "27.0.0.41531"
+        ]
+      },
+      "file": "mgf-aac-loop.conf",
+      "group": "MacGameFix / Game fixes",
+      "label": "Videos that repeat",
+      "description": "A video that plays in a loop freezes after a few turns.",
+      "fields": [
+        "patch"
+      ],
+      "rest": [
+        "on = 1",
+        "tools = notproton-fex-rosetta-41428",
+        "tools = notproton-fex-41428",
+        "tools = notproton-fex-rosetta-41531",
+        "tools = notproton-fex-41531",
+        "patch = winegstreamer.dll/x86_64: 48=85 83=d2 ec=75 38=05 f6=e9 05=97 c5=01 2b=00 05=00 00=31 01=c0 74=c3",
+        "patch = winegstreamer.dll/arm64: ff=41 c3=00 00 d1=35 fe=79 13=00 00 f9=14 e8=e0 04=03 00=1f b0=2a 09=c0 01=03 4e=5f 39=d6 09 02 00 36 e9 04 00 b0 29 01 0e 91 e8 03 00 aa e0 03 1f 2a e4 03 00 91 e2 0b 00 f9 e1 0b 00 b9 82 03 00 90 42 00 3a 91"
+      ],
+      "improves": [
+        "4150720 Videos that play in a loop freeze after a few turns."
+      ]
+    },
+    {
       "id": "NOTPROTON_MGF_UTAWARERUMONO",
       "name": "Utawarerumono",
       "version": "1.0.1",
