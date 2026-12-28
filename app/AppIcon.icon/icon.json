@@ -1,27 +1,110 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "display-p3:0.18756,0.18444,0.18436,1.00000",
-      "display-p3:0.09344,0.09033,0.09025,1.00000"
-    ],
-    "orientation" : {
-      "start" : {
-        "x" : 0.5,
-        "y" : 0
-      },
-      "stop" : {
-        "x" : 0.5,
-        "y" : 0.7
+  "fill-specializations" : [
+    {
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.27515,0.27808,0.27637,1.00000",
+          "display-p3:0.10199,0.10199,0.10553,1.00000"
+        ],
+        "orientation" : {
+          "start" : {
+            "x" : 0.5,
+            "y" : 0
+          },
+          "stop" : {
+            "x" : 0.5,
+            "y" : 0.7
+          }
+        }
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "automatic-gradient" : "display-p3:0.09412,0.09412,0.09589,1.00000"
       }
     }
-  },
+  ],
   "groups" : [
+    {
+      "blend-mode-specializations" : [
+        {
+          "appearance" : "dark",
+          "value" : "normal"
+        }
+      ],
+      "layers" : [
+        {
+          "image-name" : "gear1.svg",
+          "name" : "gear1",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              562.4300613552141,
+              -473.91084868648977
+            ]
+          }
+        }
+      ],
+      "lighting" : "combined",
+      "position" : {
+        "scale" : 0.5,
+        "translation-in-points" : [
+          0,
+          0
+        ]
+      },
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
+    {
+      "blur-material" : 0.5,
+      "layers" : [
+        {
+          "image-name" : "controller.png",
+          "name" : "controller",
+          "position" : {
+            "scale" : 0.66,
+            "translation-in-points" : [
+              -216.08407662277068,
+              248.6693339969479
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
     {
       "layers" : [
         {
-          "glass" : false,
-          "image-name" : "Image.png",
-          "name" : "Image"
+          "fill-specializations" : [
+            {
+              "appearance" : "tinted",
+              "value" : "automatic"
+            }
+          ],
+          "image-name" : "mac.svg",
+          "name" : "mac",
+          "position" : {
+            "scale" : 0.35,
+            "translation-in-points" : [
+              2.2150306776070465,
+              7.544575656755114
+            ]
+          }
         }
       ],
       "shadow" : {
