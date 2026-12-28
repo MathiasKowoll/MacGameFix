@@ -256,6 +256,11 @@ how, is in the game's page under `legacy/wiki/`.
   NotProton's Game fix row points the game's import of it there. It is built by
   `fixes/build-rawinput-fix.sh`, with the command `fixes/check-builds.sh`
   rebuilds it with. Its host test is `engine/tests/rawinput-fix/run.sh`.
+- **`p5s-video-bridge.c`** is the source of five DLLs, each on another carrier:
+  `amd_ags_x64.dll`, `GfeSDK.dll`, `steam_api64-wo3u.dll`, `dinput8-ayesha.dll`
+  and `dinput8-sop.dll`. A change to it means all five are built again. Its test
+  with movies of several sizes is `engine/tests/video-bridge-sizes/run.sh`, which
+  needs a NotProton runner with DXMT and no game open.
 - **`sm2-shadertool`** is a Mac program, built with clang as its source's header
   shows.
 - **Work by others:** Spider-Man 2's diagnosis, raw views and rewritten

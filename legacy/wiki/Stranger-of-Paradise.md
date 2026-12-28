@@ -36,6 +36,12 @@ Direct3D 9 gives a shared surface no handle, it gives the game one from a DXMT
 texture. It is the same source as the bridge of
 [Atelier Ayesha](Atelier-Ayesha.md), built as `dinput8-sop.dll`.
 
+The game's movies are not all of one size: the log of issue 434 has 1920x1080
+movies and then one of 1352x764. Until 2026-12-28 the bridge kept the first
+movie's texture for all of them, so the smaller movie was drawn in the corner of
+the larger one. Each size now has its own texture. A test program shows it on
+DXMT (`engine/tests/video-bridge-sizes/run.sh`). No game was played with it yet.
+
 It rides on `dinput8.dll`, which the game imports. In a CrossOver bottle or a
 Steam Play prefix it goes beside the game, with a copy of the bottle's own
 `dinput8.dll` as `dinput8_real.dll` and an override for `SOPFFO.exe` alone. By
