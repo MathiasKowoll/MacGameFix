@@ -1080,6 +1080,16 @@ enum Catalog {
         return (table.games + more).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    /// The fix for the game in `folder`, and whether Games leaves it out because it is still being
+    /// tested and that switch is off (issue 443: the report said no fix, and nobody knew to turn it on).
+    static func fix(at folder: URL, in games: (listed: [Game], every: [Game])) -> (name: String, hidden: Bool)? {
+        if let fix = games.listed.first(where: { $0.isRooted(at: folder) }) { return (fix.name, false) }
+        return games.every.first { $0.isRooted(at: folder) }.map { ($0.name, true) }
+    }
+
+    /// What `fix(at:in:)` looks through: the fixes Games lists, and with those being tested.
+    static func fixes(in dir: URL) -> (listed: [Game], every: [Game]) { (games(in: dir), games(in: dir, testing: true)) }
+
     /// Dotted versions compared number by number: "1.10" is newer than "1.9".
     static func versionLess(_ a: String, _ b: String) -> Bool {
         let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
