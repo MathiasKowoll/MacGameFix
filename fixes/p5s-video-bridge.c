@@ -1356,11 +1356,40 @@ static void build_clamp_table(void);
 
 static void *sidecar_device, *sidecar_context, *sidecar_texture;
 static void *sidecar_staging, *shared_surface;
-static UINT  sidecar_w, sidecar_h;
+static UINT  sidecar_w, sidecar_h, staging_w, staging_h;
 static HANDLE sidecar_handle;
+
+/* One picture for each size of movie.
+ *
+ * Until 2026-12-28 there was one for the whole run, made at the size of the first movie, and
+ * a later movie of another size was written into it with its own row length: STRANGER OF
+ * PARADISE plays 1920x1080 movies and then a 1352x764 one (issue 434). Each size now has a
+ * texture and a handle of its own, and the game's side of it is found by the handle the game
+ * opens. Movies of the same size go on sharing one, as they did.
+ *
+ * The globals above are the picture of the movie whose surface was made last, which is the
+ * one shared_surface names. A picture is kept for the run, so a movie that repeats does not
+ * make a new one; past the last place the oldest gives its place up, and the game keeps the
+ * references it took itself. */
+typedef struct {
+    UINT w, h;
+    void *texture; HANDLE handle;                     /* ours */
+    void *game_texture, *game_context, *game_mt;      /* the game's side, once it opened the handle */
+} PICTURE;
+static PICTURE pictures[8];
+static PICTURE *current_picture;
+static UINT next_picture;
 
 static const GUID iid_dxgi_resource =
     { 0x035f3ab4, 0x482e, 0x4e50, { 0xb4, 0x1f, 0x8a, 0x7f, 0x8b, 0xd8, 0x96, 0x0b } };
+
+static void use_picture(PICTURE *pic)
+{
+    current_picture = pic;
+    sidecar_texture = pic->texture;
+    sidecar_handle  = pic->handle;
+    sidecar_w = pic->w; sidecar_h = pic->h;
+}
 
 static BOOL make_sidecar(UINT width, UINT height)
 {
@@ -1372,20 +1401,32 @@ static BOOL make_sidecar(UINT width, UINT height)
     struct { UINT w, h, mips, arr; DWORD fmt; struct { UINT c, q; } sample;
              UINT usage; UINT bind; UINT cpu; UINT misc; } desc;
     HRESULT hr;
+    void *texture = NULL;
+    HANDLE handle = NULL;
+    PICTURE *pic;
+    UINT i;
 
-    if (sidecar_handle) return TRUE;
+    for (i = 0; i < sizeof(pictures) / sizeof(pictures[0]); i++)
+        if (pictures[i].handle && pictures[i].w == width && pictures[i].h == height)
+        {
+            use_picture(&pictures[i]);
+            return TRUE;
+        }
 
-    d3d11 = LoadLibraryA("d3d11.dll");
-    if (!d3d11) { logf_("sidecar: no d3d11.dll"); return FALSE; }
-    create_dev = (create_dev_t)GetProcAddress(d3d11, "D3D11CreateDevice");
-    if (!create_dev) { logf_("sidecar: no D3D11CreateDevice"); return FALSE; }
-
-    hr = create_dev(NULL, 1 /* HARDWARE */, NULL, 0, NULL, 0, 7 /* SDK */,
-                    &sidecar_device, NULL, &sidecar_context);
-    if (FAILED(hr) || !sidecar_device)
+    if (!sidecar_device)
     {
-        logf_("sidecar: D3D11CreateDevice -> 0x%08lx", hr);
-        return FALSE;
+        d3d11 = LoadLibraryA("d3d11.dll");
+        if (!d3d11) { logf_("sidecar: no d3d11.dll"); return FALSE; }
+        create_dev = (create_dev_t)GetProcAddress(d3d11, "D3D11CreateDevice");
+        if (!create_dev) { logf_("sidecar: no D3D11CreateDevice"); return FALSE; }
+
+        hr = create_dev(NULL, 1 /* HARDWARE */, NULL, 0, NULL, 0, 7 /* SDK */,
+                        &sidecar_device, NULL, &sidecar_context);
+        if (FAILED(hr) || !sidecar_device)
+        {
+            logf_("sidecar: D3D11CreateDevice -> 0x%08lx", hr);
+            return FALSE;
+        }
     }
 
     ZeroMemory(&desc, sizeof(desc));
@@ -1399,9 +1440,9 @@ static BOOL make_sidecar(UINT width, UINT height)
         HRESULT (WINAPI *create_tex)(void *, const void *, const void *, void **) =
             (HRESULT (WINAPI *)(void *, const void *, const void *, void **))
             (*(void ***)sidecar_device)[5];   /* ID3D11Device::CreateTexture2D */
-        hr = create_tex(sidecar_device, &desc, NULL, &sidecar_texture);
+        hr = create_tex(sidecar_device, &desc, NULL, &texture);
     }
-    if (FAILED(hr) || !sidecar_texture)
+    if (FAILED(hr) || !texture)
     {
         logf_("sidecar: CreateTexture2D -> 0x%08lx", hr);
         return FALSE;
@@ -1409,21 +1450,32 @@ static BOOL make_sidecar(UINT width, UINT height)
     {
         void *res = NULL;
         HRESULT (WINAPI *qi)(void *, const GUID *, void **) =
-            (HRESULT (WINAPI *)(void *, const GUID *, void **))(*(void ***)sidecar_texture)[0];
-        hr = qi(sidecar_texture, &iid_dxgi_resource, &res);
+            (HRESULT (WINAPI *)(void *, const GUID *, void **))(*(void ***)texture)[0];
+        hr = qi(texture, &iid_dxgi_resource, &res);
         if (SUCCEEDED(hr) && res)
         {
             /* IDXGIResource::GetSharedHandle is slot 3(IUnknown) + 4(IDXGIObject
              * and IDXGIDeviceSubObject) + 1 = 8. */
             HRESULT (WINAPI *get_shared)(void *, HANDLE *) =
                 (HRESULT (WINAPI *)(void *, HANDLE *))(*(void ***)res)[8];
-            hr = get_shared(res, &sidecar_handle);
+            hr = get_shared(res, &handle);
             release_obj(res);
         }
     }
     logf_("sidecar: %ux%u texture, GetSharedHandle -> 0x%08lx, handle %p",
-          width, height, hr, sidecar_handle);
-    return sidecar_handle != NULL;
+          width, height, hr, handle);
+    if (!handle) { release_obj(texture); return FALSE; }
+
+    pic = &pictures[next_picture++ % (sizeof(pictures) / sizeof(pictures[0]))];
+    if (pic->texture) release_obj(pic->texture);
+    if (pic->game_texture) release_obj(pic->game_texture);
+    if (pic->game_context) release_obj(pic->game_context);
+    if (pic->game_mt) release_obj(pic->game_mt);
+    ZeroMemory(pic, sizeof(*pic));
+    pic->w = width; pic->h = height;
+    pic->texture = texture; pic->handle = handle;
+    use_picture(pic);
+    return TRUE;
 }
 
 static HRESULT WINAPI my_CreateTexture(void *self, UINT w, UINT h, UINT levels,
@@ -1446,7 +1498,6 @@ static HRESULT WINAPI my_CreateRenderTarget(void *self, UINT w, UINT h, DWORD fm
     {
         static LONG said;
         *shared = sidecar_handle;
-        sidecar_w = w; sidecar_h = h;
         if (surface && *surface)
         {
             static void *su;
@@ -1515,8 +1566,10 @@ static BOOL make_staging(void)
     HRESULT (WINAPI *create_tex)(void *, const void *, const void *, void **);
     HRESULT hr;
 
-    if (sidecar_staging) return TRUE;
     if (!sidecar_device || !sidecar_w) return FALSE;
+    if (sidecar_staging && staging_w == sidecar_w && staging_h == sidecar_h) return TRUE;
+    if (sidecar_staging) { release_obj(sidecar_staging); sidecar_staging = NULL; }
+    staging_w = sidecar_w; staging_h = sidecar_h;
 
     ZeroMemory(&desc, sizeof(desc));
     desc.w = sidecar_w; desc.h = sidecar_h; desc.mips = 1; desc.arr = 1;
@@ -1663,8 +1716,11 @@ static BOOL make_sysmem(void)
 {
     HRESULT (WINAPI *create_off)(void *, UINT, UINT, DWORD, DWORD, void **, HANDLE *);
     HRESULT hr;
-    if (sysmem_surface) return TRUE;
+    static UINT made_w, made_h;
     if (!d3d9_device || !sidecar_w) return FALSE;
+    if (sysmem_surface && made_w == sidecar_w && made_h == sidecar_h) return TRUE;
+    if (sysmem_surface) { release_obj(sysmem_surface); sysmem_surface = NULL; }
+    made_w = sidecar_w; made_h = sidecar_h;
     create_off = (HRESULT (WINAPI *)(void *, UINT, UINT, DWORD, DWORD, void **, HANDLE *))
                  (*(void ***)d3d9_device)[SLOT_DEV9_CREATE_OFFSCREEN];
     hr = create_off(d3d9_device, sidecar_w, sidecar_h, 22 /* X8R8G8B8 */,
@@ -1700,20 +1756,19 @@ static BOOL make_sysmem(void)
 static const GUID iid_multithread =
     { 0x9b7e4e00, 0x342c, 0x4106, { 0xa1, 0x9f, 0x4f, 0x27, 0x04, 0xf6, 0x89, 0xf0 } };
 
-static void *game_device, *game_context, *game_texture, *game_mt;
 static HRESULT (WINAPI *real_OpenSharedResource)(void *, HANDLE, const GUID *, void **);
 static HRESULT (WINAPI *real_D3D11CreateDevice)(void *, UINT, void *, UINT, const UINT *,
                                                 UINT, UINT, void **, UINT *, void **);
 
-static void mt_enter(void) { if (game_mt) ((void (WINAPI *)(void *))(*(void ***)game_mt)[3])(game_mt); }
-static void mt_leave(void) { if (game_mt) ((void (WINAPI *)(void *))(*(void ***)game_mt)[4])(game_mt); }
+static void mt_enter(void *mt) { if (mt) ((void (WINAPI *)(void *))(*(void ***)mt)[3])(mt); }
+static void mt_leave(void *mt) { if (mt) ((void (WINAPI *)(void *))(*(void ***)mt)[4])(mt); }
 
 /* OpenSharedResource returns whatever interface was asked for -- usually
  * ID3D11Texture2D, but a caller may ask for IDXGIResource or IDXGISurface.
  * Returning the texture regardless would hand back an object that does not
  * implement what the caller is about to call, which fails somewhere later and
  * looks like nothing to do with us. */
-static HRESULT hand_back(const GUID *iid, void **out)
+static HRESULT hand_back(void *game_texture, const GUID *iid, void **out)
 {
     HRESULT (WINAPI *qi)(void *, const GUID *, void **) =
         (HRESULT (WINAPI *)(void *, const GUID *, void **))(*(void ***)game_texture)[0];
@@ -1732,14 +1787,21 @@ static HRESULT hand_back(const GUID *iid, void **out)
 static HRESULT WINAPI my_OpenSharedResource(void *self, HANDLE handle,
                                             const GUID *iid, void **out)
 {
-    if (handle && handle == sidecar_handle && out)
+    PICTURE *pic = NULL;
+    UINT i;
+
+    if (handle && out)
+        for (i = 0; i < sizeof(pictures) / sizeof(pictures[0]); i++)
+            if (pictures[i].handle == handle) { pic = &pictures[i]; break; }
+    if (pic)
     {
         struct { UINT w, h, mips, arr; DWORD fmt; struct { UINT c, q; } sample;
                  UINT usage; UINT bind; UINT cpu; UINT misc; } desc;
         HRESULT (WINAPI *create_tex)(void *, const void *, const void *, void **);
         HRESULT hr;
+        void *made = NULL;
 
-        if (game_texture) return hand_back(iid, out);
+        if (pic->game_texture) return hand_back(pic->game_texture, iid, out);
 
         /* The saturation table the converter indexes has to be built before
          * anything is converted. It was copied across with the converter and
@@ -1748,7 +1810,7 @@ static HRESULT WINAPI my_OpenSharedResource(void *self, HANDLE handle,
         build_clamp_table();
 
         ZeroMemory(&desc, sizeof(desc));
-        desc.w = sidecar_w; desc.h = sidecar_h; desc.mips = 1; desc.arr = 1;
+        desc.w = pic->w; desc.h = pic->h; desc.mips = 1; desc.arr = 1;
         desc.fmt = 87;            /* B8G8R8A8_UNORM */
         desc.sample.c = 1;
         desc.usage = 1;           /* D3D11_USAGE_DEFAULT is 0; DYNAMIC is 2.
@@ -1762,24 +1824,24 @@ static HRESULT WINAPI my_OpenSharedResource(void *self, HANDLE handle,
         desc.misc = 2;            /* MISC_SHARED */
         create_tex = (HRESULT (WINAPI *)(void *, const void *, const void *, void **))
                      (*(void ***)self)[SLOT_DEV11_CREATE_TEX2D];
-        hr = create_tex(self, &desc, NULL, &game_texture);
+        hr = create_tex(self, &desc, NULL, &made);
         logf_("OpenSharedResource: our handle -- made a %ux%u texture on the "
-              "game's own device instead, hr 0x%08lx", sidecar_w, sidecar_h, hr);
+              "game's own device instead, hr 0x%08lx", pic->w, pic->h, hr);
         if (FAILED(hr)) return real_OpenSharedResource(self, handle, iid, out);
 
-        game_device = self;
         ((void (WINAPI *)(void *, void **))(*(void ***)self)[SLOT_DEV11_IMMCONTEXT])
-            (self, &game_context);
+            (self, &pic->game_context);
         {
             HRESULT (WINAPI *qi)(void *, const GUID *, void **) =
                 (HRESULT (WINAPI *)(void *, const GUID *, void **))(*(void ***)self)[0];
-            if (SUCCEEDED(qi(self, &iid_multithread, &game_mt)) && game_mt)
+            if (SUCCEEDED(qi(self, &iid_multithread, &pic->game_mt)) && pic->game_mt)
             {
-                ((BOOL (WINAPI *)(void *, BOOL))(*(void ***)game_mt)[5])(game_mt, TRUE);
+                ((BOOL (WINAPI *)(void *, BOOL))(*(void ***)pic->game_mt)[5])(pic->game_mt, TRUE);
                 logf_("  multithread protection enabled on the game's device");
             }
         }
-        return hand_back(iid, out);
+        pic->game_texture = made;
+        return hand_back(made, iid, out);
     }
     return real_OpenSharedResource(self, handle, iid, out);
 }
@@ -2005,6 +2067,7 @@ static void take_from_source(void *self, void *src)
     SURF_DESC d;
     D3DLOCKED_RECT r;
     static LONG told, frames, failed;
+    PICTURE *pic;
     HRESULT hr;
 
     if (!src || !sidecar_texture || !sidecar_context) return;
@@ -2103,16 +2166,17 @@ static void take_from_source(void *self, void *src)
                              sidecar_w * 4, sidecar_w, sidecar_h);
             else
                 CopyMemory(scratch, r.pBits, need);
-            if (game_context && game_texture)
+            pic = current_picture;
+            if (pic && pic->game_texture && pic->game_context)
             {
                 void (WINAPI *gupdate)(void *, void *, UINT, const void *,
                                        const void *, UINT, UINT) =
                     (void (WINAPI *)(void *, void *, UINT, const void *,
                                      const void *, UINT, UINT))
-                    (*(void ***)game_context)[SLOT_CTX_UPDATESUBRESOURCE];
-                mt_enter();
-                gupdate(game_context, game_texture, 0, NULL, scratch, sidecar_w * 4, 0);
-                mt_leave();
+                    (*(void ***)pic->game_context)[SLOT_CTX_UPDATESUBRESOURCE];
+                mt_enter(pic->game_mt);
+                gupdate(pic->game_context, pic->game_texture, 0, NULL, scratch, sidecar_w * 4, 0);
+                mt_leave(pic->game_mt);
             }
             else
                 update(sidecar_context, sidecar_texture, 0, NULL, scratch, sidecar_w * 4, 0);
