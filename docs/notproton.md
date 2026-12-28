@@ -551,8 +551,9 @@ One answers a system call for one game:
   loading screen, with both it reached the game (Intel side, CrossOver Preview
   41531, 2026-12-28). On the ARM64 tool the game needs
   `CX_X86_EMULATOR=crossarch`: with FEX it stops before its window opens
-  (CrossOver Preview 41531, 2026-12-24). NotProton's creator wrote the row and
-  the library.
+  (CrossOver Preview 41531, 2026-12-24). With crossarch and this row it reached
+  the game, where Engine fixes armed nothing (2026-12-28). NotProton's creator
+  wrote the row and the library.
 
 And one is for every game:
 
