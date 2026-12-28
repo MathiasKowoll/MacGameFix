@@ -330,14 +330,37 @@ own_here() {
   echo $((n + sp))
 }
 
+# Which of ROWS_ON's conditions is missing, in GFR_WHY, with what to do about it. Until
+# 2026-12-28 one sentence named all of them, and in issue 445 nobody could tell which it was.
+fh6_rows_why() {
+  local side part
+  local choose="choose NotProton's Rosetta tool for CrossOver Preview 41303, 41428 or 41531 for the game in Steam"
+  case "$FH6_BUILD" in
+    27.0.0.41303|27.0.0.41428|27.0.0.41531) ;;
+    *) GFR_WHY="the game runs on CrossOver ${FH6_BUILD:-of a version that cannot be told}, where NotProton's plugins do not carry this fix: $choose"; return ;;
+  esac
+  if ! np_plugins_ready; then
+    GFR_WHY="NotProton has not set this game's prefix up: $choose, and start the game once"; return
+  fi
+  if ! fh6_rosetta; then
+    side="$(np_prefix_build "$PFX" 2>/dev/null | /usr/bin/sed -n 2p)" || side=""
+    case "$side" in
+      *FEX*) GFR_WHY="the game runs on FEX (${side% - FEX}), where NotProton's plugins do not carry this fix: $choose" ;;
+      *) GFR_WHY="NotProton does not say whether the game runs on Rosetta: $choose, and start the game once" ;;
+    esac
+    return
+  fi
+  for part in "$HERE/mgf-engine.dylib" "$HERE/np-plugin-shared.conf"; do
+    [ -f "$part" ] || { GFR_WHY="$(basename "$part") is not beside the installer: update MacGameFix"; return; }
+  done
+  GFR_WHY="NotProton's plugin host is not installed. $NP_HOST_NEEDED"
+}
+
 # Whether the row's way can be used here, with the reason in GFR_WHY. Leaves the rows as that
 # way keeps them: fh6_rows_folder puts them back.
 fh6_plugin_can() {
   fh6_rows_plugin
-  if [ "$ROWS_ON" != 1 ]; then
-    GFR_WHY="this way is for NotProton's CrossOver Preview 41303, 41428 or 41531 tool on Rosetta, with its plugin host"
-    return 1
-  fi
+  if [ "$ROWS_ON" != 1 ]; then fh6_rows_why; return 1; fi
   gfr_can
 }
 
@@ -575,7 +598,10 @@ fh6_preflight || exit 1
 
 if [ "$WAY" = plugin ]; then
   fh6_plugin_can || { echo "error: the fix cannot be loaded by NotProton here: $GFR_WHY." >&2
-                      echo "       Nothing was changed. With --folder it goes into the prefix." >&2; exit 1; }
+                      # The app names the way in MGVF_FIX_WAY, and nobody can type --folder there.
+                      if [ -n "${MGVF_FIX_WAY:-}" ]; then echo "       Nothing was changed." >&2
+                      else echo "       Nothing was changed. With --folder it goes into the prefix." >&2; fi
+                      exit 1; }
   np_plugins_preflight || exit 1
   # The launch options first, so their journal never holds a row's switch; then what the
   # prefix's way left, or the fix would be in the game twice; then the DLL and the rows.

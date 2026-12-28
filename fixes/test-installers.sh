@@ -2873,8 +2873,36 @@ f6pdo --restore > "$f6r/plugin7.log" 2>&1 && [ "$(f6pst)" = absent ] && [ ! -e "
   && [ "$(f6ropts)" = "$f6popts0" ] && f6pclean \
   && say ok "fh6 by the row: restore takes the DLL, both rows and their switches out, the launch options as they were" \
   || say FAIL "fh6 by the row: restore ($(f6pst), $(f6ropts), $(tail -3 "$f6r/plugin7.log" | tr '\n' ' '))"
+# What is missing is said by itself, with what to do (issue 445: one sentence named every condition).
+f6pno() { # f6pno <what> <the reason's pattern>: --status and a refused install both say it, and nothing changes
+  local why before after
+  why="$(f6pdo --status 2>/dev/null | /usr/bin/sed -n 's/^plugin: no: //p')"
+  before="$(cd "$f6r" && /usr/bin/find game pfx home -type f | LC_ALL=C sort | /usr/bin/shasum)"
+  if printf '%s\n' "$why" | /usr/bin/grep -q -E "$2" && ! MGVF_FIX_WAY=plugin f6pdo --install > "$f6r/why.log" 2>&1 \
+     && /usr/bin/grep -qF "the fix cannot be loaded by NotProton here: $why." "$f6r/why.log" \
+     && /usr/bin/grep -q 'Nothing was changed' "$f6r/why.log" && ! /usr/bin/grep -q -- '--folder' "$f6r/why.log" \
+     && after="$(cd "$f6r" && /usr/bin/find game pfx home -type f | LC_ALL=C sort | /usr/bin/shasum)" && [ "$before" = "$after" ]; then
+    say ok "fh6 by the row, $1: the reason says that alone, and nothing changes"
+  else say FAIL "fh6 by the row, $1: $why ($(tail -2 "$f6r/why.log" | tr '\n' ' '))"; fi
+}
+cp "$f6r/notproton-build" "$f6r/notproton-build.kept"
+printf '27.0.0.41303-fex\nnotproton-fex-41303 - FEX\n' > "$f6r/notproton-build"
+f6pno "on FEX" '^the game runs on FEX \(notproton-fex-41303\), where .*: choose NotProton.s Rosetta tool [^.]*$'
+printf '27.0.0.41303-fex\n' > "$f6r/notproton-build"
+f6pno "on a side NotProton does not say" '^NotProton does not say whether the game runs on Rosetta: '
+rm -f "$f6r/notproton-build"
+f6pno "with no notproton-build" "^NotProton has not set this game's prefix up: "
+mv "$f6r/notproton-build.kept" "$f6r/notproton-build"
+mv "$f6rnp/plugin-host.dylib" "$f6r/host.kept"
+f6pno "with no plugin host" "^NotProton's plugin host is not installed\\. NotProton 1\\.3\\.0 and later"
+mv "$f6r/host.kept" "$f6rnp/plugin-host.dylib"
+mv "$f6rfix/mgf-engine.dylib" "$f6r/engine.kept"
+f6pno "with no mgf-engine.dylib" '^mgf-engine\.dylib is not beside the installer: update MacGameFix$'
+mv "$f6r/engine.kept" "$f6rfix/mgf-engine.dylib"
+[ "$(f6pdo --status 2>/dev/null | /usr/bin/grep -c '^plugin: yes$')" = 1 ] \
+  && say ok "fh6 by the row: with every condition met it is offered again" || say FAIL "fh6 by the row: not offered again ($(f6pdo --status 2>/dev/null | /usr/bin/grep '^plugin:'))"
 # Where the Engine fixes row is not used the fix is partly in ntdll, and the row's way is not offered.
-[ "$(f6do --status 2>/dev/null | /usr/bin/grep -c '^plugin: no: this way is for')" = 1 ] && ! f6do --install --plugin > "$f6/plugin-refused.log" 2>&1 \
+[ "$(f6do --status 2>/dev/null | /usr/bin/grep -c '^plugin: no: the game runs on CrossOver 27.0.0.41073, where .*choose NotProton.s Rosetta tool')" = 1 ] && ! f6do --install --plugin > "$f6/plugin-refused.log" 2>&1 \
   && /usr/bin/grep -q 'Nothing was changed' "$f6/plugin-refused.log" && [ ! -e "$f6home/Library/Application Support/notproton/plugins/mgf-game-fixes" ] \
   && say ok "fh6 by the row: on 41073 it is not offered, and asked for it changes nothing" || say FAIL "fh6 by the row: 41073 ($(f6do --status 2>&1 | head -3 | tr '\n' ' '), $(tail -2 "$f6/plugin-refused.log" 2>&1 | tr '\n' ' '))"
 
